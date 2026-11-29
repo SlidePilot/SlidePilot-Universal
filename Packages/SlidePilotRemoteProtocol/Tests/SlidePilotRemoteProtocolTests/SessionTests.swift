@@ -166,9 +166,26 @@ struct SessionTests {
         )
 
         #expect(controller.protocolError == .pairingRejectedByPeer)
+        #expect(host.protocolError == .pairingRejected)
         #expect(!host.wasPaired && !controller.wasPaired)
         #expect(pair.hostStore.devices().isEmpty)
         #expect(pair.controllerStore.devices().isEmpty)
+    }
+
+    // The controller tells the user's cancel from a lost connection, which it retries.
+    @Test("Cancelling the code on the controller ends its session as rejected")
+    func controllerCancel() async {
+        let pair = Pair()
+        let (host, controller) = await pair.run(
+            host: { _, _ in },
+            controller: { event, session in
+                if case .pairingCode = event { await session.rejectPairingCode() }
+            }
+        )
+
+        #expect(controller.protocolError == .pairingRejected)
+        #expect(host.protocolError == .pairingRejectedByPeer)
+        #expect(!host.wasPaired && !controller.wasPaired)
     }
 
     @Test("A code confirmed on one device only does not create trust (REM-06)")
