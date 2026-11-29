@@ -112,11 +112,11 @@ public final class PresenterLayoutModel {
         layout.setSlot(slot, at: position)
     }
 
-    public func leadingFraction(in arrangement: PresenterArrangement) -> Double {
-        layout.leadingFraction(in: arrangement)
+    public func leadingFraction(in arrangement: PresenterArrangement, stacked: Bool = false) -> Double {
+        layout.leadingFraction(in: arrangement, stacked: stacked)
     }
 
-    public func setLeadingFraction(_ fraction: Double, in arrangement: PresenterArrangement) {
-        layout.setLeadingFraction(fraction, in: arrangement)
+    public func setLeadingFraction(_ fraction: Double, in arrangement: PresenterArrangement, stacked: Bool = false) {
+        layout.setLeadingFraction(fraction, in: arrangement, stacked: stacked)
     }
 }
