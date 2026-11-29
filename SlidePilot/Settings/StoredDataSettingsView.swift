@@ -56,9 +56,11 @@ struct StoredDataList: View {
     #if os(macOS)
     /// The entry being exported as a `.slidepilot` file (NOTES-11).
     @State private var export: (document: SlidePilotFileDocument, name: String)?
-    @State private var exportFailure: String?
     #endif
+    @State private var exportFailure: String?
     #if os(iOS)
+    /// The exported entry on its way to the share sheet (NOTES-11).
+    @State private var sharedFile: TemporaryShareFile?
     @Environment(\.editMode) private var editMode
     #endif
 
@@ -184,6 +186,9 @@ struct StoredDataList: View {
                 exportFailure = error.localizedDescription
             }
         }
+        #else
+        .exportShareSheet($sharedFile)
+        #endif
         .alert(
             Text("The SlidePilot File Couldn’t Be Exported"),
             isPresented: $exportFailure.isPresented,
@@ -193,7 +198,6 @@ struct StoredDataList: View {
         } message: { message in
             Text(message)
         }
-        #endif
         .task {
             if overview == nil {
                 overview = StoredDataOverview(store: .app) { [openCompanions] in openCompanions?.all ?? [] }
@@ -219,13 +223,28 @@ struct StoredDataList: View {
             }
         }
         #else
-        if let overview {
-            ShareLink(item: SlidePilotFileExport(fileName: name) { await overview.exportFile(for: item.id) }, preview: SharePreview(name)) {
-                Label("Export…", systemImage: SlidePilotFileCommands.exportSymbol)
+        // A button, not a `ShareLink`: the context menu is gone when the share sheet would
+        // open, so the link showed nothing (#255).
+        Button("Export…", systemImage: SlidePilotFileCommands.exportSymbol) {
+            Task {
+                guard let file = await overview?.exportFile(for: item.id) else { return }
+                do {
+                    sharedFile = try await Self.shareFile(file, named: name)
+                } catch {
+                    exportFailure = error.localizedDescription
+                }
             }
         }
         #endif
     }
+
+    #if os(iOS)
+    /// Encodes and writes off the main actor.
+    @concurrent
+    private static func shareFile(_ file: SlidePilotFile, named name: String) async throws -> TemporaryShareFile {
+        try TemporaryShareFile.write(SlidePilotFileFormat.encode(file), named: name)
+    }
+    #endif
 
     private var deleteNotFoundPlacement: ToolbarItemPlacement {
         #if os(macOS)
