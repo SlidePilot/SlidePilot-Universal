@@ -22,7 +22,7 @@ To show or hide a single slot quickly:
 | Next slide | P |
 | Notes | N |
 
-Drag the line between two slots to change their size. In a portrait or narrow window, the slots are stacked instead of side by side.
+Drag the line between two slots to change their size. In a portrait or narrow window on iPad and iPhone, the slots are stacked instead of side by side; drag the line between the two rows in the same way. SlidePilot remembers the stacked and the side-by-side position separately.
 
 SlidePilot remembers the layout for each PDF. A PDF you open for the first time gets the layout you used last.
 

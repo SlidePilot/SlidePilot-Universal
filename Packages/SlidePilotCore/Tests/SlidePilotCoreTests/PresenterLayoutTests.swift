@@ -103,6 +103,29 @@ struct PresenterLayoutTests {
         #expect(layout.leadingFraction(in: .tripleRight) == 0.4)
     }
 
+    // LAY-03: the stacked rows have their own position per arrangement, so moving the
+    // separator in portrait does not change the side-by-side columns and vice versa (#256).
+    @Test func stackedSeparatorPositionsAreSeparate() {
+        var layout = PresenterLayout.default
+        for arrangement in PresenterArrangement.allCases {
+            #expect(layout.leadingFraction(in: arrangement, stacked: true) == 0.5)
+        }
+        layout.setLeadingFraction(0.7, in: .double, stacked: true)
+        #expect(layout.leadingFraction(in: .double, stacked: true) == 0.7)
+        #expect(layout.leadingFraction(in: .double) == 0.6)
+        #expect(layout.leadingFraction(in: .tripleLeft, stacked: true) == 0.5)
+
+        layout.setLeadingFraction(0.35, in: .double)
+        #expect(layout.leadingFraction(in: .double, stacked: true) == 0.7)
+
+        layout.setLeadingFraction(-2, in: .tripleLeft, stacked: true)
+        layout.setLeadingFraction(.infinity, in: .tripleRight, stacked: true)
+        layout.setLeadingFraction(0.8, in: .single, stacked: true)
+        #expect(layout.leadingFraction(in: .tripleLeft, stacked: true) == 0)
+        #expect(layout.leadingFraction(in: .tripleRight, stacked: true) == 0.5)
+        #expect(layout.leadingFraction(in: .single, stacked: true) == 0.5)
+    }
+
     // LAY-04: choosing a slide for a slot swaps it with the slide there, like dropping a
     // slide symbol on a slot in the old editor (moveSlide swap: true).
     @Test func setSlotSwapsVisibleSlots() {
@@ -175,6 +198,7 @@ struct PresenterLayoutTests {
     @Test func codableRoundTripKeepsMemory() throws {
         var layout = PresenterLayout(arrangement: .tripleRight)
         layout.setLeadingFraction(0.45, in: .tripleRight)
+        layout.setLeadingFraction(0.65, in: .tripleRight, stacked: true)
         layout.setVisible(.next, false)
         let decoded = try JSONDecoder().decode(PresenterLayout.self, from: JSONEncoder().encode(layout))
         #expect(decoded == layout)
@@ -183,6 +207,24 @@ struct PresenterLayoutTests {
         #expect(restored.arrangement == .tripleRight)
         #expect(restored.slots == [.current, .next, .notes])
         #expect(restored.leadingFraction(in: .tripleRight) == 0.45)
+        #expect(restored.leadingFraction(in: .tripleRight, stacked: true) == 0.65)
+    }
+
+    // A layout stored before #256 has no stacked positions; damaged ones are ignored.
+    @Test func decodingStackedPositionsIsLenient() throws {
+        let old = Data(#"{"arrangement":"double","slots":["current","next","notes"],"leadingFractions":{"double":0.7}}"#.utf8)
+        let layout = try JSONDecoder().decode(PresenterLayout.self, from: old)
+        #expect(layout.leadingFraction(in: .double) == 0.7)
+        #expect(layout.leadingFraction(in: .double, stacked: true) == 0.5)
+
+        let stored = Data(#"{"arrangement":"double","stackedLeadingFractions":{"double":3,"tripleLeft":0.25}}"#.utf8)
+        let clamped = try JSONDecoder().decode(PresenterLayout.self, from: stored)
+        #expect(clamped.leadingFraction(in: .double, stacked: true) == 1)
+        #expect(clamped.leadingFraction(in: .tripleLeft, stacked: true) == 0.25)
+
+        let damaged = Data(#"{"arrangement":"double","stackedLeadingFractions":"top"}"#.utf8)
+        let fallback = try JSONDecoder().decode(PresenterLayout.self, from: damaged)
+        #expect(fallback.leadingFraction(in: .double, stacked: true) == 0.5)
     }
 
     @Test func decodingDamagedLayoutFallsBack() throws {
@@ -212,6 +254,20 @@ struct PresenterSplitTests {
         #expect(PresenterSplit.stacksVertically(width: 1024, height: 1300))
         #expect(PresenterSplit.stacksVertically(width: 500, height: 400))
     }
+
+    // LAY-03 (#256): each stacked row is at least 150 pt tall, a quarter in a short window.
+    @Test func clampsToMinimumRowHeight() {
+        #expect(PresenterSplit.topHeight(fraction: 0.5, height: 1001, separatorWidth: 1) == 500)
+        #expect(PresenterSplit.topHeight(fraction: 0.05, height: 1000) == 150)
+        #expect(PresenterSplit.topHeight(fraction: 0.95, height: 1000) == 850)
+        #expect(PresenterSplit.topHeight(fraction: 0, height: 400) == 100)
+        #expect(PresenterSplit.topHeight(fraction: 1, height: 400) == 300)
+        #expect(PresenterSplit.topHeight(fraction: 0.5, height: 0) == 0)
+        #expect(PresenterSplit.topHeight(fraction: .nan, height: 400) == 200)
+        #expect(PresenterSplit.fraction(topHeight: 50, height: 1000) == 0.15)
+        #expect(PresenterSplit.fraction(topHeight: 600, height: 1000) == 0.6)
+        #expect(PresenterSplit.fraction(topHeight: 10, height: 0) == 0.5)
+    }
 }
 
 @MainActor
@@ -227,6 +283,9 @@ struct PresenterLayoutModelTests {
         model.toggle(.notes)
         model.setLeadingFraction(0.55, in: .tripleLeft)
         #expect(store.layout == model.layout)
+        model.setLeadingFraction(0.7, in: .tripleLeft, stacked: true)
+        #expect(store.layout?.leadingFraction(in: .tripleLeft, stacked: true) == 0.7)
+        #expect(store.layout?.leadingFraction(in: .tripleLeft) == 0.55)
 
         model.setSlot(.current, at: 0)
         #expect(store.layout?.slots.first == .current)

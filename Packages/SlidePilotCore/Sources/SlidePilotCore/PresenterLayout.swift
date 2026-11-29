@@ -80,6 +80,10 @@ public enum PresenterArrangement: String, Codable, Sendable, CaseIterable {
         case .tripleRight: 0.4
         }
     }
+
+    /// The share of the height the top row gets before the separator is moved while the
+    /// window stacks the columns: equal rows.
+    static let defaultStackedLeadingFraction = 0.5
 }
 
 /// Where a visible slot appears in the window (LAY-04).
@@ -106,6 +110,10 @@ public struct PresenterLayout: Sendable, Equatable {
     private var previousPosition: [PresenterSlot: Int]
     /// The leading column's share of the width per arrangement (LAY-03).
     private var leadingFractions: [PresenterArrangement: Double]
+    /// The top row's share of the height per arrangement while the window stacks the
+    /// columns (`PresenterSplit.stacksVertically`). Kept apart from `leadingFractions`, so
+    /// moving the separator in portrait leaves the side-by-side columns as they are.
+    private var stackedLeadingFractions: [PresenterArrangement: Double]
 
     /// The old app's default: current slide and next slide side by side, notes hidden.
     public static let `default` = PresenterLayout(arrangement: .double)
@@ -116,6 +124,7 @@ public struct PresenterLayout: Sendable, Equatable {
         previousTriple = nil
         previousPosition = [:]
         leadingFractions = [:]
+        stackedLeadingFractions = [:]
     }
 
     /// The slots on screen, in slot order.
@@ -155,15 +164,28 @@ public struct PresenterLayout: Sendable, Equatable {
         move(slot, to: position, swap: true)
     }
 
-    /// The leading column's share of the width in `arrangement`, between 0 and 1.
-    public func leadingFraction(in arrangement: PresenterArrangement) -> Double {
-        leadingFractions[arrangement] ?? arrangement.defaultLeadingFraction
+    /// The leading column's share of the width in `arrangement`, between 0 and 1. With
+    /// `stacked`, the share of the height of the top row, which the leading column becomes
+    /// while the window stacks the columns; both rows are equal until the separator is moved.
+    public func leadingFraction(in arrangement: PresenterArrangement, stacked: Bool = false) -> Double {
+        if stacked {
+            return stackedLeadingFractions[arrangement] ?? PresenterArrangement.defaultStackedLeadingFraction
+        }
+        return leadingFractions[arrangement] ?? arrangement.defaultLeadingFraction
     }
 
-    /// Stores the separator position of `arrangement`, clamped to 0…1.
-    public mutating func setLeadingFraction(_ fraction: Double, in arrangement: PresenterArrangement) {
+    /// Stores the separator position of `arrangement`, clamped to 0…1. The side-by-side and
+    /// the stacked position are stored separately.
+    public mutating func setLeadingFraction(
+        _ fraction: Double, in arrangement: PresenterArrangement, stacked: Bool = false
+    ) {
         guard fraction.isFinite, arrangement.hasSeparator else { return }
-        leadingFractions[arrangement] = min(max(fraction, 0), 1)
+        let clamped = min(max(fraction, 0), 1)
+        if stacked {
+            stackedLeadingFractions[arrangement] = clamped
+        } else {
+            leadingFractions[arrangement] = clamped
+        }
     }
 
     // MARK: - Old hide/show logic (LayoutConfiguration.swift:72-156)
@@ -242,7 +264,7 @@ public struct PresenterLayout: Sendable, Equatable {
 
 extension PresenterLayout: Codable {
     private enum CodingKeys: String, CodingKey {
-        case arrangement, slots, previousTriple, previousPosition, leadingFractions
+        case arrangement, slots, previousTriple, previousPosition, leadingFractions, stackedLeadingFractions
     }
 
     /// Decodes leniently: a stored layout from a later version or a damaged one falls back
@@ -260,6 +282,11 @@ extension PresenterLayout: Codable {
         for (arrangement, fraction) in fractions {
             setLeadingFraction(fraction, in: arrangement)
         }
+        // Missing in layouts stored before the stacked separator could be moved.
+        let stacked = (try? container.decode([PresenterArrangement: Double].self, forKey: .stackedLeadingFractions)) ?? [:]
+        for (arrangement, fraction) in stacked {
+            setLeadingFraction(fraction, in: arrangement, stacked: true)
+        }
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -269,6 +296,7 @@ extension PresenterLayout: Codable {
         try container.encodeIfPresent(previousTriple, forKey: .previousTriple)
         try container.encode(previousPosition, forKey: .previousPosition)
         try container.encode(leadingFractions, forKey: .leadingFractions)
+        try container.encode(stackedLeadingFractions, forKey: .stackedLeadingFractions)
     }
 }
 
@@ -277,6 +305,10 @@ public enum PresenterSplit {
     /// Each column is at least this wide, like the old app's containers.
     public static let minimumColumnWidth: Double = 300
 
+    /// Each row of the stacked columns is at least this tall, or a quarter of a window too
+    /// short for two such rows, so neither row can be dragged away.
+    public static let minimumRowHeight: Double = 150
+
     /// Whether two columns fit side by side in `width` points.
     public static func fitsSideBySide(width: Double, separatorWidth: Double = 0) -> Bool {
         width - separatorWidth >= 2 * minimumColumnWidth
@@ -284,7 +316,7 @@ public enum PresenterSplit {
 
     /// Whether the iPad stacks the columns vertically: when they do not fit side by side, or
     /// in a portrait window, where stacked slides are about twice as large. The stored
-    /// layout stays unchanged.
+    /// arrangement and side-by-side separator position stay unchanged.
     public static func stacksVertically(width: Double, height: Double, separatorWidth: Double = 0) -> Bool {
         !fitsSideBySide(width: width, separatorWidth: separatorWidth) || height > width
     }
@@ -302,6 +334,23 @@ public enum PresenterSplit {
         let available = width - separatorWidth
         guard available > 0 else { return 0.5 }
         let clamped = self.leadingWidth(fraction: leadingWidth / available, width: width, separatorWidth: separatorWidth)
+        return clamped / available
+    }
+
+    /// The top row's height for `fraction` of `height` while the columns are stacked,
+    /// keeping both rows at least `minimumRowHeight` tall (a quarter in a short window).
+    public static func topHeight(fraction: Double, height: Double, separatorWidth: Double = 0) -> Double {
+        let available = max(height - separatorWidth, 0)
+        let minimum = min(minimumRowHeight, available / 4)
+        guard fraction.isFinite else { return available / 2 }
+        return min(max(available * fraction, minimum), available - minimum)
+    }
+
+    /// The fraction stored for a stacked separator dragged to `topHeight`.
+    public static func fraction(topHeight: Double, height: Double, separatorWidth: Double = 0) -> Double {
+        let available = height - separatorWidth
+        guard available > 0 else { return 0.5 }
+        let clamped = self.topHeight(fraction: topHeight / available, height: height, separatorWidth: separatorWidth)
         return clamped / available
     }
 }

@@ -120,12 +120,17 @@ struct PresenterLayoutView: View {
         @ViewBuilder trailing: () -> Trailing
     ) -> some View {
         let fraction = layout.leadingFraction(in: arrangement)
-        let onDrag = { [layout] (fraction: Double) in layout.setLeadingFraction(fraction, in: arrangement) }
         #if os(macOS)
+        let onDrag = { [layout] (fraction: Double) in layout.setLeadingFraction(fraction, in: arrangement) }
         MacSplitView(fraction: fraction, onDrag: onDrag, leading: leading, trailing: trailing)
             .frame(minWidth: 2 * PresenterSplit.minimumColumnWidth + 1)
         #else
-        TouchSplitView(fraction: fraction, onDrag: onDrag, leading: leading, trailing: trailing)
+        // The stacked rows keep their own position (#256).
+        TouchSplitView(
+            fraction: fraction, stackedFraction: layout.leadingFraction(in: arrangement, stacked: true),
+            onDrag: { [layout] fraction, stacked in layout.setLeadingFraction(fraction, in: arrangement, stacked: stacked) },
+            leading: leading, trailing: trailing
+        )
         #endif
     }
 }
