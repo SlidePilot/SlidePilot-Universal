@@ -1,4 +1,5 @@
 import Foundation
+import SlidePilotCore
 
 /// What the host shows of one open presentation, as far as controllers need it (REM-04).
 public struct HostedPresentation: Sendable, Equatable {
@@ -14,8 +15,15 @@ public struct HostedPresentation: Sendable, Equatable {
     /// Changes whenever the slide images change without a page change, e.g. after a reload
     /// (DOC-08). Split notes (#28) bump it when the notes position changes.
     public var contentVersion: Int
+    /// The drawings of the current and the next slide, `nil` when a page has none. The slide
+    /// images show them, so a changed drawing resends the images (REM-04, DRAW-01).
+    public var currentDrawing: PageDrawing?
+    public var nextDrawing: PageDrawing?
 
-    public init(id: PresentationID, title: String, slideIndex: Int, slideCount: Int, curtain: RemoteCurtain, notesRTF: Data?, contentVersion: Int) {
+    public init(
+        id: PresentationID, title: String, slideIndex: Int, slideCount: Int, curtain: RemoteCurtain, notesRTF: Data?,
+        contentVersion: Int, currentDrawing: PageDrawing? = nil, nextDrawing: PageDrawing? = nil
+    ) {
         self.id = id
         self.title = title
         self.slideIndex = slideIndex
@@ -23,6 +31,8 @@ public struct HostedPresentation: Sendable, Equatable {
         self.curtain = curtain
         self.notesRTF = notesRTF
         self.contentVersion = contentVersion
+        self.currentDrawing = currentDrawing?.isEmpty == false ? currentDrawing : nil
+        self.nextDrawing = nextDrawing?.isEmpty == false ? nextDrawing : nil
     }
 
     var summary: PresentationSummary {
@@ -43,6 +53,22 @@ public struct SlideImageRequest: Sendable, Equatable {
     /// At least this size; the controller scales the images down itself (PRE-02).
     public let size: PixelSize
     public let contentVersion: Int
+    /// Drawn onto the current and the next slide image; `nil` for none.
+    public let currentDrawing: PageDrawing?
+    public let nextDrawing: PageDrawing?
+
+    public init(
+        presentationID: PresentationID, slideIndex: Int, nextSlideIndex: Int?, size: PixelSize, contentVersion: Int,
+        currentDrawing: PageDrawing? = nil, nextDrawing: PageDrawing? = nil
+    ) {
+        self.presentationID = presentationID
+        self.slideIndex = slideIndex
+        self.nextSlideIndex = nextSlideIndex
+        self.size = size
+        self.contentVersion = contentVersion
+        self.currentDrawing = currentDrawing
+        self.nextDrawing = nextSlideIndex == nil ? nil : nextDrawing
+    }
 }
 
 /// A command of a controller for the presentation it selected (REM-05).
@@ -192,7 +218,9 @@ public struct RemoteHostState<Controller: Hashable & Sendable>: Sendable {
             slideIndex: presentation.slideIndex,
             nextSlideIndex: presentation.slideIndex + 1 < presentation.slideCount ? presentation.slideIndex + 1 : nil,
             size: state.imageSize,
-            contentVersion: presentation.contentVersion
+            contentVersion: presentation.contentVersion,
+            currentDrawing: presentation.currentDrawing,
+            nextDrawing: presentation.nextDrawing
         )
         if images != state.sentImages {
             state.sentImages = images

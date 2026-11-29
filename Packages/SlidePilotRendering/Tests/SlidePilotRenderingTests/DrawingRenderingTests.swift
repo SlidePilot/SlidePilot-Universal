@@ -48,6 +48,80 @@ import Testing
         #expect(pixel(pixels, 50, 50) == [0, 0, 0, 255])
     }
 
+    // MARK: Remote slide images (REM-04)
+
+    /// A gray `width` × `height` slide image.
+    private func graySlide(width: Int = 100, height: Int = 100) throws -> CGImage {
+        let context = try #require(CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.setFillColor(CGColor(srgbRed: 0.5, green: 0.5, blue: 0.5, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        return try #require(context.makeImage())
+    }
+
+    /// RGBA pixels of `image`, top row first.
+    private func pixels(of image: CGImage) throws -> [UInt8] {
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        try pixels.withUnsafeMutableBytes { buffer in
+            let context = try #require(CGContext(
+                data: buffer.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8,
+                bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        return pixels
+    }
+
+    @Test func compositeDrawsTheStrokesOnTheSlideTopDown() throws {
+        let slide = try graySlide()
+        // A line near the top: the image must not come out upside down.
+        let drawing = PageDrawing(strokes: [horizontalLine(atY: 0.2, color: .black)])
+        let image = try #require(DrawingRenderer.composite(drawing, onto: slide, section: .fullPage, pageSize: CGSize(width: 100, height: 100)))
+        let result = try pixels(of: image)
+        #expect(pixel(result, 50, 20) == [0, 0, 0, 255])
+        #expect(pixel(result, 50, 80) == [128, 128, 128, 255])
+    }
+
+    @Test func compositeWithWhiteCanvasCoversTheSlide() throws {
+        let image = try #require(DrawingRenderer.composite(
+            PageDrawing(background: .white), onto: try graySlide(), section: .fullPage, pageSize: CGSize(width: 100, height: 100)
+        ))
+        #expect(pixel(try pixels(of: image), 50, 50) == [255, 255, 255, 255])
+    }
+
+    @Test func compositeOfAnEmptyDrawingKeepsTheSlide() throws {
+        let slide = try graySlide()
+        let image = DrawingRenderer.composite(PageDrawing(), onto: slide, section: .fullPage, pageSize: CGSize(width: 100, height: 100))
+        #expect(image === slide)
+    }
+
+    /// With split notes the image shows the audience half; the strokes map into it (NOTES-02).
+    @Test func compositeMapsTheSectionTheImageShows() throws {
+        let leftHalf = PageRegion.leftHalf.drawingSection
+        // A vertical line at a quarter of the page is in the middle of the left half.
+        let drawing = PageDrawing(strokes: [
+            DrawingStroke(color: .black, points: [RelativePoint(x: 0.25, y: 0.1), RelativePoint(x: 0.25, y: 0.9)]),
+        ])
+        let image = try #require(DrawingRenderer.composite(drawing, onto: try graySlide(), section: leftHalf, pageSize: CGSize(width: 200, height: 100)))
+        let result = try pixels(of: image)
+        #expect(pixel(result, 50, 50) == [0, 0, 0, 255])
+        #expect(pixel(result, 20, 50) == [128, 128, 128, 255])
+    }
+
+    /// The line is 2 pt on the page, so a bigger image gets a proportionally thicker line.
+    @Test func compositeScalesTheLineWithTheImage() throws {
+        let drawing = PageDrawing(strokes: [horizontalLine(atY: 0.5, color: .black)])
+        // A 25-pt page in a 100-px image: 4 px per point, an 8-px line.
+        let image = try #require(DrawingRenderer.composite(drawing, onto: try graySlide(), section: .fullPage, pageSize: CGSize(width: 25, height: 25)))
+        let result = try pixels(of: image)
+        #expect(pixel(result, 50, 47) == [0, 0, 0, 255])
+        #expect(pixel(result, 50, 52) == [0, 0, 0, 255])
+        #expect(pixel(result, 50, 40) == [128, 128, 128, 255])
+    }
+
     // DEF-15: a stroke that cannot be drawn does not stop the following ones.
     @Test func emptyStrokeDoesNotStopLaterStrokes() throws {
         let drawing = PageDrawing(strokes: [

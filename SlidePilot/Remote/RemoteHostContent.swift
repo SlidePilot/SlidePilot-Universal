@@ -13,7 +13,11 @@ extension PresentationSession {
             slideCount: position.pageCount,
             curtain: RemoteCurtain(curtain),
             notesRTF: notes.rtf(forPage: currentPage),
-            contentVersion: contentVersion
+            contentVersion: contentVersion,
+            // Only committed strokes: a stroke in progress is not streamed, the images are
+            // resent once it ends.
+            currentDrawing: drawing.drawings.drawing(onPage: currentPage),
+            nextDrawing: currentPage + 1 < position.pageCount ? drawing.drawings.drawing(onPage: currentPage + 1) : nil
         )
     }
 
@@ -33,8 +37,9 @@ extension PresentationSession {
 /// Renders the slide images a controller asked for from the render cache (PRE-02) and
 /// compresses them, off the main actor.
 enum RemoteSlideImages {
-    /// The current and next slide show the audience's half; the notes half is sent only
-    /// with split notes, otherwise the controller shows the text notes (REM-04, NOTES-02).
+    /// The current and next slide show the audience's half with its drawing; the notes half
+    /// is sent only with split notes, otherwise the controller shows the text notes (REM-04,
+    /// NOTES-02). The notes half has no drawing, like in the presenter (DRAW-01).
     /// `nil` if a slide cannot be rendered, e.g. after the deck got shorter.
     @concurrent
     nonisolated static func render(
@@ -42,10 +47,16 @@ enum RemoteSlideImages {
     ) async -> SlideImages? {
         let box = SlidePilotRendering.PixelSize(width: request.size.width, height: request.size.height)
         do {
-            let current = try await encoded(cache.image(page: request.slideIndex, region: audience, fitting: box))
+            let current = try await encoded(
+                cache.image(page: request.slideIndex, region: audience, fitting: box),
+                drawing: request.currentDrawing, pageSizes: cache.info.pageSizes
+            )
             var next: EncodedImage?
             if let nextIndex = request.nextSlideIndex {
-                next = try await encoded(cache.image(page: nextIndex, region: audience, fitting: box))
+                next = try await encoded(
+                    cache.image(page: nextIndex, region: audience, fitting: box),
+                    drawing: request.nextDrawing, pageSizes: cache.info.pageSizes
+                )
             }
             var notes: EncodedImage?
             if let notesRegion {
@@ -57,12 +68,20 @@ enum RemoteSlideImages {
         }
     }
 
-    private nonisolated static func encoded(_ slide: RenderedSlide) throws -> EncodedImage {
-        EncodedImage(
+    private nonisolated static func encoded(
+        _ slide: RenderedSlide, drawing: PageDrawing? = nil, pageSizes: [CGSize] = []
+    ) throws -> EncodedImage {
+        var image = slide.image
+        if let drawing, pageSizes.indices.contains(slide.pageIndex) {
+            image = DrawingRenderer.composite(
+                drawing, onto: image, section: slide.region.drawingSection, pageSize: pageSizes[slide.pageIndex]
+            ) ?? image
+        }
+        return EncodedImage(
             format: .jpeg,
-            pixelWidth: slide.image.width,
-            pixelHeight: slide.image.height,
-            data: try SlideImageEncoder.jpeg(slide.image)
+            pixelWidth: image.width,
+            pixelHeight: image.height,
+            data: try SlideImageEncoder.jpeg(image)
         )
     }
 }

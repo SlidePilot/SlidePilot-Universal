@@ -32,6 +32,37 @@ public enum DrawingRenderer {
         context.restoreGState()
     }
 
+    /// `slide` with `drawing` on top, for the remote's slide images (REM-04). `section` is the
+    /// part of the page the image shows and `pageSize` the page's size in points: the line is
+    /// 2 pt on the page, like in the exported PDF (DRAW-10), so it keeps its weight relative
+    /// to the slide at any image size. Returns `slide` unchanged for an empty drawing, `nil`
+    /// if no bitmap can be made.
+    public static func composite(
+        _ drawing: PageDrawing, onto slide: CGImage, section: RelativeRect, pageSize: CGSize
+    ) -> CGImage? {
+        guard !drawing.isEmpty else { return slide }
+        let width = slide.width, height = slide.height
+        let sectionWidth = pageSize.width * section.width
+        guard width > 0, height > 0, sectionWidth > 0,
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                  data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                  space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              )
+        else { return nil }
+        let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        context.draw(slide, in: bounds)
+        // `draw(_:in:mapping:)` expects a top-left origin.
+        context.translateBy(x: 0, y: CGFloat(height))
+        context.scaleBy(x: 1, y: -1)
+        draw(
+            drawing, in: context,
+            mapping: CanvasMapping(section: section, canvasWidth: Double(width), canvasHeight: Double(height)),
+            lineWidth: PageDrawing.lineWidth * Double(width) / sectionWidth
+        )
+        return context.makeImage()
+    }
+
     /// The path of one stroke on the canvas, `nil` for a stroke without points. A single
     /// point (a tap) becomes a dot.
     public static func path(of stroke: DrawingStroke, mapping: CanvasMapping) -> CGPath? {
