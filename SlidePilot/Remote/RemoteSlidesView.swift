@@ -154,9 +154,12 @@ private struct RemoteSlideArea: View {
             let spacing = 16.0
             // The current slide gets 60 % of the area when it shares it.
             let share = layout == .current ? 1 : 0.6
+            let sharedLength = { (length: CGFloat) in max((length - (share < 1 ? spacing : 0)) * share, 0) }
+            // Not negative while the area is smaller than the spacing (first layout pass,
+            // sheet animations, tiny windows).
             let currentSize = isWide
-                ? CGSize(width: (proxy.size.width - (share < 1 ? spacing : 0)) * share, height: proxy.size.height)
-                : CGSize(width: proxy.size.width, height: (proxy.size.height - (share < 1 ? spacing : 0)) * share)
+                ? CGSize(width: sharedLength(proxy.size.width), height: proxy.size.height)
+                : CGSize(width: proxy.size.width, height: sharedLength(proxy.size.height))
             let otherSize = isWide
                 ? CGSize(width: proxy.size.width - currentSize.width - spacing, height: proxy.size.height)
                 : CGSize(width: proxy.size.width, height: proxy.size.height - currentSize.height - spacing)
