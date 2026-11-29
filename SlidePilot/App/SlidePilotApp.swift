@@ -163,22 +163,20 @@ struct SlidePilotApp: App {
         }
 
         // The document browser offers remote mode below the app name (REM-07). It opens in
-        // the same window, over the browser.
+        // the same window, over the browser. No pairing alerts here: the launch scene cannot
+        // present them, so pairing requests are only accepted while a document, remote mode
+        // or the Settings sheet (which carries its own alerts) is shown.
         DocumentGroupLaunchScene {
-            // No pairing alerts here: the launch scene cannot present them, so pairing
-            // requests are only accepted while a document, remote mode or the Settings
-            // sheet (which carries its own alerts) is shown.
-            ControlAnotherDeviceButton()
-                .environment(remote)
-                .environment(settings)
-                .environment(pro)
+            // The actions are set through UIKit (LaunchScreenActions): SwiftUI drops a
+            // text-only action and folds two of them into a More menu.
         } overlayAccessoryView: { _ in
             // The trial hint and the Unlock Pro action while Pro is missing (PRO-05).
             LibraryTrialHint()
                 .environment(pro)
                 .background {
-                    // Settings, only with Pro (SET-01), and the browser sheet's grabber (#262).
-                    LaunchSettingsActions()
+                    // Control Another Device… (REM-07), Settings only with Pro (SET-01),
+                    // and the browser sheet's grabber (#262).
+                    LaunchScreenActions()
                         .environment(remote)
                         .environment(settings)
                         .environment(pro)

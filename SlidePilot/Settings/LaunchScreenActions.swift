@@ -3,14 +3,15 @@ import SlidePilotCore
 import SwiftUI
 import UIKit
 
-/// The launch screen's Settings action (SET-01, #262), shown only with Pro. Without Pro the
-/// launch screen already has Unlock Pro and Control Another Device…; a third action would make
-/// the system fold the actions into a More menu.
+/// The launch screen's actions: Control Another Device… (REM-07) and, only with Pro,
+/// Settings (SET-01, #262). Without Pro the launch screen has Unlock Pro and Control Another
+/// Device…; a third action would make the system fold the actions into a More menu.
 ///
-/// SwiftUI's launch scene puts its own action into UIKit's secondary slot, and folds even two
-/// of its actions into the More menu. So with Pro, both slots are set here: Control Another
-/// Device… as the primary action and Settings as the secondary one.
-struct LaunchSettingsActions: View {
+/// SwiftUI's launch scene drops an action without a symbol and folds even two of its actions
+/// into the More menu, so both slots are set here through UIKit: with Pro, Control Another
+/// Device… is the primary action and Settings the secondary one; without Pro, Control Another
+/// Device… is the secondary action below Unlock Pro (LaunchPrimaryAction).
+struct LaunchScreenActions: View {
     @Environment(AppSettings.self) private var settings
     @Environment(RemoteService.self) private var remote
     @Environment(ProStore.self) private var pro
@@ -18,7 +19,7 @@ struct LaunchSettingsActions: View {
 
     var body: some View {
         LaunchActionsInstaller(
-            isShown: pro.status.unlocksEverything,
+            showsSettings: pro.status.unlocksEverything,
             controlAnotherDevice: { [remote, settings, pro] in
                 RemoteControlPresenter.present(remote: remote, settings: settings, pro: pro)
             },
@@ -43,7 +44,7 @@ private enum LaunchSettingsPresenter {
 }
 
 private struct LaunchActionsInstaller: UIViewRepresentable {
-    let isShown: Bool
+    let showsSettings: Bool
     let controlAnotherDevice: () -> Void
     let showSettings: () -> Void
 
@@ -56,16 +57,17 @@ private struct LaunchActionsInstaller: UIViewRepresentable {
     func updateUIView(_ view: InstallerView, context: Context) {
         view.controlAnotherDevice = controlAnotherDevice
         view.showSettings = showSettings
-        view.isShown = isShown
+        view.showsSettings = showsSettings
     }
 
     final class InstallerView: UIView {
         private static let controlIdentifier = UIAction.Identifier("SlidePilot.launchControlAnotherDevice")
         private static let settingsIdentifier = UIAction.Identifier("SlidePilot.launchSettings")
+
         var controlAnotherDevice: () -> Void = {}
         var showSettings: () -> Void = {}
-        var isShown = false {
-            didSet { if isShown != oldValue { install() } }
+        var showsSettings = false {
+            didSet { if showsSettings != oldValue { install() } }
         }
 
         override func didMoveToWindow() {
@@ -86,25 +88,26 @@ private struct LaunchActionsInstaller: UIViewRepresentable {
             while let current = responder, !(current is UIDocumentViewController) { responder = current.next }
             guard let documentController = responder as? UIDocumentViewController else { return }
             let options = documentController.launchOptions
-            if onlyIfMissing {
-                guard isShown, options.secondaryAction?.identifier != Self.settingsIdentifier else { return }
-            }
+            let secondaryIdentifier = showsSettings ? Self.settingsIdentifier : Self.controlIdentifier
+            if onlyIfMissing, options.secondaryAction?.identifier == secondaryIdentifier { return }
             // Captures the closures, not this view, so the actions work even if SwiftUI replaces it.
             let control = UIAction(
                 title: String(localized: "Control Another Device…"),
-                image: UIImage(systemName: "appletvremote.gen4"),
                 identifier: Self.controlIdentifier
             ) { [controlAnotherDevice] _ in controlAnotherDevice() }
-            if isShown {
+            if showsSettings {
                 options.primaryAction = control
                 options.secondaryAction = UIAction(
-                    title: String(localized: "Settings"),
+                    // The launch screen's buttons put no space between symbol and title; an
+                    // en space gives the gear room without changing the button's height.
+                    title: "\u{2002}" + String(localized: "Settings"),
                     image: UIImage(systemName: "gearshape"),
                     identifier: Self.settingsIdentifier
                 ) { [showSettings] _ in showSettings() }
-            } else if options.secondaryAction?.identifier == Self.settingsIdentifier {
-                // Pro was lost: back to Control Another Device… next to Unlock Pro, which
-                // LaunchPrimaryAction puts into the primary slot.
+            } else {
+                // Control Another Device… below Unlock Pro, which LaunchPrimaryAction puts
+                // into the primary slot. After Pro was lost, the primary slot may still hold
+                // our action.
                 if options.primaryAction?.identifier == Self.controlIdentifier {
                     options.primaryAction = nil
                 }

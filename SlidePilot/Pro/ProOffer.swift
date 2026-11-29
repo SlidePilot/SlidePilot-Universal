@@ -419,7 +419,7 @@ private struct LaunchPrimaryAction: UIViewRepresentable {
                 guard isShown, documentController.launchOptions.primaryAction?.identifier != Self.identifier else { return }
             }
             // Only clears the slot if Unlock Pro is in it: with Pro, it holds Control Another
-            // Device… (LaunchSettingsActions).
+            // Device… (LaunchScreenActions).
             guard isShown || documentController.launchOptions.primaryAction?.identifier == Self.identifier else { return }
             // Captures the closure, not this view, so the action works even if SwiftUI replaces it.
             let perform = perform
