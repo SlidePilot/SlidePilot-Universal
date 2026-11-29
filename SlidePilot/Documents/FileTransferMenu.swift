@@ -5,6 +5,10 @@ import SwiftUI
 /// one toolbar menu on iPad and iPhone: the iPad hides its menu bar until it is pulled down,
 /// the iPhone has none (NOTES-06, DRAW-10). One menu keeps the toolbar short and names each
 /// command next to its symbol.
+///
+/// The exports are plain buttons: the share sheet is presented from the presenter
+/// (`exportShareSheet`), because a `ShareLink` in here loses its anchor when the menu sits in
+/// the toolbar's overflow menu (#255).
 struct FileTransferMenu: View {
     // From the environment: focused values do not reach a toolbar menu on iPad.
     @Environment(\.notesFile) private var notesFile
@@ -17,23 +21,18 @@ struct FileTransferMenu: View {
                 .disabled(notesFile == nil)
             Button("Export Notes…", systemImage: "square.and.arrow.up") { notesFile?.exportNotes() }
                 .disabled(notesFile == nil)
-            if let item = drawingsExport?.item {
-                // A share sheet: Save to Files, AirDrop, Mail.
-                ShareLink(item: item, preview: SharePreview(item.fileName)) {
-                    Label("Export Drawings…", systemImage: DrawingsExportCommands.symbol)
-                }
-            }
+            Button("Export Drawings…", systemImage: DrawingsExportCommands.symbol) { drawingsExport?.export() }
+                .disabled(drawingsExport == nil)
             // Notes, drawings and settings in one file (NOTES-11).
             Section {
                 Button("Import SlidePilot File…", systemImage: SlidePilotFileCommands.importSymbol) {
                     slidePilotFile?.importFile()
                 }
                 .disabled(slidePilotFile == nil)
-                if let item = slidePilotFile?.shareItem {
-                    ShareLink(item: item, preview: SharePreview(item.fileName)) {
-                        Label("Export SlidePilot File…", systemImage: SlidePilotFileCommands.exportSymbol)
-                    }
+                Button("Export SlidePilot File…", systemImage: SlidePilotFileCommands.exportSymbol) {
+                    slidePilotFile?.exportFile()
                 }
+                .disabled(slidePilotFile == nil)
             }
         } label: {
             Label("Import and Export", systemImage: "tray.2")

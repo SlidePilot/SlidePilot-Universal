@@ -171,11 +171,12 @@ public final class PointerState {
     }
 
     /// Where the audience sees the pointer: the presenter's, else a remote controller's.
-    /// Nothing while the pointer is hidden, also not the remote's (DEF-14); a finger
-    /// holding the pointer shows only its own location.
+    /// `remote` is where a controller holds the pointer; like a finger on this device it
+    /// points whether or not the pointer is shown (product-owner decision 2026-11-29,
+    /// REM-05). A finger holding the pointer here shows only its own location.
     public func visibleLocation(remote: CGPoint?) -> CGPoint? {
         if isTouchPointing { return presenterLocation }
-        guard isShown else { return nil }
+        // `presenterLocation` is only set while the pointer is shown or a finger holds it.
         return presenterLocation ?? remote.flatMap { Self.isOnSlide($0) ? $0 : nil }
     }
 

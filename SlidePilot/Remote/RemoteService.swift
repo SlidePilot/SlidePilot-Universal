@@ -64,6 +64,19 @@ final class RemoteService {
         let kind: Kind
     }
 
+    /// What the fallback shows while no view shows the alerts.
+    enum FallbackAlert: Identifiable {
+        case pairing(PairingRequest)
+        case problem(Problem)
+
+        var id: UUID {
+            switch self {
+            case .pairing(let request): request.id
+            case .problem(let problem): problem.id
+            }
+        }
+    }
+
     fileprivate typealias SessionToken = UUID
 
     /// What goes to one controller, in order.
@@ -92,10 +105,13 @@ final class RemoteService {
     private var connectedControllers: [SessionToken: PeerIdentity] = [:]
     /// All host sessions, verified or not, by session.
     @ObservationIgnored private var hostSessions: [SessionToken: HostSession] = [:]
-    /// The visible views that show the pairing alerts (`remoteAlerts()`) in the order they
-    /// appeared; the last one shows them. Pairing requests are only accepted while there is one, so a code
-    /// never waits unseen (REM-02).
-    private(set) var alertPresenters: [UUID] = []
+    /// The visible views that show the pairing alerts (`remoteAlerts()`); the one that
+    /// appeared last shows them, and `fallbackAlerts` while there is none. Pairing requests
+    /// are only accepted while one of them can show the code, so it never waits unseen (REM-02).
+    private var alertPresenters = RemoteAlertPresenters<UUID>()
+    /// Shows the alerts in a system alert while no view does: over the document browser
+    /// (iPad, iPhone) and on a Mac without a window. `nil` only where no app runs (tests).
+    @ObservationIgnored var fallbackAlerts: RemoteFallbackAlertPresenter?
     /// Running `browse()` calls; the nearby hosts are kept while there is one.
     @ObservationIgnored private var browsers = 0
     @ObservationIgnored private var listenerTask: Task<Void, Never>?
@@ -162,19 +178,46 @@ final class RemoteService {
 
     /// A view that shows the pairing alerts appeared; it shows them from now on.
     func alertPresenterAppeared(_ id: UUID) {
-        alertPresenters.removeAll { $0 == id }
-        alertPresenters.append(id)
+        alertPresenters.viewAppeared(id)
     }
 
     /// A view that showed the pairing alerts went away.
     func alertPresenterWentAway(_ id: UUID) {
-        alertPresenters.removeAll { $0 == id }
+        alertPresenters.viewWentAway(id)
         // When one view replaces another, the old one may go before the new one appears;
-        // only reject the codes if no view showed up by the next turn.
+        // only reject the codes if nobody can show them by the next turn.
         Task { [weak self] in
-            guard let self, alertPresenters.isEmpty else { return }
+            guard let self, !canShowAlerts else { return }
             rejectPendingHostRequests()
         }
+    }
+
+    /// Whether the view with this ID shows the alerts: only the one that appeared last, so
+    /// a code shows once. Views shown over others (sheets, remote mode) appear after them.
+    func showsAlerts(inView id: UUID) -> Bool {
+        alertPresenters.views.last == id
+    }
+
+    /// The alert the fallback shows: the first pairing code, then a pairing problem, while
+    /// no view shows them.
+    var fallbackAlert: FallbackAlert? {
+        guard alertPresenters.views.isEmpty else { return nil }
+        if let request = pairingRequests.first { return .pairing(request) }
+        return problem.map { .problem($0) }
+    }
+
+    /// The fallback could not show this alert (e.g. the app left the foreground): nobody
+    /// can answer the code, and a problem must not come up later out of context.
+    func dropFallbackAlert(_ alert: FallbackAlert) {
+        switch alert {
+        case .pairing(let request): reject(request)
+        case .problem(let shown): if problem?.id == shown.id { problem = nil }
+        }
+    }
+
+    /// Whether a view or the fallback can show a pairing code now.
+    private var canShowAlerts: Bool {
+        alertPresenters.presenter(fallbackIsAvailable: fallbackAlerts?.canPresent ?? false) != nil
     }
 
     // MARK: - Browsing
@@ -279,7 +322,7 @@ final class RemoteService {
             case .peerIdentified(let identified):
                 peer = identified
             case .pairingCode(let code):
-                guard !alertPresenters.isEmpty, let peer else {
+                guard canShowAlerts, let peer else {
                     await session.rejectPairingCode()
                     continue
                 }
@@ -410,7 +453,7 @@ final class RemoteService {
         }
     }
 
-    /// Once no view shows the alerts, nobody can answer a code any more.
+    /// Once neither a view nor the fallback shows the alerts, nobody can answer a code any more.
     private func rejectPendingHostRequests() {
         for request in pairingRequests where hostSessions[request.session] != nil {
             reject(request)

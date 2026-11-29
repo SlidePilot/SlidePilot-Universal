@@ -33,8 +33,8 @@ final class PresentationSession: Identifiable {
     /// Counts reloads, so the remote knows the slide images changed (REM-04).
     private(set) var contentVersion = 0
     /// Where a remote controller points on the slide, 0…1 with the origin top left; `nil`
-    /// when it does not point (REM-05). The pointer overlay (PTR-01) shows it only while
-    /// the pointer is shown (DEF-14).
+    /// when it does not point (REM-05). The pointer overlay (PTR-01) shows it whether
+    /// or not the pointer is shown.
     var remotePointerLocation: CGPoint?
     /// Black or white cover on the presentation and the color the curtain button shows next
     /// (CUR-01); never persisted (CUR-03).

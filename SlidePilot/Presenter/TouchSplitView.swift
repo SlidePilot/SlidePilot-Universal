@@ -2,16 +2,21 @@
 import SlidePilotCore
 import SwiftUI
 
-/// Two columns with a draggable separator for iPad (LAY-03).
+/// Two columns with a draggable separator for iPad and iPhone (LAY-03).
 ///
 /// Custom UI (ADR 0010): iPadOS has no resizable split view for arbitrary content
 /// (`NavigationSplitView` only offers fixed sidebar widths). The separator is a system
 /// separator line with a grip like the system's drag handles; it works with touch, the
 /// pointer and VoiceOver. In portrait windows and when the columns do not fit side by side,
-/// they stack vertically; the stored separator position stays unchanged.
+/// they stack vertically and the same separator moves the border between the two rows. The
+/// rows have their own stored position, so the side-by-side one stays unchanged (#256).
 struct TouchSplitView<Leading: View, Trailing: View>: View {
+    /// The leading column's share of the width side by side.
     let fraction: Double
-    let onDrag: (Double) -> Void
+    /// The top row's share of the height while stacked.
+    let stackedFraction: Double
+    /// Called with the new fraction and whether it belongs to the stacked rows.
+    let onDrag: (_ fraction: Double, _ stacked: Bool) -> Void
     @ViewBuilder let leading: Leading
     @ViewBuilder let trailing: Trailing
 
@@ -20,15 +25,16 @@ struct TouchSplitView<Leading: View, Trailing: View>: View {
     var body: some View {
         GeometryReader { proxy in
             let width = proxy.size.width
-            if !PresenterSplit.stacksVertically(width: width, height: proxy.size.height, separatorWidth: lineWidth) {
+            let height = proxy.size.height
+            if !PresenterSplit.stacksVertically(width: width, height: height, separatorWidth: lineWidth) {
                 HStack(spacing: 0) {
                     leading
                         .frame(width: PresenterSplit.leadingWidth(fraction: fraction, width: width, separatorWidth: lineWidth))
-                    SplitHandle(lineWidth: lineWidth, fraction: fraction) { leadingWidth in
-                        onDrag(PresenterSplit.fraction(leadingWidth: leadingWidth, width: width, separatorWidth: lineWidth))
+                    SplitHandle(axis: .vertical, lineWidth: lineWidth, fraction: fraction) { leadingWidth in
+                        onDrag(PresenterSplit.fraction(leadingWidth: leadingWidth, width: width, separatorWidth: lineWidth), false)
                     } adjust: { step in
                         let current = PresenterSplit.leadingWidth(fraction: fraction, width: width, separatorWidth: lineWidth)
-                        onDrag(PresenterSplit.fraction(leadingWidth: current + step * width, width: width, separatorWidth: lineWidth))
+                        onDrag(PresenterSplit.fraction(leadingWidth: current + step * width, width: width, separatorWidth: lineWidth), false)
                     }
                     // Above the trailing column, so its touch area wins over the slot.
                     .zIndex(1)
@@ -36,10 +42,21 @@ struct TouchSplitView<Leading: View, Trailing: View>: View {
                         .frame(maxWidth: .infinity)
                 }
             } else {
+                let topHeight = PresenterSplit.topHeight(fraction: stackedFraction, height: height, separatorWidth: lineWidth)
                 VStack(spacing: 0) {
                     leading
-                        .frame(maxHeight: .infinity)
-                    Divider()
+                        .frame(height: topHeight)
+                    // The value is the row's real share, also where the minimum height limits it.
+                    SplitHandle(
+                        axis: .horizontal, lineWidth: lineWidth,
+                        fraction: PresenterSplit.fraction(topHeight: topHeight, height: height, separatorWidth: lineWidth)
+                    ) { topHeight in
+                        onDrag(PresenterSplit.fraction(topHeight: topHeight, height: height, separatorWidth: lineWidth), true)
+                    } adjust: { step in
+                        onDrag(PresenterSplit.fraction(topHeight: topHeight + step * height, height: height, separatorWidth: lineWidth), true)
+                    }
+                    // Above the bottom row, so its touch area wins over the slot.
+                    .zIndex(1)
                     trailing
                         .frame(maxHeight: .infinity)
                 }
@@ -53,34 +70,40 @@ struct TouchSplitView<Leading: View, Trailing: View>: View {
 private struct SplitHandle: View {
     static let space = "TouchSplitView"
 
+    /// The line's direction: vertical between columns, horizontal between stacked rows.
+    let axis: Axis
     let lineWidth: CGFloat
     let fraction: Double
-    /// Called with the new leading width while dragging.
+    /// Called with the new leading width (top height for a horizontal line) while dragging.
     let drag: (Double) -> Void
-    /// Called with ±0.05 (a share of the width) by VoiceOver.
+    /// Called with ±0.05 (a share of the width or height) by VoiceOver.
     let adjust: (Double) -> Void
 
     @State private var isDragging = false
 
+    private var isVertical: Bool { axis == .vertical }
+
     var body: some View {
         Rectangle()
             .fill(.separator)
-            .frame(width: lineWidth)
+            .frame(width: isVertical ? lineWidth : nil, height: isVertical ? nil : lineWidth)
             .overlay {
                 Capsule()
                     .fill(isDragging ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
-                    .frame(width: 6, height: 44)
+                    .frame(width: isVertical ? 6 : 44, height: isVertical ? 44 : 6)
             }
             // A 45 pt touch target around the 1 pt line (iPad minimum 44 pt).
-            .frame(maxHeight: .infinity)
+            .frame(maxWidth: isVertical ? nil : .infinity, maxHeight: isVertical ? .infinity : nil)
             .contentShape(.interaction, Rectangle().inset(by: -22))
+            // The same area for VoiceOver, so the element is not a hairline to find by touch.
+            .contentShape(.accessibility, Rectangle().inset(by: -22))
             .contentShape(.hoverEffect, Capsule().inset(by: -6))
             .hoverEffect(.highlight)
             .gesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .named(Self.space))
                     .onChanged { value in
                         isDragging = true
-                        drag(value.location.x)
+                        drag(isVertical ? value.location.x : value.location.y)
                     }
                     .onEnded { _ in isDragging = false }
             )
