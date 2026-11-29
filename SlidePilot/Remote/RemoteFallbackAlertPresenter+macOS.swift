@@ -21,18 +21,21 @@ extension RemoteFallbackAlertPresenter {
             panel.addButton(withTitle: String(localized: "OK"))
         }
         let modal = ModalAlert(panel: panel)
-        // In its own task: the modal loop must not hold up the caller, which also dismisses.
-        // The dismissal relies on main-actor jobs running inside the modal loop (the main
-        // queue is served in its run loop mode).
-        Task { [weak self] in
-            let response = modal.run()
-            switch (alert, response) {
-            case (_, nil): break
-            case (.pairing(let request), .alertFirstButtonReturn?): remote.confirm(request)
-            case (.pairing(let request), _): remote.reject(request)
-            case (.problem, _): remote.dropFallbackAlert(alert)
+        // Later, so the modal loop does not hold up the caller, which also dismisses. Not
+        // in a task: a modal loop run inside a main-actor job blocks every other main-actor
+        // job until it ends, so the alert could never be taken away (e.g. when the
+        // controller cancels). Run from the run loop, main-actor jobs run inside it.
+        RunLoop.main.perform(inModes: [.default, .modalPanel]) { [weak self] in
+            MainActor.assumeIsolated {
+                let response = modal.run()
+                switch (alert, response) {
+                case (_, nil): break
+                case (.pairing(let request), .alertFirstButtonReturn?): remote.confirm(request)
+                case (.pairing(let request), _): remote.reject(request)
+                case (.problem, _): remote.dropFallbackAlert(alert)
+                }
+                self?.alertEnded(alert.id)
             }
-            self?.alertEnded(alert.id)
         }
         return { modal.dismiss() }
     }
