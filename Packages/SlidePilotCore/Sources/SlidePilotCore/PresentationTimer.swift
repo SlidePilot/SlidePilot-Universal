@@ -20,7 +20,7 @@ public struct PresentationTimer: Sendable, Equatable {
     /// The time the timer counts down from, in whole seconds (TIME-03). Kept while the timer
     /// is off, so Set Timer offers it again (the old app cleared it, DEF-08).
     public private(set) var timerDuration: Int = 0
-    /// Whether the first "next slide" from the keyboard or menu still starts the time (TIME-05).
+    /// Whether the first "next slide" of the presenter (keyboard, menu, swipe, VoiceOver) still starts the time (TIME-05).
     public private(set) var startsOnNextSlide = true
 
     /// Time measured in earlier runs since the last reset.
@@ -75,7 +75,7 @@ public struct PresentationTimer: Sendable, Equatable {
         }
     }
 
-    /// Starts the time on the first "next slide" from the keyboard or menu of a document
+    /// Starts the time on the first "next slide" of the presenter (keyboard, menu, swipe, VoiceOver) of a document
     /// (TIME-05, NAV-09). Later calls do nothing.
     public mutating func nextSlideCommandWasUsed(at now: Date = Date()) {
         guard startsOnNextSlide else { return }
