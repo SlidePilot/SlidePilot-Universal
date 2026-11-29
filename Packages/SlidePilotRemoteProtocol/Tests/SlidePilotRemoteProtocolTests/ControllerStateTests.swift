@@ -144,6 +144,57 @@ struct ControllerStateTests {
         #expect(other.receive(.presentations([deckB, third])).isEmpty)
     }
 
+    /// Connected to a host with only deck A, which was opened by itself and left again.
+    func backInTheListState() -> RemoteControllerState {
+        var state = RemoteControllerState()
+        state.connectionVerified()
+        _ = state.receive(.presentations([deckA]))
+        _ = state.deselect()
+        return state
+    }
+
+    @Test func reconnectKeepsTheListWithTheOnlyPresentation() {
+        var state = backInTheListState()
+        state.connectionVerified()
+        #expect(state.receive(.presentations([deckA])).isEmpty)
+        #expect(state.selection == nil)
+        #expect(state.presentations == [deckA])
+        // Also after a second drop.
+        state.connectionVerified()
+        #expect(state.receive(.presentations([deckA])).isEmpty)
+        #expect(state.selection == nil)
+    }
+
+    @Test func reconnectKeepsTheListWithSeveralPresentations() {
+        var state = selectedState()
+        _ = state.deselect()
+        state.connectionVerified()
+        #expect(state.receive(.presentations([deckA, deckB])).isEmpty)
+        #expect(state.selection == nil)
+    }
+
+    @Test func pickingAgainRestoresTheAutomaticPick() {
+        var state = backInTheListState()
+        state.connectionVerified()
+        _ = state.receive(.presentations([deckA]))
+        _ = state.select(deckA.id)
+        // The open selection is picked again after a drop.
+        state.connectionVerified()
+        #expect(state.receive(.presentations([deckA])) == [.selectPresentation(deckA.id, imageSize: PixelSize(width: 1, height: 1))])
+        // Without it, the only presentation is picked again too.
+        state.connectionVerified()
+        #expect(state.receive(.presentations([deckB])) == [.selectPresentation(deckB.id, imageSize: PixelSize(width: 1, height: 1))])
+    }
+
+    @Test func aNewConnectionPicksTheOnlyPresentationAgain() {
+        // Connecting to a device anew starts with a fresh state.
+        var state = backInTheListState()
+        state = RemoteControllerState()
+        state.connectionVerified()
+        _ = state.receive(.presentations([deckA]))
+        #expect(state.selection == deckA.id)
+    }
+
     @Test func progressCountsTheCurrentSlide() {
         var state = selectedState()
         #expect(state.progress == nil)

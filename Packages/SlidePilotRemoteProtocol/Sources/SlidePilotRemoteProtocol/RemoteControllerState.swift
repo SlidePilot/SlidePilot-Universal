@@ -32,6 +32,9 @@ public struct RemoteControllerState: Sendable, Equatable {
 
     /// The selection to pick again when the host lists it after a reconnect.
     private var preferredSelection: PresentationID?
+    /// The user went back to the list of presentations: a reconnect must not open the only
+    /// presentation again, until the user picks one.
+    private var userChoseList = false
     private var imageSize = PixelSize(width: 1, height: 1)
 
     public init() {}
@@ -69,7 +72,7 @@ public struct RemoteControllerState: Sendable, Equatable {
             if let preferred = preferredSelection, list.contains(where: { $0.id == preferred }) {
                 return select(preferred)
             }
-            if list.count == 1, closedTitle == nil {
+            if list.count == 1, closedTitle == nil, !userChoseList {
                 return select(list[0].id)
             }
             return []
@@ -94,6 +97,7 @@ public struct RemoteControllerState: Sendable, Equatable {
         guard presentations.contains(where: { $0.id == id }) else { return [] }
         selection = id
         preferredSelection = id
+        userChoseList = false
         closedTitle = nil
         status = nil
         images = nil
@@ -101,11 +105,12 @@ public struct RemoteControllerState: Sendable, Equatable {
     }
 
     /// The user went back to the list of presentations. The host keeps sending updates of
-    /// the old selection; they are ignored.
+    /// the old selection; they are ignored. The list also stays after a reconnect.
     public mutating func deselect() -> [ControllerMessage] {
         let pointer: [ControllerMessage] = selection == nil ? [] : [.pointerFinished]
         selection = nil
         preferredSelection = nil
+        userChoseList = true
         status = nil
         images = nil
         return pointer
