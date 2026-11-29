@@ -31,4 +31,6 @@ Turning the setting off again deletes the saved drawings of all PDFs, after aski
 
 **Export Drawings…** (⌥⌘E) creates a copy of the PDF with your drawings on the slides, for example to share them after a lecture. On the Mac it is in the **File** menu and opens a save dialog; on iPad and iPhone it is in the **Import and Export** menu and opens the share sheet (Save to Files, AirDrop, Mail).
 
+A device that [controls the presentation remotely](/features/remote/) shows the drawing too; it updates after each finished stroke, clear or undo.
+
 A [curtain](/features/curtain/) hides the drawing from the audience; the drawing is still there when the curtain goes away.

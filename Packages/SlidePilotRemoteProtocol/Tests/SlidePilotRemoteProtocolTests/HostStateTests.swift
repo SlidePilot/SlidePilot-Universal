@@ -121,6 +121,57 @@ struct HostStateTests {
         #expect(state.update([presentation(deckA, version: 1)]) == [.sendImages(images(deckA, version: 1), to: 1)])
     }
 
+    // MARK: Drawings (REM-04, DRAW-01)
+
+    let stroke = PageDrawing(strokes: [DrawingStroke(color: .black, points: [RelativePoint(x: 0.1, y: 0.1)])])
+
+    @Test func changedDrawingOfTheCurrentOrNextSlideResendsOnlyTheImages() {
+        var state = selectedState()
+        var deck = presentation(deckA)
+        deck.currentDrawing = stroke
+        #expect(state.update([deck]) == [
+            .sendImages(SlideImageRequest(presentationID: deckA, slideIndex: 0, nextSlideIndex: 1, size: size, contentVersion: 0, currentDrawing: stroke), to: 1),
+        ])
+        deck.nextDrawing = stroke
+        #expect(state.update([deck]) == [
+            .sendImages(SlideImageRequest(presentationID: deckA, slideIndex: 0, nextSlideIndex: 1, size: size, contentVersion: 0, currentDrawing: stroke, nextDrawing: stroke), to: 1),
+        ])
+        #expect(state.update([deck]).isEmpty)
+    }
+
+    @Test func clearedDrawingResendsPlainImages() {
+        var state = selectedState()
+        var deck = presentation(deckA)
+        deck.currentDrawing = stroke
+        _ = state.update([deck])
+        #expect(state.update([presentation(deckA)]) == [.sendImages(images(deckA), to: 1)])
+    }
+
+    /// An empty transparent drawing looks like none, so it sends nothing.
+    @Test func emptyDrawingCountsAsNone() {
+        var state = selectedState()
+        let deck = HostedPresentation(
+            id: deckA, title: "Talk", slideIndex: 0, slideCount: 5, curtain: .none, notesRTF: nil,
+            contentVersion: 0, currentDrawing: PageDrawing(), nextDrawing: PageDrawing()
+        )
+        #expect(deck.currentDrawing == nil && deck.nextDrawing == nil)
+        #expect(state.update([deck]).isEmpty)
+    }
+
+    @Test func whiteCanvasWithoutStrokesIsADrawing() {
+        let white = PageDrawing(background: .white)
+        let deck = HostedPresentation(
+            id: deckA, title: "Talk", slideIndex: 0, slideCount: 5, curtain: .none, notesRTF: nil,
+            contentVersion: 0, currentDrawing: white
+        )
+        #expect(deck.currentDrawing == white)
+    }
+
+    @Test func lastSlideSendsNoNextDrawing() {
+        let request = SlideImageRequest(presentationID: deckA, slideIndex: 4, nextSlideIndex: nil, size: size, contentVersion: 0, nextDrawing: stroke)
+        #expect(request.nextDrawing == nil)
+    }
+
     @Test func reloadWithNewSlideCountSendsListStatusAndImages() {
         var state = selectedState()
         #expect(state.update([presentation(deckA, count: 2, version: 1)]) == [
