@@ -188,6 +188,23 @@ struct SlideNavigator: View {
     @FocusState private var isListFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// The scroll to finish with repeats (see the task in `body`).
+    @State private var repeatedScroll: RepeatedScroll?
+
+    private struct RepeatedScroll: Equatable {
+        let page: Int
+        /// Wait until the animated scroll has ended.
+        let afterAnimation: Bool
+        /// Asking for the same page again scrolls again, e.g. when the navigator reopens.
+        let serial: Int
+    }
+
+    private static let scrollAnimationDuration: Duration = .milliseconds(350)
+    /// On the Mac each repeat covers more than half of the remaining way, so twelve are
+    /// enough for several thousand slides. Together they outlast the opening sidebar.
+    private static let scrollRepeats = 12
+    private static let scrollRepeatInterval: Duration = .milliseconds(40)
+
     private var pageCount: Int { session.cache.info.pageCount }
 
     var body: some View {
@@ -229,12 +246,35 @@ struct SlideNavigator: View {
             }
             .onChange(of: session.currentPage, initial: true) { _, page in
                 proxy.scrollTo(page)
+                repeatScroll(to: page, afterAnimation: false)
                 // The old app replaced a half-typed number on every page change.
                 pageNumber = ""
             }
             .onChange(of: highlighted) { _, page in
                 guard let page else { return }
                 withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(page) }
+                repeatScroll(to: page, afterAnimation: !reduceMotion)
+            }
+            // A closed sidebar does not scroll; show the current slide when it opens again.
+            .onChange(of: session.isNavigatorDisplayed) { _, isDisplayed in
+                guard isDisplayed else { return }
+                repeatScroll(to: session.currentPage, afterAnimation: false)
+            }
+            // One scroll is not enough. The Mac's list takes every row it has not laid out
+            // yet for a standard text row, far shorter than a thumbnail, so a scroll to a
+            // distant slide stops short of it; each repeat lays out the rows it reached and
+            // gets closer. On iPad a sidebar that is still opening ignores the scroll. Once
+            // the thumbnail is fully in view, scrolling to it again does nothing.
+            .task(id: repeatedScroll) {
+                guard let scroll = repeatedScroll, session.isNavigatorDisplayed else { return }
+                if scroll.afterAnimation {
+                    try? await Task.sleep(for: Self.scrollAnimationDuration)
+                }
+                for _ in 0..<Self.scrollRepeats {
+                    try? await Task.sleep(for: Self.scrollRepeatInterval)
+                    if Task.isCancelled { return }
+                    proxy.scrollTo(scroll.page)
+                }
             }
         }
         .modifier(PageNumberField(text: $pageNumber, isFocused: $isPageFieldFocused) {
@@ -260,6 +300,14 @@ struct SlideNavigator: View {
         .focusedSceneValue(\.isEditingText, isPageFieldFocused ? true : nil)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Slide Navigator"))
+    }
+
+    private func repeatScroll(to page: Int, afterAnimation: Bool) {
+        repeatedScroll = RepeatedScroll(
+            page: page,
+            afterAnimation: afterAnimation,
+            serial: (repeatedScroll?.serial ?? 0) + 1
+        )
     }
 
     private func choose(_ page: Int) {
