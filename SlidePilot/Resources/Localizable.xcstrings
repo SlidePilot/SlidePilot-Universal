@@ -1738,6 +1738,22 @@
         }
       }
     },
+    "First warning" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erste Warnung"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Premier avertissement"
+          }
+        }
+      }
+    },
     "Font" : {
       "localizations" : {
         "de" : {
@@ -3597,6 +3613,22 @@
       }
     },
     "Second Warning" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zweite Warnung"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deuxième avertissement"
+          }
+        }
+      }
+    },
+    "Second warning" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
