@@ -9,7 +9,11 @@ extension RemoteService {
     /// The service of the running app: its stored instance ID, the device name, the
     /// Keychain trust store, the open documents and the Pro status.
     static func live(settings: AppSettings, registry: SessionRegistry, pro: ProStore) -> RemoteService {
-        RemoteService(settings: settings, identity: liveIdentity(), trustStore: liveTrustStore(), registry: registry, pro: pro)
+        let service = RemoteService(
+            settings: settings, identity: liveIdentity(), trustStore: liveTrustStore(), registry: registry, pro: pro
+        )
+        service.fallbackAlerts = RemoteFallbackAlertPresenter(remote: service)
+        return service
     }
 
     /// Not a secret (it is in the Bonjour TXT record), so user defaults are fine.
