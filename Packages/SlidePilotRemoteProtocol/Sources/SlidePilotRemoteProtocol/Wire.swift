@@ -49,11 +49,34 @@ enum Wire {
         }
     }
 
-    static func payload<Payload: Decodable>(_: Payload.Type, from data: Data) throws(RemoteProtocolError) -> Payload {
+    /// For handshake messages, whose shape never changes: anything undecodable is invalid.
+    static func payload<Payload: Decodable>(_ type: Payload.Type, from data: Data) throws(RemoteProtocolError) -> Payload {
+        guard let payload = try skippablePayload(type, from: data) else { throw .invalidMessage }
+        return payload
+    }
+
+    /// For messages after the handshake: `nil` if the payload holds a value that only a newer
+    /// peer knows (`UnknownWireValue`), so the message is skipped instead of closing the
+    /// connection.
+    static func skippablePayload<Payload: Decodable>(_: Payload.Type, from data: Data) throws(RemoteProtocolError) -> Payload? {
         do {
             return try JSONDecoder().decode(PayloadOnly<Payload>.self, from: data).payload
+        } catch is UnknownWireValue {
+            return nil
         } catch {
             throw .invalidMessage
         }
+    }
+}
+
+/// Thrown while decoding a value that a newer peer added (e.g. a new curtain). JSONDecoder
+/// passes errors from `init(from:)` through unchanged, so `Wire.skippablePayload` can tell it apart
+/// from a malformed message.
+struct UnknownWireValue: Error {
+    /// Decodes an enum that newer protocol revisions may extend with new cases.
+    static func decode<Value: RawRepresentable<String>>(_: Value.Type, from decoder: any Decoder) throws -> Value {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        guard let value = Value(rawValue: raw) else { throw UnknownWireValue() }
+        return value
     }
 }

@@ -50,8 +50,36 @@ struct MessageTests {
             try ControllerMessage.fromWire(Data("not json".utf8))
         }
         #expect(throws: RemoteProtocolError.invalidMessage) {
-            try ControllerMessage.fromWire(Data(#"{"type":"setCurtain","payload":"purple"}"#.utf8))
+            try ControllerMessage.fromWire(Data(#"{"type":"setCurtain","payload":3}"#.utf8))
         }
+        #expect(throws: RemoteProtocolError.invalidMessage) {
+            try ControllerMessage.fromWire(Data(#"{"type":"pointerMoved","payload":{"x":0.5}}"#.utf8))
+        }
+    }
+
+    // MARK: Additions by newer peers (ADR 0017)
+
+    @Test func unknownCurtainCommandIsSkippedNotRejected() throws {
+        #expect(try ControllerMessage.fromWire(Data(#"{"type":"setCurtain","payload":"gray"}"#.utf8)) == nil)
+    }
+
+    @Test func unknownCurtainInStatusReadsAsNoCurtain() throws {
+        let id = Self.presentation.rawValue.uuidString
+        let json = #"{"type":"status","payload":{"presentationID":"\#(id)","slideIndex":2,"slideCount":5,"curtain":"gray"}}"#
+        let expected = PresentationStatus(presentationID: Self.presentation, slideIndex: 2, slideCount: 5, curtain: .none, notesRTF: nil)
+        #expect(try HostMessage.fromWire(Data(json.utf8)) == .status(expected))
+    }
+
+    @Test func slideImagesInUnknownFormatAreSkipped() throws {
+        let id = Self.presentation.rawValue.uuidString
+        let image = #"{"format":"avif","pixelWidth":10,"pixelHeight":10,"data":"AQID"}"#
+        let json = #"{"type":"slideImages","payload":{"presentationID":"\#(id)","slideIndex":0,"current":\#(image)}}"#
+        #expect(try HostMessage.fromWire(Data(json.utf8)) == nil)
+    }
+
+    @Test func unknownFieldsAreIgnored() throws {
+        let json = #"{"type":"pointerMoved","payload":{"x":0.5,"y":0.25,"color":"red"},"priority":1}"#
+        #expect(try ControllerMessage.fromWire(Data(json.utf8)) == .pointerMoved(PointerPosition(x: 0.5, y: 0.25)))
     }
 
     @Test func pointerIsClampedToTheSlide() throws {
