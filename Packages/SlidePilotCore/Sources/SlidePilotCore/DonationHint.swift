@@ -14,8 +14,8 @@ public final class DonationHint {
         public static let alreadyShown = "AlreadyDisplayedDonationAlert"
     }
 
-    /// The page the hint and the menu item open, the same as in the old app.
-    public static let donationURL = URL(string: "https://slidepilotapp.com/donate.html")!
+    /// The page the hint and the menu item open, the same as in the old app but without `.html`.
+    public static let donationURL = URL(string: "https://slidepilotapp.com/donate")!
 
     /// The launch from which on the hint is due.
     public static let dueLaunch = 5

@@ -49,6 +49,6 @@ struct DonationHintTests {
     @Test func usesTheOldKeysAndPage() {
         #expect(DonationHint.Key.launchCount == "AppStartCount")
         #expect(DonationHint.Key.alreadyShown == "AlreadyDisplayedDonationAlert")
-        #expect(DonationHint.donationURL.absoluteString == "https://slidepilotapp.com/donate.html")
+        #expect(DonationHint.donationURL.absoluteString == "https://slidepilotapp.com/donate")
     }
 }
