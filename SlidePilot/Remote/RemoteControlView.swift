@@ -28,20 +28,6 @@ struct RemoteControlCommands: Commands {
         }
     }
 }
-#else
-/// Shows remote mode (REM-07, ADR 0015) in the same window, over the document browser;
-/// Close on the device list goes back.
-struct ControlAnotherDeviceButton: View {
-    @Environment(RemoteService.self) private var remote
-    @Environment(AppSettings.self) private var settings
-    @Environment(ProStore.self) private var pro
-
-    var body: some View {
-        Button("Control Another Device…", systemImage: "appletvremote.gen4") {
-            RemoteControlPresenter.present(remote: remote, settings: settings, pro: pro)
-        }
-    }
-}
 #endif
 
 /// The content of a remote mode window: device list → presentations → slides, in a
