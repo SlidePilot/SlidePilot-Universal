@@ -66,6 +66,8 @@ public actor RemoteSession<Outgoing: RemoteWireMessage, Incoming: RemoteWireMess
     private let trustStore: any TrustStore
     private var hasStarted = false
     private var hasEnded = false
+    /// The local user rejected the pairing code; `run()` reports it instead of a normal end.
+    private var wasRejected = false
 
     public private(set) var peer: PeerIdentity?
     public var isVerified: Bool { connection.isVerified }
@@ -81,12 +83,23 @@ public actor RemoteSession<Outgoing: RemoteWireMessage, Incoming: RemoteWireMess
 
     /// Runs the session until the peer closes it, `close()` is called, an error ends it or
     /// the calling task is cancelled. Call once; the owner closes the socket afterwards.
-    /// Throws `RemoteProtocolError` or the transport's error.
+    /// Throws `RemoteProtocolError` or the transport's error; `pairingRejected` after
+    /// `rejectPairingCode()`, so the owner can tell the user's cancel from a lost connection.
     public func run() async throws {
         guard !hasStarted else { throw RemoteProtocolError.connectionClosed }
         hasStarted = true
         defer { end() }
 
+        do {
+            try await runConnection()
+        } catch {
+            // A failed flush of the rejection still is the user's cancel.
+            guard wasRejected else { throw error }
+        }
+        if wasRejected { throw RemoteProtocolError.pairingRejected }
+    }
+
+    private func runConnection() async throws {
         let transport = transport
         let inputs = inputContinuation
         let writes = writes
@@ -114,6 +127,8 @@ public actor RemoteSession<Outgoing: RemoteWireMessage, Incoming: RemoteWireMess
             }
             defer {
                 // Event consumers see the end right away, before the reader is cancelled.
+                // A rejection while the group tears down must not hide the error that ended it.
+                hasEnded = true
                 eventContinuation.finish()
                 group.cancelAll()
             }
@@ -156,10 +171,11 @@ public actor RemoteSession<Outgoing: RemoteWireMessage, Incoming: RemoteWireMess
     }
 
     /// The local user rejected the code, or this instance does not accept pairing now.
-    /// Ends the session.
+    /// Ends the session; `run()` throws `pairingRejected`.
     public func rejectPairingCode() {
         guard !hasEnded else { return }
         enqueue(connection.rejectPairingCode().bytes)
+        wasRejected = true
         close()
     }
 

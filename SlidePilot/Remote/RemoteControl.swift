@@ -255,8 +255,9 @@ final class RemoteControl {
         await sent
         let error = await result
         guard end == .retry, !wasVerified, !Task.isCancelled, let error else { return end }
-        // The connection the user asked for never got verified (declined, incompatible,
-        // unreachable): tell the user and go back. Later attempts keep trying.
+        // The connection the user asked for never got verified (cancelled, declined,
+        // incompatible, unreachable): tell the user and go back. Later attempts keep trying;
+        // a code the user cancelled always goes back.
         guard isFirstAttempt || hasShownCode else { return .retry }
         remote.reportProblem(error, deviceName: deviceName)
         return .stop
