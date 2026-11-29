@@ -250,6 +250,15 @@ struct AudienceOutputTrialTests {
         #expect(trial.pendingOffer == nil)
     }
 
+    // The 3 minutes are over but the timer has not fired yet: the end offer is still owed.
+    @Test func stopKeepsTheEndOfferWhenTheTimerIsLate() {
+        let trial = trial()
+        trial.start(status: .locked)
+        clock.advance(to: 200)
+        trial.stop(keepingPendingOffer: true)
+        #expect(trial.pendingOffer == .ended)
+    }
+
     @Test func stopKeepsNoOfferThatWasShown() {
         let trial = trial()
         trial.start(status: .locked)

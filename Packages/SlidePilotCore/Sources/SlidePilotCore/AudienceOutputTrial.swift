@@ -115,7 +115,13 @@ public final class AudienceOutputTrial {
     ///   screen the presenter is hidden behind the full-screen presentation and only comes
     ///   back when that closes.
     public func stop(keepingPendingOffer: Bool = false) {
-        keptOffer = keepingPendingOffer ? pendingOffer : nil
+        if keepingPendingOffer {
+            // The timer that ends the trial can be late (e.g. App Nap): ask the clock.
+            coordinator?.refresh()
+            keptOffer = pendingOffer
+        } else {
+            keptOffer = nil
+        }
         runTask?.cancel()
         runTask = nil
         graceTask?.cancel()
