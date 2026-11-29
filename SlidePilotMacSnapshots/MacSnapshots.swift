@@ -88,12 +88,13 @@ struct MacSnapshots {
     }
 
     // PTR-01 to PTR-03: each pointer appearance on the presentation, placed by a remote
-    // controller's location. The presentation ignores the appearance setting, so light only.
+    // controller's location. Show Pointer stays off: a controller holding the pointer
+    // points either way (REM-05). The presentation ignores the appearance setting, so
+    // light only.
     @Test(arguments: PointerAppearance.allCases)
     func pointer(pointerAppearance: PointerAppearance) async throws {
         let document = try PDFFileDocument(data: Fixture.data("plain-slides.pdf"))
         let session = PresentationSession(data: document.data, info: document.info, page: 1, layoutStore: InMemoryPresenterLayoutStore())
-        session.pointer.isShown = true
         session.pointer.appearance = pointerAppearance
         session.remotePointerLocation = CGPoint(x: 0.3, y: 0.4)
         let view = PresentationView(session: session).environment(AppSettings(store: InMemorySettingsStore()))

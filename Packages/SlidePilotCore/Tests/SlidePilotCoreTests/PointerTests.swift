@@ -54,14 +54,27 @@ struct PointerStateTests {
         #expect(pointer.visibleLocation(remote: nil) == nil)
     }
 
-    // DEF-14: the old app showed the remote's pointer even while the pointer was hidden.
-    @Test func remotePointerOnlyWhileShown() {
+    // REM-05 (product-owner decision 2026-11-29): a controller holding the pointer points
+    // whether or not the pointer is shown, like a finger on the device itself.
+    @Test(arguments: [false, true])
+    func remotePointsWhetherOrNotThePointerIsShown(isShown: Bool) {
         let remote = CGPoint(x: 0.3, y: 0.7)
-        let pointer = PointerState()
-        #expect(pointer.visibleLocation(remote: remote) == nil)
-        pointer.isShown = true
+        let pointer = PointerState(isShown: isShown)
         #expect(pointer.visibleLocation(remote: remote) == remote)
         #expect(pointer.visibleLocation(remote: CGPoint(x: 1.2, y: 0.5)) == nil)
+        // The controller finished or left.
+        #expect(pointer.visibleLocation(remote: nil) == nil)
+        #expect(pointer.isShown == isShown)
+    }
+
+    @Test func remoteKeepsPointingWhenTheToggleTurnsOff() {
+        let remote = CGPoint(x: 0.3, y: 0.7)
+        let pointer = PointerState(isShown: true)
+        pointer.presenterMoved(to: CGPoint(x: 200, y: 150), inSlideOfSize: slide)
+        pointer.isShown = false
+        // Hiding forgets the presenter's location; hover no longer moves the pointer.
+        pointer.presenterMoved(to: CGPoint(x: 200, y: 150), inSlideOfSize: slide)
+        #expect(pointer.visibleLocation(remote: remote) == remote)
     }
 
     @Test func presenterWinsOverRemote() {
@@ -110,9 +123,11 @@ struct PointerStateTests {
         pointer.touchMoved(to: CGPoint(x: 200, y: 150), inSlideOfSize: slide)
         pointer.isShown = false
         #expect(pointer.visibleLocation(remote: nil) == CGPoint(x: 0.5, y: 0.5))
-        // The remote's pointer stays hidden while the toggle is off (DEF-14).
+        // A finger held outside the slide still keeps the remote's pointer away.
         pointer.touchMoved(to: CGPoint(x: 500, y: 150), inSlideOfSize: slide)
         #expect(pointer.visibleLocation(remote: CGPoint(x: 0.1, y: 0.1)) == nil)
+        pointer.touchEnded()
+        #expect(pointer.visibleLocation(remote: CGPoint(x: 0.1, y: 0.1)) == CGPoint(x: 0.1, y: 0.1))
     }
 }
 

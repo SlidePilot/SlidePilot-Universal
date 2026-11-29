@@ -16,6 +16,8 @@ When the pointer is turned on (**C** or the **Pointer** menu), it also follows a
 
 A single swipe always changes the slide, so the pointer never gets in the way of your slides.
 
+The same gesture works on a device that [controls the presentation remotely](/features/remote/): the audience sees the pointer while you hold it, whether the pointer is turned on or not.
+
 ## Appearance
 
 Choose the look in the **Pointer** menu or with ⌘1 to ⌘7:
