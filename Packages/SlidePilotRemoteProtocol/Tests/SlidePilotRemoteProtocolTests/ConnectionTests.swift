@@ -334,6 +334,26 @@ struct VerifiedConnectionTests {
         #expect(link.controllerEvents.compactMap(\.message) == [HostMessage.presentationClosed(images.presentationID)])
     }
 
+    @Test func additionsOfANewerPeerLeaveTheConnectionUsable() throws {
+        var link = try verifiedLink()
+        let id = PresentationID()
+        let fromNewerHost = [
+            #"{"type":"laserColor","payload":"red"}"#,
+            #"{"type":"slideImages","payload":{"presentationID":"\#(id.rawValue.uuidString)","slideIndex":0,"current":{"format":"avif","pixelWidth":1,"pixelHeight":1,"data":"AQ=="}}}"#,
+        ]
+        var bytes = Data()
+        for json in fromNewerHost {
+            bytes += try link.host.send(plaintext: Data(json.utf8))
+        }
+        bytes += try link.host.send(.presentationClosed(id))
+        try link.pump(toController: bytes)
+        #expect(link.controllerEvents.compactMap(\.message) == [HostMessage.presentationClosed(id)])
+
+        let fromNewerController = try link.controller.send(plaintext: Data(#"{"type":"setCurtain","payload":"gray"}"#.utf8))
+        try link.pump(toHost: fromNewerController + link.controller.send(.nextSlide))
+        #expect(link.hostEvents.compactMap(\.message) == [ControllerMessage.nextSlide])
+    }
+
     @Test func tamperedFrameIsRejected() throws {
         var link = try verifiedLink()
         var frame = try link.controller.send(.previousSlide)

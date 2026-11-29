@@ -165,9 +165,13 @@ public struct RemoteConnection<Outgoing: RemoteWireMessage, Incoming: RemoteWire
     /// A message too large for one frame throws `frameTooLarge` and leaves the connection
     /// usable, so the app can send a smaller rendition instead.
     public mutating func send(_ message: Outgoing) throws(RemoteProtocolError) -> Data {
+        try send(plaintext: message.wireData())
+    }
+
+    /// Internal so tests can act as a newer peer that sends messages this build cannot encode.
+    mutating func send(plaintext: Data) throws(RemoteProtocolError) -> Data {
         if case .failed = phase { throw .connectionClosed }
         guard case .verified(var channel) = phase else { throw .notVerified }
-        let plaintext = try message.wireData()
         let sealedCount = plaintext.count + SecureChannel.tagByteCount
         guard sealedCount <= FrameDecoder.maximumFrameLength else { throw .frameTooLarge(sealedCount) }
         let framed = try FrameEncoder.frame(try channel.seal(plaintext))

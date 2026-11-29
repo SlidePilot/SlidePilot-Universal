@@ -36,6 +36,11 @@ public struct PresentationSummary: Codable, Sendable, Hashable {
 /// What the presentation display shows instead of the slide.
 public enum RemoteCurtain: String, Codable, Sendable {
     case none, black, white
+
+    /// A curtain added by a newer peer throws `UnknownWireValue` (ADR 0017).
+    public init(from decoder: any Decoder) throws {
+        self = try UnknownWireValue.decode(Self.self, from: decoder)
+    }
 }
 
 /// Meta and notes of the selected presentation (REM-04).
@@ -57,12 +62,37 @@ public struct PresentationStatus: Codable, Sendable, Equatable {
         self.notesRTF = notesRTF
     }
 
+    /// A curtain this version does not know reads as `.none`, so slide changes and notes
+    /// still arrive from a newer host (ADR 0017).
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        presentationID = try container.decode(PresentationID.self, forKey: .presentationID)
+        slideIndex = try container.decode(Int.self, forKey: .slideIndex)
+        slideCount = try container.decode(Int.self, forKey: .slideCount)
+        do {
+            curtain = try container.decode(RemoteCurtain.self, forKey: .curtain)
+        } catch is UnknownWireValue {
+            curtain = .none
+        }
+        notesRTF = try container.decodeIfPresent(Data.self, forKey: .notesRTF)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case presentationID, slideIndex, slideCount, curtain, notesRTF
+    }
+
     /// One-based slide number as shown to the user.
     public var slideNumber: Int { slideIndex + 1 }
 }
 
 public enum ImageFormat: String, Codable, Sendable {
     case jpeg, heic
+
+    /// A format added by a newer peer throws `UnknownWireValue`; the slide images that
+    /// use it are skipped (ADR 0017).
+    public init(from decoder: any Decoder) throws {
+        self = try UnknownWireValue.decode(Self.self, from: decoder)
+    }
 }
 
 /// A compressed slide image. The host sends at least the requested size (PRE-02); the
@@ -183,10 +213,10 @@ public enum HostMessage: RemoteWireMessage, Equatable {
     public static func fromWire(_ data: Data) throws(RemoteProtocolError) -> HostMessage? {
         guard let kind = Kind(rawValue: try Wire.type(of: data)) else { return nil }
         return switch kind {
-        case .presentations: .presentations(try Wire.payload([PresentationSummary].self, from: data))
-        case .status: .status(try Wire.payload(PresentationStatus.self, from: data))
-        case .slideImages: .slideImages(try Wire.payload(SlideImages.self, from: data))
-        case .presentationClosed: .presentationClosed(try Wire.payload(PresentationID.self, from: data))
+        case .presentations: try Wire.skippablePayload([PresentationSummary].self, from: data).map(HostMessage.presentations)
+        case .status: try Wire.skippablePayload(PresentationStatus.self, from: data).map(HostMessage.status)
+        case .slideImages: try Wire.skippablePayload(SlideImages.self, from: data).map(HostMessage.slideImages)
+        case .presentationClosed: try Wire.skippablePayload(PresentationID.self, from: data).map(HostMessage.presentationClosed)
         case .trustRemoved: .trustRemoved
         }
     }
@@ -234,13 +264,13 @@ public enum ControllerMessage: RemoteWireMessage, Equatable {
         guard let kind = Kind(rawValue: try Wire.type(of: data)) else { return nil }
         switch kind {
         case .selectPresentation:
-            let selection = try Wire.payload(Selection.self, from: data)
-            return .selectPresentation(selection.presentationID, imageSize: selection.imageSize)
-        case .setImageSize: return .setImageSize(try Wire.payload(PixelSize.self, from: data))
+            return try Wire.skippablePayload(Selection.self, from: data)
+                .map { .selectPresentation($0.presentationID, imageSize: $0.imageSize) }
+        case .setImageSize: return try Wire.skippablePayload(PixelSize.self, from: data).map(ControllerMessage.setImageSize)
         case .nextSlide: return .nextSlide
         case .previousSlide: return .previousSlide
-        case .setCurtain: return .setCurtain(try Wire.payload(RemoteCurtain.self, from: data))
-        case .pointerMoved: return .pointerMoved(try Wire.payload(PointerPosition.self, from: data))
+        case .setCurtain: return try Wire.skippablePayload(RemoteCurtain.self, from: data).map(ControllerMessage.setCurtain)
+        case .pointerMoved: return try Wire.skippablePayload(PointerPosition.self, from: data).map(ControllerMessage.pointerMoved)
         case .pointerFinished: return .pointerFinished
         }
     }

@@ -1,7 +1,7 @@
 # 0017 – Remote wire format, versioning, pairing and encryption
 
 - Status: Accepted
-- Date: 2026-11-17
+- Date: 2026-11-17 (rules for extending the protocol added 2026-11-29)
 - Refines: [0006](0006-remote-protocol.md), [0015](0015-iphone-and-remote-mode.md)
 
 ## Context
@@ -15,6 +15,14 @@ Network framework TLS with pre-shared keys is only reachable through sparsely do
 **Framing and encoding**: each frame is a 4-byte big-endian length followed by the payload (at most 16 MiB). Messages are Codable and encoded as JSON with a `type` discriminator. Images travel as JPEG or HEIC data (Base64 in JSON). Unknown message types are skipped, so a newer minor revision does not break an older peer.
 
 **Versioning**: both sides send `hello` first, in clear text, with their supported protocol version range, instance ID, device name and role. The highest version both support is used; if the ranges do not overlap, both sides fail with `incompatibleVersion`, which tells the app which side needs an update. The shape of `hello` never changes.
+
+**Extending the protocol**: additions that older peers can ignore keep the protocol version; everything else raises it. A peer of the same version must never close the connection because of an addition:
+- A new message type: older peers skip it.
+- A new field in an existing message: older peers ignore unknown fields. The field must be optional in the newer build, because older peers never send it.
+- A new case of an enum on the wire (`RemoteCurtain`, `ImageFormat`, and any new one decoded with `UnknownWireValue.decode`): older peers skip the message that carries it. Where skipping would lose more than the value, the message decodes it as a safe fallback instead (`status` reads an unknown curtain as no curtain, so slide changes and notes still arrive). A sender uses a new case only where losing it is acceptable; a new image format, for example, goes only to peers whose negotiated version knows it, because otherwise the controller would show no slides.
+- Removing or renaming a field, type or case, or changing what a value means, raises the version (and, if old peers are dropped, the minimum version).
+
+Handshake messages stay strict: anything undecodable there fails the connection.
 
 **Pairing** (numeric comparison with a commitment, as in Bluetooth Secure Simple Pairing):
 1. Controller → host: ephemeral X25519 public key.
