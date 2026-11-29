@@ -140,9 +140,7 @@ private struct RemoteAlertsModifier: ViewModifier {
     @Environment(RemoteService.self) private var remote
     @State private var id = UUID()
 
-    /// Only the view that appeared last shows the alerts, so a code shows once. Views shown
-    /// over others (sheets, remote mode) appear after them.
-    private var showsAlerts: Bool { remote.alertPresenters.last == id }
+    private var showsAlerts: Bool { remote.showsAlerts(inView: id) }
 
     func body(content: Content) -> some View {
         content
@@ -154,7 +152,7 @@ private struct RemoteAlertsModifier: ViewModifier {
                 set: { remote.offer = $0 }
             ))
             .alert(
-                Text("Pair with “\(remote.pairingRequests.first?.deviceName ?? "")”?"),
+                Text(remote.pairingRequests.first?.alertTitle ?? ""),
                 isPresented: Binding(
                     get: { showsAlerts && remote.pairingRequests.first != nil },
                     set: { _ in }
@@ -165,10 +163,10 @@ private struct RemoteAlertsModifier: ViewModifier {
                     .keyboardShortcut(.defaultAction)
                 Button("Cancel", role: .cancel) { remote.reject(request) }
             } message: { request in
-                Text("Code: \(request.formattedCode)\n\nPair only if “\(request.deviceName)” shows the same code.")
+                Text(request.alertMessage)
             }
             .alert(
-                problemTitle,
+                Text(remote.problem?.alertTitle ?? ""),
                 isPresented: Binding(
                     get: { showsAlerts && remote.problem != nil },
                     set: { if !$0 { remote.problem = nil } }
@@ -177,31 +175,7 @@ private struct RemoteAlertsModifier: ViewModifier {
             ) { _ in
                 Button("OK") {}
             } message: { problem in
-                Text(Self.message(for: problem))
+                Text(problem.alertMessage)
             }
-    }
-
-    private var problemTitle: Text {
-        guard let problem = remote.problem else { return Text(verbatim: "") }
-        return switch problem.kind {
-        case .declined: Text("Pairing with “\(problem.deviceName)” Cancelled")
-        case .incompatibleVersion, .unreachable: Text("Can’t Connect to “\(problem.deviceName)”")
-        case .notVerified: Text("Pairing with “\(problem.deviceName)” Failed")
-        }
-    }
-
-    private static func message(for problem: RemoteService.Problem) -> String {
-        switch problem.kind {
-        case .declined:
-            String(localized: "The pairing was cancelled. To pair, try again and confirm the same code on both devices.")
-        case .incompatibleVersion(let peerNeedsUpdate):
-            peerNeedsUpdate
-                ? String(localized: "Update SlidePilot on “\(problem.deviceName)” to the latest version.")
-                : String(localized: "Update SlidePilot on this device to the latest version.")
-        case .notVerified:
-            String(localized: "The devices could not verify each other. Try again.")
-        case .unreachable:
-            String(localized: "Check that both devices are on the same network and SlidePilot is open on “\(problem.deviceName)”.")
-        }
     }
 }

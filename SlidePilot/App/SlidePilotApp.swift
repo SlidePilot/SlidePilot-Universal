@@ -165,8 +165,8 @@ struct SlidePilotApp: App {
         // The document browser offers remote mode below the app name (REM-07). It opens in
         // the same window, over the browser.
         DocumentGroupLaunchScene {
-            // No pairing alerts here: the launch scene cannot present them, so pairing
-            // requests are only accepted while a document or remote mode is shown.
+            // No `remoteAlerts()` here: the launch scene cannot present SwiftUI alerts, so
+            // the remote's fallback shows a pairing code over the browser from UIKit (REM-02).
             ControlAnotherDeviceButton()
                 .environment(remote)
                 .environment(settings)
