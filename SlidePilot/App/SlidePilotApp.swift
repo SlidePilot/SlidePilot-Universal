@@ -166,7 +166,8 @@ struct SlidePilotApp: App {
         // the same window, over the browser.
         DocumentGroupLaunchScene {
             // No pairing alerts here: the launch scene cannot present them, so pairing
-            // requests are only accepted while a document or remote mode is shown.
+            // requests are only accepted while a document, remote mode or the Settings
+            // sheet (which carries its own alerts) is shown.
             ControlAnotherDeviceButton()
                 .environment(remote)
                 .environment(settings)
@@ -175,6 +176,15 @@ struct SlidePilotApp: App {
             // The trial hint and the Unlock Pro action while Pro is missing (PRO-05).
             LibraryTrialHint()
                 .environment(pro)
+                .background {
+                    // Settings, only with Pro (SET-01), and the browser sheet's grabber (#262).
+                    LaunchSettingsActions()
+                        .environment(remote)
+                        .environment(settings)
+                        .environment(pro)
+                        .environment(appDelegate.companions)
+                    LaunchBrowserGrabber()
+                }
         }
 
         #endif

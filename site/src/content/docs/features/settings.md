@@ -2,7 +2,7 @@
 title: Settings
 ---
 
-Open the settings with **SlidePilot ▸ Settings…** (⌘,) on the Mac, or the **Settings** button in the toolbar on iPad and iPhone.
+Open the settings with **SlidePilot ▸ Settings…** (⌘,) on the Mac, or the **Settings** button in the toolbar on iPad and iPhone. With [SlidePilot Pro](/pro/), iPad and iPhone also show **Settings** below the app name in the document browser at launch, so you can change settings before opening a PDF.
 
 | Pane | Settings |
 |---|---|

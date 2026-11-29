@@ -14,7 +14,7 @@ SlidePilot runs on **macOS 26**, **iPadOS 26** and **iOS 26** or later. It is on
 
 ## Getting started
 
-1. Open a PDF: on the Mac with **File ▸ Open…** (⌘O) or by opening it with SlidePilot in the Finder; on iPad and iPhone in the document browser that SlidePilot shows at launch.
+1. Open a PDF: on the Mac with **File ▸ Open…** (⌘O) or by opening it with SlidePilot in the Finder; on iPad and iPhone in the document browser that SlidePilot shows at launch. Drag the browser up by its handle to see more files, and down to make it smaller again.
 2. Connect a second screen, a projector or an AirPlay receiver. SlidePilot shows the presentation there. See [Presenting](/features/presenting/).
 3. Change slides with the arrow keys, a presentation clicker or a swipe. The timer starts with the first slide change.
 

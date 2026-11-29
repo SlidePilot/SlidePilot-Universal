@@ -392,6 +392,7 @@ private struct LaunchPrimaryAction: UIViewRepresentable {
     }
 
     final class InstallerView: UIView {
+        private static let identifier = UIAction.Identifier("SlidePilot.launchUnlockPro")
         var perform: () -> Void = {}
         var isShown = false {
             didSet { if isShown != oldValue { install() } }
@@ -402,16 +403,28 @@ private struct LaunchPrimaryAction: UIViewRepresentable {
             install()
         }
 
-        private func install() {
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            // SwiftUI sets the launch actions again when the size changes (e.g. on rotation).
+            install(onlyIfMissing: true)
+        }
+
+        private func install(onlyIfMissing: Bool = false) {
             guard window != nil else { return }
             // The launch screen belongs to the document view controller up the responder chain.
             var responder = next
             while let current = responder, !(current is UIDocumentViewController) { responder = current.next }
             guard let documentController = responder as? UIDocumentViewController else { return }
+            if onlyIfMissing {
+                guard isShown, documentController.launchOptions.primaryAction?.identifier != Self.identifier else { return }
+            }
+            // Only clears the slot if Unlock Pro is in it: with Pro, it holds Control Another
+            // Device… (LaunchSettingsActions).
+            guard isShown || documentController.launchOptions.primaryAction?.identifier == Self.identifier else { return }
             // Captures the closure, not this view, so the action works even if SwiftUI replaces it.
             let perform = perform
             documentController.launchOptions.primaryAction = isShown
-                ? UIAction(title: String(localized: "Unlock Pro")) { _ in perform() }
+                ? UIAction(title: String(localized: "Unlock Pro"), identifier: Self.identifier) { _ in perform() }
                 : nil
         }
     }
