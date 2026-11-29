@@ -139,8 +139,14 @@ extension View {
 private struct RemoteAlertsModifier: ViewModifier {
     @Environment(RemoteService.self) private var remote
     @State private var id = UUID()
+    @State private var codeIsGone = true
 
     private var showsAlerts: Bool { remote.showsAlerts(inView: id) }
+
+    /// A problem waits for the pairing code to go. SwiftUI drops an alert that becomes
+    /// presented while another one is up or in the update that takes it away, and then only
+    /// shows it when something else updates the window (macOS).
+    private var showsProblems: Bool { codeIsGone && remote.pairingRequests.isEmpty }
 
     func body(content: Content) -> some View {
         content
@@ -168,7 +174,7 @@ private struct RemoteAlertsModifier: ViewModifier {
             .alert(
                 Text(remote.problem?.alertTitle ?? ""),
                 isPresented: Binding(
-                    get: { showsAlerts && remote.problem != nil },
+                    get: { showsAlerts && showsProblems && remote.problem != nil },
                     set: { if !$0 { remote.problem = nil } }
                 ),
                 presenting: remote.problem
@@ -176,6 +182,12 @@ private struct RemoteAlertsModifier: ViewModifier {
                 Button("OK") {}
             } message: { problem in
                 Text(problem.alertMessage)
+            }
+            .task(id: remote.pairingRequests.isEmpty) {
+                // In a later update than the one that takes the code away; `onChange` would
+                // still run in that one.
+                if remote.pairingRequests.isEmpty { await Task.yield() }
+                codeIsGone = remote.pairingRequests.isEmpty
             }
     }
 }
