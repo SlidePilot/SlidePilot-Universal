@@ -182,10 +182,11 @@ private extension View {
     }
 
     /// VoiceOver users without a keyboard swipe up or down on a slide to change slides.
+    /// "Next" counts like the key and may start the time (TIME-05).
     func slideNavigationForVoiceOver(_ session: PresentationSession) -> some View {
         accessibilityAdjustableAction { direction in
             switch direction {
-            case .increment: session.showNextPage()
+            case .increment: session.nextSlideCommand()
             case .decrement: session.showPreviousPage()
             @unknown default: break
             }

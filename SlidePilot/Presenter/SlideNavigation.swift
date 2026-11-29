@@ -27,9 +27,10 @@ struct SlideNavigationMenuItems: View {
 }
 
 extension PresentationSession {
-    /// "Next slide" from the keyboard or the menu, the only entry point that may start the
-    /// timer on the first use (NAV-09, TIME-05). Swipes, VoiceOver, links and the remote
-    /// call `showNextPage()` directly.
+    /// The presenter's own "next slide": keyboard, menu, swipe and VoiceOver's adjustable
+    /// action. The only entry point that may start the timer on the first use (NAV-09,
+    /// TIME-05). Links, the navigator and the remote call `showNextPage()` or `show(page:)`
+    /// directly.
     func nextSlideCommand() {
         // A blocked slide change does not start the timer either (NAV-04).
         guard allowsPageSwitching else { return }
@@ -161,7 +162,8 @@ private struct PresenterNavigation: ViewModifier {
                 let distance = value.translation
                 guard abs(distance.width) > abs(distance.height) else { return }
                 if distance.width < 0 {
-                    session.showNextPage()
+                    // Starts the time like the key: a phone usually has no keyboard (TIME-05).
+                    session.nextSlideCommand()
                 } else {
                     session.showPreviousPage()
                 }
