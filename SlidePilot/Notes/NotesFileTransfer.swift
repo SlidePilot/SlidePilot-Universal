@@ -25,7 +25,8 @@ extension EnvironmentValues {
 
 /// File ▸ Import Notes… (⇧⌘O) and Export Notes… (⇧⌘E), the old Open and Save Notes
 /// (NOTES-06). Notes are saved automatically, so Save became an RTF export; ⌘S is not
-/// used, so a habitual save does not open a save panel.
+/// used, so a habitual save does not open a save panel. The export opens a save panel on
+/// the Mac and the share sheet on iPad and iPhone, also with ⇧⌘E on a hardware keyboard.
 struct NotesFileCommands: Commands {
     var body: some Commands {
         CommandGroup(after: .importExport) {
@@ -55,6 +56,7 @@ extension View {
     }
 }
 
+#if os(macOS)
 /// An RTF notes file for the export panel.
 private struct RTFNotesFile: FileDocument {
     static let readableContentTypes: [UTType] = [.rtf]
@@ -72,6 +74,7 @@ private struct RTFNotesFile: FileDocument {
         FileWrapper(regularFileWithContents: data)
     }
 }
+#endif
 
 private struct NotesFileTransferModifier: ViewModifier {
     let session: PresentationSession
@@ -98,7 +101,12 @@ private struct NotesFileTransferModifier: ViewModifier {
     /// presentation before it calls the completion handler.
     @State private var picking = Picking.notesFile
     @State private var isPicking = false
+    #if os(macOS)
     @State private var exportFile: RTFNotesFile?
+    #else
+    /// The exported notes on their way to the share sheet.
+    @State private var sharedFile: TemporaryShareFile?
+    #endif
     @State private var legacyNotesFile: URL?
     @State private var pendingImport: PendingImport?
     @State private var failure: Failure?
@@ -141,6 +149,7 @@ private struct NotesFileTransferModifier: ViewModifier {
             .fileDialogMessage(dialogMessage)
             #endif
             .fileDialogConfirmationLabel(dialogConfirmationLabel)
+            #if os(macOS)
             .fileExporter(
                 isPresented: $exportFile.isPresented,
                 document: exportFile,
@@ -154,6 +163,9 @@ private struct NotesFileTransferModifier: ViewModifier {
                     )
                 }
             }
+            #else
+            .exportShareSheet($sharedFile)
+            #endif
             // NOTES-08: offer a legacy notes file found next to the PDF once its entry is loaded.
             .task(id: companion.entry?.id) {
                 await loadLegacyNotes()
@@ -337,14 +349,25 @@ private struct NotesFileTransferModifier: ViewModifier {
         session.notes.finishEditing()
         let notes = companion.notes
         let pageCount = pageCount
+        let data: Data
         do {
-            exportFile = RTFNotesFile(data: try await Self.rtf(from: notes, pageCount: pageCount))
+            data = try await Self.rtf(from: notes, pageCount: pageCount)
         } catch {
             failure = Failure(
                 title: "The Notes Couldn’t Be Exported",
                 message: Text("SlidePilot couldn’t convert the notes to RTF.")
             )
+            return
         }
+        #if os(macOS)
+        exportFile = RTFNotesFile(data: data)
+        #else
+        do {
+            sharedFile = try await TemporaryShareFile.writing(data, named: exportName)
+        } catch {
+            failure = Failure(title: "The Notes Couldn’t Be Exported", message: Text(error.localizedDescription))
+        }
+        #endif
     }
 
     @concurrent
@@ -353,8 +376,10 @@ private struct NotesFileTransferModifier: ViewModifier {
     }
 }
 
+#if os(macOS)
 private extension Error {
     var isUserCancellation: Bool {
         (self as? CocoaError)?.code == .userCancelled
     }
 }
+#endif

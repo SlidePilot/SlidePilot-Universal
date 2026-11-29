@@ -1,4 +1,3 @@
-import CoreTransferable
 import SlidePilotCore
 import SwiftUI
 import UniformTypeIdentifiers
@@ -51,25 +50,6 @@ nonisolated struct SlidePilotFileDocument: FileDocument {
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
         guard case .success(let file) = content else { throw CocoaError(.fileWriteUnknown) }
         return FileWrapper(regularFileWithContents: try SlidePilotFileFormat.encode(file))
-    }
-}
-
-/// A `.slidepilot` file for the iPad share sheet (Save to Files, AirDrop, Mail). The data
-/// is read when the user picks a target, so unsaved changes of an open window are included.
-nonisolated struct SlidePilotFileExport: Transferable {
-    let fileName: String
-    let file: @Sendable () async -> SlidePilotFile?
-
-    static var transferRepresentation: some TransferRepresentation {
-        // A file, so Save to Files and AirDrop keep the suggested name.
-        FileRepresentation(exportedContentType: .slidePilotFile) { item in
-            guard let file = await item.file() else { throw CocoaError(.fileWriteUnknown) }
-            let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let url = folder.appending(path: item.fileName, directoryHint: .notDirectory)
-            try SlidePilotFileFormat.encode(file).write(to: url)
-            return SentTransferredFile(url)
-        }
     }
 }
 

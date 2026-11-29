@@ -1,4 +1,3 @@
-import CoreTransferable
 import SlidePilotCore
 import SlidePilotRendering
 import SwiftUI
@@ -6,10 +5,8 @@ import UniformTypeIdentifiers
 
 /// Export Drawings… of the focused presenter window (DRAW-10).
 struct FocusedDrawingsExport {
-    /// Opens the save panel.
+    /// Opens the save panel on the Mac and the share sheet on iPad and iPhone.
     let export: () -> Void
-    /// The same export for the iPad share sheet.
-    let item: DrawingsPDF
 }
 
 extension FocusedValues {
@@ -22,7 +19,8 @@ extension EnvironmentValues {
 }
 
 /// File ▸ Export Drawings… (⌥⌘E), next to Export Notes… (⇧⌘E). The old app used ⇧⌘S,
-/// which is easily mistaken for a save (DRAW-10).
+/// which is easily mistaken for a save (DRAW-10). On iPad and iPhone the menu item and the
+/// shortcut open the share sheet.
 struct DrawingsExportCommands: Commands {
     /// Shows that the drawings are exported, not the plain PDF.
     static let symbol = "pencil.and.scribble"
@@ -52,8 +50,8 @@ extension View {
 }
 
 /// What gets exported: the PDF on screen and the drawings at the moment of the export.
-/// A value, so the export can run off the main actor and in the share sheet.
-nonisolated struct DrawingsPDF: Sendable, Transferable {
+/// A value, so the export can run off the main actor.
+nonisolated struct DrawingsPDF: Sendable {
     let pdf: Data
     let drawings: [Int: PageDrawing]
     /// The part of each page the canvas covers: the audience half with split notes, so a
@@ -64,19 +62,9 @@ nonisolated struct DrawingsPDF: Sendable, Transferable {
     func pdfData() throws -> Data {
         try DrawingsPDFExporter.export(pdf: pdf, drawings: drawings, region: region)
     }
-
-    static var transferRepresentation: some TransferRepresentation {
-        // The share sheet gets a file, so Save to Files and AirDrop keep the suggested name.
-        FileRepresentation(exportedContentType: .pdf) { item in
-            let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let file = folder.appending(path: item.fileName, directoryHint: .notDirectory)
-            try item.pdfData().write(to: file)
-            return SentTransferredFile(file)
-        }
-    }
 }
 
+#if os(macOS)
 /// A finished PDF for the save panel.
 private struct ExportedPDFFile: FileDocument {
     static let readableContentTypes: [UTType] = [.pdf]
@@ -94,12 +82,18 @@ private struct ExportedPDFFile: FileDocument {
         FileWrapper(regularFileWithContents: data)
     }
 }
+#endif
 
 private struct DrawingsExportModifier: ViewModifier {
     let session: PresentationSession
     let fileURL: URL?
 
+    #if os(macOS)
     @State private var exportFile: ExportedPDFFile?
+    #else
+    /// The exported copy on its way to the share sheet.
+    @State private var sharedFile: TemporaryShareFile?
+    #endif
     @State private var failureMessage: String?
     @State private var isExporting = false
 
@@ -109,6 +103,7 @@ private struct DrawingsExportModifier: ViewModifier {
             // only sets state that is gone. A second ⌥⌘E during an export is ignored.
             .focusedSceneValue(\.drawingsExport, drawingsExportCommand)
             .environment(\.drawingsExport, drawingsExportCommand)
+            #if os(macOS)
             .fileExporter(
                 isPresented: Binding(get: { exportFile != nil }, set: { if !$0 { exportFile = nil } }),
                 document: exportFile,
@@ -120,6 +115,9 @@ private struct DrawingsExportModifier: ViewModifier {
                     failureMessage = error.localizedDescription
                 }
             }
+            #else
+            .exportShareSheet($sharedFile)
+            #endif
             .alert(
                 Text("The Drawings Couldn’t Be Exported"),
                 isPresented: Binding(get: { failureMessage != nil }, set: { if !$0 { failureMessage = nil } }),
@@ -132,14 +130,11 @@ private struct DrawingsExportModifier: ViewModifier {
     }
 
     private var drawingsExportCommand: FocusedDrawingsExport {
-        FocusedDrawingsExport(export: { Task { await export() } }, item: drawingsPDF)
+        FocusedDrawingsExport(export: { Task { await export() } })
     }
 
     private var drawingsPDF: DrawingsPDF {
-        // `data` is not observed; reading the reload counter keeps the share item current
-        // after the PDF was recompiled (DOC-08).
-        _ = session.contentVersion
-        return DrawingsPDF(
+        DrawingsPDF(
             pdf: session.data,
             drawings: session.drawing.drawings.pages,
             region: session.audienceRegion,
@@ -154,17 +149,28 @@ private struct DrawingsExportModifier: ViewModifier {
         )
     }
 
-    /// Writes the copy off the main actor, then opens the save panel.
+    /// Writes the copy off the main actor, then opens the save panel or the share sheet.
     private func export() async {
         guard !isExporting else { return }
         isExporting = true
         defer { isExporting = false }
         let item = drawingsPDF
+        let data: Data
         do {
-            exportFile = ExportedPDFFile(data: try await Self.pdfData(of: item))
+            data = try await Self.pdfData(of: item)
         } catch {
             failureMessage = String(localized: "SlidePilot couldn’t add the drawings to a copy of the PDF.")
+            return
         }
+        #if os(macOS)
+        exportFile = ExportedPDFFile(data: data)
+        #else
+        do {
+            sharedFile = try await TemporaryShareFile.writing(data, named: item.fileName)
+        } catch {
+            failureMessage = error.localizedDescription
+        }
+        #endif
     }
 
     @concurrent

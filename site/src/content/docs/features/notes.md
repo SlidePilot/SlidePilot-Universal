@@ -34,7 +34,7 @@ The audience, the next-slide preview, the navigator and remote devices then show
 
 ## Importing and exporting notes
 
-**Import Notes…** (⇧⌘O) and **Export Notes…** (⇧⌘E) read and write an RTF file with one section per slide. On the Mac they are in the **File** menu; on iPad and iPhone in the toolbar's **Import and Export** menu. Importing replaces the notes of every slide, after asking.
+**Import Notes…** (⇧⌘O) and **Export Notes…** (⇧⌘E) read and write an RTF file with one section per slide. On the Mac they are in the **File** menu; on iPad and iPhone in the toolbar's **Import and Export** menu. Importing replaces the notes of every slide, after asking. Exporting opens a save dialog on the Mac. On iPad and iPhone it opens the share sheet, where you can save the file to Files or send it with AirDrop or Mail.
 
 The RTF format is the one older SlidePilot versions used, so notes files from SlidePilot 1 can be imported. On the Mac, SlidePilot also finds such a file by itself when it sits next to the PDF and is named like `<pdf name>-notes.rtf` (also with `_` or a space, and `Notes` or `Notizen`): it asks once for access to the folder, then imports it.
 
