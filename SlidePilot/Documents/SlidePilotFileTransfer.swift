@@ -44,9 +44,8 @@ struct SlidePilotFileImportCheck {
 /// Import and Export SlidePilot File… of the focused presenter window (NOTES-11).
 struct FocusedSlidePilotFile {
     let importFile: () -> Void
+    /// Opens the save panel on the Mac and the share sheet on iPad and iPhone.
     let exportFile: () -> Void
-    /// The same export for the iPad share sheet.
-    let shareItem: SlidePilotFileExport
 }
 
 extension FocusedValues {
@@ -119,7 +118,12 @@ private struct SlidePilotFileTransferModifier: ViewModifier {
     }
 
     @State private var isImporting = false
+    #if os(macOS)
     @State private var exportDocument: SlidePilotFileDocument?
+    #else
+    /// The exported file on its way to the share sheet.
+    @State private var sharedFile: TemporaryShareFile?
+    #endif
     @State private var pendingImport: PendingImport?
     @State private var failure: Failure?
 
@@ -148,6 +152,7 @@ private struct SlidePilotFileTransferModifier: ViewModifier {
                     #endif
                     .fileDialogConfirmationLabel(Text("Import"))
             }
+            #if os(macOS)
             .fileExporter(
                 isPresented: $exportDocument.isPresented,
                 document: exportDocument,
@@ -158,6 +163,9 @@ private struct SlidePilotFileTransferModifier: ViewModifier {
                     failure = Failure(title: "The SlidePilot File Couldn’t Be Exported", message: error.localizedDescription)
                 }
             }
+            #else
+            .exportShareSheet($sharedFile)
+            #endif
             // A `.slidepilot` file opened on its own and applied to this PDF.
             .task(id: RequestTrigger(requestID: session.slidePilotFileRequest?.id, entryID: companion.entry?.id)) {
                 guard companion.entry != nil, let request = session.slidePilotFileRequest else { return }
@@ -191,8 +199,7 @@ private struct SlidePilotFileTransferModifier: ViewModifier {
     private var slidePilotFileCommands: FocusedSlidePilotFile? {
         companion.entry != nil && !session.drawing.isActive ? FocusedSlidePilotFile(
             importFile: { isImporting = true },
-            exportFile: export,
-            shareItem: shareItem
+            exportFile: export
         ) : nil
     }
 
@@ -205,17 +212,29 @@ private struct SlidePilotFileTransferModifier: ViewModifier {
     private func export() {
         session.notes.finishEditing()
         guard let file = companion.exportFile() else { return }
+        #if os(macOS)
         exportDocument = SlidePilotFileDocument(file: file)
-    }
-
-    private var shareItem: SlidePilotFileExport {
-        SlidePilotFileExport(fileName: exportName) { [session] in
-            await MainActor.run {
-                session.notes.finishEditing()
-                return session.companion.exportFile()
+        #else
+        let name = exportName
+        // A short task on the main actor; a result after the window closed sets state that
+        // is gone.
+        Task {
+            do {
+                sharedFile = try await Self.shareFile(file, named: name)
+            } catch {
+                failure = Failure(title: "The SlidePilot File Couldn’t Be Exported", message: error.localizedDescription)
             }
         }
+        #endif
     }
+
+    #if os(iOS)
+    /// Encodes and writes off the main actor.
+    @concurrent
+    private static func shareFile(_ file: SlidePilotFile, named name: String) async throws -> TemporaryShareFile {
+        try TemporaryShareFile.write(SlidePilotFileFormat.encode(file), named: name)
+    }
+    #endif
 
     // MARK: - Import
 
