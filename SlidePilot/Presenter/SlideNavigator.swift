@@ -84,8 +84,6 @@ struct SlideNavigatorSplitView<Detail: View, SlidesChrome: ViewModifier, Chrome:
             // No bar of its own: the document scene puts its back button into every bar,
             // and in the sheet that button only closes the sheet. Swipe down closes it.
             SlideNavigator(session: session, closesOnSelection: true)
-                // The thumbnails sit on the sheet, not on an inset card.
-                .listStyle(.plain)
                 .padding(.top)
                 // A sheet is its own presentation: the presenter's keys don't reach it, so
                 // Esc and the clicker keys are handled here too (LAY-06, NAV-01).
@@ -181,59 +179,58 @@ struct NavigatorMenuItems: View {
 struct SlideNavigator: View {
     let session: PresentationSession
     /// In the compact sheet the navigator covers the slides, so choosing one closes it.
+    /// Also tells the sheet from the sidebar for the row insets.
     let closesOnSelection: Bool
 
     @State private var pageNumber = ""
     @FocusState private var isPageFieldFocused: Bool
-    @FocusState private var isListFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// The scroll to finish with repeats (see the task in `body`).
-    @State private var repeatedScroll: RepeatedScroll?
-
-    private struct RepeatedScroll: Equatable {
-        let page: Int
-        /// Wait until the animated scroll has ended.
-        let afterAnimation: Bool
-        /// Asking for the same page again scrolls again, e.g. when the navigator reopens.
-        let serial: Int
-    }
-
-    private static let scrollAnimationDuration: Duration = .milliseconds(350)
-    /// On the Mac each repeat covers more than half of the remaining way, so twelve are
-    /// enough for several thousand slides. Together they outlast the opening sidebar.
-    private static let scrollRepeats = 12
-    private static let scrollRepeatInterval: Duration = .milliseconds(40)
-
     private var pageCount: Int { session.cache.info.pageCount }
+
+    /// The space around a row: what the system's sidebar list (Mac, iPad) and plain list
+    /// (sheet) give their rows, so the thumbnails look as they would in a `List`.
+    private var rowInsets: EdgeInsets {
+        #if os(macOS)
+        EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16)
+        #else
+        closesOnSelection
+            ? EdgeInsets(top: 15, leading: 16, bottom: 15, trailing: 16)
+            : EdgeInsets(top: 11, leading: 32, bottom: 11, trailing: 32)
+        #endif
+    }
 
     var body: some View {
         let highlighted = NavigatorPageField.page(for: pageNumber, pageCount: pageCount)
         ScrollViewReader { proxy in
-            // No list selection: its highlight has a fixed corner radius that looks odd around
-            // small thumbnails. The current slide gets a frame around its thumbnail instead,
-            // and the arrow keys reach the presenter, which changes the slide.
-            List {
-                ForEach(0..<pageCount, id: \.self) { page in
-                    Button {
-                        choose(page)
-                    } label: {
-                        ThumbnailRow(
-                            cache: session.cache,
-                            drawings: session.drawing.drawings,
-                            region: session.audienceRegion,
-                            page: page,
-                            pageCount: pageCount,
-                            isCurrent: page == session.currentPage,
-                            isHighlighted: page == highlighted && page != session.currentPage
-                        )
+            // A lazy stack, not a `List`: a list guesses the height of rows it has not laid
+            // out yet (on the Mac far too low for thumbnails), so a scroll to a distant slide
+            // stops short of it. The stack takes the height from the rows it has laid out, and
+            // one scroll lands on the slide. No selection either: the current slide has a
+            // frame around its thumbnail, and the arrow keys reach the presenter, which
+            // changes the slide.
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(0..<pageCount, id: \.self) { page in
+                        Button {
+                            choose(page)
+                        } label: {
+                            ThumbnailRow(
+                                cache: session.cache,
+                                drawings: session.drawing.drawings,
+                                region: session.audienceRegion,
+                                page: page,
+                                pageCount: pageCount,
+                                isCurrent: page == session.currentPage,
+                                isHighlighted: page == highlighted && page != session.currentPage
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .padding(rowInsets)
                     }
-                    .buttonStyle(.plain)
-                    .listRowSeparator(.hidden)
                 }
             }
-            .focused($isListFocused)
-            // Typing a letter or digit in the list moves it to the page field, like the old app.
+            // Typing a letter or digit in the thumbnails moves it to the page field, like the old app.
             .onKeyPress(phases: .down) { press in
                 guard press.modifiers.subtracting(.shift).isEmpty,
                       let character = press.characters.first,
@@ -246,35 +243,17 @@ struct SlideNavigator: View {
             }
             .onChange(of: session.currentPage, initial: true) { _, page in
                 proxy.scrollTo(page)
-                repeatScroll(to: page, afterAnimation: false)
                 // The old app replaced a half-typed number on every page change.
                 pageNumber = ""
             }
             .onChange(of: highlighted) { _, page in
                 guard let page else { return }
                 withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(page) }
-                repeatScroll(to: page, afterAnimation: !reduceMotion)
             }
             // A closed sidebar does not scroll; show the current slide when it opens again.
             .onChange(of: session.isNavigatorDisplayed) { _, isDisplayed in
                 guard isDisplayed else { return }
-                repeatScroll(to: session.currentPage, afterAnimation: false)
-            }
-            // One scroll is not enough. The Mac's list takes every row it has not laid out
-            // yet for a standard text row, far shorter than a thumbnail, so a scroll to a
-            // distant slide stops short of it; each repeat lays out the rows it reached and
-            // gets closer. On iPad a sidebar that is still opening ignores the scroll. Once
-            // the thumbnail is fully in view, scrolling to it again does nothing.
-            .task(id: repeatedScroll) {
-                guard let scroll = repeatedScroll, session.isNavigatorDisplayed else { return }
-                if scroll.afterAnimation {
-                    try? await Task.sleep(for: Self.scrollAnimationDuration)
-                }
-                for _ in 0..<Self.scrollRepeats {
-                    try? await Task.sleep(for: Self.scrollRepeatInterval)
-                    if Task.isCancelled { return }
-                    proxy.scrollTo(scroll.page)
-                }
+                proxy.scrollTo(session.currentPage)
             }
         }
         .modifier(PageNumberField(text: $pageNumber, isFocused: $isPageFieldFocused) {
@@ -302,14 +281,6 @@ struct SlideNavigator: View {
         .accessibilityLabel(Text("Slide Navigator"))
     }
 
-    private func repeatScroll(to page: Int, afterAnimation: Bool) {
-        repeatedScroll = RepeatedScroll(
-            page: page,
-            afterAnimation: afterAnimation,
-            serial: (repeatedScroll?.serial ?? 0) + 1
-        )
-    }
-
     private func choose(_ page: Int) {
         session.showPage(page)
         if closesOnSelection {
@@ -328,7 +299,7 @@ private struct PageNumberField: ViewModifier {
     let onEscape: () -> Void
 
     func body(content: Content) -> some View {
-        // Above the list, not over it: the thumbnails never scroll under the field.
+        // Above the thumbnails, not over them: the thumbnails never scroll under the field.
         VStack(spacing: 0) {
             // A capsule of Liquid Glass like the system's search fields in bars; a search
             // field itself is not used (see above).
@@ -399,7 +370,9 @@ private struct ThumbnailRow: View {
         .padding(.vertical, 2)
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Slide \(page + 1)"))
+        // With the total: the lazy stack only holds the rows near the visible ones, so
+        // VoiceOver cannot count them.
+        .accessibilityLabel(Text("Slide \(page + 1) of \(pageCount)"))
         // The slide on screen, or the page typed in the page field that Return shows.
         .accessibilityAddTraits(isCurrent || isHighlighted ? .isSelected : [])
     }
