@@ -4028,22 +4028,6 @@
         }
       }
     },
-    "Slide %lld" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Folie %lld"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diapositive %lld"
-          }
-        }
-      }
-    },
     "Slide %lld of %lld" : {
       "localizations" : {
         "de" : {
