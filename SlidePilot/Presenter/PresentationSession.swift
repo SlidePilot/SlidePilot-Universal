@@ -151,6 +151,14 @@ final class PresentationSession: Identifiable {
     /// The page labels of the current deck (NAV-10).
     var pageLabels: PageLabels? { frameModel.labels(pageCount: position.pageCount) }
 
+    /// The slide numbers of the current deck; `nil` if pages are counted (NAV-10).
+    var slideNumbers: SlideNumbers? { frameModel.numbers(pageCount: position.pageCount) }
+
+    /// The number of the current slide (LAY-10, NAV-10).
+    var slideCounter: SlideCounter {
+        SlideCounter(page: currentPage, pageCount: position.pageCount, numbers: slideNumbers)
+    }
+
     /// Goes to the first build step of the next frame; nothing happens on the last frame.
     /// Counts for Go Back like any jump (NAV-03).
     func showNextFrame() {

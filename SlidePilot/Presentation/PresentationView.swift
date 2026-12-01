@@ -24,7 +24,8 @@ struct PresentationView: View {
                 role: .presentation,
                 pageLinkAction: session.showPage,
                 crossfades: SlideCrossfade.isActive(setting: settings.crossfadesSlides, reduceMotion: reduceMotion),
-                zoom: session.zoom.current
+                zoom: session.zoom.current,
+                numbers: session.slideNumbers
             )
             // Read-only and live while it is drawn (DRAW-01).
             .drawingOverlay(session.drawing.drawings, page: session.currentPage, region: session.audienceRegion, zoom: session.zoom.current, isOutlined: false)

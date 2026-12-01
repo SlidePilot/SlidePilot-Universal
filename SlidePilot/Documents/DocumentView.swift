@@ -136,7 +136,7 @@ private struct PresenterChrome: ViewModifier {
             // The "." key for the black curtain (CUR-01).
             .blackCurtainKey(session)
             // "Slide 7 of 18" under the Mac window title (LAY-10).
-            .presenterWindowSubtitle(session.position)
+            .presenterWindowSubtitle(session.slideCounter)
             #if os(iOS)
             // The tips above the slides (#82, PTR-01).
             .externalDisplayHint()

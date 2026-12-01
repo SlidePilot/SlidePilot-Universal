@@ -12,9 +12,14 @@ final class FrameModel {
     /// `nil` until detection finished. The last result stays until a recompiled PDF is
     /// analyzed, so frames do not fall apart for a moment on every reload (DOC-08).
     private(set) var analysis: DeckAnalysis?
+    /// Follows `analysis`; built once, as every thumbnail reads it.
+    private var numbers: SlideNumbers?
 
     func show(_ analysis: DeckAnalysis?) {
         self.analysis = analysis
+        numbers = analysis.flatMap { analysis in
+            analysis.labels.map { SlideNumbers(frames: analysis.frames, labels: $0) }
+        }
     }
 
     /// The frames of a deck with `pageCount` pages. A result for another deck length is not used.
@@ -25,10 +30,15 @@ final class FrameModel {
         return analysis.frames
     }
 
-    /// The page labels, if they tell more than the page numbers.
+    /// The page labels, if they tell more than the page numbers. Without grouping, pages count.
     func labels(pageCount: Int) -> PageLabels? {
-        guard let analysis, analysis.frames.pageCount == pageCount else { return nil }
+        guard groupsBuildSteps, let analysis, analysis.frames.pageCount == pageCount else { return nil }
         return analysis.labels
+    }
+
+    /// The slide numbers; `nil` if page numbers are shown.
+    func numbers(pageCount: Int) -> SlideNumbers? {
+        labels(pageCount: pageCount) == nil ? nil : numbers
     }
 }
 
@@ -104,7 +114,7 @@ struct FrameMenuItems: View {
         // Several frames in a row without opening the toolbar menu again.
         .menuActionDismissBehavior(assignsShortcuts ? .automatic : .disabled)
         #endif
-        Toggle("Group Build Steps", isOn: groupsBuildSteps)
+        Toggle(isOn: groupsBuildSteps) { label("Group Build Steps", "square.stack") }
             .disabled(session == nil)
     }
 

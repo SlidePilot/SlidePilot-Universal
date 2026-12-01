@@ -29,7 +29,7 @@ struct PresenterSlotTitleTests {
     @Test func counterFollowsAShorterReload() {
         var position = DeckPosition(page: 9, pageCount: 10)
         position.changePageCount(to: 5)
-        #expect(SlideCounter(position) == SlideCounter(number: 5, count: 5))
+        #expect(SlideCounter(page: position.page, pageCount: position.pageCount) == SlideCounter(number: 5, count: 5))
         #expect(PresenterSlotTitle(slot: .next, position: position) == .endOfPresentation)
     }
 }

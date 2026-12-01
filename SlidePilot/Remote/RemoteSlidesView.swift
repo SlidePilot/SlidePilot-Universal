@@ -21,7 +21,7 @@ struct RemoteSlidesView: View {
                 ProgressView(value: progress) {
                     EmptyView()
                 } currentValueLabel: {
-                    Text("Slide \(status.slideNumber) of \(status.slideCount)")
+                    status.displayedCounter.slideText
                 }
                 .padding([.horizontal, .top])
             }
@@ -248,7 +248,7 @@ private struct RemoteCurrentSlide: View {
 
     private var slideValue: Text {
         guard let status = control.state.status else { return Text(verbatim: "") }
-        return Text("Slide \(status.slideNumber) of \(status.slideCount)")
+        return status.displayedCounter.slideText
     }
 
     @ViewBuilder private var curtainOverlay: some View {
