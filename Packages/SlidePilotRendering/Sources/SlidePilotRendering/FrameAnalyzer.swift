@@ -22,9 +22,15 @@ public enum FrameAnalyzer {
     /// read or the task was cancelled.
     @concurrent
     public static func analyze(_ data: Data, notesPosition: NotesPosition) async -> DeckAnalysis? {
+        analyze(data, notesPosition: notesPosition, readsLinks: true)
+    }
+
+    /// `readsLinks` is off only in tests, for a deck without navigation symbols: PDFKit cannot
+    /// write one without links, as it drops the page labels on macOS 26.
+    static func analyze(_ data: Data, notesPosition: NotesPosition, readsLinks: Bool) -> DeckAnalysis? {
         guard let document = PDFDocument(data: data), !document.isLocked, document.pageCount > 0 else { return nil }
         let labels = hasPageLabels(document) ? (0..<document.pageCount).map { document.page(at: $0)?.label } : nil
-        let linkTargets = document.documentRef.map(PDFLinkTargets.init)
+        let linkTargets = readsLinks ? document.documentRef.map(PDFLinkTargets.init) : nil
         var pages: [FramePage] = []
         for index in 0..<document.pageCount {
             if Task.isCancelled { return nil }

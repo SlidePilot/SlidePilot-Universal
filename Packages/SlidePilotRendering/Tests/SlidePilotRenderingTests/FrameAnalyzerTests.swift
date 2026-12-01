@@ -56,15 +56,10 @@ private func starts(of frames: DeckFrames) -> [Int] {
     }
 
     // Without navigation symbols the labels and the text have to tell.
-    @Test func labelsAndText() async throws {
-        let document = try #require(PDFDocument(data: fixtureData("overlays.pdf")))
-        for index in 0..<document.pageCount {
-            let page = try #require(document.page(at: index))
-            page.annotations.forEach(page.removeAnnotation)
-        }
-        // Writing the PDF keeps its labels.
-        let data = try #require(document.dataRepresentation())
-        let analysis = try #require(await FrameAnalyzer.analyze(data, notesPosition: .none))
+    @Test func labelsAndText() throws {
+        let analysis = try #require(
+            FrameAnalyzer.analyze(fixtureData("overlays.pdf"), notesPosition: .none, readsLinks: false)
+        )
         #expect(analysis.labels != nil)
         #expect(starts(of: analysis.frames) == overlayStarts)
     }
