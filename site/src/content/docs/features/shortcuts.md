@@ -13,6 +13,7 @@ The single-letter shortcuts work while you are not typing notes. On iPad and iPh
 | ⌃⌘→ / ⌃⌘← | Next / previous slide, also while typing notes |
 | ⌃G | Go back to the previously viewed slide |
 | O | Show the slide navigator (Esc closes it) |
+| G | Show the slide overview (arrow keys select, Return shows the slide, Esc closes it) |
 | ⌥⌘P | Start Presentation (Mac) |
 
 ## Curtain and pointer

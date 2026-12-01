@@ -52,6 +52,8 @@ struct DocumentView: View {
             // The Mac has the Settings window instead (SET-01).
             .settingsSheet()
             #endif
+            // The slide overview's menu command and compact sheet (LAY-11).
+            .slideOverviewPresentation(session)
             // Done and the drawing tools stay in a compact bar (#152).
             .presenterToolbarFocus(session)
             .shrinksOnMemoryWarning(session)
@@ -92,6 +94,7 @@ struct DocumentView: View {
             // Slide change with keys, menu, toolbar and swipes (NAV-01 to NAV-03).
             .slideNavigationKeys(session)
             .navigatorEscapeKey(session)
+            .slideOverviewKeys(session)
             .drawingEscapeKey(session)
             // The "." key must wrap the view that holds the keyboard (CUR-01).
             .blackCurtainKey(session)

@@ -193,6 +193,19 @@ extension MacSnapshots {
         try await WindowSnapshot.record(window, name: "navigator-list-\(appearance.rawValue)")
     }
 
+    // LAY-11: the slide overview over the presenter's slots, with slide 3 selected.
+    @Test(arguments: WindowSnapshot.Appearance.allCases)
+    func slideOverview(appearance: WindowSnapshot.Appearance) async throws {
+        let document = try PDFFileDocument(data: Fixture.data("plain-slides.pdf"))
+        let session = PresentationSession(data: document.data, info: document.info, page: 2, layoutStore: InMemoryPresenterLayoutStore())
+        session.isOverviewDisplayed = true
+        let view = PresenterLayoutView(session: session).snapshotScene()
+        let window = WindowSnapshot.makeWindow(view, size: CGSize(width: 1000, height: 650), appearance: appearance)
+        defer { window.close() }
+        try await Task.sleep(for: .seconds(2))
+        try await WindowSnapshot.record(window, name: "slide-overview-\(appearance.rawValue)")
+    }
+
     // NAV-07: slide 2 of media.pdf with its video in the system player, and the same slide
     // without the video file (the presenter says so over the PDF's poster).
     @Test(arguments: WindowSnapshot.Appearance.allCases)

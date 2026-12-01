@@ -36,6 +36,15 @@ The navigator is a sidebar with all slides. Open it with **O**, the **Show Navig
 - To jump to a slide by number, type the number and press Return. On iPad and iPhone, type it into the page field above the slides.
 - On the Mac and iPad, drag the edge of the sidebar to make it wider. On iPhone and in narrow iPad windows, the navigator opens as a sheet and closes when you choose a slide.
 
+## Slide overview
+
+The overview shows all slides as a grid of large thumbnails, for example to find a slide when someone asks a question. Your audience doesn't see it. Open it with **G**, the **Slide Overview** button in the toolbar (on iPhone and in narrow iPad windows in the toolbar's **More** menu), or **Moderator ▸ Slide Overview**.
+
+- Click or tap a slide to show it, or select it with the arrow keys and press Return. The overview then closes.
+- Esc or the same button closes the overview without changing the slide. On iPhone and in narrow iPad windows, swipe it down.
+- While the overview is open, Page Up, Page Down, remote devices and the presentation window still change slides.
+- The overview isn't available while you draw.
+
 ## Layout settings
 
 **Settings ▸ Layout** applies to all PDFs:

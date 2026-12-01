@@ -162,6 +162,7 @@ struct NavigatorMenuItems: View {
             .plainKeyShortcut("o")
             // Layout changes are locked in draw mode (DRAW-05).
             .disabled(session == nil || session?.drawing.isActive == true)
+        SlideOverviewMenuItem()
     }
 
     private var isOn: Binding<Bool> {
@@ -379,7 +380,7 @@ private struct ThumbnailRow: View {
 }
 
 /// A slide image from the render cache's thumbnail store (PRE-02). Links are not active.
-private struct SlideThumbnail: View {
+struct SlideThumbnail: View {
     let cache: RenderCache
     let page: Int
     let region: PageRegion

@@ -3788,6 +3788,22 @@
         }
       }
     },
+    "Show all slides as a grid" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Folien als Raster anzeigen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher toutes les diapositives dans une grille"
+          }
+        }
+      }
+    },
     "Show Current Slide" : {
       "localizations" : {
         "de" : {
@@ -4056,6 +4072,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Navigateur de diapositives"
+          }
+        }
+      }
+    },
+    "Slide Overview" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folienübersicht"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vue d’ensemble des diapositives"
           }
         }
       }
