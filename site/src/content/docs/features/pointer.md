@@ -14,7 +14,7 @@ Turn the pointer on with **C**, or with the **Pointer** menu in the toolbar. The
 
 When the pointer is turned on (**C** or the **Pointer** menu), it also follows a trackpad, a mouse or a hovering Apple Pencil.
 
-A single swipe always changes the slide, so the pointer never gets in the way of your slides.
+A single swipe always changes the slide, so the pointer never gets in the way of your slides. Only while the slide is [zoomed](/features/presenting/#zooming-into-a-slide), a drag on it moves the visible part.
 
 The same gesture works on a device that [controls the presentation remotely](/features/remote/): the audience sees the pointer while you hold it, whether the pointer is turned on or not.
 

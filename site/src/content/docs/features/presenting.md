@@ -47,6 +47,24 @@ Links in the PDF work on the current slide, the next-slide preview and the prese
 
 On iPad and iPhone, tap a link to follow it. A tap on a link waits a moment, in case you start the double tap that shows the [pointer](/features/pointer/).
 
+## Zooming into a slide
+
+Magnify a detail of the current slide up to 500 %. You and the audience see the same part, and the [pointer](/features/pointer/), links, videos and [drawings](/features/drawing/) stay in place. Nothing needs to be switched on first:
+
+| | Zoom | Move the visible part |
+|---|---|---|
+| Touch | Pinch on the current slide | Drag with one finger |
+| Trackpad | Pinch; on the Mac also double-tap with two fingers | Scroll with two fingers |
+| Mouse | ⌥ and the scroll wheel | Scroll wheel, or drag |
+| Keyboard | ⌘+ and ⌘- | ⌥⌘ and the arrow keys |
+
+While the slide is zoomed, the corner of the current slide shows the magnification. Click or tap it to see the whole slide again (⌘0), or hold it for more commands. The **Presentation** menu has them too.
+
+- Going to another slide always shows it whole.
+- While zoomed, dragging on the current slide moves it. Swipe anywhere else, such as on the next slide or the notes, to change slides.
+- In draw mode a drag draws: move the slide with a pinch, by scrolling or with the keyboard.
+- While you type notes, ⌘+ and ⌘- change the size of the notes text.
+
 ## Keeping the display awake
 
 Turn on **Settings ▸ General ▸ Keep display awake** so the display neither dims nor sleeps while SlidePilot is open. On iPad and iPhone this applies while SlidePilot is in the foreground.

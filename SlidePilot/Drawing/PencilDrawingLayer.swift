@@ -12,6 +12,7 @@ struct PencilDrawingLayer: View {
     let model: DrawingModel
     let page: Int
     let section: RelativeRect
+    let zoom: SlideZoom
     let onEscape: () -> Void
 
     var body: some View {
@@ -19,14 +20,18 @@ struct PencilDrawingLayer: View {
         // are drawn below it, like on the Mac; PencilKit shows only the stroke being drawn.
         // It sometimes left parts of the strokes it was given undrawn, e.g. stored ones
         // (DRAW-07) after a slide change in draw mode.
-        DrawingCanvas(drawing: model.drawings.drawing(onPage: page), section: section)
+        DrawingCanvas(drawing: model.drawings.drawing(onPage: page), section: section, zoom: zoom)
             .overlay {
                 GeometryReader { proxy in
                     PencilCanvas(
                         model: model,
                         page: page,
-                        mapping: CanvasMapping(section: section, canvasWidth: proxy.size.width, canvasHeight: proxy.size.height),
+                        mapping: CanvasMapping(
+                            section: zoom.visiblePart(of: section),
+                            canvasWidth: proxy.size.width, canvasHeight: proxy.size.height
+                        ),
                         color: model.drawings.color,
+                        lineWidth: PageDrawing.lineWidth * zoom.scale,
                         drawing: model.drawings.drawing(onPage: page),
                         onEscape: onEscape
                     )
@@ -40,6 +45,7 @@ private struct PencilCanvas: UIViewRepresentable {
     let page: Int
     let mapping: CanvasMapping
     let color: StrokeColor
+    let lineWidth: Double
     /// Passed in so a change of the model updates the canvas.
     let drawing: PageDrawing
     let onEscape: () -> Void
@@ -83,20 +89,32 @@ private struct PencilCanvas: UIViewRepresentable {
         canvas.drawingPolicy = UIPencilInteraction.prefersPencilOnlyDrawing ? .pencilOnly : .anyInput
         coordinator.page = page
         coordinator.mapping = mapping
-        if coordinator.color != color {
-            coordinator.color = color
-            canvas.tool = PKInkingTool(.monoline, color: PencilKitBridge.platformColor(color), width: PageDrawing.lineWidth)
-        }
-        if drawing != coordinator.synced || mapping != coordinator.syncedMapping || page != coordinator.syncedPage {
+        coordinator.tool = Tool(color: color, lineWidth: lineWidth)
+        coordinator.applyTool(to: canvas)
+        // Not for another zoom: the canvas' own strokes are invisible, and rebuilding them
+        // for every step of a pinch would be slow (PRE-03).
+        let isResized = mapping.canvasWidth != coordinator.syncedMapping?.canvasWidth
+            || mapping.canvasHeight != coordinator.syncedMapping?.canvasHeight
+        if drawing != coordinator.synced || isResized || page != coordinator.syncedPage {
             coordinator.rebuild(canvas, from: drawing)
         }
+    }
+
+    struct Tool: Equatable {
+        var color: StrokeColor
+        var lineWidth: Double
     }
 
     final class Coordinator: NSObject, PKCanvasViewDelegate, UIGestureRecognizerDelegate, UIPencilInteractionDelegate {
         let model: DrawingModel
         var page = 0
         var mapping = CanvasMapping(canvasWidth: 0, canvasHeight: 0)
-        var color: StrokeColor?
+        var tool: Tool?
+        private var appliedTool: Tool?
+        private var isUsingTool = false
+        /// The mapping when the last stroke began. PencilKit reports the stroke later, and
+        /// the zoom may have changed by then (PRE-03).
+        private var strokeMapping: CanvasMapping?
         /// The model's drawing that the canvas shows.
         var synced: PageDrawing?
         var syncedMapping: CanvasMapping?
@@ -131,7 +149,24 @@ private struct PencilCanvas: UIViewRepresentable {
             syncedStrokeCount = canvas.drawing.strokes.count
         }
 
+        /// Not during a stroke, which keeps the width it began with.
+        func applyTool(to canvas: PKCanvasView) {
+            guard !isUsingTool, let tool, tool != appliedTool else { return }
+            appliedTool = tool
+            canvas.tool = PKInkingTool(.monoline, color: PencilKitBridge.platformColor(tool.color), width: tool.lineWidth)
+        }
+
         // MARK: PKCanvasViewDelegate
+
+        func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
+            isUsingTool = true
+            strokeMapping = mapping
+        }
+
+        func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
+            isUsingTool = false
+            applyTool(to: canvasView)
+        }
 
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
             guard !isApplying else { return }
@@ -146,12 +181,13 @@ private struct PencilCanvas: UIViewRepresentable {
                 return
             }
             let added = Array(pkStrokes[syncedStrokeCount...])
-            if model.pencilKitPointSize == nil, let size = added.last?.path.first?.size, size.width > 0 {
+            // Measured at the normal line width, not at a zoomed one.
+            if model.pencilKitPointSize == nil, appliedTool?.lineWidth == PageDrawing.lineWidth, let size = added.last?.path.first?.size, size.width > 0 {
                 model.pencilKitPointSize = size.width
             }
             // Only the new strokes are converted; sampling the older ones again would let
             // them drift a little with every stroke.
-            let newStrokes = PencilKitBridge.strokes(from: PKDrawing(strokes: added), mapping: mapping)
+            let newStrokes = PencilKitBridge.strokes(from: PKDrawing(strokes: added), mapping: strokeMapping ?? mapping)
             let strokes = model.drawings.drawing(onPage: page).strokes + newStrokes
             model.replaceStrokes(strokes, onPage: page)
             // From now on the layer below draws the stroke, like every other stroke.

@@ -31,6 +31,16 @@ enum PageGeometry {
         )
     }
 
+    /// `part`, a fraction of `rect` with the origin top left, in the bottom-left space of `rect`.
+    static func rect(of part: CGRect, in rect: CGRect) -> CGRect {
+        CGRect(
+            x: rect.minX + part.minX * rect.width,
+            y: rect.minY + (1 - part.maxY) * rect.height,
+            width: part.width * rect.width,
+            height: part.height * rect.height
+        )
+    }
+
     private static func normalized(_ rotation: Int) -> Int {
         ((rotation % 360) + 360) % 360
     }

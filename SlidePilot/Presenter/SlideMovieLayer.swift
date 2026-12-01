@@ -12,6 +12,7 @@ import SwiftUI
 struct SlideMovieLayer: View {
     let movies: [SlideMovie]
     let region: PageRegion
+    var zoom = SlideZoom()
     let page: Int
     /// The presenter's current slide asks for access; the presentation only shows videos.
     let isPresenter: Bool
@@ -24,18 +25,33 @@ struct SlideMovieLayer: View {
                 let size = proxy.size
                 ForEach(Self.identified(movies), id: \.id) { item in
                     let movie = item.movie
-                    if let rect = movie.unitRect(in: region), let url = linkedFiles.url(for: movie) {
+                    // Also while zoomed out of sight, so a playing video keeps its player view.
+                    if let rect = movie.unitRect(in: region).map(zoom.viewRect(of:)), let url = linkedFiles.url(for: movie) {
                         SlideMovieView(movie: movie, url: url, page: page, isPresenter: isPresenter, linkedFiles: linkedFiles)
                             .frame(width: rect.width * size.width, height: rect.height * size.height)
                             // The player's own view extends into the safe area on iPad.
                             .clipped()
+                            .contentShape(hitArea(of: rect, in: size))
                             .position(x: rect.midX * size.width, y: rect.midY * size.height)
                     }
                 }
             }
-            // A video reaching past a split-notes half must not cover the notes.
+            // A video reaching past a split-notes half must not cover the notes, nor a zoomed
+            // one the rest of the window.
             .clipped()
         }
+    }
+
+    /// The visible part of a zoomed video, in its own coordinates: clipping does not limit
+    /// touches, so it would take those of the views around the slide.
+    private func hitArea(of rect: CGRect, in size: CGSize) -> Path {
+        guard zoom.isZoomed else { return Path(CGRect(x: 0, y: 0, width: rect.width * size.width, height: rect.height * size.height)) }
+        let visible = rect.intersection(PageRegion.full.unitRect)
+        guard !visible.isEmpty else { return Path() }
+        return Path(CGRect(
+            x: (visible.minX - rect.minX) * size.width, y: (visible.minY - rect.minY) * size.height,
+            width: visible.width * size.width, height: visible.height * size.height
+        ))
     }
 
     private struct Item {

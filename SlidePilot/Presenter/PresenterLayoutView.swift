@@ -63,17 +63,21 @@ struct PresenterLayoutView: View {
     /// The current slide with the editable drawing on top (DRAW-01). Links are off, the
     /// canvas covers them anyway.
     private var drawingSlot: some View {
-        SlideSurface(cache: session.cache, page: session.currentPage, region: session.audienceRegion, role: .current)
+        SlideSurface(
+            cache: session.cache, page: session.currentPage, region: session.audienceRegion, role: .current,
+            zoom: session.zoom.current
+        )
             .overlay {
                 EditableDrawingLayer(
                     model: session.drawing, page: session.currentPage, region: session.audienceRegion,
-                    onEscape: session.stopDrawing
+                    zoom: session.zoom.current, onEscape: session.stopDrawing
                 )
                     // The white canvas would hide the slide's hairline.
                     .slideOutline(session.drawing.drawings.drawing(onPage: session.currentPage).background == .white)
             }
             // The audience still sees where the presenter is about to draw (PTR-01).
             .presenterPointer(session)
+            .audienceZoomInput(session, in: .drawing)
             .presenterSlotTitle(.current, position: session.position)
             .padding(padding)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -146,11 +150,16 @@ private struct PresenterSlotView: View {
         case .current:
             SlideSurface(
                 cache: session.cache, page: session.currentPage, region: session.audienceRegion, role: .current,
-                pageLinkAction: session.showPage
+                pageLinkAction: session.showPage, zoom: session.zoom.current
             )
-                .drawingOverlay(session.drawing.drawings, page: session.currentPage, region: session.audienceRegion)
+                .drawingOverlay(
+                    session.drawing.drawings, page: session.currentPage, region: session.audienceRegion,
+                    zoom: session.zoom.current
+                )
                 .presenterPointer(session)
+                // Before the zoom's button, which must not become adjustable.
                 .slideNavigationForVoiceOver(session)
+                .audienceZoomInput(session, in: .presenter)
                 .finishesNotesEditing(session)
         case .next:
             NextSlidePreview(

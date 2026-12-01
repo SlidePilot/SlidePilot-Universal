@@ -1,3 +1,4 @@
+import SlidePilotCore
 import SlidePilotRendering
 import SwiftUI
 
@@ -9,6 +10,7 @@ import SwiftUI
 struct SlideLinkLayer: View {
     let links: [SlideLink]
     let region: PageRegion
+    var zoom = SlideZoom()
     let follow: (SlideLink) -> Void
     #if os(iOS)
     @Environment(\.linkTapDelay) private var delay
@@ -18,7 +20,7 @@ struct SlideLinkLayer: View {
         GeometryReader { proxy in
             let size = proxy.size
             ForEach(Array(links.enumerated()), id: \.offset) { _, link in
-                if let rect = link.unitRect(in: region) {
+                if let rect = visibleRect(of: link) {
                     // A tap gesture, not a button: buttons would take the keyboard focus
                     // from the slide navigation keys.
                     Color.clear
@@ -30,6 +32,14 @@ struct SlideLinkLayer: View {
                 }
             }
         }
+    }
+
+    /// Where the link is shown, clipped to the visible part of a zoomed slide (PRE-03).
+    private func visibleRect(of link: SlideLink) -> CGRect? {
+        guard let rect = link.unitRect(in: region) else { return nil }
+        guard zoom.isZoomed else { return rect }
+        let visible = zoom.viewRect(of: rect).intersection(PageRegion.full.unitRect)
+        return visible.isEmpty ? nil : visible
     }
 
     private func tapped(_ link: SlideLink) {

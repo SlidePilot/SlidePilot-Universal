@@ -9,10 +9,11 @@ extension View {
     /// stack as further overlays on top. `isOutlined` keeps the slide's hairline visible over
     /// a white canvas; the presentation has none.
     func drawingOverlay(
-        _ drawings: DocumentDrawings, page: Int, region: PageRegion = .full, isOutlined: Bool = true
+        _ drawings: DocumentDrawings, page: Int, region: PageRegion = .full, zoom: SlideZoom = SlideZoom(),
+        isOutlined: Bool = true
     ) -> some View {
         overlay {
-            ReadOnlyDrawingLayer(drawings: drawings, page: page, region: region)
+            ReadOnlyDrawingLayer(drawings: drawings, page: page, region: region, zoom: zoom)
                 .slideOutline(isOutlined && drawings.drawing(onPage: page).background == .white)
         }
     }
@@ -24,12 +25,13 @@ private struct ReadOnlyDrawingLayer: View {
     let drawings: DocumentDrawings
     let page: Int
     let region: PageRegion
+    let zoom: SlideZoom
 
     var body: some View {
         let drawing = drawings.drawing(onPage: page)
         let live = drawings.liveStroke.flatMap { $0.page == page ? $0.stroke : nil }
         if !drawing.isEmpty || live != nil {
-            DrawingCanvas(drawing: drawing, liveStroke: live, section: region.drawingSection)
+            DrawingCanvas(drawing: drawing, liveStroke: live, section: region.drawingSection, zoom: zoom)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
@@ -42,14 +44,21 @@ struct DrawingCanvas: View {
     let drawing: PageDrawing
     var liveStroke: DrawingStroke?
     var section: RelativeRect = .fullPage
+    /// The visible part of `section`; its lines get thicker like the rest of the slide (PRE-03).
+    var zoom = SlideZoom()
 
     var body: some View {
         Canvas { context, size in
-            let mapping = CanvasMapping(section: section, canvasWidth: size.width, canvasHeight: size.height)
+            let mapping = CanvasMapping(section: zoom.visiblePart(of: section), canvasWidth: size.width, canvasHeight: size.height)
             context.withCGContext { cgContext in
-                DrawingRenderer.draw(drawing, liveStroke: liveStroke, in: cgContext, mapping: mapping)
+                DrawingRenderer.draw(
+                    drawing, liveStroke: liveStroke, in: cgContext, mapping: mapping,
+                    lineWidth: PageDrawing.lineWidth * zoom.scale
+                )
             }
         }
+        // Strokes outside the visible part of a zoomed slide.
+        .clipped()
     }
 }
 
@@ -59,6 +68,8 @@ struct EditableDrawingLayer: View {
     let model: DrawingModel
     let page: Int
     var region: PageRegion = .full
+    /// The part of the slide that is shown and drawn on (PRE-03).
+    var zoom = SlideZoom()
     /// Esc while the canvas has the keyboard leaves draw mode (DRAW-01). The canvas gets
     /// the key before SwiftUI's key handlers do.
     var onEscape: () -> Void = {}
@@ -66,9 +77,9 @@ struct EditableDrawingLayer: View {
     var body: some View {
         Group {
             #if os(macOS)
-            MacDrawingLayer(model: model, page: page, section: region.drawingSection, onEscape: onEscape)
+            MacDrawingLayer(model: model, page: page, section: region.drawingSection, zoom: zoom, onEscape: onEscape)
             #else
-            PencilDrawingLayer(model: model, page: page, section: region.drawingSection, onEscape: onEscape)
+            PencilDrawingLayer(model: model, page: page, section: region.drawingSection, zoom: zoom, onEscape: onEscape)
             #endif
         }
         .accessibilityElement()
@@ -85,14 +96,15 @@ private struct MacDrawingLayer: View {
     let model: DrawingModel
     let page: Int
     let section: RelativeRect
+    let zoom: SlideZoom
     let onEscape: () -> Void
 
     var body: some View {
         let drawings = model.drawings
         let live = drawings.liveStroke.flatMap { $0.page == page ? $0.stroke : nil }
-        DrawingCanvas(drawing: drawings.drawing(onPage: page), liveStroke: live, section: section)
+        DrawingCanvas(drawing: drawings.drawing(onPage: page), liveStroke: live, section: section, zoom: zoom)
             .overlay {
-                MacDrawingInput(model: model, page: page, section: section, onEscape: onEscape)
+                MacDrawingInput(model: model, page: page, section: zoom.visiblePart(of: section), onEscape: onEscape)
             }
     }
 }

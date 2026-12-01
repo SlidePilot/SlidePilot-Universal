@@ -176,6 +176,19 @@ public actor RenderCache {
         return slide
     }
 
+    // MARK: - Zoom
+
+    /// The visible `part` of a zoomed slide, as sharp as `box` (PRE-03). Not cached: every
+    /// position of a pan is another image, and the view that shows it keeps the only one,
+    /// so zooming never pushes slides out of the cache. Cancelling the caller drops a queued
+    /// render. A background worker renders it, not the one that renders the current slide.
+    ///
+    /// - Parameter part: A fraction of `region` with the origin top left.
+    public func part(_ part: CGRect, page: Int, region: PageRegion, fitting box: PixelSize) async throws -> RenderedSlidePart {
+        guard info.pageSizes.indices.contains(page) else { throw RenderError.pageNotFound }
+        return try await nextBackgroundRasterizer().render(page: page, region: region, part: part, fitting: box)
+    }
+
     // MARK: - Links
 
     /// The links on `page` (NAV-05). Read once per page on a background worker, so a

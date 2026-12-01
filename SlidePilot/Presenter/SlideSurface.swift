@@ -25,6 +25,8 @@ struct SlideSurface: View {
     var pageLinkAction: ((Int) -> Void)?
     /// Fades a new slide in over the previous one (LAY-07); only for the presentation.
     var crossfades = false
+    /// The part of the slide that is shown, magnified (PRE-03).
+    var zoom = SlideZoom()
 
     @Environment(\.displayScale) private var displayScale
     @Environment(\.openURL) private var openURL
@@ -37,6 +39,10 @@ struct SlideSurface: View {
     @State private var generation = 0
     /// The cache the shown image came from; a reloaded PDF fades in too, like the old app.
     @State private var slideCache: ObjectIdentifier?
+    /// The visible part of the zoomed slide, rendered sharply; lies over the enlarged slide.
+    @State private var sharpPart: SharpPart?
+    /// The zoom of the shown image, which stays while the next slide is still loading.
+    @State private var shownZoom = SlideZoom()
 
     private struct LinkRequest: Equatable {
         let cache: ObjectIdentifier
@@ -66,6 +72,22 @@ struct SlideSurface: View {
         let box: PixelSize?
     }
 
+    /// Asks for a sharp image of what is visible. Without zoom only the slide matters.
+    private struct SharpRequest: Equatable {
+        let slide: Request
+        let zoom: SlideZoom
+    }
+
+    /// A part with the cache it came from: another PDF may have the same page and region.
+    struct SharpPart {
+        let cache: ObjectIdentifier
+        let part: RenderedSlidePart
+    }
+
+    private var request: Request {
+        Request(cache: ObjectIdentifier(cache), page: page, region: region, box: box)
+    }
+
     var body: some View {
         let scale = displayScale
         // A blank page until the first render arrives: PDF pages are drawn on white paper.
@@ -74,10 +96,12 @@ struct SlideSurface: View {
             .overlay {
                 ZStack {
                     if let slide {
-                        Image(decorative: slide.image, scale: scale)
-                            .resizable()
-                            .interpolation(.high)
-                            .aspectRatio(contentMode: .fit)
+                        ZoomedSlideImage(
+                            slide: slide,
+                            sharpPart: sharpPart?.cache == slideCache ? sharpPart?.part : nil,
+                            scale: scale,
+                            zoom: showsCurrentSlide ? zoom : shownZoom
+                        )
                             .id(generation)
                             .zIndex(Double(generation))
                             // The new slide fades in; the old one stays opaque below it
@@ -90,7 +114,7 @@ struct SlideSurface: View {
                 }
             }
             .overlay {
-                SlideLinkLayer(links: links, region: region, follow: follow)
+                SlideLinkLayer(links: links, region: region, zoom: zoom, follow: follow)
             }
             .onGeometryChange(for: PixelSize.self) { proxy in
                 PixelSize(
@@ -100,8 +124,14 @@ struct SlideSurface: View {
             } action: { newBox in
                 box = newBox
             }
-            .task(id: Request(cache: ObjectIdentifier(cache), page: page, region: region, box: box)) {
+            .task(id: request) {
                 await load()
+            }
+            .task(id: SharpRequest(slide: request, zoom: zoom)) {
+                await loadSharpPart()
+            }
+            .onChange(of: showsCurrentSlide ? zoom : nil) { _, zoom in
+                if let zoom { shownZoom = zoom }
             }
             .task(id: LinkRequest(cache: ObjectIdentifier(cache), page: page)) {
                 await loadLinks()
@@ -112,7 +142,10 @@ struct SlideSurface: View {
             // The presentation shows the slide on black without a frame.
             .slideOutline(role != .presentation)
             .accessibilityElement(children: .ignore)
+            // The slide itself: the enlarged image reaches beyond it (PRE-03).
+            .contentShape(.accessibility, .rect)
             .accessibilityLabel(accessibilityLabel)
+            .accessibilityValue(zoom.isZoomed ? Text("Zoom \(zoom.percentText)") : Text(verbatim: ""))
             .accessibilityAddTraits(.isImage)
             .accessibilityActions {
                 ForEach(Array(links.enumerated()), id: \.offset) { _, link in
@@ -124,6 +157,7 @@ struct SlideSurface: View {
                 SlideMovieLayer(
                     movies: shownMovies?.movies ?? [],
                     region: region,
+                    zoom: zoom,
                     page: shownMovies?.page ?? page,
                     isPresenter: role == .current
                 )
@@ -206,16 +240,82 @@ struct SlideSurface: View {
         let isNewSlide = slide.map {
             $0.pageIndex != rendered.pageIndex || $0.region != rendered.region || slideCache != renderedCache
         } ?? false
+        // Keeps a part that was rendered before the slide itself.
+        let isPartOutdated = sharpPart?.cache != renderedCache
+            || sharpPart?.part.pageIndex != rendered.pageIndex || sharpPart?.part.region != rendered.region
         slideCache = renderedCache
         guard crossfades, isNewSlide else {
             // The same view shows the new image at once: no transition runs.
             slide = rendered
+            if isPartOutdated { sharpPart = nil }
             return
         }
         withAnimation(.easeInOut(duration: SlideCrossfade.duration)) {
             generation += 1
             slide = rendered
+            if isPartOutdated { sharpPart = nil }
         }
+    }
+
+    /// Whether the shown image is the slide that should be shown, not the previous one.
+    private var showsCurrentSlide: Bool {
+        slide?.pageIndex == page && slide?.region == region && slideCache == ObjectIdentifier(cache)
+    }
+
+    private func loadSharpPart() async {
+        guard let box, box.width > 0, box.height > 0 else { return }
+        guard zoom.isZoomed else {
+            // The previous slide keeps its part until the new one replaces it (`load()`).
+            if showsCurrentSlide { sharpPart = nil }
+            return
+        }
+        let cache = cache
+        // A pinch or pan changes the zoom many times a second; render once it pauses. Until
+        // then the enlarged slide and the last part move along.
+        try? await Task.sleep(for: .milliseconds(120))
+        if Task.isCancelled { return }
+        guard let part = try? await cache.part(zoom.visibleRect, page: page, region: region, fitting: box),
+              !Task.isCancelled
+        else { return }
+        sharpPart = SharpPart(cache: ObjectIdentifier(cache), part: part)
+    }
+}
+
+/// The image of a slide, enlarged and moved to the visible part while zoomed (PRE-03).
+private struct ZoomedSlideImage: View {
+    let slide: RenderedSlide
+    let sharpPart: RenderedSlidePart?
+    let scale: CGFloat
+    let zoom: SlideZoom
+
+    var body: some View {
+        if zoom.isZoomed {
+            GeometryReader { proxy in
+                let size = proxy.size
+                placed(Image(decorative: slide.image, scale: scale), at: PageRegion.full.unitRect, in: size)
+                if let sharpPart, sharpPart.pageIndex == slide.pageIndex, sharpPart.region == slide.region {
+                    placed(Image(decorative: sharpPart.image, scale: scale), at: sharpPart.part, in: size)
+                }
+            }
+            .clipped()
+            // Clipping does not limit touches or the VoiceOver frame.
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        } else {
+            Image(decorative: slide.image, scale: scale)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+        }
+    }
+
+    private func placed(_ image: Image, at slideRect: CGRect, in size: CGSize) -> some View {
+        let rect = zoom.viewRect(of: slideRect)
+        return image
+            .resizable()
+            .interpolation(.high)
+            .frame(width: rect.width * size.width, height: rect.height * size.height)
+            .offset(x: rect.minX * size.width, y: rect.minY * size.height)
     }
 }
 
