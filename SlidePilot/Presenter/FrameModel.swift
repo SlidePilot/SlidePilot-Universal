@@ -12,14 +12,9 @@ final class FrameModel {
     /// `nil` until detection finished. The last result stays until a recompiled PDF is
     /// analyzed, so frames do not fall apart for a moment on every reload (DOC-08).
     private(set) var analysis: DeckAnalysis?
-    /// Follows `analysis`; built once, as every thumbnail reads it.
-    private var numbers: SlideNumbers?
 
     func show(_ analysis: DeckAnalysis?) {
         self.analysis = analysis
-        numbers = analysis.flatMap { analysis in
-            analysis.labels.map { SlideNumbers(frames: analysis.frames, labels: $0) }
-        }
     }
 
     /// The frames of a deck with `pageCount` pages. A result for another deck length is not used.
@@ -38,7 +33,7 @@ final class FrameModel {
 
     /// The slide numbers; `nil` if page numbers are shown.
     func numbers(pageCount: Int) -> SlideNumbers? {
-        labels(pageCount: pageCount) == nil ? nil : numbers
+        labels(pageCount: pageCount) == nil ? nil : analysis?.numbers
     }
 }
 

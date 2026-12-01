@@ -84,9 +84,12 @@ struct PDFLinkTargets {
         return pages[page]
     }
 
-    /// `visited` guards against a damaged tree that refers to itself.
-    private mutating func collectNames(_ node: CGPDFDictionaryRef, visited: inout Set<CGPDFDictionaryRef>) {
-        guard visited.insert(node).inserted else { return }
+    /// `visited` and `depth` guard against a damaged tree that refers to itself or never ends;
+    /// real ones have a few levels.
+    private mutating func collectNames(
+        _ node: CGPDFDictionaryRef, visited: inout Set<CGPDFDictionaryRef>, depth: Int = 0
+    ) {
+        guard depth < 64, visited.insert(node).inserted else { return }
         var names: CGPDFArrayRef?
         if CGPDFDictionaryGetArray(node, "Names", &names), let names {
             for index in stride(from: 0, to: CGPDFArrayGetCount(names) - 1, by: 2) {
@@ -103,7 +106,7 @@ struct PDFLinkTargets {
             for index in 0..<CGPDFArrayGetCount(kids) {
                 var kid: CGPDFDictionaryRef?
                 if CGPDFArrayGetDictionary(kids, index, &kid), let kid {
-                    collectNames(kid, visited: &visited)
+                    collectNames(kid, visited: &visited, depth: depth + 1)
                 }
             }
         }

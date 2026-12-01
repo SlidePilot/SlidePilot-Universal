@@ -8,10 +8,13 @@ public struct DeckAnalysis: Sendable, Equatable {
     public let frames: DeckFrames
     /// `nil` if the PDF has no labels that tell more than the page numbers.
     public let labels: PageLabels?
+    /// Follows the other two; built here, as that takes a moment on long decks.
+    public let numbers: SlideNumbers?
 
     public init(frames: DeckFrames, labels: PageLabels?) {
         self.frames = frames
         self.labels = labels
+        numbers = labels.map { SlideNumbers(frames: frames, labels: $0) }
     }
 }
 

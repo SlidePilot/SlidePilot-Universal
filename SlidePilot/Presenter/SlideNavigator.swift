@@ -358,9 +358,10 @@ private struct PageNumberField: ViewModifier {
     }
 }
 
-/// One thumbnail with its page number, in the list on the leading side like in the old app,
+/// One thumbnail with its number, in the list on the leading side like in the old app,
 /// in the grid below (LAY-11).
 private struct ThumbnailRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let cache: RenderCache
     let drawings: DocumentDrawings
     /// The audience's half with split notes (NOTES-02).
@@ -377,7 +378,7 @@ private struct ThumbnailRow: View {
 
     var body: some View {
         Group {
-            if style == .grid {
+            if isNumberBelow {
                 VStack(spacing: 2) {
                     thumbnail
                     number
@@ -405,15 +406,19 @@ private struct ThumbnailRow: View {
         numbers.flatMap { $0.counter(ofPage: page) == nil ? $0.text(ofPage: page) : nil }
     }
 
-    /// As wide as the largest number, so all thumbnails line up.
+    /// In the list at the accessibility text sizes as well: next to a thumbnail in a narrow
+    /// sidebar the build step would be cut off.
+    private var isNumberBelow: Bool { style == .grid || dynamicTypeSize.isAccessibilitySize }
+
     private var number: some View {
-        ZStack {
-            ForEach(numbers?.widest ?? [pageCount.formatted()], id: \.self, content: Text.init)
-        }
-            .hidden()
-            .overlay(alignment: style == .grid ? .center : .trailing) {
-                Text(numbers.map { $0.text(ofPage: page) ?? "" } ?? (page + 1).formatted())
+        ZStack(alignment: .trailing) {
+            // As wide as the largest number, so all thumbnails line up.
+            if !isNumberBelow {
+                ForEach(numbers?.widest ?? [pageCount.formatted()], id: \.self, content: Text.init)
+                    .hidden()
             }
+            Text(numbers?.text(ofPage: page) ?? (page + 1).formatted())
+        }
             .lineLimit(1)
             .font(.caption)
             .monospacedDigit()
