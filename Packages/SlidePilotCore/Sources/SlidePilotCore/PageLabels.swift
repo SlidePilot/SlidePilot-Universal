@@ -47,13 +47,4 @@ public struct PageLabels: Sendable, Equatable {
     var countFrames: Bool {
         zip(labels, labels.dropFirst()).contains { !$0.isEmpty && $0 == $1 }
     }
-
-    /// The labels to reserve room for: the longest number and, as letters differ in width,
-    /// the longest others. Capped, so an unusual label does not squeeze the thumbnails.
-    public var longest: [String] {
-        let unique = Set(labels.map { String($0.prefix(8)) })
-        let byLength = unique.sorted { ($0.count, $0) > ($1.count, $1) }
-        let isNumber = { (label: String) in label.allSatisfy(\.isNumber) }
-        return Array(byLength.filter(isNumber).prefix(1) + byLength.filter { !isNumber($0) }.prefix(3))
-    }
 }

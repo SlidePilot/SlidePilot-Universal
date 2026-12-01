@@ -111,8 +111,6 @@ struct SlideNavigatorSplitView<Detail: View, SlidesChrome: ViewModifier, Chrome:
     private func splitView(detail: some View) -> some View {
         NavigationSplitView(columnVisibility: visibility) {
             SlideNavigator(session: session, closesOnSelection: false)
-                // The old navigator was 180 pt wide; now it can be resized (approved deviation).
-                .navigationSplitViewColumnWidth(min: 120, ideal: 180, max: 400)
                 #if os(macOS)
                 // `PresenterToolbar` has its own sidebar button at the leading end: the
                 // system's lands in the overflow menu while the sidebar is closed. Like the
@@ -123,8 +121,14 @@ struct SlideNavigatorSplitView<Detail: View, SlidesChrome: ViewModifier, Chrome:
                 // from the sidebar column.
                 .toolbar(removing: session.drawing.isActive ? .sidebarToggle : nil)
                 #endif
+                // The old navigator was 180 pt wide; now it can be resized (approved deviation),
+                // up to several grid columns (LAY-11). Last in the chain: a toolbar modifier
+                // outside it makes both platforms ignore these widths.
+                .navigationSplitViewColumnWidth(min: 120, ideal: 180, max: 800)
         } detail: {
             detail
+                // A wide navigator leaves the slides readable, e.g. on an upright iPad.
+                .navigationSplitViewColumnWidth(min: 400, ideal: 700)
         }
         // The slides make room for the navigator instead of being covered, like in the old app.
         .navigationSplitViewStyle(.balanced)
@@ -185,6 +189,9 @@ struct SlideNavigator: View {
     /// Also tells the sheet from the sidebar for the row insets.
     let closesOnSelection: Bool
 
+    @AppStorage(NavigatorStyle.storageKey) private var style = NavigatorStyle.list
+    @State private var columns = 1
+    @State private var width: CGFloat = 0
     @State private var pageNumber = ""
     @FocusState private var isPageFieldFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -194,10 +201,12 @@ struct SlideNavigator: View {
     /// The space around a row: what the system's sidebar list (Mac, iPad) and plain list
     /// (sheet) give their rows, so the thumbnails look as they would in a `List`.
     private var rowInsets: EdgeInsets {
+        // The grid has its own spacing.
+        guard style == .list else { return EdgeInsets() }
         #if os(macOS)
-        EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16)
+        return EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16)
         #else
-        closesOnSelection
+        return closesOnSelection
             ? EdgeInsets(top: 15, leading: 16, bottom: 15, trailing: 16)
             : EdgeInsets(top: 11, leading: 32, bottom: 11, trailing: 32)
         #endif
@@ -213,26 +222,30 @@ struct SlideNavigator: View {
             // frame around its thumbnail, and the arrow keys reach the presenter, which
             // changes the slide.
             ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(0..<pageCount, id: \.self) { page in
-                        Button {
-                            choose(page)
-                        } label: {
-                            ThumbnailRow(
-                                cache: session.cache,
-                                drawings: session.drawing.drawings,
-                                region: session.audienceRegion,
-                                page: page,
-                                pageCount: pageCount,
-                                labels: session.pageLabels,
-                                isCurrent: page == session.currentPage,
-                                isHighlighted: page == highlighted && page != session.currentPage
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .padding(rowInsets)
+                NavigatorThumbnails(style: style, pageCount: pageCount, columns: $columns) { page in
+                    Button {
+                        choose(page)
+                    } label: {
+                        ThumbnailRow(
+                            cache: session.cache,
+                            drawings: session.drawing.drawings,
+                            region: session.audienceRegion,
+                            style: style,
+                            page: page,
+                            pageCount: pageCount,
+                            numbers: session.slideNumbers,
+                            isCurrent: page == session.currentPage,
+                            isHighlighted: page == highlighted && page != session.currentPage
+                        )
                     }
+                    .buttonStyle(.plain)
+                    .padding(rowInsets)
                 }
+            }
+            // The thumbnails move when their width or arrangement changes (LAY-11).
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .onChange(of: NavigatorArrangement(style: style, columns: columns, width: width)) {
+                proxy.scrollTo(session.currentPage)
             }
             // Typing a letter or digit in the thumbnails moves it to the page field, like the old app.
             .onKeyPress(phases: .down) { press in
@@ -294,9 +307,17 @@ struct SlideNavigator: View {
     }
 }
 
-/// The page-number field above the thumbnails. A plain text field on both platforms: the
-/// Mac sidebar's search field selects its text on Return instead of submitting it, and the
-/// iPad column bar that would hold a search field is hidden.
+/// What decides where the thumbnails are.
+private struct NavigatorArrangement: Equatable {
+    let style: NavigatorStyle
+    let columns: Int
+    let width: CGFloat
+}
+
+/// The page-number field above the thumbnails, with the list and grid switch (LAY-11). A
+/// plain text field on both platforms: the Mac sidebar's search field selects its text on
+/// Return instead of submitting it, and the iPad column bar that would hold a search field
+/// is hidden.
 private struct PageNumberField: ViewModifier {
     @Binding var text: String
     var isFocused: FocusState<Bool>.Binding
@@ -330,62 +351,92 @@ private struct PageNumberField: ViewModifier {
                 onEscape()
                 return .handled
             }
+            .modifier(NavigatorStyleSwitch())
             .padding()
             content
         }
     }
 }
 
-/// One thumbnail with its page number on the leading side, like in the old app.
+/// One thumbnail with its number, in the list on the leading side like in the old app,
+/// in the grid below (LAY-11).
 private struct ThumbnailRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let cache: RenderCache
     let drawings: DocumentDrawings
     /// The audience's half with split notes (NOTES-02).
     let region: PageRegion
+    let style: NavigatorStyle
     let page: Int
     let pageCount: Int
     /// The slide numbers the audience sees, shown instead of the page number (NAV-10).
-    let labels: PageLabels?
+    let numbers: SlideNumbers?
     /// The slide on screen: a frame in the accent color around the thumbnail.
     let isCurrent: Bool
     /// The page typed in the page field, before Return jumps to it: a lighter frame.
     let isHighlighted: Bool
 
     var body: some View {
-        HStack(alignment: .bottom) {
-            // As wide as the largest page number, so all thumbnails line up.
-            ZStack {
-                ForEach(labels?.longest ?? [pageCount.formatted()], id: \.self, content: Text.init)
-            }
-            .hidden()
-            .overlay(alignment: .trailing) {
-                Text(labels.map { $0.label(ofPage: page) ?? "" } ?? (page + 1).formatted())
-            }
-            .lineLimit(1)
-            .font(.caption)
-            .monospacedDigit()
-            .foregroundStyle(.secondary)
-            SlideThumbnail(cache: cache, page: page, region: region)
-                .drawingOverlay(drawings, page: page, region: region)
-                // The frame sits just outside the thumbnail, so it grows with it.
-                .padding(3)
-                .overlay {
-                    if isCurrent {
-                        RoundedRectangle(cornerRadius: 4).strokeBorder(.tint, lineWidth: 3)
-                    } else if isHighlighted {
-                        RoundedRectangle(cornerRadius: 4).strokeBorder(.tint.secondary, lineWidth: 3)
-                    }
+        Group {
+            if isNumberBelow {
+                VStack(spacing: 2) {
+                    thumbnail
+                    number
                 }
+            } else {
+                HStack(alignment: .bottom) {
+                    number
+                    thumbnail
+                }
+            }
         }
         .padding(.vertical, 2)
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         // With the total: the lazy stack only holds the rows near the visible ones, so
         // VoiceOver cannot count them.
-        .accessibilityLabel(Text("Slide \(page + 1) of \(pageCount)"))
-        .accessibilityValue(labels?.label(ofPage: page).map { Text("Page label \($0)") } ?? Text(verbatim: ""))
+        .accessibilityLabel(SlideCounter(page: page, pageCount: pageCount, numbers: numbers).slideText)
+        .accessibilityValue(pageLabel.map { Text("Page label \($0)") } ?? Text(verbatim: ""))
         // The slide on screen, or the page typed in the page field that Return shows.
         .accessibilityAddTraits(isCurrent || isHighlighted ? .isSelected : [])
+    }
+
+    /// The label on this page when the spoken slide number does not say it, as it is not a number.
+    private var pageLabel: String? {
+        numbers.flatMap { $0.counter(ofPage: page) == nil ? $0.text(ofPage: page) : nil }
+    }
+
+    /// In the list at the accessibility text sizes as well: next to a thumbnail in a narrow
+    /// sidebar the build step would be cut off.
+    private var isNumberBelow: Bool { style == .grid || dynamicTypeSize.isAccessibilitySize }
+
+    private var number: some View {
+        ZStack(alignment: .trailing) {
+            // As wide as the largest number, so all thumbnails line up.
+            if !isNumberBelow {
+                ForEach(numbers?.widest ?? [pageCount.formatted()], id: \.self, content: Text.init)
+                    .hidden()
+            }
+            Text(numbers?.text(ofPage: page) ?? (page + 1).formatted())
+        }
+            .lineLimit(1)
+            .font(.caption)
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+    }
+
+    private var thumbnail: some View {
+        SlideThumbnail(cache: cache, page: page, region: region)
+            .drawingOverlay(drawings, page: page, region: region)
+            // The frame sits just outside the thumbnail, so it grows with it.
+            .padding(3)
+            .overlay {
+                if isCurrent {
+                    RoundedRectangle(cornerRadius: 4).strokeBorder(.tint, lineWidth: 3)
+                } else if isHighlighted {
+                    RoundedRectangle(cornerRadius: 4).strokeBorder(.tint.secondary, lineWidth: 3)
+                }
+            }
     }
 }
 

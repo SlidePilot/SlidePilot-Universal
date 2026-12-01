@@ -1,4 +1,5 @@
 import Foundation
+import SlidePilotCore
 import Testing
 @testable import SlidePilotRemoteProtocol
 
@@ -98,6 +99,24 @@ struct MessageTests {
     @Test func slideNumberIsOneBased() {
         let status = PresentationStatus(presentationID: PresentationID(), slideIndex: 0, slideCount: 3, curtain: .none, notesRTF: nil)
         #expect(status.slideNumber == 1)
+    }
+
+    // NAV-10; optional, so hosts and controllers of both kinds understand each other.
+    @Test func counterIsOptional() throws {
+        let id = Self.presentation.rawValue.uuidString
+        let old = #"{"type":"status","payload":{"presentationID":"\#(id)","slideIndex":2,"slideCount":5,"curtain":"none"}}"#
+        guard case .status(let plain) = try HostMessage.fromWire(Data(old.utf8)) else { Issue.record("no status"); return }
+        #expect(plain.displayedCounter == SlideCounter(number: 3, count: 5))
+
+        let counter = SlideCounter(number: 2, count: 4, step: SlideStep(index: 2, count: 3))
+        let status = PresentationStatus(
+            presentationID: Self.presentation, slideIndex: 2, slideCount: 5, curtain: .none, notesRTF: nil,
+            counter: RemoteSlideCounter(counter)
+        )
+        guard case .status(let sent) = try HostMessage.fromWire(HostMessage.status(status).wireData()) else { Issue.record("no status"); return }
+        #expect(sent == status)
+        #expect(sent.displayedCounter == counter)
+        #expect(sent.slideNumber == 3)
     }
 }
 

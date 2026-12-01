@@ -107,6 +107,7 @@ private struct NotesFileTransferModifier: ViewModifier {
     /// The exported notes on their way to the share sheet.
     @State private var sharedFile: TemporaryShareFile?
     #endif
+    @State private var isExporting = false
     @State private var legacyNotesFile: URL?
     @State private var pendingImport: PendingImport?
     @State private var failure: Failure?
@@ -119,7 +120,7 @@ private struct NotesFileTransferModifier: ViewModifier {
     private var notesFileCommands: FocusedNotesFile? {
         session.notes.isAvailable && !session.drawing.isActive ? FocusedNotesFile(
             importNotes: { pick(.notesFile) },
-            exportNotes: { Task { await export() } }
+            exportNotes: { isExporting = true }
         ) : nil
     }
 
@@ -166,6 +167,12 @@ private struct NotesFileTransferModifier: ViewModifier {
             #else
             .exportShareSheet($sharedFile)
             #endif
+            // Ends with the window: the export waits for the frames.
+            .task(id: isExporting) {
+                guard isExporting else { return }
+                await export()
+                isExporting = false
+            }
             // NOTES-08: offer a legacy notes file found next to the PDF once its entry is loaded.
             .task(id: companion.entry?.id) {
                 await loadLegacyNotes()
@@ -348,6 +355,9 @@ private struct NotesFileTransferModifier: ViewModifier {
     /// build steps is on each of their pages (NOTES-14).
     private func export() async {
         session.notes.finishEditing()
+        // Right after opening, the build steps that share a note may not be known yet.
+        await session.waitForFrames()
+        guard !Task.isCancelled, session.notes.isAvailable else { return }
         let notes = session.notes.forExport
         let pageCount = pageCount
         let data: Data

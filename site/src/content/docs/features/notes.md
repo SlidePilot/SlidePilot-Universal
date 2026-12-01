@@ -56,4 +56,4 @@ Notes for the first slide
 Notes for the second slide
 ```
 
-When you add or remove slides in the PDF, the notes stay with their slide number. Check the notes of the slides after the change.
+When you add or remove slides in the PDF, the notes stay with their page. Check the notes of the slides after the change.

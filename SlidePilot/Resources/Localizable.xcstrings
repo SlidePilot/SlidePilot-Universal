@@ -4,6 +4,23 @@
     "%@ %@" : {
       "shouldTranslate" : false
     },
+    "%@, step %lld of %lld" : {
+      "comment" : "VoiceOver: a slide and which of its build steps is shown, e.g. “Current slide, 2 of 10, step 1 of 3”.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, Schritt %2$lld von %3$lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, étape %2$lld sur %3$lld"
+          }
+        }
+      }
+    },
     "%@, stopped" : {
       "localizations" : {
         "de" : {
@@ -1173,6 +1190,22 @@
         }
       }
     },
+    "Current · %lld / %lld (%lld/%lld)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktuell · %1$lld / %2$lld (%3$lld/%4$lld)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actuelle · %1$lld / %2$lld (%3$lld/%4$lld)"
+          }
+        }
+      }
+    },
     "Current, Slide %lld of %lld" : {
       "localizations" : {
         "de" : {
@@ -1185,6 +1218,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Actuelle, diapositive %1$lld sur %2$lld"
+          }
+        }
+      }
+    },
+    "Current, Slide %lld of %lld, step %lld of %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktuell, Folie %1$lld von %2$lld, Schritt %3$lld von %4$lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actuelle, diapositive %1$lld sur %2$lld, étape %3$lld sur %4$lld"
           }
         }
       }
@@ -4380,6 +4429,22 @@
         }
       }
     },
+    "Slide %lld of %lld, step %lld of %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folie %1$lld von %2$lld, Schritt %3$lld von %4$lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diapositive %1$lld sur %2$lld, étape %3$lld sur %4$lld"
+          }
+        }
+      }
+    },
     "Slide Navigator" : {
       "localizations" : {
         "de" : {
@@ -4392,6 +4457,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Navigateur de diapositives"
+          }
+        }
+      }
+    },
+    "Grid" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raster"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grille"
+          }
+        }
+      }
+    },
+    "List" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste"
+          }
+        }
+      }
+    },
+    "Slide Arrangement" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folienanordnung"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disposition des diapositives"
+          }
+        }
+      }
+    },
+    "Show the slides as a list or a grid" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folien als Liste oder Raster anzeigen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher les diapositives en liste ou en grille"
           }
         }
       }

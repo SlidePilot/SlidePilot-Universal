@@ -151,8 +151,25 @@ final class PresentationSession: Identifiable {
     /// The frames of the current deck (NAV-10).
     var frames: DeckFrames { frameModel.frames(pageCount: position.pageCount) }
 
+    /// Returns once `frames` fits the open PDF, or when the task is cancelled. Detection that
+    /// finds nothing counts as well.
+    func waitForFrames() async {
+        let areCurrent = Observations { [frameModel] in
+            !frameModel.groupsBuildSteps || frameModel.source == FrameSource(self)
+        }
+        for await isCurrent in areCurrent where isCurrent { return }
+    }
+
     /// The page labels of the current deck (NAV-10).
     var pageLabels: PageLabels? { frameModel.labels(pageCount: position.pageCount) }
+
+    /// The slide numbers of the current deck; `nil` if pages are counted (NAV-10).
+    var slideNumbers: SlideNumbers? { frameModel.numbers(pageCount: position.pageCount) }
+
+    /// The number of the current slide (LAY-10, NAV-10).
+    var slideCounter: SlideCounter {
+        SlideCounter(page: currentPage, pageCount: position.pageCount, numbers: slideNumbers)
+    }
 
     /// Goes to the first build step of the next frame; nothing happens on the last frame.
     /// Counts for Go Back like any jump (NAV-03).

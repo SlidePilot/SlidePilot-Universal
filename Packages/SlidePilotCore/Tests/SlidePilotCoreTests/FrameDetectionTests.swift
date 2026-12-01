@@ -217,7 +217,6 @@ import Testing
         #expect(labels.label(ofPage: 4) == "2")
         #expect(labels.label(ofPage: 6) == nil)
         #expect(labels.label(ofPage: 7) == nil)
-        #expect(labels.longest == ["2", "A-1", "ii", "i"])
     }
 
     @Test func labelsThatSayNothing() {

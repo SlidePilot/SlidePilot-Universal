@@ -3,6 +3,17 @@ import SlidePilotCore
 import SlidePilotRendering
 import SwiftUI
 
+/// What the frames are found in: a version of the PDF and the half the audience sees.
+struct FrameSource: Equatable {
+    private let cache: ObjectIdentifier
+    let notesPosition: NotesPosition
+
+    init(_ session: PresentationSession) {
+        cache = ObjectIdentifier(session.cache)
+        notesPosition = session.notesDisplay.position
+    }
+}
+
 /// The frames and page labels of the open PDF (NAV-10): what detection found and whether the
 /// user wants build steps grouped.
 @Observable
@@ -13,8 +24,12 @@ final class FrameModel {
     /// analyzed, so frames do not fall apart for a moment on every reload (DOC-08).
     private(set) var analysis: DeckAnalysis?
 
-    func show(_ analysis: DeckAnalysis?) {
+    /// What detection last finished for, also when it found nothing.
+    private(set) var source: FrameSource?
+
+    func show(_ analysis: DeckAnalysis?, for source: FrameSource) {
         self.analysis = analysis
+        self.source = source
     }
 
     /// The frames of a deck with `pageCount` pages. A result for another deck length is not used.
@@ -30,10 +45,15 @@ final class FrameModel {
         !groupsBuildSteps || analysis?.frames.pageCount == pageCount
     }
 
-    /// The page labels, if they tell more than the page numbers.
+    /// The page labels, if they tell more than the page numbers. Without grouping, pages count.
     func labels(pageCount: Int) -> PageLabels? {
-        guard let analysis, analysis.frames.pageCount == pageCount else { return nil }
+        guard groupsBuildSteps, let analysis, analysis.frames.pageCount == pageCount else { return nil }
         return analysis.labels
+    }
+
+    /// The slide numbers; `nil` if page numbers are shown.
+    func numbers(pageCount: Int) -> SlideNumbers? {
+        labels(pageCount: pageCount) == nil ? nil : analysis?.numbers
     }
 }
 
@@ -54,24 +74,15 @@ extension View {
 private struct FrameDetectionModifier: ViewModifier {
     let session: PresentationSession
 
-    private struct Request: Equatable {
-        let cache: ObjectIdentifier
-        let notesPosition: NotesPosition
-    }
-
     func body(content: Content) -> some View {
         content
             // Low priority: opening the deck and rendering the first slides come first.
-            .task(
-                id: Request(cache: ObjectIdentifier(session.cache), notesPosition: session.notesDisplay.position),
-                priority: .utility
-            ) {
-                let cache = session.cache
-                let position = session.notesDisplay.position
-                let analysis = await FrameAnalyzer.analyze(session.data, notesPosition: position)
+            .task(id: FrameSource(session), priority: .utility) {
+                let source = FrameSource(session)
+                let analysis = await FrameAnalyzer.analyze(session.data, notesPosition: source.notesPosition)
                 // After a reload this task is canceled only with the next view update.
-                guard !Task.isCancelled, session.cache === cache, session.notesDisplay.position == position else { return }
-                session.frameModel.show(analysis)
+                guard !Task.isCancelled, source == FrameSource(session) else { return }
+                session.frameModel.show(analysis, for: source)
                 session.notes.framesDidArrive()
             }
             .onChange(of: session.frameModel.groupsBuildSteps) { _, groupsBuildSteps in
@@ -111,7 +122,7 @@ struct FrameMenuItems: View {
         // Several frames in a row without opening the toolbar menu again.
         .menuActionDismissBehavior(assignsShortcuts ? .automatic : .disabled)
         #endif
-        Toggle("Group Build Steps", isOn: groupsBuildSteps)
+        Toggle(isOn: groupsBuildSteps) { label("Group Build Steps", "square.stack") }
             .disabled(session == nil)
     }
 
