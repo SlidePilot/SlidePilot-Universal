@@ -25,6 +25,7 @@ struct PresentationCommands: Commands {
             SlideNavigationMenuItems()
             Divider()
             CurtainMenuItems()
+            BreakMenuItems()
             Divider()
             PointerMenuItems()
             #if os(macOS)

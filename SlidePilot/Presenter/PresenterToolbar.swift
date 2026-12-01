@@ -35,6 +35,11 @@ struct PresenterToolbar: ToolbarContent {
             }
             // A status first: no glass capsule around it.
             .sharedBackgroundVisibility(.hidden)
+        } else if session.breakCountdown != nil {
+            ToolbarItem(placement: HiddenScreenWarning.placement) {
+                BreakStatus(session: session)
+            }
+            .sharedBackgroundVisibility(.hidden)
         }
 
         timeItems

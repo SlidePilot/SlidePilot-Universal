@@ -2,13 +2,25 @@ import SlidePilotCore
 import SwiftUI
 
 /// Asks for the timer's hours, minutes and seconds (TIME-03). Cancel keeps the old time
-/// (the old app applied it anyway, DEF-01).
+/// (the old app applied it anyway, DEF-01). Also asks for the length of a break (CUR-04).
 struct SetTimerSheet: View {
-    let apply: (Int) -> Void
+    private let title: LocalizedStringKey
+    private let confirmTitle: LocalizedStringKey
+    private let allowsZero: Bool
+    private let apply: (Int) -> Void
     @State private var components: TimerDurationComponents
     @Environment(\.dismiss) private var dismiss
 
-    init(duration: Int, apply: @escaping (Int) -> Void) {
+    init(
+        duration: Int,
+        title: LocalizedStringKey = "Set Timer",
+        confirmTitle: LocalizedStringKey = "Set",
+        allowsZero: Bool = true,
+        apply: @escaping (Int) -> Void
+    ) {
+        self.title = title
+        self.confirmTitle = confirmTitle
+        self.allowsZero = allowsZero
         self.apply = apply
         _components = State(initialValue: TimerDurationComponents(totalSeconds: duration))
     }
@@ -16,7 +28,7 @@ struct SetTimerSheet: View {
     var body: some View {
         NavigationStack {
             DurationFields(components: $components)
-                .navigationTitle("Set Timer")
+                .navigationTitle(title)
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 #endif
@@ -25,10 +37,11 @@ struct SetTimerSheet: View {
                         Button("Cancel", role: .cancel) { dismiss() }
                     }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Set") {
+                        Button(confirmTitle) {
                             apply(components.totalSeconds)
                             dismiss()
                         }
+                        .disabled(!allowsZero && components.totalSeconds == 0)
                     }
                 }
         }
