@@ -37,6 +37,8 @@ final class PresentationSession: Identifiable {
     var timer = PresentationTimer()
     /// Counts reloads, so the remote knows the slide images changed (REM-04).
     private(set) var contentVersion = 0
+    /// Counts only reloads, unlike `contentVersion`; the frames are found again for each.
+    private(set) var pdfVersion = 0
     /// Where a remote controller points on the slide, 0…1 with the origin top left; `nil`
     /// when it does not point (REM-05). The pointer overlay (PTR-01) shows it whether
     /// or not the pointer is shown.
@@ -154,8 +156,8 @@ final class PresentationSession: Identifiable {
     /// Returns once `frames` fits the open PDF, or when the task is cancelled. Detection that
     /// finds nothing counts as well.
     func waitForFrames() async {
-        let areCurrent = Observations { [frameModel] in
-            !frameModel.groupsBuildSteps || frameModel.source == FrameSource(self)
+        let areCurrent = Observations {
+            !self.frameModel.groupsBuildSteps || self.frameModel.source == FrameSource(self)
         }
         for await isCurrent in areCurrent where isCurrent { return }
     }
@@ -234,6 +236,7 @@ final class PresentationSession: Identifiable {
         data = version.data
         cache = RenderCache(data: version.data, info: version.info, embeddedFiles: embeddedFiles)
         contentVersion += 1
+        pdfVersion += 1
         zoom.reset()
         position.changePageCount(to: version.info.pageCount)
         drawing.drawings.pageCountChanged(to: version.info.pageCount)

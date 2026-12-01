@@ -5,11 +5,13 @@ import SwiftUI
 
 /// What the frames are found in: a version of the PDF and the half the audience sees.
 struct FrameSource: Equatable {
-    private let cache: ObjectIdentifier
+    private let session: UUID
+    private let pdfVersion: Int
     let notesPosition: NotesPosition
 
     init(_ session: PresentationSession) {
-        cache = ObjectIdentifier(session.cache)
+        self.session = session.id
+        pdfVersion = session.pdfVersion
         notesPosition = session.notesDisplay.position
     }
 }
@@ -75,10 +77,10 @@ private struct FrameDetectionModifier: ViewModifier {
     let session: PresentationSession
 
     func body(content: Content) -> some View {
+        let source = FrameSource(session)
         content
             // Low priority: opening the deck and rendering the first slides come first.
-            .task(id: FrameSource(session), priority: .utility) {
-                let source = FrameSource(session)
+            .task(id: source, priority: .utility) {
                 let analysis = await FrameAnalyzer.analyze(session.data, notesPosition: source.notesPosition)
                 // After a reload this task is canceled only with the next view update.
                 guard !Task.isCancelled, source == FrameSource(session) else { return }
