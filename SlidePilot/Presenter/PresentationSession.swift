@@ -27,7 +27,12 @@ final class PresentationSession: Identifiable {
     /// Temporary files of the videos stored inside the PDF, shared by the caches of all
     /// versions of the PDF; removed when the document closes (#142).
     @ObservationIgnored private let embeddedFiles = EmbeddedFileStore()
-    private(set) var position: DeckPosition
+    private(set) var position: DeckPosition {
+        didSet {
+            // Another slide is shown whole (PRE-03).
+            if position.page != oldValue.page { zoom.reset() }
+        }
+    }
     /// Stopwatch/timer of this document; starts in stopwatch mode (TIME-02 to TIME-05).
     var timer = PresentationTimer()
     /// Counts reloads, so the remote knows the slide images changed (REM-04).
@@ -45,6 +50,14 @@ final class PresentationSession: Identifiable {
         get { curtainState.shown }
         set { curtainState.shown = newValue }
     }
+
+    /// The break the audience sees instead of the slide (CUR-04); never persisted (CUR-03).
+    var breakCountdown: BreakCountdown? {
+        get { curtainState.breakCountdown }
+        set { curtainState.breakCountdown = newValue }
+    }
+    /// Whether the sheet that asks for a break's duration is open.
+    var isChoosingBreakDuration = false
     /// The bytes on screen; the file observer compares changes with them.
     @ObservationIgnored private(set) var data: Data
     /// The presenter's arrangement and slots (LAY-01 to LAY-05).
@@ -64,6 +77,8 @@ final class PresentationSession: Identifiable {
     let frameModel = FrameModel()
     /// Whether the pointer is shown, its appearance and where the presenter points (PTR-01, PTR-02).
     let pointer = PointerState()
+    /// The zoom of the current slide, for the presenter and the audience (PRE-03).
+    let zoom = AudienceZoom()
 
     /// Text or split notes and the split position (NOTES-01 to NOTES-03). Starts from the
     /// PDF's keywords; stored per-document settings replace it once loaded (SET-02).
@@ -71,6 +86,8 @@ final class PresentationSession: Identifiable {
         didSet {
             // The remote's slide images show other halves now (REM-04).
             if notesDisplay != oldValue { contentVersion += 1 }
+            // Another half of the page is another slide (PRE-03).
+            if notesDisplay.position != oldValue.position { zoom.reset() }
         }
     }
 
@@ -102,11 +119,13 @@ final class PresentationSession: Identifiable {
     var allowsPageSwitching: Bool { drawing.drawings.allowsPageSwitching }
 
     func showNextPage() {
+        guard !endFinishedBreak() else { return }
         guard allowsPageSwitching else { return }
         position.showNext()
     }
 
     func showPreviousPage() {
+        guard !endFinishedBreak() else { return }
         guard allowsPageSwitching else { return }
         position.showPrevious()
     }
@@ -135,12 +154,14 @@ final class PresentationSession: Identifiable {
     /// Goes to the first build step of the next frame; nothing happens on the last frame.
     /// Counts for Go Back like any jump (NAV-03).
     func showNextFrame() {
+        guard !endFinishedBreak() else { return }
         guard let page = frames.nextFrameStart(after: currentPage) else { return }
         showPage(page)
     }
 
     /// Goes to the first build step of the current frame, or from there of the previous one.
     func showPreviousFrame() {
+        guard !endFinishedBreak() else { return }
         guard let page = frames.previousFrameStart(before: currentPage) else { return }
         showPage(page)
     }
@@ -193,6 +214,7 @@ final class PresentationSession: Identifiable {
         data = version.data
         cache = RenderCache(data: version.data, info: version.info, embeddedFiles: embeddedFiles)
         contentVersion += 1
+        zoom.reset()
         position.changePageCount(to: version.info.pageCount)
         drawing.drawings.pageCountChanged(to: version.info.pageCount)
     }
