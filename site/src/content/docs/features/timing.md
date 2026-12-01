@@ -25,6 +25,8 @@ To count down instead, choose **Set Timer…** (**T**, or in the **Time** menu) 
 
 The timer changes color as the end comes closer: **orange** from the first warning, **purple** from the second, **red** in overtime. Choose when in **Time ▸ First Warning** and **Second Warning**: Off or 1 to 30 minutes before the end (default: 5 and 1 minute). With **Differentiate Without Color** turned on in the Accessibility settings, the timer also shows one or two exclamation marks.
 
+To show the audience a countdown during a break, see [Break](/features/curtain/#break).
+
 Every PDF window has its own stopwatch or timer.
 
 The size of the time display, or hiding it, is set in **Settings ▸ Layout ▸ Time display**. On iPad and iPhone, the time is hidden while you draw, so the slide gets more room.

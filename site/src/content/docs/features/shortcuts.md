@@ -21,6 +21,8 @@ The single-letter shortcuts work while you are not typing notes. On iPad and iPh
 |---|---|
 | B or . | Black screen |
 | W | White screen |
+| ⌥⌘B | Start or end a break |
+| Space, ↩ or Esc | End the break |
 | C | Show or hide the pointer |
 | ⌘1 … ⌘7 | Pointer appearance: Cursor, Hand, Dot, Circle, Target Black, Target Red, Individual |
 | ⌘+ (or ⌘=) / ⌘- | [Zoom](/features/presenting/#zooming-into-a-slide) into the current slide / out again, while not typing notes |
