@@ -17,6 +17,15 @@ public struct RenderedSlide: Sendable {
     var byteCount: Int { image.bytesPerRow * image.height }
 }
 
+/// The visible part of a zoomed page region (PRE-03).
+public struct RenderedSlidePart: Sendable {
+    public let image: CGImage
+    public let pageIndex: Int
+    public let region: PageRegion
+    /// What the image shows, as a fraction of the region with the origin top left.
+    public let part: CGRect
+}
+
 public enum RenderError: Error, Sendable, Equatable {
     case pageNotFound
     case renderFailed
@@ -69,6 +78,18 @@ actor SlideRasterizer {
 
     /// Renders `region` of page `index`, aspect-fitted into `box`, on a white background.
     func render(page index: Int, region: PageRegion, fitting box: PixelSize) throws -> RenderedSlide {
+        let image = try renderImage(page: index, region: region, part: PageRegion.full.unitRect, fitting: box)
+        return RenderedSlide(image: image, pageIndex: index, region: region)
+    }
+
+    /// Renders only `part` of `region`, a fraction of the region with the origin top left
+    /// (PRE-03).
+    func render(page index: Int, region: PageRegion, part: CGRect, fitting box: PixelSize) throws -> RenderedSlidePart {
+        let image = try renderImage(page: index, region: region, part: part, fitting: box)
+        return RenderedSlidePart(image: image, pageIndex: index, region: region, part: part)
+    }
+
+    private func renderImage(page index: Int, region: PageRegion, part: CGRect, fitting box: PixelSize) throws -> CGImage {
         // Queued jobs for pages the presenter has left are cancelled before they start.
         try Task.checkCancellation()
         guard let page = document?.page(at: index) else { throw RenderError.pageNotFound }
@@ -76,7 +97,7 @@ actor SlideRasterizer {
         let mediaBox = page.bounds(for: .mediaBox)
         let rotation = page.rotation
         let displayedSize = PageGeometry.displayedSize(mediaBox: mediaBox, rotation: rotation)
-        let regionRect = PageGeometry.regionRect(region, displayedSize: displayedSize)
+        let regionRect = PageGeometry.rect(of: part, in: PageGeometry.regionRect(region, displayedSize: displayedSize))
         let pixels = box.aspectFit(regionRect.size)
 
         // PDFKit autoreleases objects that keep the bitmap alive; without a pool per
@@ -108,6 +129,6 @@ actor SlideRasterizer {
             return context.makeImage()
         }
         guard let image else { throw RenderError.renderFailed }
-        return RenderedSlide(image: image, pageIndex: index, region: region)
+        return image
     }
 }

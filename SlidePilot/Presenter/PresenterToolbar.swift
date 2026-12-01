@@ -35,6 +35,8 @@ struct PresenterToolbar: ToolbarContent {
             }
             // A status first: no glass capsule around it.
             .sharedBackgroundVisibility(.hidden)
+        } else {
+            BreakToolbarItems(session: session, isCompact: focus != .none)
         }
 
         timeItems

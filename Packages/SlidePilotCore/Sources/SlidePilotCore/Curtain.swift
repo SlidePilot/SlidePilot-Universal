@@ -1,3 +1,5 @@
+import Foundation
+
 /// What covers the presentation instead of the slide (CUR-01). Black and white exclude
 /// each other. Not persisted: every document opens without a curtain (CUR-03).
 public enum Curtain: String, Sendable, Equatable, CaseIterable {
@@ -27,11 +29,24 @@ public enum Curtain: String, Sendable, Equatable, CaseIterable {
 /// The curtain with the color its button shows (CUR-01, changed 2026-11-25): one button
 /// shows and hides the curtain in the color shown last, black until white is chosen. Only
 /// choosing the other color changes it; hiding the curtain keeps it.
+///
+/// Also holds the break countdown (CUR-04): the audience sees either a curtain or a break,
+/// so showing one ends the other.
 public struct CurtainState: Sendable, Equatable {
     /// What covers the presentation now.
     public var shown: Curtain {
         didSet {
-            if shown.isShown { color = shown }
+            if shown.isShown {
+                color = shown
+                breakCountdown = nil
+            }
+        }
+    }
+
+    /// The break shown instead of the slide; `nil` without one (CUR-04).
+    public var breakCountdown: BreakCountdown? {
+        didSet {
+            if breakCountdown != nil { shown = .none }
         }
     }
 
@@ -52,6 +67,20 @@ public struct CurtainState: Sendable, Equatable {
     /// The curtain button: shows the remembered color or hides the curtain.
     public mutating func toggle() {
         shown = toggled
+    }
+
+    /// Ends the break (CUR-04); returns whether one was shown.
+    public mutating func endBreak() -> Bool {
+        guard breakCountdown != nil else { return false }
+        breakCountdown = nil
+        return true
+    }
+
+    /// Ends the break if it has reached 0:00, so a clicker's slide keys can go on from there
+    /// (CUR-04); returns whether it did.
+    public mutating func endFinishedBreak(at now: Date = Date()) -> Bool {
+        guard breakCountdown?.isFinished(at: now) == true else { return false }
+        return endBreak()
     }
 
     /// Chooses the curtain's color without showing or hiding it (the Mac's color menu,

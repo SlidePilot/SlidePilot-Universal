@@ -34,6 +34,7 @@ extension PresentationSession {
     /// (NAV-09, TIME-05). Links, the navigator and the remote call `showNextPage()` or `show(page:)`
     /// directly.
     func nextSlideCommand() {
+        guard !endFinishedBreak() else { return }
         // A blocked slide change does not start the timer either (NAV-04).
         guard allowsPageSwitching else { return }
         showNextPage()
@@ -42,6 +43,7 @@ extension PresentationSession {
 
     /// The presenter's own "next frame" (NAV-10); starts the timer like "next slide".
     func nextFrameCommand() {
+        guard !endFinishedBreak() else { return }
         guard allowsPageSwitching else { return }
         showNextFrame()
         timer.nextSlideCommandWasUsed()
@@ -94,6 +96,7 @@ private struct SlideNavigationKeys: ViewModifier {
                 case .previousFrame: session.showPreviousFrame()
                 case .nextFrame: session.nextFrameCommand()
                 case .period: session.curtain.toggle(.black)
+                case .endBreak: return session.endBreak()
                 }
                 return true
             })

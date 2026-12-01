@@ -17,6 +17,8 @@ struct WindowKeyboardAnchor: NSViewRepresentable {
 
     enum WindowKey {
         case previous, next, previousFrame, nextFrame, period
+        /// Space, Return or Escape: ends a break (CUR-04).
+        case endBreak
     }
 
     func makeNSView(context: Context) -> AnchorView {
@@ -77,6 +79,7 @@ struct WindowKeyboardAnchor: NSViewRepresentable {
             return switch event.specialKey {
             case .leftArrow?, .upArrow?, .pageUp?: isShifted ? .previousFrame : .previous
             case .rightArrow?, .downArrow?, .pageDown?: isShifted ? .nextFrame : .next
+            case _ where BreakEndKeys.matches(event): .endBreak
             default:
                 event.charactersIgnoringModifiers == "."
                     && event.modifierFlags.isDisjoint(with: [.shift, .option]) ? .period : nil
