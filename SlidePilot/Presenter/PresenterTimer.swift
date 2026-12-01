@@ -65,11 +65,12 @@ private struct PresenterTimerModifier: ViewModifier {
             // While the sheet is open, the plain-letter shortcuts must not fire from its
             // text fields: the timer commands are off, and `isEditingText` turns off the
             // other plain-letter shortcuts (layout, navigator, draw).
-            .focusedSceneValue(\.presenterTimer, isSettingTimer ? nil : FocusedPresenterTimer(
+            .focusedSceneValue(\.presenterTimer, isSettingTimer || session.isChoosingBreakDuration ? nil : FocusedPresenterTimer(
                 session: session,
                 showSetTimer: { isSettingTimer = true }
             ))
-            .focusedSceneValue(\.isEditingText, isSettingTimer ? true : nil)
+            .focusedSceneValue(\.isEditingText, isSettingTimer || session.isChoosingBreakDuration ? true : nil)
+            .presenterBreak(session)
     }
 }
 
@@ -95,6 +96,8 @@ struct TimeToolbarMenu: View {
     let session: PresentationSession
     @Binding var isSettingTimer: Bool
     let style: Style
+    /// The length of the next break (CUR-04), read here for the menu's identity.
+    @AppStorage(BreakCountdown.durationKey) private var breakSeconds = BreakCountdown.defaultSeconds
     /// Optional, so snapshots and previews without settings leave out the timer warnings.
     @Environment(AppSettings.self) private var settings: AppSettings?
 
@@ -104,11 +107,12 @@ struct TimeToolbarMenu: View {
         // body's observation, so a timer set later left Turn Off Timer disabled (iOS).
         let hasTimer = session.timer.mode == .timer
         let warnings = settings?.timerWarnings ?? .default
+        let hasBreak = session.breakCountdown != nil
         Group {
             switch style {
             case .split:
                 Menu {
-                    items(isRunning: isRunning, hasTimer: hasTimer)
+                    items(isRunning: isRunning, hasTimer: hasTimer, hasBreak: hasBreak)
                 } label: {
                     TimeStartStopButton.label(isRunning: isRunning)
                 } primaryAction: {
@@ -117,7 +121,7 @@ struct TimeToolbarMenu: View {
                 .help(TimeStartStopButton.help(isRunning: isRunning))
             case .options:
                 Menu {
-                    items(isRunning: isRunning, hasTimer: hasTimer)
+                    items(isRunning: isRunning, hasTimer: hasTimer, hasBreak: hasBreak)
                 } label: {
                     // The chevron of the Mac's split button; VoiceOver reads "Time".
                     Label("Time", systemImage: "chevron.down")
@@ -125,18 +129,19 @@ struct TimeToolbarMenu: View {
                 .help(Text("Time"))
             case .compact:
                 Menu {
-                    items(isRunning: isRunning, hasTimer: hasTimer)
+                    items(isRunning: isRunning, hasTimer: hasTimer, hasBreak: hasBreak)
                 } label: {
                     Label("Time", systemImage: "stopwatch")
                 }
             }
         }
         // The Mac builds the toolbar menu once and keeps the items' state; a new identity
-        // rebuilds it when the timer is set or turned off or a warning changes.
-        .id([hasTimer ? 1 : 0, warnings.firstMinutes, warnings.secondMinutes])
+        // rebuilds it when the timer is set or turned off, a warning changes or a break starts
+        // or ends.
+        .id([hasTimer ? 1 : 0, warnings.firstMinutes, warnings.secondMinutes, hasBreak ? 1 : 0, breakSeconds])
     }
 
-    @ViewBuilder private func items(isRunning: Bool, hasTimer: Bool) -> some View {
+    @ViewBuilder private func items(isRunning: Bool, hasTimer: Bool, hasBreak: Bool) -> some View {
         if style == .compact {
             Button {
                 session.timer.toggle()
@@ -160,6 +165,8 @@ struct TimeToolbarMenu: View {
         if let settings {
             TimerWarningPickers(settings: settings)
         }
+        Divider()
+        BreakMenu(session: session, hasBreak: hasBreak, allowsCustom: true, showsSymbols: true)
     }
 }
 

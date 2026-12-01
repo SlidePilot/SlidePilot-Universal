@@ -87,6 +87,18 @@ struct MacSnapshots {
         try await WindowSnapshot.record(PresentationView(session: session).environment(AppSettings(store: InMemorySettingsStore())), name: "curtain-presentation", size: CGSize(width: 960, height: 600), appearance: appearance)
     }
 
+    // CUR-04: the presenter's break status and the countdown on the presentation.
+    @Test(arguments: WindowSnapshot.Appearance.allCases)
+    func breakCountdown(appearance: WindowSnapshot.Appearance) async throws {
+        let document = try PDFFileDocument(data: Fixture.data("plain-slides.pdf"))
+        let session = PresentationSession(data: document.data, info: document.info, page: 1, layoutStore: InMemoryPresenterLayoutStore())
+        session.startBreak(seconds: 300)
+        let presenter = PresenterLayoutView(session: session)
+            .toolbar { PresenterToolbar(session: session, focus: .none, isSettingTimer: .constant(false)) }
+        try await WindowSnapshot.record(presenter, name: "break-presenter", size: CGSize(width: 1200, height: 700), appearance: appearance)
+        try await WindowSnapshot.record(PresentationView(session: session).environment(AppSettings(store: InMemorySettingsStore())), name: "break-presentation", size: CGSize(width: 960, height: 600), appearance: appearance)
+    }
+
     // PTR-01 to PTR-03: each pointer appearance on the presentation, placed by a remote
     // controller's location. Show Pointer stays off: a controller holding the pointer
     // points either way (REM-05). The presentation ignores the appearance setting, so

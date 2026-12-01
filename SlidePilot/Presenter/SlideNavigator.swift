@@ -87,6 +87,7 @@ struct SlideNavigatorSplitView<Detail: View, SlidesChrome: ViewModifier, Chrome:
                 .padding(.top)
                 // A sheet is its own presentation: the presenter's keys don't reach it, so
                 // Esc and the clicker keys are handled here too (LAY-06, NAV-01).
+                .breakEndKeys(session)
                 .navigatorEscapeKey(session)
                 .slideChangeKeys(session)
                 .presentationDetents([.medium, .large])
@@ -147,6 +148,8 @@ extension View {
     func navigatorEscapeKey(_ session: PresentationSession) -> some View {
         onKeyPress(.escape) {
             guard session.isNavigatorDisplayed, !session.notes.isEditing else { return .ignored }
+            // Escape ends a break first (CUR-04); from the page field it arrives here first.
+            guard !session.endBreak() else { return .handled }
             session.isNavigatorDisplayed = false
             return .handled
         }
@@ -262,6 +265,7 @@ struct SlideNavigator: View {
             // The old app selected the number so the next one replaces it.
             pageNumber = ""
         } onEscape: {
+            guard !session.endBreak() else { return }
             session.isNavigatorDisplayed = false
         })
         #if os(macOS)

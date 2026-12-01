@@ -45,6 +45,14 @@ final class PresentationSession: Identifiable {
         get { curtainState.shown }
         set { curtainState.shown = newValue }
     }
+
+    /// The break the audience sees instead of the slide (CUR-04); never persisted (CUR-03).
+    var breakCountdown: BreakCountdown? {
+        get { curtainState.breakCountdown }
+        set { curtainState.breakCountdown = newValue }
+    }
+    /// Whether the sheet that asks for a break's duration is open.
+    var isChoosingBreakDuration = false
     /// The bytes on screen; the file observer compares changes with them.
     @ObservationIgnored private(set) var data: Data
     /// The presenter's arrangement and slots (LAY-01 to LAY-05).
@@ -100,11 +108,13 @@ final class PresentationSession: Identifiable {
     var allowsPageSwitching: Bool { drawing.drawings.allowsPageSwitching }
 
     func showNextPage() {
+        guard !endFinishedBreak() else { return }
         guard allowsPageSwitching else { return }
         position.showNext()
     }
 
     func showPreviousPage() {
+        guard !endFinishedBreak() else { return }
         guard allowsPageSwitching else { return }
         position.showPrevious()
     }
