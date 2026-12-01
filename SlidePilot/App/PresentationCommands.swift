@@ -28,6 +28,8 @@ struct PresentationCommands: Commands {
             BreakMenuItems()
             Divider()
             PointerMenuItems()
+            Divider()
+            ZoomMenuItems()
             #if os(macOS)
             Divider()
             StartPresentationButton()
