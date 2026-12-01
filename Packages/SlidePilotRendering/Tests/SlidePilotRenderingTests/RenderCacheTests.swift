@@ -40,12 +40,13 @@ import Testing
         pages: Int,
         data: Data? = nil,
         budget: Int = 512 << 20,
-        thumbnailBudget: Int = 32 << 20
+        thumbnailBudget: Int = 32 << 20,
+        backgroundWorkers: Int = 2
     ) throws -> RenderCache {
         let data = data ?? TestPDF.make(pages: pages)
         let info = try PDFInspector.inspect(data)
         let configuration = RenderCache.Configuration(
-            budgetBytes: budget, thumbnailBudgetBytes: thumbnailBudget, backgroundWorkers: 2
+            budgetBytes: budget, thumbnailBudgetBytes: thumbnailBudget, backgroundWorkers: backgroundWorkers
         )
         return RenderCache(data: data, info: info, configuration: configuration)
     }
@@ -236,6 +237,40 @@ import Testing
         #expect(await cache.thumbnailBytes <= 250_000)
     }
 
+    // LAY-11: scrolling past many slides must not delay the visible ones. The worker is held,
+    // so every render is still queued when the requests are cancelled.
+    @Test(.timeLimit(.minutes(1)))
+    func cancelledThumbnailRequestsDropQueuedRenders() async throws {
+        let cache = try makeCache(pages: 20, backgroundWorkers: 1)
+        let hold = await HeldWorker(cache.background[0])
+        defer { hold.release() }
+
+        let visible = Task { try await cache.thumbnail(page: 0, region: .full, fitting: Self.box) }
+        let passed = (0..<20).map { page in
+            Task { _ = try await cache.thumbnail(page: page, region: .full, fitting: Self.box) }
+        }
+        while await cache.thumbnailWaiterCount < 21 { await Task.yield() }
+        #expect(await cache.runningThumbnailJobs == 20)
+
+        for request in passed { request.cancel() }
+        // Page 0 has another waiter, so its render stays.
+        while await cache.thumbnailWaiterCount > 1 { await Task.yield() }
+        #expect(await cache.runningThumbnailJobs == 1)
+
+        hold.release()
+        let slide = try await visible.value
+        #expect(slide.pixelSize == Self.box)
+        for request in passed.dropFirst() {
+            await #expect(throws: CancellationError.self) { try await request.value }
+        }
+        #expect(await cache.thumbnailBytes == slide.byteCount)
+
+        // A dropped page renders when it is asked for again.
+        let again = try await cache.thumbnail(page: 19, region: .full, fitting: Self.box)
+        #expect(again.pageIndex == 19)
+        #expect(await cache.runningThumbnailJobs == 0)
+    }
+
     // PRE-02: a remote client asks for the same pages at its own size and gets the cached image.
     @Test func concurrentRequestsShareOneRender() async throws {
         let cache = try makeCache(pages: 1)
@@ -243,5 +278,30 @@ import Testing
         async let second = cache.image(page: 0, region: .full, fitting: PixelSize(width: 1600, height: 1200))
         let (a, b) = try await (first, second)
         #expect(a.image === b.image)
+    }
+}
+
+/// Keeps a worker busy until it is released, so renders stay queued behind it.
+private struct HeldWorker {
+    private let gate = DispatchSemaphore(value: 0)
+
+    /// Returns once the worker is held.
+    init(_ worker: SlideRasterizer) async {
+        let (started, continuation) = AsyncStream.makeStream(of: Void.self)
+        let gate = gate
+        Task { await worker.hold(until: gate) { continuation.finish() } }
+        for await _ in started {}
+    }
+
+    func release() {
+        gate.signal()
+    }
+}
+
+private extension SlideRasterizer {
+    /// Blocks on purpose: suspending would let the actor run the queued renders.
+    func hold(until gate: DispatchSemaphore, started: @Sendable () -> Void) {
+        started()
+        gate.wait()
     }
 }

@@ -24,7 +24,8 @@ public actor RenderCache {
         }
 
         /// Budgets measured in #8 (`docs/prototypes/render-cache.md`).
-        /// Thumbnails are about 0.5 MiB each, so 32 MiB holds about 64 of them.
+        /// Grid and narrow list thumbnails are about 0.5 MiB each, so 32 MiB holds about 64 of
+        /// them; in a very wide navigator list only a few fit and the others render again.
         public static var platformDefault: Configuration {
             #if os(macOS)
             Configuration(budgetBytes: 512 << 20, thumbnailBudgetBytes: 32 << 20, backgroundWorkers: 2)
@@ -53,13 +54,15 @@ public actor RenderCache {
     /// Renders the current and next page.
     private let foreground: SlideRasterizer
     /// Render the rest of the neighborhood and thumbnails.
-    private let background: [SlideRasterizer]
+    let background: [SlideRasterizer]
     private var nextBackgroundWorker = 0
 
     private var slides = ImageStore()
     private var thumbnails = ImageStore()
     private var jobs: [SlideKey: Job] = [:]
     private var thumbnailJobs: [SlideKey: Job] = [:]
+    /// How many requests wait for each thumbnail job.
+    private var thumbnailWaiters: [UInt64: Int] = [:]
     private var nextJobID: UInt64 = 0
     private var focus: Focus?
     /// Links per page, running or done; tiny, kept for the session.
@@ -152,8 +155,11 @@ public actor RenderCache {
 
     // MARK: - Thumbnails
 
-    /// A small image for the slide navigator, rendered lazily on a background worker.
+    /// A small image for the slide navigator, rendered lazily on a background
+    /// worker. A queued render that nobody waits for any more (its request's task was
+    /// cancelled) is dropped, so scrolling past many slides does not delay the visible ones.
     public func thumbnail(page: Int, region: PageRegion, fitting box: PixelSize) async throws -> RenderedSlide {
+        try Task.checkCancellation()
         let key = SlideKey(page: page, region: region)
         let needed = try neededSize(for: key, fitting: box)
         if let cached = thumbnails.use(key), cached.pixelSize.covers(needed) {
@@ -169,11 +175,29 @@ public actor RenderCache {
             job = Job(id: id, size: needed, task: task)
             thumbnailJobs[key] = job
         }
-        defer { if thumbnailJobs[key]?.id == job.id { thumbnailJobs[key] = nil } }
-        let slide = try await job.task.value
+        thumbnailWaiters[job.id, default: 0] += 1
+        defer {
+            if thumbnailJobs[key]?.id == job.id { thumbnailJobs[key] = nil }
+            thumbnailWaiters[job.id] = nil
+        }
+        let slide = try await withTaskCancellationHandler {
+            try await job.task.value
+        } onCancel: {
+            Task { [weak self] in await self?.abandonThumbnail(job, for: key) }
+        }
         thumbnails.insert(slide, for: key)
         thumbnails.evict(toFit: configuration.thumbnailBudgetBytes, protected: [], preferred: [])
         return slide
+    }
+
+    /// One request stopped waiting for `job`. The last one cancels it; a later request then
+    /// starts a new job.
+    private func abandonThumbnail(_ job: Job, for key: SlideKey) {
+        guard let waiters = thumbnailWaiters[job.id] else { return }
+        thumbnailWaiters[job.id] = waiters - 1
+        guard waiters == 1 else { return }
+        job.task.cancel()
+        if thumbnailJobs[key]?.id == job.id { thumbnailJobs[key] = nil }
     }
 
     // MARK: - Zoom
@@ -269,6 +293,8 @@ public actor RenderCache {
     var usedBytes: Int { slides.usedBytes }
     var cachedKeys: Set<SlideKey> { slides.keys }
     var thumbnailBytes: Int { thumbnails.usedBytes }
+    var runningThumbnailJobs: Int { thumbnailJobs.count }
+    var thumbnailWaiterCount: Int { thumbnailWaiters.values.reduce(0, +) }
 
     // MARK: - Private
 
