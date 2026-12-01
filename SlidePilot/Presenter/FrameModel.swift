@@ -25,6 +25,11 @@ final class FrameModel {
         return analysis.frames
     }
 
+    /// Whether `frames(pageCount:)` is final: detection finished, or grouping is off.
+    func knowsFrames(pageCount: Int) -> Bool {
+        !groupsBuildSteps || analysis?.frames.pageCount == pageCount
+    }
+
     /// The page labels, if they tell more than the page numbers.
     func labels(pageCount: Int) -> PageLabels? {
         guard let analysis, analysis.frames.pageCount == pageCount else { return nil }
@@ -66,6 +71,7 @@ private struct FrameDetectionModifier: ViewModifier {
                 )
                 guard !Task.isCancelled else { return }
                 session.frameModel.show(analysis)
+                session.notes.framesDidArrive()
             }
             .onChange(of: session.frameModel.groupsBuildSteps) { _, groupsBuildSteps in
                 session.companion.updateSettings { $0.groupsBuildSteps = groupsBuildSteps }

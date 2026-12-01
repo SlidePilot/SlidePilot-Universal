@@ -93,6 +93,9 @@ final class PresentationSession: Identifiable {
         cache = RenderCache(data: data, info: info, embeddedFiles: embeddedFiles)
         position = DeckPosition(page: page, pageCount: info.pageCount)
         notesDisplay = NotesDisplay(pdfKeywords: info.keywords)
+        notes.frames = { [weak self] in
+            self.flatMap { $0.frameModel.knowsFrames(pageCount: $0.position.pageCount) ? $0.frames : nil }
+        }
     }
 
     var currentPage: Int { position.page }

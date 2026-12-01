@@ -11,6 +11,7 @@ Overlays like `\pause`, `\item<2->` or `\only<3>` give a frame several PDF pages
 - **Presentation ▸ Next Frame** and **Previous Frame** (⇧→ and ⇧←) skip the remaining steps. Previous Frame first goes back to the start of the current frame. On iPad and iPhone, both are also in the **Layout** menu in the toolbar.
 - The arrow keys without ⇧ still go through every step.
 - In the [slide navigator](/features/layout/#slide-navigator), the thumbnails show the slide number of your deck, and you can type it in the page field, also roman numerals or other custom numbers.
+- The steps share one [text note](/features/notes/#notes-of-build-steps).
 
 The slide numbers come from the PDF's page labels. They are not available in decks with notes on the second screen, so page numbers are used there.
 

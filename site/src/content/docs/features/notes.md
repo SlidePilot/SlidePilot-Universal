@@ -18,6 +18,15 @@ Click or tap into the notes and type. A slide without notes shows "Add notes for
 
 Notes are **saved automatically** with the PDF inside SlidePilot. There is nothing to save, and nothing changes in the PDF. See [Your Data](/your-data/).
 
+### Notes of build steps
+
+All [build steps](/features/beamer/#frames-and-build-steps) of a slide share one note: type it on any step, and it is there on all of them.
+
+- If the steps already have different notes, they stay as they are. **Layout ▸ Combine Notes of Build Steps…** joins them into one note.
+- To write a note for each step, turn off **Layout ▸ Share Notes Between Build Steps** on that slide. Each step then starts with a copy of the note.
+
+On the Mac both are also in the **View** menu. If you turn off **Group Build Steps**, every PDF page has its own note.
+
 ## Split notes from Beamer
 
 With `\setbeameroption{show notes on second screen=right}`, every PDF page holds the slide and its notes side by side. Choose where the notes are in **Split Position**:
@@ -34,7 +43,7 @@ The audience, the next-slide preview, the navigator and remote devices then show
 
 ## Importing and exporting notes
 
-**Import Notes…** (⇧⌘O) and **Export Notes…** (⇧⌘E) read and write an RTF file with one section per slide. On the Mac they are in the **File** menu; on iPad and iPhone in the toolbar's **Import and Export** menu. Importing replaces the notes of every slide, after asking. Exporting opens a save dialog on the Mac. On iPad and iPhone it opens the share sheet, where you can save the file to Files or send it with AirDrop or Mail.
+**Import Notes…** (⇧⌘O) and **Export Notes…** (⇧⌘E) read and write an RTF file with one section per slide. On the Mac they are in the **File** menu; on iPad and iPhone in the toolbar's **Import and Export** menu. Importing replaces the notes of every slide, after asking. A note shared by build steps is in the file once for each step. Exporting opens a save dialog on the Mac. On iPad and iPhone it opens the share sheet, where you can save the file to Files or send it with AirDrop or Mail.
 
 The RTF format is the one older SlidePilot versions used, so notes files from SlidePilot 1 can be imported. On the Mac, SlidePilot also finds such a file by itself when it sits next to the PDF and is named like `<pdf name>-notes.rtf` (also with `_` or a space, and `Notes` or `Notizen`): it asks once for access to the folder, then imports it.
 

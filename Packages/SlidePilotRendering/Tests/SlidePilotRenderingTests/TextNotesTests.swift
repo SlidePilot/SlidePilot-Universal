@@ -151,4 +151,19 @@ struct TextNotesTests {
         #expect(try notes.changeFontSize(by: -1, onPage: 0, defaultSize: 13) == TextNotes.fontSizes.lowerBound)
         #expect(notes == before)
     }
+
+    // NOTES-14: the different notes of a frame's build steps become one.
+    @Test func combinesNotes() throws {
+        let first = try TextNotes.encode(text("First", font: boldFont))
+        let second = try TextNotes.encode(text("Second", font: italicFont))
+        let sameText = try TextNotes.encode(text("First", font: italicFont))
+        let blank = try TextNotes.encode(text(" \n", font: italicFont))
+        var notes = try TextNotes(nil)
+        try notes.setPage(0, to: TextNotes.decode(TextNotes.combined([first, blank, second, sameText])))
+        let combined = try notes.page(0)
+        #expect(combined.string == "First\n\nSecond")
+        #expect(isBold(try font(combined, at: 0)))
+        #expect(isItalic(try font(combined, at: 7)))
+        #expect(try TextNotes.combined([blank]).isEmpty)
+    }
 }

@@ -39,6 +39,8 @@ struct NotesModeMenus: View {
             Text(position.wrappedValue.title)
         }
         .pickerStyle(.menu)
+        Divider()
+        FrameNotesMenuItems(session: session)
     }
 
     private var modePicker: some View {
@@ -78,6 +80,7 @@ extension View {
         onChange(of: session.layout.isVisible(.notes)) { _, isVisible in
             if isVisible { session.notesSlotDidShow() }
         }
+        .combineNotesConfirmation(session.notes)
     }
 }
 

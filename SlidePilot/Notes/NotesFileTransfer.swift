@@ -344,10 +344,11 @@ private struct NotesFileTransferModifier: ViewModifier {
         )
     }
 
-    /// Writes the notes as a legacy RTF file, one page per slide (NOTES-06).
+    /// Writes the notes as a legacy RTF file, one page per slide (NOTES-06). A note shared by
+    /// build steps is on each of their pages (NOTES-14).
     private func export() async {
         session.notes.finishEditing()
-        let notes = companion.notes
+        let notes = session.notes.forExport
         let pageCount = pageCount
         let data: Data
         do {

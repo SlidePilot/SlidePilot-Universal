@@ -44,7 +44,7 @@ struct NotesTextView: UIViewRepresentable {
         textView.isEditable = model.isAvailable
         // UITextView has no placeholder for VoiceOver; the hint reads it after "Notes".
         textView.accessibilityHint = model.placeholder(forPage: page)?.joined(separator: " ")
-        if coordinator.page != page || coordinator.loadedNotes != model.stored {
+        if !coordinator.shows(page: page) {
             coordinator.load(into: textView, page: page)
         }
         // Text typed on an empty page gets the notes font size (NOTES-05).
@@ -132,9 +132,9 @@ private final class NotesUITextView: UITextView {
 
 final class NotesTextCoordinator: NSObject, UITextViewDelegate, NSTextStorageDelegate {
     private let model: NotesModel
-    /// The page and notes the text view shows.
+    /// The page and the note the text view shows.
     private(set) var page: Int?
-    private(set) var loadedNotes: CompanionNotes?
+    private var loadedNote: Data?
     private var isLoading = false
 
     init(model: NotesModel) {
@@ -143,6 +143,16 @@ final class NotesTextCoordinator: NSObject, UITextViewDelegate, NSTextStorageDel
 
     static func typingAttributes(size: CGFloat) -> [NSAttributedString.Key: Any] {
         [.font: UIFont.systemFont(ofSize: size), .foregroundColor: UIColor.label]
+    }
+
+    /// Whether the text view already shows the note of `page`. Build steps that share a note
+    /// (NOTES-14) keep the text as it is, with its scroll position, selection and undo.
+    func shows(page: Int) -> Bool {
+        guard let shown = self.page, loadedNote == model.note(forPage: page) else { return false }
+        guard shown != page else { return true }
+        guard model.sharesNote(shown, page) else { return false }
+        self.page = page
+        return true
     }
 
     /// Shows the notes of `page`. On the same page (new font size, replaced notes) the
@@ -161,7 +171,7 @@ final class NotesTextCoordinator: NSObject, UITextViewDelegate, NSTextStorageDel
         textView.selectedRange = NSRange(location: location, length: length)
         textView.undoManager?.removeAllActions()
         self.page = page
-        loadedNotes = model.stored
+        loadedNote = model.note(forPage: page)
     }
 
     func dismantle() {
@@ -183,7 +193,7 @@ final class NotesTextCoordinator: NSObject, UITextViewDelegate, NSTextStorageDel
     func textViewDidChange(_ textView: UITextView) {
         guard !isLoading, let page else { return }
         model.setText(textView.attributedText, forPage: page)
-        loadedNotes = model.stored
+        loadedNote = model.note(forPage: page)
     }
 
     /// Notes always use the system text color (NOTES-04): colors from the formatting panel
