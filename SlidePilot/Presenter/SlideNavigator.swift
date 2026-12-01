@@ -90,7 +90,6 @@ struct SlideNavigatorSplitView<Detail: View, SlidesChrome: ViewModifier, Chrome:
                 .breakEndKeys(session)
                 .navigatorEscapeKey(session)
                 .slideChangeKeys(session)
-                .navigatorGridKey(session)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }

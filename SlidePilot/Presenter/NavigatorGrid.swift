@@ -21,7 +21,7 @@ struct NavigatorStylePicker: View {
         .labelStyle(.iconOnly)
         .labelsHidden()
         .fixedSize()
-        .help(Text("Show the slides as a list or a grid (G)"))
+        .help(Text("Show the slides as a list or a grid"))
     }
 }
 
@@ -86,35 +86,5 @@ struct NavigatorThumbnails<Thumbnail: View>: View {
         .frame(maxWidth: .infinity)
         .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 - 2 * Self.inset }
         .onChange(of: fittingColumns, initial: true) { columns = $1 }
-    }
-}
-
-extension View {
-    /// The plain **G** (LAY-11): opens the navigator in the grid, or switches between list and
-    /// grid while it is open. Not in the menu bar (product-owner decision 2026-12-01), so a
-    /// hidden button carries the shortcut. Like **O**, it is off while text is edited and in
-    /// draw mode (DRAW-05).
-    func navigatorGridKey(_ session: PresentationSession) -> some View {
-        background { NavigatorGridKey(session: session) }
-    }
-}
-
-private struct NavigatorGridKey: View {
-    let session: PresentationSession
-    @AppStorage(NavigatorStyle.storageKey) private var style = NavigatorStyle.list
-
-    var body: some View {
-        Button("Slide Arrangement") {
-            if session.isNavigatorDisplayed {
-                style = style == .list ? .grid : .list
-            } else {
-                style = .grid
-                session.isNavigatorDisplayed = true
-            }
-        }
-        .plainKeyShortcut("g")
-        .disabled(session.drawing.isActive)
-        .hidden()
-        .accessibilityHidden(true)
     }
 }

@@ -94,7 +94,6 @@ struct DocumentView: View {
             // Inside the other Escape keys: Escape ends a break first (CUR-04).
             .breakEndKeys(session)
             .navigatorEscapeKey(session)
-            .navigatorGridKey(session)
             .drawingEscapeKey(session)
             // The "." key must wrap the view that holds the keyboard (CUR-01).
             .blackCurtainKey(session)

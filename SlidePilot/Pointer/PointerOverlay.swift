@@ -10,7 +10,8 @@ extension PresentationSession {
 
     /// Where the audience sees the pointer: the presenter's or the remote's (PTR-01, REM-05).
     var visiblePointerLocation: CGPoint? {
-        pointer.visibleLocation(remote: remotePointerLocation)
+        // The remote points at the whole slide; the presenter at what a zoom shows (PRE-03).
+        pointer.visibleLocation(remote: remotePointerLocation.map(zoom.current.viewPoint(of:)))
     }
 }
 
