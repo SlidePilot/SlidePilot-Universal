@@ -93,6 +93,8 @@ struct DocumentView: View {
             }
             // Slide change with keys, menu, toolbar and swipes (NAV-01 to NAV-03).
             .slideNavigationKeys(session)
+            // Inside the other Escape keys: Escape ends a break first (CUR-04).
+            .breakEndKeys(session)
             .navigatorEscapeKey(session)
             .slideOverviewKeys(session)
             .drawingEscapeKey(session)
