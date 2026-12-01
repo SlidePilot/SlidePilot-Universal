@@ -201,7 +201,7 @@ struct SlideNavigator: View {
     }
 
     var body: some View {
-        let highlighted = NavigatorPageField.page(for: pageNumber, pageCount: pageCount)
+        let highlighted = NavigatorPageField.page(for: pageNumber, pageCount: pageCount, labels: session.pageLabels)
         ScrollViewReader { proxy in
             // A lazy stack, not a `List`: a list guesses the height of rows it has not laid
             // out yet (on the Mac far too low for thumbnails), so a scroll to a distant slide
@@ -221,6 +221,7 @@ struct SlideNavigator: View {
                                 region: session.audienceRegion,
                                 page: page,
                                 pageCount: pageCount,
+                                labels: session.pageLabels,
                                 isCurrent: page == session.currentPage,
                                 isHighlighted: page == highlighted && page != session.currentPage
                             )
@@ -339,6 +340,8 @@ private struct ThumbnailRow: View {
     let region: PageRegion
     let page: Int
     let pageCount: Int
+    /// The slide numbers the audience sees, shown instead of the page number (NAV-10).
+    let labels: PageLabels?
     /// The slide on screen: a frame in the accent color around the thumbnail.
     let isCurrent: Bool
     /// The page typed in the page field, before Return jumps to it: a lighter frame.
@@ -347,14 +350,17 @@ private struct ThumbnailRow: View {
     var body: some View {
         HStack(alignment: .bottom) {
             // As wide as the largest page number, so all thumbnails line up.
-            Text(pageCount, format: .number)
-                .hidden()
-                .overlay(alignment: .trailing) {
-                    Text(page + 1, format: .number)
-                }
-                .font(.caption)
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
+            ZStack {
+                ForEach(labels?.longest ?? [pageCount.formatted()], id: \.self, content: Text.init)
+            }
+            .hidden()
+            .overlay(alignment: .trailing) {
+                Text(labels.map { $0.label(ofPage: page) ?? "" } ?? (page + 1).formatted())
+            }
+            .lineLimit(1)
+            .font(.caption)
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
             SlideThumbnail(cache: cache, page: page, region: region)
                 .drawingOverlay(drawings, page: page, region: region)
                 // The frame sits just outside the thumbnail, so it grows with it.
@@ -373,6 +379,7 @@ private struct ThumbnailRow: View {
         // With the total: the lazy stack only holds the rows near the visible ones, so
         // VoiceOver cannot count them.
         .accessibilityLabel(Text("Slide \(page + 1) of \(pageCount)"))
+        .accessibilityValue(labels?.label(ofPage: page).map { Text("Page label \($0)") } ?? Text(verbatim: ""))
         // The slide on screen, or the page typed in the page field that Return shows.
         .accessibilityAddTraits(isCurrent || isHighlighted ? .isSelected : [])
     }

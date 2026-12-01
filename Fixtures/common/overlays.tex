@@ -1,0 +1,64 @@
+% Body of the overlay decks: frames with several build steps (pages), and frames that
+% look like steps of another one but are not. Page numbers are in README.md.
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Uncovered items}
+  \begin{itemize}
+    \item<1-> First item
+    \item<2-> Second item
+    \item<3-> Third item
+  \end{itemize}
+\end{frame}
+\note{Note for the uncovered items.}
+
+\begin{frame}[noframenumbering]{Break}
+  This frame has the number of the frame before it.
+\end{frame}
+
+\begin{frame}{Only}
+  \only<1>{A first text that goes away.}
+  \only<2>{Something else in its place.}
+\end{frame}
+\note{Note for the replaced text.}
+
+\begin{frame}{Pause}
+  Before the pause.
+  \pause
+
+  After the pause.
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Long frame}
+  One page of a frame with breaks.
+  \framebreak
+
+  The next page of the same frame.
+\end{frame}
+
+\begin{frame}<1>[label=repeated]{Repeated frame}
+  The first part.
+  \pause
+
+  The second part.
+\end{frame}
+
+\begin{frame}{Repeated frame}
+  Another frame with the same title.
+\end{frame}
+
+\againframe<2>{repeated}
+
+\appendix
+
+\begin{frame}{Appendix}
+  \begin{itemize}
+    \item<1-> An extra
+    \item<2-> Another extra
+  \end{itemize}
+\end{frame}
+
+\end{document}

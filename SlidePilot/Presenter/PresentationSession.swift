@@ -60,6 +60,8 @@ final class PresentationSession: Identifiable {
     var isNavigatorDisplayed = false
     /// Draw mode and the drawings of all pages (DRAW-01 to DRAW-08).
     let drawing = DrawingModel()
+    /// Which pages are build steps of one slide, and the page labels (NAV-10).
+    let frameModel = FrameModel()
     /// Whether the pointer is shown, its appearance and where the presenter points (PTR-01, PTR-02).
     let pointer = PointerState()
 
@@ -122,6 +124,25 @@ final class PresentationSession: Identifiable {
     func goBack() {
         guard allowsPageSwitching else { return }
         position.goBack()
+    }
+
+    /// The frames of the current deck (NAV-10).
+    var frames: DeckFrames { frameModel.frames(pageCount: position.pageCount) }
+
+    /// The page labels of the current deck (NAV-10).
+    var pageLabels: PageLabels? { frameModel.labels(pageCount: position.pageCount) }
+
+    /// Goes to the first build step of the next frame; nothing happens on the last frame.
+    /// Counts for Go Back like any jump (NAV-03).
+    func showNextFrame() {
+        guard let page = frames.nextFrameStart(after: currentPage) else { return }
+        showPage(page)
+    }
+
+    /// Goes to the first build step of the current frame, or from there of the previous one.
+    func showPreviousFrame() {
+        guard let page = frames.previousFrameStart(before: currentPage) else { return }
+        showPage(page)
     }
 
     /// The part of each page the audience sees: current and next slide, presentation,

@@ -23,18 +23,27 @@ struct SlideNavigationMenuItems: View {
         Button("Go Back") { session?.goBack() }
             .keyboardShortcut("g", modifiers: .control)
             .disabled(session?.canGoBack != true)
+        Divider()
+        FrameMenuItems(session: session, assignsShortcuts: true)
     }
 }
 
 extension PresentationSession {
     /// The presenter's own "next slide": keyboard, menu, swipe and VoiceOver's adjustable
-    /// action. The only entry point that may start the timer on the first use (NAV-09,
-    /// TIME-05). Links, the navigator and the remote call `showNextPage()` or `show(page:)`
+    /// action. Only this and `nextFrameCommand()` may start the timer on the first use
+    /// (NAV-09, TIME-05). Links, the navigator and the remote call `showNextPage()` or `show(page:)`
     /// directly.
     func nextSlideCommand() {
         // A blocked slide change does not start the timer either (NAV-04).
         guard allowsPageSwitching else { return }
         showNextPage()
+        timer.nextSlideCommandWasUsed()
+    }
+
+    /// The presenter's own "next frame" (NAV-10); starts the timer like "next slide".
+    func nextFrameCommand() {
+        guard allowsPageSwitching else { return }
+        showNextFrame()
         timer.nextSlideCommandWasUsed()
     }
 }
@@ -53,6 +62,7 @@ extension View {
 }
 
 /// Next: → ↓ PageDown. Previous: ← ↑ PageUp. Presentation clickers send these keys.
+/// With ⇧ they change the frame instead (NAV-10).
 /// Space and Return are deliberately not handled, like in the old app (NAV-01).
 enum SlideChangeKeys {
     static let previous: Set<KeyEquivalent> = [.leftArrow, .upArrow, .pageUp]
@@ -81,6 +91,8 @@ private struct SlideNavigationKeys: ViewModifier {
                 switch key {
                 case .previous: session.showPreviousPage()
                 case .next: session.nextSlideCommand()
+                case .previousFrame: session.showPreviousFrame()
+                case .nextFrame: session.nextFrameCommand()
                 case .period: session.curtain.toggle(.black)
                 }
                 return true
@@ -100,16 +112,26 @@ private struct SlideNavigationKeys: ViewModifier {
             }
             // SwiftUI offers key presses to this view before an AppKit/UIKit text view
             // inside it, so they are passed on while the notes are edited (NOTES-04).
-            .onKeyPress(keys: SlideChangeKeys.previous) { _ in
+            .onKeyPress(keys: SlideChangeKeys.previous) { press in
                 guard !session.notes.isEditing else { return .ignored }
-                session.showPreviousPage()
+                session.previousKeyWasPressed(press)
                 return .handled
             }
-            .onKeyPress(keys: SlideChangeKeys.next) { _ in
+            .onKeyPress(keys: SlideChangeKeys.next) { press in
                 guard !session.notes.isEditing else { return .ignored }
-                session.nextSlideCommand()
+                session.nextKeyWasPressed(press)
                 return .handled
             }
+    }
+}
+
+private extension PresentationSession {
+    func previousKeyWasPressed(_ press: KeyPress) {
+        if press.modifiers.contains(.shift) { showPreviousFrame() } else { showPreviousPage() }
+    }
+
+    func nextKeyWasPressed(_ press: KeyPress) {
+        if press.modifiers.contains(.shift) { nextFrameCommand() } else { nextSlideCommand() }
     }
 }
 
@@ -117,14 +139,31 @@ extension View {
     /// Only the slide-change keys, without taking the keyboard: for a view presented over the
     /// presenter (the compact navigator sheet), where the presenter's own keys don't arrive.
     func slideChangeKeys(_ session: PresentationSession) -> some View {
-        onKeyPress(keys: SlideChangeKeys.previous) { _ in
-            session.showPreviousPage()
-            return .handled
-        }
-        .onKeyPress(keys: SlideChangeKeys.next) { _ in
-            session.nextSlideCommand()
-            return .handled
-        }
+        modifier(SlideChangeKeysModifier(session: session))
+    }
+}
+
+private struct SlideChangeKeysModifier: ViewModifier {
+    let session: PresentationSession
+    @FocusedValue(\.isEditingText) private var isEditingText
+
+    func body(content: Content) -> some View {
+        content
+            .onKeyPress(keys: SlideChangeKeys.previous) { press in
+                guard !selectsText(press) else { return .ignored }
+                session.previousKeyWasPressed(press)
+                return .handled
+            }
+            .onKeyPress(keys: SlideChangeKeys.next) { press in
+                guard !selectsText(press) else { return .ignored }
+                session.nextKeyWasPressed(press)
+                return .handled
+            }
+    }
+
+    /// Shift and the arrows select text in the page field.
+    private func selectsText(_ press: KeyPress) -> Bool {
+        press.modifiers.contains(.shift) && isEditingText == true
     }
 }
 

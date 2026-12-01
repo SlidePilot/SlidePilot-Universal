@@ -49,6 +49,11 @@ struct PresenterLayoutMenu: View {
             ArrangementMenuContent(layout: session.layout)
             Divider()
             NotesModeMenus(session: session)
+            #if os(iOS)
+            // The iPhone has no menu bar (NAV-10).
+            Divider()
+            FrameMenuItems(session: session)
+            #endif
         } label: {
             // The remote's Layout button uses the same symbol (REM-07).
             Label("Layout", systemImage: "rectangle.3.group")

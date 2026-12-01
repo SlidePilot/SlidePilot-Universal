@@ -40,6 +40,8 @@ public struct DocumentSettings: Sendable, Equatable {
     public var notesMode: NotesMode?
     /// The split position (NOTES-02); wins over the PDF's keywords (NOTES-03).
     public var notesPosition: NotesPosition?
+    /// Whether build steps are grouped into frames (NAV-10).
+    public var groupsBuildSteps: Bool?
 
     public init(
         layout: PresenterLayout? = nil, isNavigatorDisplayed: Bool? = nil, declinedLegacyNotes: Bool? = nil,
@@ -60,6 +62,7 @@ extension DocumentSettings: Codable {
         case layout, isNavigatorDisplayed, declinedLegacyNotes
         case isPointerDisplayed, pointerAppearance
         case notesMode, notesPosition
+        case groupsBuildSteps
     }
 
     /// A damaged or unknown field falls back to "not saved" instead of failing the entry.
@@ -72,6 +75,7 @@ extension DocumentSettings: Codable {
         pointerAppearance = try? container.decodeIfPresent(PointerAppearance.self, forKey: .pointerAppearance)
         notesMode = try? container.decodeIfPresent(NotesMode.self, forKey: .notesMode)
         notesPosition = try? container.decodeIfPresent(NotesPosition.self, forKey: .notesPosition)
+        groupsBuildSteps = try? container.decodeIfPresent(Bool.self, forKey: .groupsBuildSteps)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -83,6 +87,7 @@ extension DocumentSettings: Codable {
         try container.encodeIfPresent(pointerAppearance, forKey: .pointerAppearance)
         try container.encodeIfPresent(notesMode, forKey: .notesMode)
         try container.encodeIfPresent(notesPosition, forKey: .notesPosition)
+        try container.encodeIfPresent(groupsBuildSteps, forKey: .groupsBuildSteps)
     }
 }
 
