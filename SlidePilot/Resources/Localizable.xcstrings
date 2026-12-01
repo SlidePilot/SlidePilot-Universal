@@ -826,13 +826,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Notizen der Aufbauschritte zusammenführen …"
+            "value" : "Notizen zusammenführen …"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Réunir les notes des étapes d’affichage…"
+            "value" : "Réunir les notes…"
           }
         }
       }
