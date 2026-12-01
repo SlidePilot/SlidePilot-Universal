@@ -52,8 +52,6 @@ struct DocumentView: View {
             // The Mac has the Settings window instead (SET-01).
             .settingsSheet()
             #endif
-            // The slide overview's menu command and compact sheet (LAY-11).
-            .slideOverviewPresentation(session)
             // Done and the drawing tools stay in a compact bar (#152).
             .presenterToolbarFocus(session)
             .shrinksOnMemoryWarning(session)
@@ -96,7 +94,7 @@ struct DocumentView: View {
             // Inside the other Escape keys: Escape ends a break first (CUR-04).
             .breakEndKeys(session)
             .navigatorEscapeKey(session)
-            .slideOverviewKeys(session)
+            .navigatorGridKey(session)
             .drawingEscapeKey(session)
             // The "." key must wrap the view that holds the keyboard (CUR-01).
             .blackCurtainKey(session)

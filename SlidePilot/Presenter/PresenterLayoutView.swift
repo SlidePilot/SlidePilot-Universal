@@ -49,7 +49,6 @@ struct PresenterLayoutView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .slideOverviewCover(session)
         #if os(iOS)
         // The slot pickers name the places by the stacked columns (LAY-04). The same test
         // as `TouchSplitView`, which fills this view.

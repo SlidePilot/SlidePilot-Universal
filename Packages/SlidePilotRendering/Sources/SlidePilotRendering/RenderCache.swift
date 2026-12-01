@@ -24,7 +24,8 @@ public actor RenderCache {
         }
 
         /// Budgets measured in #8 (`docs/prototypes/render-cache.md`).
-        /// Thumbnails are about 0.5 MiB each, so 32 MiB holds about 64 of them.
+        /// Grid and narrow list thumbnails are about 0.5 MiB each, so 32 MiB holds about 64 of
+        /// them; in a very wide navigator list only a few fit and the others render again.
         public static var platformDefault: Configuration {
             #if os(macOS)
             Configuration(budgetBytes: 512 << 20, thumbnailBudgetBytes: 32 << 20, backgroundWorkers: 2)
@@ -154,7 +155,7 @@ public actor RenderCache {
 
     // MARK: - Thumbnails
 
-    /// A small image for the slide navigator and the overview, rendered lazily on a background
+    /// A small image for the slide navigator, rendered lazily on a background
     /// worker. A queued render that nobody waits for any more (its request's task was
     /// cancelled) is dropped, so scrolling past many slides does not delay the visible ones.
     public func thumbnail(page: Int, region: PageRegion, fitting box: PixelSize) async throws -> RenderedSlide {

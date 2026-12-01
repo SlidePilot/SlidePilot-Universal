@@ -66,8 +66,6 @@ final class PresentationSession: Identifiable {
     /// Whether the slide navigator sidebar is shown (LAY-06); hidden when a document opens,
     /// unless the document's settings say otherwise (SET-02).
     var isNavigatorDisplayed = false
-    /// Whether the slide overview is shown (LAY-11); never persisted.
-    var isOverviewDisplayed = false
     /// Draw mode and the drawings of all pages (DRAW-01 to DRAW-08).
     let drawing = DrawingModel()
     /// Whether the pointer is shown, its appearance and where the presenter points (PTR-01, PTR-02).

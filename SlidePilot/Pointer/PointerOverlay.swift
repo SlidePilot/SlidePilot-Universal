@@ -108,8 +108,6 @@ private struct PresenterPointer: ViewModifier {
         content
             .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
             .onContinuousHover { phase in
-                // Hover still arrives while the slide overview covers the slide (LAY-11).
-                guard !session.isOverviewDisplayed else { return }
                 switch phase {
                 case .active(let location): pointer.presenterMoved(to: location, inSlideOfSize: size)
                 case .ended: pointer.presenterEnded()
@@ -156,11 +154,11 @@ private struct PresenterPointer: ViewModifier {
             .simultaneousGesture(
                 DragGesture(minimumDistance: 1)
                     .onChanged { pointer.presenterMoved(to: $0.location, inSlideOfSize: size) },
-                isEnabled: pointer.isShown && !session.isOverviewDisplayed
+                isEnabled: pointer.isShown
             )
             // Like the old app, the mouse pointer over the current slide looks like the
             // pointer the audience sees; in draw mode the canvas keeps its own.
-            .pointerStyle(pointer.isShown && !isDrawing && !session.isOverviewDisplayed ? PointerCursor.style(for: configuration) : nil)
+            .pointerStyle(pointer.isShown && !isDrawing ? PointerCursor.style(for: configuration) : nil)
             #endif
     }
 }

@@ -3900,22 +3900,6 @@
         }
       }
     },
-    "Show all slides as a grid" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle Folien als Raster anzeigen"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Afficher toutes les diapositives dans une grille"
-          }
-        }
-      }
-    },
     "Show Current Slide" : {
       "localizations" : {
         "de" : {
@@ -4188,18 +4172,66 @@
         }
       }
     },
-    "Slide Overview" : {
+    "Grid" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Folienübersicht"
+            "value" : "Raster"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vue d’ensemble des diapositives"
+            "value" : "Grille"
+          }
+        }
+      }
+    },
+    "List" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste"
+          }
+        }
+      }
+    },
+    "Slide Arrangement" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folienanordnung"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disposition des diapositives"
+          }
+        }
+      }
+    },
+    "Show the slides as a list or a grid (G)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folien als Liste oder Raster anzeigen (G)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher les diapositives en liste ou en grille (G)"
           }
         }
       }

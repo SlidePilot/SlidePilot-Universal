@@ -75,12 +75,6 @@ struct PresenterToolbar: ToolbarContent {
             }
         }
         #endif
-        // Draw mode blocks slide changes, so there is no overview either (DRAW-05).
-        if !session.drawing.isActive {
-            ToolbarItem(placement: focus.placement(Self.goBackPlacement, isLessImportant: true)) {
-                SlideOverviewToggle(session: session)
-            }
-        }
         ToolbarItem(placement: focus.placement(Self.goBackPlacement, isLessImportant: true)) {
             GoBackButton(session: session)
         }
