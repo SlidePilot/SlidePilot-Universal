@@ -73,6 +73,16 @@ struct FrameNotesTests {
         #expect(notes.notes.separatePages == [1, 2, 3])
     }
 
+    @Test func anEditOfATextThatIsNotTheSharedNoteStaysOnItsPage() {
+        var notes = Self.notes(["", "A"])
+        // The editor of page 2 was still empty when the frames were found.
+        notes.setNote(Self.data("x"), forPage: 2, replacing: Data())
+        #expect(Self.stored(notes) == ["", "A", "x"])
+        notes = Self.notes(["", "A"])
+        notes.setNote(Self.data("Ax"), forPage: 2, replacing: Self.data("A"))
+        #expect(Self.stored(notes) == ["", "Ax", "Ax", "Ax"])
+    }
+
     @Test func sharingCanBeTurnedOffAndOnAgain() {
         var notes = Self.notes(["t", "", "A"])
         notes.setShared(false, at: 1)

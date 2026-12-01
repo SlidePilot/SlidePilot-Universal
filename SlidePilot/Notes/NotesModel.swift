@@ -79,15 +79,18 @@ final class NotesModel {
         return note.isEmpty ? nil : note
     }
 
-    /// Stores the edited notes of a page, or of all build steps that share them.
-    func setText(_ text: NSAttributedString, forPage page: Int) {
+    /// Stores the edited notes of a page, or of all build steps that share them. `shown` is
+    /// the note the editor had loaded.
+    func setText(_ text: NSAttributedString, forPage page: Int, replacing shown: Data?) {
         guard textNotes != nil, let data = try? TextNotes.encode(text) else { return }
         var notes = frameNotes
         if frames() == nil {
-            let original = editsBeforeFrames[page]?.original ?? notes.note(forPage: page)
-            editsBeforeFrames[page] = (original, data)
+            let current = notes.note(forPage: page)
+            // An earlier edit counts only while its note is still there (not imported over).
+            let earlier = editsBeforeFrames[page].flatMap { $0.edited == current ? $0.original : nil }
+            editsBeforeFrames[page] = (earlier ?? current, data)
         }
-        notes.setNote(data, forPage: page)
+        notes.setNote(data, forPage: page, replacing: shown)
         companion.setNotes(notes.notes)
     }
 
@@ -100,6 +103,8 @@ final class NotesModel {
     @ObservationIgnored var frames: () -> DeckFrames? = { nil }
     /// Whether the user is asked to confirm combining different notes, on this page.
     var confirmsCombining: Int?
+    /// The notes the user was asked about: a reload meanwhile may move other ones to the page.
+    @ObservationIgnored private var notesToCombine: [Data] = []
     /// Edits made before the frames were known, by page.
     @ObservationIgnored private var editsBeforeFrames: [Int: (original: Data, edited: Data)] = [:]
 
@@ -113,7 +118,7 @@ final class NotesModel {
     func setShared(_ isShared: Bool, page: Int) {
         guard canShare(page: page) else { return }
         if isShared, canCombine(page: page) {
-            confirmsCombining = page
+            askToCombine(page: page)
             return
         }
         var notes = frameNotes
@@ -121,11 +126,19 @@ final class NotesModel {
         companion.setNotes(notes.notes)
     }
 
+    func askToCombine(page: Int) {
+        guard canCombine(page: page) else { return }
+        notesToCombine = frameNotes.distinctNotes(at: page)
+        confirmsCombining = page
+    }
+
     /// Joins the different notes of the build steps into one (NOTES-14).
     func combine(page: Int) {
         guard canCombine(page: page) else { return }
         var notes = frameNotes
-        guard let combined = try? TextNotes.combined(notes.distinctNotes(at: page)) else { return }
+        guard notes.distinctNotes(at: page) == notesToCombine,
+              let combined = try? TextNotes.combined(notesToCombine)
+        else { return }
         notes.combine(at: page, into: combined)
         companion.setNotes(notes.notes)
     }
@@ -134,11 +147,15 @@ final class NotesModel {
     func framesDidArrive() {
         guard !editsBeforeFrames.isEmpty, frames() != nil, textNotes != nil else { return }
         var notes = frameNotes
-        for (page, edit) in editsBeforeFrames where notes.notes.pages.indices.contains(page) && notes.notes.pages[page] == edit.edited {
+        let before = notes
+        for (page, edit) in editsBeforeFrames.sorted(by: { $0.key < $1.key })
+        where notes.notes.pages.indices.contains(page) && notes.notes.pages[page] == edit.edited {
             notes.adoptEdit(ofPage: page, from: edit.original)
         }
         editsBeforeFrames = [:]
-        companion.setNotes(notes.notes)
+        if notes != before {
+            companion.setNotes(notes.notes)
+        }
     }
 
     // MARK: - Font size

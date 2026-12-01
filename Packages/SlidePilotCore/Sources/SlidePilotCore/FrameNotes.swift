@@ -58,9 +58,13 @@ public struct FrameNotes: Sendable, Equatable {
     /// Stores an edited note. A shared one goes to every page of the frame. Pages with
     /// different notes are marked as separate by the edit; else deleting one of them would
     /// suddenly show another page's note in its place.
-    public mutating func setNote(_ note: Data, forPage page: Int) {
+    ///
+    /// `shown` is the note the edit started from. If the page shows another one by now (the
+    /// frames were just found, or the notes were replaced), only this page is written, so a
+    /// note the user never saw is not overwritten on the other pages.
+    public mutating func setNote(_ note: Data, forPage page: Int, replacing shown: Data? = nil) {
         guard page >= 0 else { return }
-        if isShared(at: page) {
+        if isShared(at: page), shown ?? self.note(forPage: page) == self.note(forPage: page) {
             store(note, onPages: frame(containing: page))
         } else {
             if hasDifferentNotes(at: page) {

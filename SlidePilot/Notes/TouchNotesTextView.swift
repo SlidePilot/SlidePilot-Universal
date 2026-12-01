@@ -192,7 +192,7 @@ final class NotesTextCoordinator: NSObject, UITextViewDelegate, NSTextStorageDel
 
     func textViewDidChange(_ textView: UITextView) {
         guard !isLoading, let page else { return }
-        model.setText(textView.attributedText, forPage: page)
+        model.setText(textView.attributedText, forPage: page, replacing: loadedNote)
         loadedNote = model.note(forPage: page)
     }
 

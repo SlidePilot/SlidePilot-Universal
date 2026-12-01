@@ -25,7 +25,7 @@ final class FrameModel {
         return analysis.frames
     }
 
-    /// Whether `frames(pageCount:)` is final: detection finished, or grouping is off.
+    /// Whether detection finished for a deck of this length, or grouping is off.
     func knowsFrames(pageCount: Int) -> Bool {
         !groupsBuildSteps || analysis?.frames.pageCount == pageCount
     }
@@ -66,10 +66,11 @@ private struct FrameDetectionModifier: ViewModifier {
                 id: Request(cache: ObjectIdentifier(session.cache), notesPosition: session.notesDisplay.position),
                 priority: .utility
             ) {
-                let analysis = await FrameAnalyzer.analyze(
-                    session.data, notesPosition: session.notesDisplay.position
-                )
-                guard !Task.isCancelled else { return }
+                let cache = session.cache
+                let position = session.notesDisplay.position
+                let analysis = await FrameAnalyzer.analyze(session.data, notesPosition: position)
+                // After a reload this task is canceled only with the next view update.
+                guard !Task.isCancelled, session.cache === cache, session.notesDisplay.position == position else { return }
                 session.frameModel.show(analysis)
                 session.notes.framesDidArrive()
             }

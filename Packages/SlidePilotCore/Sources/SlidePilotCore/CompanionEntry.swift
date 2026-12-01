@@ -113,8 +113,8 @@ public struct CompanionNotes: Codable, Sendable, Equatable {
     public var format: Format
     /// Empty data is a page without notes.
     public var pages: [Data]
-    /// Pages whose frame does not share one note (NOTES-14). Not the frames themselves, so
-    /// the choice moves with the notes when a recompile changes the frames. Optional in the
+    /// Pages whose frame does not share one note (NOTES-14). Not the frames themselves:
+    /// like the notes, the choice belongs to the page numbers. Optional in the
     /// file: versions before 2.1 neither write nor need it.
     public var separatePages: Set<Int>
 

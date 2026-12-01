@@ -80,7 +80,6 @@ extension View {
         onChange(of: session.layout.isVisible(.notes)) { _, isVisible in
             if isVisible { session.notesSlotDidShow() }
         }
-        .combineNotesConfirmation(session.notes)
     }
 }
 

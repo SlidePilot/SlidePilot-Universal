@@ -9,7 +9,7 @@ struct FrameNotesMenuItems: View {
     var body: some View {
         Toggle("Share Notes Between Build Steps", isOn: isShared)
             .disabled(notes?.canShare(page: page) != true)
-        Button("Combine Notes of Build Steps…") { notes?.confirmsCombining = page }
+        Button("Combine Notes of Build Steps…") { notes?.askToCombine(page: page) }
             .disabled(notes?.canCombine(page: page) != true)
     }
 
@@ -50,7 +50,7 @@ private struct CombineNotesConfirmation: ViewModifier {
             Button("Combine Notes") { notes.combine(page: page) }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("The build steps of this slide have different notes. They become one note that all steps share. You can’t undo this.")
+            Text("The build steps of this slide have different notes. They become one note that all steps share. This can’t be undone.")
         }
     }
 }

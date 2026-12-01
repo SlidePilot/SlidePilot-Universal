@@ -276,5 +276,7 @@ public actor CompanionStore {
 
 extension CompanionEntry {
     /// Whether the entry holds anything worth taking over: settings, notes or drawings.
-    public var hasStoredData: Bool { holdsUserContent || !settings.isEmpty }
+    public var hasStoredData: Bool {
+        holdsUserContent || !settings.isEmpty || notes?.separatePages.isEmpty == false
+    }
 }
