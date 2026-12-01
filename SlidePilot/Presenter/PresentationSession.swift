@@ -27,7 +27,12 @@ final class PresentationSession: Identifiable {
     /// Temporary files of the videos stored inside the PDF, shared by the caches of all
     /// versions of the PDF; removed when the document closes (#142).
     @ObservationIgnored private let embeddedFiles = EmbeddedFileStore()
-    private(set) var position: DeckPosition
+    private(set) var position: DeckPosition {
+        didSet {
+            // Another slide is shown whole (PRE-03).
+            if position.page != oldValue.page { zoom.reset() }
+        }
+    }
     /// Stopwatch/timer of this document; starts in stopwatch mode (TIME-02 to TIME-05).
     var timer = PresentationTimer()
     /// Counts reloads, so the remote knows the slide images changed (REM-04).
@@ -62,6 +67,8 @@ final class PresentationSession: Identifiable {
     let drawing = DrawingModel()
     /// Whether the pointer is shown, its appearance and where the presenter points (PTR-01, PTR-02).
     let pointer = PointerState()
+    /// The zoom of the current slide, for the presenter and the audience (PRE-03).
+    let zoom = AudienceZoom()
 
     /// Text or split notes and the split position (NOTES-01 to NOTES-03). Starts from the
     /// PDF's keywords; stored per-document settings replace it once loaded (SET-02).
@@ -69,6 +76,8 @@ final class PresentationSession: Identifiable {
         didSet {
             // The remote's slide images show other halves now (REM-04).
             if notesDisplay != oldValue { contentVersion += 1 }
+            // Another half of the page is another slide (PRE-03).
+            if notesDisplay.position != oldValue.position { zoom.reset() }
         }
     }
 
@@ -172,6 +181,7 @@ final class PresentationSession: Identifiable {
         data = version.data
         cache = RenderCache(data: version.data, info: version.info, embeddedFiles: embeddedFiles)
         contentVersion += 1
+        zoom.reset()
         position.changePageCount(to: version.info.pageCount)
         drawing.drawings.pageCountChanged(to: version.info.pageCount)
     }

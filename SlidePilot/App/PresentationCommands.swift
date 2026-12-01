@@ -27,6 +27,8 @@ struct PresentationCommands: Commands {
             CurtainMenuItems()
             Divider()
             PointerMenuItems()
+            Divider()
+            ZoomMenuItems()
             #if os(macOS)
             Divider()
             StartPresentationButton()
