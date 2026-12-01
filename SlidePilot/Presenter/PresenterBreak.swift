@@ -43,17 +43,40 @@ extension View {
     /// The keys that end a break. Must wrap `slideNavigationKeys(_:)`, which holds the
     /// keyboard focus.
     func breakEndKeys(_ session: PresentationSession) -> some View {
-        onKeyPress(keys: BreakEndKeys.keys, phases: .down) { press in
-            // Typed into the notes while they are edited (NOTES-04).
-            guard press.modifiers.isEmpty, !session.notes.isEditing else { return .ignored }
-            return session.endBreak() ? .handled : .ignored
-        }
+        modifier(BreakEndKeyPress(session: session))
     }
 
     /// The sheet for a custom break, its end and what VoiceOver says. Apply it on a view that
     /// stays while the document is open.
     func presenterBreak(_ session: PresentationSession) -> some View {
         modifier(PresenterBreak(session: session))
+    }
+}
+
+private struct BreakEndKeyPress: ViewModifier {
+    let session: PresentationSession
+    @FocusedValue(\.isEditingText) private var isEditingText
+
+    func body(content: Content) -> some View {
+        content.onKeyPress(keys: BreakEndKeys.keys, phases: .down) { press in
+            // The notes keep their keys while they are edited (NOTES-04).
+            guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]),
+                  !session.notes.isEditing, !isTyping else { return .ignored }
+            return session.endBreak() ? .handled : .ignored
+        }
+    }
+
+    /// SwiftUI offers the press to this view before a text field in it. Return after a page
+    /// number must jump to that page (LAY-06), not show the slide to the audience. On the Mac
+    /// the navigator's field has the keyboard whenever it is open, so there only typed text
+    /// counts.
+    private var isTyping: Bool {
+        #if os(macOS)
+        guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return false }
+        return !editor.string.isEmpty
+        #else
+        isEditingText == true
+        #endif
     }
 }
 
@@ -98,46 +121,50 @@ private struct PresenterBreak: ViewModifier {
 }
 
 /// Tells the presenter how much of the break is left and ends it (CUR-04), where the
-/// curtain's warning is.
-struct BreakStatus: View {
+/// curtain's warning is. A compact bar has no room for a button: the time is a menu there.
+struct BreakToolbarItems: ToolbarContent {
     static let symbol = "cup.and.saucer"
 
     let session: PresentationSession
-    #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    #endif
+    let isCompact: Bool
 
-    var body: some View {
+    var body: some ToolbarContent {
         if let countdown = session.breakCountdown {
             if isCompact {
-                // No room for a button in a compact bar: a tap on the time offers it.
-                Menu {
-                    Button("End Break") { session.endBreak() }
-                    Button("Add 1 Minute") { session.breakCountdown?.addMinute() }
-                } label: {
-                    BreakTime(countdown: countdown)
+                ToolbarItem(placement: HiddenScreenWarning.placement) {
+                    Menu {
+                        Button("End Break") { session.endBreak() }
+                        Button("Add 1 Minute") { session.breakCountdown?.addMinute() }
+                    } label: {
+                        HStack {
+                            symbol
+                            BreakTime(countdown: countdown)
+                        }
                         .fixedSize()
+                    }
                 }
             } else {
-                HStack {
-                    // Only the icon is orange: orange text is too faint in light mode.
-                    Image(systemName: Self.symbol)
-                        .foregroundStyle(.orange)
-                        .accessibilityHidden(true)
-                    BreakTime(countdown: countdown)
+                ToolbarItem(placement: HiddenScreenWarning.placement) {
+                    HStack {
+                        symbol
+                        BreakTime(countdown: countdown)
+                    }
+                    .fixedSize()
+                }
+                // A status, like the curtain's warning: no glass capsule around it.
+                .sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: HiddenScreenWarning.placement) {
                     Button("End Break") { session.endBreak() }
                         .help(Text("End the break and show the slide"))
                 }
-                .fixedSize()
             }
         }
     }
 
-    private var isCompact: Bool {
-        #if os(iOS)
-        sizeClass == .compact
-        #else
-        false
-        #endif
+    /// Only the icon is orange: orange text is too faint in light mode.
+    private var symbol: some View {
+        Image(systemName: Self.symbol)
+            .foregroundStyle(.orange)
+            .accessibilityHidden(true)
     }
 }

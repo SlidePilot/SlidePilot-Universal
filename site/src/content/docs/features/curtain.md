@@ -25,7 +25,7 @@ The toolbar shows the remaining time. **Add 1 Minute** in the **Break** menu mak
 
 At 0:00 the countdown stops and waits for you:
 
-- **Space**, **Return** or **Esc** ends the break and shows the slide, also before 0:00. So does **End Break** in the toolbar (on iPhone, tap the time) or the **Break** menu.
+- **Space**, **Return** or **Esc** ends the break and shows the slide, also before 0:00. So does **End Break** in the toolbar (in a narrow window and on iPhone, tap the time and choose it there) or the **Break** menu.
 - Once the countdown is at 0:00, the next-slide and previous-slide keys of a clicker, a swipe or a remote device end the break too, without changing the slide. Before that they change the hidden slide.
 
 Showing a black or white screen ends the break. The stopwatch or timer of your talk is not affected.

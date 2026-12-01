@@ -59,7 +59,7 @@ struct BreakMenu: View {
             .disabled(session == nil)
         } label: {
             if showsSymbols {
-                Label("Break", systemImage: BreakStatus.symbol)
+                Label("Break", systemImage: BreakToolbarItems.symbol)
             } else {
                 Text("Break")
             }
