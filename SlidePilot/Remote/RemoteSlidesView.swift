@@ -204,7 +204,6 @@ private struct RemoteCurrentSlide: View {
             }
             .onGeometryChange(for: CGSize.self) { $0.size } action: { imageSize = $0 }
             .contentShape(.rect)
-            .gesture(drag)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("Current Slide"))
             .accessibilityValue(slideValue)
@@ -226,6 +225,9 @@ private struct RemoteCurrentSlide: View {
                 slide
             }
         }
+        // Around the zoom input and simultaneous with it: a gesture inside would win over
+        // the input's drag, which moves a zoomed slide.
+        .simultaneousGesture(drag)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
