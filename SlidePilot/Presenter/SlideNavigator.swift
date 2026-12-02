@@ -198,18 +198,18 @@ struct SlideNavigator: View {
 
     private var pageCount: Int { session.cache.info.pageCount }
 
-    /// The space around a row: what the system's sidebar list (Mac, iPad) and plain list
-    /// (sheet) give their rows, so the thumbnails look as they would in a `List`.
+    /// The space around a row: vertically what the system's sidebar list (Mac, iPad) and
+    /// plain list (sheet) give their rows. Horizontally the page field's and the grid's
+    /// margin everywhere; the iPad sidebar list's deeper inset only made the thumbnails smaller.
     private var rowInsets: EdgeInsets {
         // The grid has its own spacing.
         guard style == .list else { return EdgeInsets() }
         #if os(macOS)
-        return EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16)
+        let vertical: CGFloat = 4
         #else
-        return closesOnSelection
-            ? EdgeInsets(top: 15, leading: 16, bottom: 15, trailing: 16)
-            : EdgeInsets(top: 11, leading: 32, bottom: 11, trailing: 32)
+        let vertical: CGFloat = closesOnSelection ? 15 : 11
         #endif
+        return EdgeInsets(top: vertical, leading: 16, bottom: vertical, trailing: 16)
     }
 
     var body: some View {
@@ -384,7 +384,8 @@ private struct ThumbnailRow: View {
                     number
                 }
             } else {
-                HStack(alignment: .bottom) {
+                // The frame's inset is the only gap needed between number and slide.
+                HStack(alignment: .bottom, spacing: Self.frameInset) {
                     number
                     thumbnail
                 }
@@ -429,15 +430,20 @@ private struct ThumbnailRow: View {
         SlideThumbnail(cache: cache, page: page, region: region)
             .drawingOverlay(drawings, page: page, region: region)
             // The frame sits just outside the thumbnail, so it grows with it.
-            .padding(3)
+            .padding(Self.frameInset)
             .overlay {
                 if isCurrent {
-                    RoundedRectangle(cornerRadius: 4).strokeBorder(.tint, lineWidth: 3)
+                    RoundedRectangle(cornerRadius: 4).strokeBorder(.tint, lineWidth: Self.frameInset)
                 } else if isHighlighted {
-                    RoundedRectangle(cornerRadius: 4).strokeBorder(.tint.secondary, lineWidth: 3)
+                    RoundedRectangle(cornerRadius: 4).strokeBorder(.tint.secondary, lineWidth: Self.frameInset)
                 }
             }
+            // The number next to it lines up with the slide, not with the frame below it.
+            .alignmentGuide(.bottom) { $0[.bottom] - Self.frameInset }
     }
+
+    /// The width of the frame around the current slide, kept free around every thumbnail.
+    private nonisolated static let frameInset: CGFloat = 3
 }
 
 /// A slide image from the render cache's thumbnail store (PRE-02). Links are not active.
