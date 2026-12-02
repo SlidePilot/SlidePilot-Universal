@@ -74,6 +74,8 @@ struct RemoteSlidesView: View {
         // Presentation ▸ Previous Slide and Next Slide on the host (NAV-02).
         .presenterLayoutControls(layout)
         .focusedSceneValue(\.remoteSlideNavigation, control.connection == .connected ? control : nil)
+        // The zoom follows the host's and zooms it (PRE-03).
+        .remoteZoomSync(control)
         // Clickers and keyboards: the presenter's keys (NAV-01) and B, W and "." for the
         // curtain (CUR-01).
         .focusable()
@@ -177,24 +179,20 @@ private struct RemoteSlot: View {
     }
 }
 
-/// The current slide: swipe to change slides, pinch to zoom and drag to pan a zoomed slide,
-/// double tap and drag for the pointer (REM-07). VoiceOver changes slides with the
-/// adjustable action.
+/// The current slide: swipe to change slides, double tap and drag for the pointer (REM-07),
+/// and the presenter's zoom, which zooms the host's audience view (PRE-03). VoiceOver changes
+/// slides with the adjustable action.
 private struct RemoteCurrentSlide: View {
     let control: RemoteControl
-    @State private var zoom = 1.0
-    @State private var zoomAnchor = UnitPoint.center
-    @GestureState private var pinch = 1.0
-    /// How far a zoomed slide is moved, without the running pan.
-    @State private var pan = CGSize.zero
-    @State private var panDrag = CGSize.zero
-    @State private var isPanning = false
     @State private var imageSize = CGSize.zero
     /// Where the controller's pointer is, while it moves.
     @State private var pointer: CGPoint?
 
     var body: some View {
-        RemoteSlideImage(image: control.slides?.current, isLoading: control.slides == nil, aspectRatio: aspectRatio)
+        let slide = RemoteSlideImage(
+            image: control.slides?.current, isLoading: control.slides == nil, aspectRatio: aspectRatio,
+            zoom: control.audienceZoom.current
+        )
             .overlay { curtainOverlay }
             .overlay(alignment: .topLeading) {
                 if let pointer {
@@ -208,21 +206,10 @@ private struct RemoteCurrentSlide: View {
             }
             .onGeometryChange(for: CGSize.self) { $0.size } action: { imageSize = $0 }
             .contentShape(.rect)
-            .gesture(drag)
-            .simultaneousGesture(magnify)
-            .scaleEffect(zoom * pinch, anchor: zoomAnchor)
-            .offset(clampedPan(CGSize(width: pan.width + panDrag.width, height: pan.height + panDrag.height)))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
-            // Measured outside the zoomed slide, so the slide follows the finger.
-            .simultaneousGesture(panGesture)
-            .onChange(of: control.slides?.slideIndex) {
-                zoom = 1
-                pan = .zero
-            }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("Current Slide"))
             .accessibilityValue(slideValue)
+            // Before the zoom's button, which must not become adjustable.
             .accessibilityAdjustableAction { direction in
                 switch direction {
                 case .increment: control.perform(.nextSlide)
@@ -232,6 +219,18 @@ private struct RemoteCurrentSlide: View {
             }
             .accessibilityAction(named: Text("Next Slide")) { control.perform(.nextSlide) }
             .accessibilityAction(named: Text("Previous Slide")) { control.perform(.previousSlide) }
+        Group {
+            // A host older than 2.1 cannot zoom.
+            if control.canZoom {
+                slide.audienceZoomInput(control)
+            } else {
+                slide
+            }
+        }
+        // Around the zoom input and simultaneous with it: a gesture inside would win over
+        // the input's drag, which moves a zoomed slide.
+        .simultaneousGesture(drag)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var aspectRatio: CGFloat? {
@@ -257,10 +256,10 @@ private struct RemoteCurrentSlide: View {
         }
     }
 
+    /// Swipes and the pointer; the zoom input moves a zoomed slide instead (PRE-03).
     private var drag: some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
-                guard !isPanning else { return }
                 control.touchMoved(start: value.startLocation, location: value.location, time: value.time, slideSize: imageSize)
                 pointer = control.isMovingPointer ? clamped(value.location) : nil
             }
@@ -270,62 +269,23 @@ private struct RemoteCurrentSlide: View {
             }
     }
 
-    private var magnify: some Gesture {
-        MagnifyGesture()
-            .updating($pinch) { value, state, _ in
-                state = value.magnification
-            }
-            .onChanged { value in
-                if pinch == 1 {
-                    zoomAnchor = value.startAnchor
-                    control.cancelTouch()
-                    pointer = nil
-                }
-            }
-            .onEnded { value in
-                zoom = min(max(zoom * value.magnification, 1), 5)
-                pan = clampedPan(pan)
-            }
-    }
-
-    /// A zoomed slide moves with a drag that does not move the pointer; the drag is then no
-    /// swipe.
-    private var panGesture: some Gesture {
-        DragGesture(minimumDistance: RemoteGestureInterpreter.tapMovement, coordinateSpace: .global)
-            .onChanged { value in
-                guard zoom > 1, !control.isMovingPointer else { return }
-                if !isPanning {
-                    isPanning = true
-                    control.cancelTouch()
-                    pointer = nil
-                }
-                panDrag = value.translation
-            }
-            .onEnded { _ in
-                guard isPanning else { return }
-                pan = clampedPan(CGSize(width: pan.width + panDrag.width, height: pan.height + panDrag.height))
-                panDrag = .zero
-                isPanning = false
-            }
-    }
-
-    /// Keeps the zoomed slide covering its area.
-    private func clampedPan(_ offset: CGSize) -> CGSize {
-        let scale = zoom * pinch
-        guard scale > 1 else { return .zero }
-        func clamp(_ value: CGFloat, length: CGFloat, anchor: CGFloat) -> CGFloat {
-            let lower = length * (1 - scale) * (1 - anchor)
-            let upper = length * (scale - 1) * anchor
-            return min(max(value, lower), upper)
-        }
-        return CGSize(
-            width: clamp(offset.width, length: imageSize.width, anchor: zoomAnchor.x),
-            height: clamp(offset.height, length: imageSize.height, anchor: zoomAnchor.y)
-        )
-    }
-
     private func clamped(_ point: CGPoint) -> CGPoint {
         CGPoint(x: min(max(point.x, 0), imageSize.width), y: min(max(point.y, 0), imageSize.height))
+    }
+}
+
+private extension View {
+    /// Shows the part of the slide that `zoom` shows, magnified to the slide's size.
+    func remoteZoomed(_ zoom: SlideZoom) -> some View {
+        visualEffect { content, proxy in
+            content
+                .scaleEffect(zoom.scale, anchor: .topLeading)
+                .offset(
+                    x: -zoom.origin.x * zoom.scale * proxy.size.width,
+                    y: -zoom.origin.y * zoom.scale * proxy.size.height
+                )
+        }
+        .clipped()
     }
 }
 
@@ -405,12 +365,15 @@ private struct RemoteSlideImage: View {
     let image: CGImage?
     let isLoading: Bool
     let aspectRatio: CGFloat?
+    /// The current slide's zoom; the outline frames the visible part, as in the presenter.
+    var zoom = SlideZoom()
 
     var body: some View {
         Group {
             if let image {
                 Image(decorative: image, scale: 1)
                     .resizable()
+                    .remoteZoomed(zoom)
                     .slideOutline()
             } else if isLoading {
                 Rectangle()

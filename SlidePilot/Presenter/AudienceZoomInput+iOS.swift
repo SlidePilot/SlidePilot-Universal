@@ -6,10 +6,13 @@ import UIKit
 
 extension View {
     /// Pinch, one-finger drag while zoomed, and trackpad or mouse scrolling (PRE-03).
-    func audienceZoomTouch(_ zoom: AudienceZoom, size: CGSize, pansWithDrag: Bool) -> some View {
+    /// `canPan` is asked when a drag begins.
+    func audienceZoomTouch(
+        _ zoom: AudienceZoom, size: CGSize, pansWithDrag: Bool, canPan: @escaping @MainActor () -> Bool
+    ) -> some View {
         self
             .gesture(ZoomPinchGesture(zoom: zoom, size: size))
-            .gesture(ZoomDragGesture(zoom: zoom, size: size, isEnabled: pansWithDrag))
+            .gesture(ZoomDragGesture(zoom: zoom, size: size, isEnabled: pansWithDrag, canPan: canPan))
             .gesture(ZoomScrollGesture(zoom: zoom, size: size))
     }
 }
@@ -84,8 +87,9 @@ private struct ZoomDragGesture: UIGestureRecognizerRepresentable {
     let zoom: AudienceZoom
     let size: CGSize
     let isEnabled: Bool
+    let canPan: @MainActor () -> Bool
 
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator(zoom: zoom) }
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator(zoom: zoom, canPan: canPan) }
 
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
         let recognizer = UIPanGestureRecognizer()
@@ -96,6 +100,7 @@ private struct ZoomDragGesture: UIGestureRecognizerRepresentable {
     }
 
     func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        context.coordinator.canPan = canPan
         if recognizer.isEnabled != isEnabled {
             recognizer.isEnabled = isEnabled
         }
@@ -110,14 +115,16 @@ private struct ZoomDragGesture: UIGestureRecognizerRepresentable {
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         let zoom: AudienceZoom
+        var canPan: @MainActor () -> Bool
 
-        init(zoom: AudienceZoom) {
+        init(zoom: AudienceZoom, canPan: @escaping @MainActor () -> Bool) {
             self.zoom = zoom
+            self.canPan = canPan
         }
 
         // Decided per drag, not with `isEnabled`, which would change in the middle of a pinch.
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            zoom.current.isZoomed
+            zoom.current.isZoomed && canPan()
         }
     }
 }

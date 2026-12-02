@@ -7,14 +7,14 @@ import SwiftUI
 extension View {
     /// Trackpad pinch, smart zoom, scrolling and dragging (PRE-03).
     func audienceZoomMouse(
-        _ session: PresentationSession, size: CGSize, isEnabled: Bool, pansWithDrag: Bool
+        _ target: some AudienceZoomTarget, size: CGSize, isEnabled: Bool, pansWithDrag: Bool
     ) -> some View {
-        modifier(AudienceZoomMouse(session: session, size: size, isEnabled: isEnabled, pansWithDrag: pansWithDrag))
+        modifier(AudienceZoomMouse(target: target, size: size, isEnabled: isEnabled, pansWithDrag: pansWithDrag))
     }
 }
 
-private struct AudienceZoomMouse: ViewModifier {
-    let session: PresentationSession
+private struct AudienceZoomMouse<Target: AudienceZoomTarget>: ViewModifier {
+    let target: Target
     let size: CGSize
     let isEnabled: Bool
     let pansWithDrag: Bool
@@ -24,7 +24,7 @@ private struct AudienceZoomMouse: ViewModifier {
     /// Whether the running drag began on a video, whose controls it belongs to.
     @State private var startedOnVideo = false
 
-    private var zoom: AudienceZoom { session.zoom }
+    private var zoom: AudienceZoom { target.audienceZoom }
 
     func body(content: Content) -> some View {
         let isPannable = isEnabled && pansWithDrag && zoom.isZoomed
@@ -37,7 +37,7 @@ private struct AudienceZoomMouse: ViewModifier {
                         if applied == nil { startedOnVideo = Self.isOnVideo(NSApp.currentEvent) }
                         let last = applied ?? .zero
                         applied = value.translation
-                        guard !startedOnVideo, size.width > 0, size.height > 0 else { return }
+                        guard !startedOnVideo, target.pansZoomWithDrag, size.width > 0, size.height > 0 else { return }
                         zoom.pan(by: CGSize(
                             width: (value.translation.width - last.width) / size.width,
                             height: (value.translation.height - last.height) / size.height
@@ -48,7 +48,7 @@ private struct AudienceZoomMouse: ViewModifier {
             )
             .onChange(of: isPannable) { applied = nil }
             // The shown pointer keeps its own look (PTR-06).
-            .pointerStyle(isPannable && !session.pointer.isShown ? (applied == nil ? .grabIdle : .grabActive) : nil)
+            .pointerStyle(isPannable && !target.isPointerShown ? (applied == nil ? .grabIdle : .grabActive) : nil)
             .background {
                 if isEnabled {
                     ZoomEventReader(zoom: zoom)
@@ -137,7 +137,7 @@ private struct ZoomEventReader: NSViewRepresentable {
                 zoom.magnify(by: 1 + event.magnification, at: point)
                 return true
             case .smartMagnify:
-                zoom.toggle(at: point, animated: !PresentationSession.reducesMotion)
+                zoom.toggle(at: point, animated: !AudienceZoomMotion.isReduced)
                 return true
             case .scrollWheel:
                 return scrolled(event, at: point)

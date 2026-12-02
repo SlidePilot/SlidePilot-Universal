@@ -39,7 +39,7 @@ extension PresentationSession {
         // Limited to what Set Timer offers (23:59:59).
         case .setTimer(let seconds): timer.setTimer(seconds: TimerDurationComponents(totalSeconds: seconds).totalSeconds)
         case .turnOffTimer: timer.turnOffTimer()
-        case .setZoom(let newZoom, let animated): zoom.show(newZoom, animated: animated && !Self.reducesMotion)
+        case .setZoom(let newZoom, let animated): zoom.show(newZoom, animated: animated && !AudienceZoomMotion.isReduced)
         }
     }
 }

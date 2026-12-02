@@ -79,6 +79,17 @@ final class RemoteControl {
     /// Tells the newest decoded images from older ones that finish later.
     @ObservationIgnored private var imageSequence = 0
 
+    /// The zoom of the current slide: gestures and commands change it, it follows the host's
+    /// (PRE-03). See `RemoteControl+Zoom.swift`.
+    let audienceZoom = AudienceZoom()
+    @ObservationIgnored var zoomSync = RemoteZoomSync()
+    /// Decides again once a wait of `zoomSync` is over.
+    @ObservationIgnored var zoomRecheck: Task<Void, Never>?
+    /// When `zoomRecheck` runs; a wait that ends sooner replaces it.
+    @ObservationIgnored var zoomRecheckDeadline: ContinuousClock.Instant?
+    /// The slide area in pixels; the requested images are larger while zoomed.
+    @ObservationIgnored var slideAreaPixels: CGSize?
+
     init(remote: RemoteService, proStatus: ProStatus) {
         self.remote = remote
         trials = RemoteTrials(reconnects: .untilStartedOver, status: proStatus)
@@ -87,6 +98,7 @@ final class RemoteControl {
 
     isolated deinit {
         decodeTask?.cancel()
+        zoomRecheck?.cancel()
         outgoing?.finish()
     }
 
@@ -141,6 +153,10 @@ final class RemoteControl {
         slides = nil
         notes = nil
         gestures = RemoteGestureInterpreter()
+        zoomRecheck?.cancel()
+        zoomRecheck = nil
+        zoomRecheckDeadline = nil
+        zoomSync = RemoteZoomSync()
     }
 
     private enum SessionEnd {
@@ -356,22 +372,36 @@ final class RemoteControl {
 
     /// The slide area is `size` points large at `scale` pixels per point.
     func setSlideAreaSize(_ size: CGSize, scale: CGFloat) {
-        let pixels = RemoteControllerState.requestedImageSize(width: size.width * scale, height: size.height * scale)
-        send(state.setImageSize(pixels))
+        slideAreaPixels = CGSize(width: size.width * scale, height: size.height * scale)
+        requestImageSize()
+    }
+
+    /// Asks for images of the slide area's size, larger while zoomed (PRE-03).
+    func requestImageSize() {
+        guard let slideAreaPixels else { return }
+        let zoomScale = zoom == nil ? 1 : RemoteZoomSync.imageScale(for: audienceZoom.target)
+        let size = RemoteZoomSync.zoomedImageSize(slideAreaPixels, imageScale: zoomScale)
+        send(state.setImageSize(RemoteControllerState.requestedImageSize(width: size.width, height: size.height)))
     }
 
     /// A finger (or the mouse) moved on the current slide.
     func touchMoved(start: CGPoint, location: CGPoint, time: Date, slideSize: CGSize) {
-        let position = PointerPosition(
+        // The host points at the whole slide; a zoomed slide shows part of it (PRE-03).
+        let slidePoint = audienceZoom.current.slidePoint(at: CGPoint(
             x: slideSize.width > 0 ? location.x / slideSize.width : 0,
             y: slideSize.height > 0 ? location.y / slideSize.height : 0
-        )
+        ))
+        let position = PointerPosition(x: slidePoint.x, y: slidePoint.y)
         let commands = gestures.moved(start: .init(start), location: .init(location), time: time.timeIntervalSinceReferenceDate, slidePosition: position)
         commands.forEach(perform)
     }
 
     func touchEnded(start: CGPoint, location: CGPoint, time: Date) {
-        gestures.ended(start: .init(start), location: .init(location), time: time.timeIntervalSinceReferenceDate).forEach(perform)
+        let commands = gestures.ended(start: .init(start), location: .init(location), time: time.timeIntervalSinceReferenceDate)
+        // On a zoomed slide a drag moves the slide instead of changing it, like in the
+        // presenter (PRE-03; product-owner decision 2026-12-02, #291).
+        let isZoomed = audienceZoom.isZoomed
+        commands.filter { !isZoomed || ($0 != .nextSlide && $0 != .previousSlide) }.forEach(perform)
     }
 
     /// A pinch started; the touch is no swipe or pointer move.
