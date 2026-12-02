@@ -4,6 +4,9 @@
     "%@ %@" : {
       "shouldTranslate" : false
     },
+    "%@, %@" : {
+      "shouldTranslate" : false
+    },
     "%@, step %lld of %lld" : {
       "comment" : "VoiceOver: a slide and which of its build steps is shown, e.g. “Current slide, 2 of 10, step 1 of 3”.",
       "localizations" : {
@@ -33,6 +36,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@, arrêté"
+          }
+        }
+      }
+    },
+    "%lld matches" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld match"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld matches"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Treffer"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Treffer"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld résultat"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld résultats"
+                }
+              }
+            }
           }
         }
       }
@@ -850,6 +911,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Effacer les dessins"
+          }
+        }
+      }
+    },
+    "Clear Text" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text löschen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effacer le texte"
           }
         }
       }
@@ -2060,6 +2137,22 @@
         }
       }
     },
+    "Goes to a page number or searches the text of the slides." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geht zu einer Seitenzahl oder durchsucht den Text der Folien."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Va à un numéro de page ou cherche dans le texte des diapositives."
+          }
+        }
+      }
+    },
     "Green" : {
       "localizations" : {
         "de" : {
@@ -2592,6 +2685,22 @@
         }
       }
     },
+    "Next Match" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nächster Treffer"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Résultat suivant"
+          }
+        }
+      }
+    },
     "Next Slide" : {
       "localizations" : {
         "de" : {
@@ -2636,6 +2745,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diapositive suivante : fin de la présentation"
+          }
+        }
+      }
+    },
+    "No Matches" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Treffer"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun résultat"
           }
         }
       }
@@ -3195,6 +3320,22 @@
         }
       }
     },
+    "Page or Search" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seite oder Suche"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Page ou recherche"
+          }
+        }
+      }
+    },
     "PDF" : {
       "localizations" : {
         "de" : {
@@ -3305,22 +3446,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Libellé de page %@"
-          }
-        }
-      }
-    },
-    "Page Number" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Seitenzahl"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Numéro de page"
           }
         }
       }
@@ -3609,6 +3734,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Frame précédent"
+          }
+        }
+      }
+    },
+    "Previous Match" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorheriger Treffer"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Résultat précédent"
           }
         }
       }
@@ -3929,6 +4070,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "L’écran est couvert"
+          }
+        }
+      }
+    },
+    "Search" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suchen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher"
+          }
+        }
+      }
+    },
+    "Searching" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suche läuft"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherche en cours"
           }
         }
       }
