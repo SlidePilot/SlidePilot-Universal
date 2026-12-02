@@ -447,7 +447,7 @@ private struct ThumbnailRow: View {
     private nonisolated static let frameInset: CGFloat = 3
 
     /// How far the number in the list sits above the slide's bottom edge.
-    private nonisolated static let numberLift: CGFloat = 3
+    private nonisolated static let numberLift: CGFloat = 1
 }
 
 /// A slide image from the render cache's thumbnail store (PRE-02). Links are not active.
