@@ -1,4 +1,5 @@
 import Foundation
+import SlidePilotCore
 
 /// A command the controller user gives for the selected presentation (REM-05, REM-07).
 public enum ControllerCommand: Sendable, Equatable {
@@ -7,6 +8,15 @@ public enum ControllerCommand: Sendable, Equatable {
     case setCurtain(RemoteCurtain)
     case pointerMoved(PointerPosition)
     case pointerFinished
+    /// Starts or stops the host's time (TIME-02).
+    case setTimeRunning(Bool)
+    case resetTime
+    /// Set Timer (TIME-03); zero turns the timer off.
+    case setTimer(seconds: Int)
+    /// Turn Off Timer (TIME-04).
+    case turnOffTimer
+    /// Shows this part of the current slide to the audience (PRE-03).
+    case setZoom(SlideZoom, animated: Bool)
 }
 
 /// What a controller knows about the host it controls and what it sends next (REM-04,
@@ -27,6 +37,12 @@ public struct RemoteControllerState: Sendable, Equatable {
     public private(set) var status: PresentationStatus?
     /// The newest images of the selection; `nil` until the host sent them.
     public private(set) var images: SlideImages?
+    /// The time of the selection, continued on this device's clock from when it arrived
+    /// (TIME-07); `nil` until the host sent it, so a host older than 2.1 shows no time.
+    public private(set) var timer: PresentationTimer?
+    /// What the audience sees of the selection's current slide (PRE-03); `nil` until the
+    /// host sent it, so a host older than 2.1 offers no zoom.
+    public private(set) var zoom: SlideZoom?
     /// The title of the selection the host closed, until the user picks another one.
     public private(set) var closedTitle: String?
 
@@ -51,12 +67,11 @@ public struct RemoteControllerState: Sendable, Equatable {
         presentations = []
         hasPresentations = false
         selection = nil
-        status = nil
-        images = nil
+        clearSelectionContent()
     }
 
-    /// A message of the host. Returns what to send in answer.
-    public mutating func receive(_ message: HostMessage) -> [ControllerMessage] {
+    /// A message of the host, received at `now`. Returns what to send in answer.
+    public mutating func receive(_ message: HostMessage, at now: Date = Date()) -> [ControllerMessage] {
         switch message {
         case .presentations(let list):
             let isFirstList = !hasPresentations
@@ -85,6 +100,12 @@ public struct RemoteControllerState: Sendable, Equatable {
         case .presentationClosed(let id):
             guard id == selection else { return [] }
             closeSelection()
+        case .time(let id, let time):
+            guard id == selection else { return [] }
+            timer = time.timer(at: now)
+        case .zoom(let id, let newZoom):
+            guard id == selection else { return [] }
+            zoom = newZoom.slideZoom
         case .trustRemoved:
             // The session deletes the key and ends the connection.
             break
@@ -99,8 +120,7 @@ public struct RemoteControllerState: Sendable, Equatable {
         preferredSelection = id
         userChoseList = false
         closedTitle = nil
-        status = nil
-        images = nil
+        clearSelectionContent()
         return [.selectPresentation(id, imageSize: imageSize)]
     }
 
@@ -111,8 +131,7 @@ public struct RemoteControllerState: Sendable, Equatable {
         selection = nil
         preferredSelection = nil
         userChoseList = true
-        status = nil
-        images = nil
+        clearSelectionContent()
         return pointer
     }
 
@@ -135,15 +154,23 @@ public struct RemoteControllerState: Sendable, Equatable {
         return PixelSize(width: rounded(width), height: rounded(height))
     }
 
-    /// A command for the selected presentation; nothing without a selection.
+    /// A command for the selected presentation; nothing without a selection. Time and zoom
+    /// commands need the host's time or zoom, which a host older than 2.1 does not send.
     public func command(_ command: ControllerCommand) -> [ControllerMessage] {
         guard selection != nil else { return [] }
-        return switch command {
-        case .nextSlide: [.nextSlide]
-        case .previousSlide: [.previousSlide]
-        case .setCurtain(let curtain): [.setCurtain(curtain)]
-        case .pointerMoved(let position): [.pointerMoved(position)]
-        case .pointerFinished: [.pointerFinished]
+        switch command {
+        case .nextSlide: return [.nextSlide]
+        case .previousSlide: return [.previousSlide]
+        case .setCurtain(let curtain): return [.setCurtain(curtain)]
+        case .pointerMoved(let position): return [.pointerMoved(position)]
+        case .pointerFinished: return [.pointerFinished]
+        case .setTimeRunning(let running): return timer == nil ? [] : [.setTimeRunning(running)]
+        case .resetTime: return timer == nil ? [] : [.resetTime]
+        case .setTimer(let seconds): return timer == nil ? [] : [.setTimer(seconds: seconds)]
+        case .turnOffTimer: return timer == nil ? [] : [.turnOffTimer]
+        case .setZoom(let newZoom, let animated):
+            guard zoom != nil, let status else { return [] }
+            return [.setZoom(RemoteZoom(newZoom), slideIndex: status.slideIndex, animated: animated)]
         }
     }
 
@@ -158,7 +185,14 @@ public struct RemoteControllerState: Sendable, Equatable {
         closedTitle = selectedPresentation?.title ?? closedTitle
         selection = nil
         preferredSelection = nil
+        clearSelectionContent()
+    }
+
+    /// Forgets what the host sent about the selection.
+    private mutating func clearSelectionContent() {
         status = nil
         images = nil
+        timer = nil
+        zoom = nil
     }
 }

@@ -84,6 +84,8 @@ final class RemoteService {
         case message(HostMessage)
         /// `sequence` tells a request from an equal one queued later.
         case images(SlideImageRequest, sequence: Int)
+        /// Measured when it is sent (TIME-07).
+        case time(PresentationTimer, of: PresentationID)
     }
 
     let identity: LocalIdentity
@@ -145,8 +147,15 @@ final class RemoteService {
         contentTask = Task { [weak self, registry] in
             let presentations = Observations { registry.sessions.map(\.hostedPresentation) }
             for await presentations in presentations {
-                guard let self else { return }
-                carryOut(hostState.update(presentations))
+                do {
+                    // Not kept alive while the loop waits.
+                    guard let self else { return }
+                    carryOut(hostState.update(presentations))
+                }
+                // A pinch or zoom animation changes the zoom with every frame. Waiting a
+                // moment limits the updates to about 20 a second; `Observations` then
+                // yields the newest state, so the last value is always sent.
+                try? await Task.sleep(for: Self.contentUpdateInterval)
             }
         }
         trialTask = Task { [weak self, hostTrials] in
@@ -158,6 +167,9 @@ final class RemoteService {
             await enforced
         }
     }
+
+    /// The shortest time between two updates of the controllers.
+    private static let contentUpdateInterval = Duration.milliseconds(50)
 
     isolated deinit {
         contentTask?.cancel()
@@ -392,6 +404,8 @@ final class RemoteService {
                 nextImageSequence += 1
                 latestImages[token] = nextImageSequence
                 deliveries[token]?.yield(.images(request, sequence: nextImageSequence))
+            case .sendTime(let timer, of: let id, to: let token):
+                deliveries[token]?.yield(.time(timer, of: id))
             case .perform(let command, on: let id):
                 registry.session(for: id.rawValue)?.perform(command)
             }
@@ -439,6 +453,8 @@ final class RemoteService {
             switch delivery {
             case .message(let message):
                 try? await session.send(message)
+            case .time(let timer, of: let id):
+                try? await session.send(.time(id, RemoteTime(timer, at: Date())))
             case .images(let request, let sequence):
                 guard latestImages[token] == sequence,
                       let presentation = registry.session(for: request.presentationID.rawValue),

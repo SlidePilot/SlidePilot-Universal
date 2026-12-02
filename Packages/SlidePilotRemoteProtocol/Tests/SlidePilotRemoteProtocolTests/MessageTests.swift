@@ -17,6 +17,9 @@ struct MessageTests {
         .slideImages(SlideImages(presentationID: presentation, slideIndex: 11, current: image, next: nil, notes: image)),
         .presentationClosed(presentation),
         .trustRemoved,
+        .time(presentation, RemoteTime(mode: .timer, timerDuration: 1200, elapsed: 61.25, isRunning: true)),
+        .time(presentation, RemoteTime(mode: .stopwatch, timerDuration: 0, elapsed: 0, isRunning: false)),
+        .zoom(presentation, RemoteZoom(scale: 2.5, x: 0.2, y: 0.6)),
     ]
 
     static let controllerMessages: [ControllerMessage] = [
@@ -28,6 +31,13 @@ struct MessageTests {
         .setCurtain(.none),
         .pointerMoved(PointerPosition(x: 0.25, y: 0.75)),
         .pointerFinished,
+        .setTimeRunning(true),
+        .setTimeRunning(false),
+        .resetTime,
+        .setTimer(seconds: 900),
+        .turnOffTimer,
+        .setZoom(RemoteZoom(scale: 1, x: 0, y: 0), slideIndex: 0, animated: true),
+        .setZoom(RemoteZoom(scale: 3, x: 0.5, y: 0.25), slideIndex: 7, animated: false),
     ]
 
     @Test(arguments: hostMessages)

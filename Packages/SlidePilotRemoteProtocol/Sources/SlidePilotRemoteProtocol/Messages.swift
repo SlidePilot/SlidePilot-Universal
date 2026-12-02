@@ -225,6 +225,14 @@ public enum HostMessage: RemoteWireMessage, Equatable {
     case slideImages(SlideImages)
     /// The selected presentation was closed on the host.
     case presentationClosed(PresentationID)
+    /// The stopwatch or timer of the selected presentation. Sent on selection and on every
+    /// change (start, stop, reset, set or turn off the timer), not every second. Older
+    /// controllers skip it (ADR 0017).
+    case time(PresentationID, RemoteTime)
+    /// What the audience sees of the selected presentation's current slide (PRE-03). Sent
+    /// on selection and on change, at most about 20 times a second during a pinch; the last
+    /// value always arrives. Older controllers skip it (ADR 0017).
+    case zoom(PresentationID, RemoteZoom)
     /// The host user removed this controller from the trusted devices (REM-03); the host
     /// closes the connection next. The controller deletes its key and stops reconnecting.
     /// Only a verified host can send it, so a stranger cannot remove trust (DEF-04).
@@ -233,7 +241,17 @@ public enum HostMessage: RemoteWireMessage, Equatable {
     public static let sender = RemoteRole.host
 
     private enum Kind: String {
-        case presentations, status, slideImages, presentationClosed, trustRemoved
+        case presentations, status, slideImages, presentationClosed, trustRemoved, time, zoom
+    }
+
+    private struct TimeUpdate: Codable {
+        let presentationID: PresentationID
+        let time: RemoteTime
+    }
+
+    private struct ZoomUpdate: Codable {
+        let presentationID: PresentationID
+        let zoom: RemoteZoom
     }
 
     public func wireData() throws(RemoteProtocolError) -> Data {
@@ -243,6 +261,8 @@ public enum HostMessage: RemoteWireMessage, Equatable {
         case .slideImages(let images): try Wire.encode(type: Kind.slideImages.rawValue, payload: images)
         case .presentationClosed(let id): try Wire.encode(type: Kind.presentationClosed.rawValue, payload: id)
         case .trustRemoved: try Wire.encode(type: Kind.trustRemoved.rawValue)
+        case .time(let id, let time): try Wire.encode(type: Kind.time.rawValue, payload: TimeUpdate(presentationID: id, time: time))
+        case .zoom(let id, let zoom): try Wire.encode(type: Kind.zoom.rawValue, payload: ZoomUpdate(presentationID: id, zoom: zoom))
         }
     }
 
@@ -254,6 +274,8 @@ public enum HostMessage: RemoteWireMessage, Equatable {
         case .slideImages: try Wire.skippablePayload(SlideImages.self, from: data).map(HostMessage.slideImages)
         case .presentationClosed: try Wire.skippablePayload(PresentationID.self, from: data).map(HostMessage.presentationClosed)
         case .trustRemoved: .trustRemoved
+        case .time: try Wire.skippablePayload(TimeUpdate.self, from: data).map { .time($0.presentationID, $0.time) }
+        case .zoom: try Wire.skippablePayload(ZoomUpdate.self, from: data).map { .zoom($0.presentationID, $0.zoom) }
         }
     }
 }
@@ -271,11 +293,32 @@ public enum ControllerMessage: RemoteWireMessage, Equatable {
     case setCurtain(RemoteCurtain)
     case pointerMoved(PointerPosition)
     case pointerFinished
+    /// Starts or stops the time (TIME-02). Not a toggle, so a repeated message does not undo
+    /// itself. The messages below are new in 2.1; an older host skips them (ADR 0017).
+    case setTimeRunning(Bool)
+    /// Back to zero, or to the set time of the timer (TIME-02, TIME-03).
+    case resetTime
+    /// Set Timer (TIME-03): whole seconds; zero turns the timer off.
+    case setTimer(seconds: Int)
+    /// Turn Off Timer (TIME-04).
+    case turnOffTimer
+    /// Shows this part of the current slide to the audience (PRE-03); `animated` like the
+    /// host's own zoom commands, off while a pinch follows the fingers. `slideIndex` is the
+    /// slide the controller zoomed; the host ignores the zoom once it shows another slide,
+    /// so a zoom still on its way never zooms the next one.
+    case setZoom(RemoteZoom, slideIndex: Int, animated: Bool)
 
     public static let sender = RemoteRole.controller
 
     private enum Kind: String {
         case selectPresentation, setImageSize, nextSlide, previousSlide, setCurtain, pointerMoved, pointerFinished
+        case setTimeRunning, resetTime, setTimer, turnOffTimer, setZoom
+    }
+
+    private struct ZoomCommand: Codable {
+        let zoom: RemoteZoom
+        let slideIndex: Int
+        let animated: Bool
     }
 
     private struct Selection: Codable {
@@ -293,6 +336,12 @@ public enum ControllerMessage: RemoteWireMessage, Equatable {
         case .setCurtain(let curtain): try Wire.encode(type: Kind.setCurtain.rawValue, payload: curtain)
         case .pointerMoved(let position): try Wire.encode(type: Kind.pointerMoved.rawValue, payload: position)
         case .pointerFinished: try Wire.encode(type: Kind.pointerFinished.rawValue)
+        case .setTimeRunning(let running): try Wire.encode(type: Kind.setTimeRunning.rawValue, payload: running)
+        case .resetTime: try Wire.encode(type: Kind.resetTime.rawValue)
+        case .setTimer(let seconds): try Wire.encode(type: Kind.setTimer.rawValue, payload: seconds)
+        case .turnOffTimer: try Wire.encode(type: Kind.turnOffTimer.rawValue)
+        case .setZoom(let zoom, let slideIndex, let animated):
+            try Wire.encode(type: Kind.setZoom.rawValue, payload: ZoomCommand(zoom: zoom, slideIndex: slideIndex, animated: animated))
         }
     }
 
@@ -308,6 +357,11 @@ public enum ControllerMessage: RemoteWireMessage, Equatable {
         case .setCurtain: return try Wire.skippablePayload(RemoteCurtain.self, from: data).map(ControllerMessage.setCurtain)
         case .pointerMoved: return try Wire.skippablePayload(PointerPosition.self, from: data).map(ControllerMessage.pointerMoved)
         case .pointerFinished: return .pointerFinished
+        case .setTimeRunning: return try Wire.skippablePayload(Bool.self, from: data).map(ControllerMessage.setTimeRunning)
+        case .resetTime: return .resetTime
+        case .setTimer: return try Wire.skippablePayload(Int.self, from: data).map { .setTimer(seconds: $0) }
+        case .turnOffTimer: return .turnOffTimer
+        case .setZoom: return try Wire.skippablePayload(ZoomCommand.self, from: data).map { .setZoom($0.zoom, slideIndex: $0.slideIndex, animated: $0.animated) }
         }
     }
 }

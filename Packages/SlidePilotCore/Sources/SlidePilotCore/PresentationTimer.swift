@@ -30,6 +30,21 @@ public struct PresentationTimer: Sendable, Equatable {
 
     public init() {}
 
+    /// The time of another device, e.g. a remote host's (REM-04): `elapsed` was measured at
+    /// `now`, so the time continues from this device's own clock (TIME-07). The auto-start
+    /// is off; only the device that owns the time starts it on a slide change (TIME-05).
+    public init(mode: TimeMode, timerDuration: Int, elapsed: TimeInterval, isRunning: Bool, at now: Date = Date()) {
+        self.mode = mode
+        self.timerDuration = max(timerDuration, 0)
+        startsOnNextSlide = false
+        let elapsed = elapsed.isFinite ? max(elapsed, 0) : 0
+        if isRunning {
+            runningSince = now.addingTimeInterval(-elapsed)
+        } else {
+            accumulated = elapsed
+        }
+    }
+
     public var isRunning: Bool { runningSince != nil }
 
     /// Time measured since the last reset.
@@ -72,6 +87,18 @@ public struct PresentationTimer: Sendable, Equatable {
             stop(at: now)
         } else {
             start(at: now)
+        }
+    }
+
+    /// Starts or stops the time, like Start/Stop Time but without toggling, so a repeated
+    /// command (e.g. from a remote controller, REM-05) does not undo itself. Turns off the
+    /// auto-start like a manual start or stop (TIME-05).
+    public mutating func setRunning(_ running: Bool, at now: Date = Date()) {
+        startsOnNextSlide = false
+        if running {
+            start(at: now)
+        } else if isRunning {
+            stop(at: now)
         }
     }
 

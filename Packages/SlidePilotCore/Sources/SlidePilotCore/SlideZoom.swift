@@ -23,6 +23,16 @@ public struct SlideZoom: Sendable, Hashable {
     /// The whole slide.
     public init() {}
 
+    /// A zoom from elsewhere, e.g. a remote controller (REM-05): the scale is limited to
+    /// 1…`maximumScale` and snaps to the whole slide like a pinch, the visible part stays
+    /// inside the slide. Non-finite values show the whole slide.
+    public init(scale: Double, origin: CGPoint) {
+        guard scale.isFinite, origin.isFinite else { return }
+        self.scale = scale < Self.snapScale ? 1 : min(scale, Self.maximumScale)
+        self.origin = origin
+        clampOrigin()
+    }
+
     public var isZoomed: Bool { scale > 1 }
 
     /// The magnification for display, e.g. 250.

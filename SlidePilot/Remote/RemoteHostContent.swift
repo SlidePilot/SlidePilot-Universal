@@ -18,12 +18,15 @@ extension PresentationSession {
             // resent once it ends.
             currentDrawing: drawing.drawings.drawing(onPage: currentPage),
             nextDrawing: currentPage + 1 < position.pageCount ? drawing.drawings.drawing(onPage: currentPage + 1) : nil,
-            counter: slideNumbers?.counter(ofPage: currentPage)
+            counter: slideNumbers?.counter(ofPage: currentPage),
+            timer: timer,
+            // Where a running animation ends, so the controller gets it once.
+            zoom: zoom.target
         )
     }
 
     /// Applies a command of a verified controller (REM-05). Slide changes do not start the
-    /// timer (TIME-05).
+    /// timer (TIME-05); they show the whole slide like the host's own (PRE-03).
     func perform(_ command: HostCommand) {
         switch command {
         case .nextSlide: showNextPage()
@@ -31,6 +34,12 @@ extension PresentationSession {
         case .setCurtain(let remote): curtain = Curtain(remote)
         case .pointerMoved(let position): remotePointerLocation = CGPoint(x: position.x, y: position.y)
         case .pointerFinished: remotePointerLocation = nil
+        case .setTimeRunning(let running): timer.setRunning(running)
+        case .resetTime: timer.reset()
+        // Limited to what Set Timer offers (23:59:59).
+        case .setTimer(let seconds): timer.setTimer(seconds: TimerDurationComponents(totalSeconds: seconds).totalSeconds)
+        case .turnOffTimer: timer.turnOffTimer()
+        case .setZoom(let newZoom, let animated): zoom.show(newZoom, animated: animated && !Self.reducesMotion)
         }
     }
 }

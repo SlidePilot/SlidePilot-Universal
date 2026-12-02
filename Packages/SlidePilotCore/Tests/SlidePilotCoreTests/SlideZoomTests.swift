@@ -1,4 +1,6 @@
 import CoreGraphics
+import Observation
+import Synchronization
 import Testing
 @testable import SlidePilotCore
 
@@ -283,5 +285,71 @@ private func isClose(_ a: CGPoint, _ b: CGPoint) -> Bool {
         zoom.pinched(to: 3, showing: .zero, at: .zero)
         await animation?.value
         #expect(zoom.current.scale == 3)
+    }
+}
+
+/// A zoom from a remote controller (REM-05, PRE-03).
+@Suite struct RemoteSlideZoomTests {
+    @Test func keepsAValidZoom() {
+        let zoom = SlideZoom(scale: 2, origin: CGPoint(x: 0.25, y: 0.5))
+        #expect(zoom.scale == 2)
+        #expect(zoom.origin == CGPoint(x: 0.25, y: 0.5))
+    }
+
+    @Test func limitsTheScale() {
+        #expect(SlideZoom(scale: 20, origin: .zero).scale == SlideZoom.maximumScale)
+        #expect(SlideZoom(scale: 0.2, origin: CGPoint(x: 0.5, y: 0.5)) == SlideZoom())
+        #expect(SlideZoom(scale: 1.01, origin: .zero) == SlideZoom())
+    }
+
+    @Test func keepsTheVisiblePartInsideTheSlide() {
+        let zoom = SlideZoom(scale: 2, origin: CGPoint(x: 0.9, y: -1))
+        #expect(zoom.origin == CGPoint(x: 0.5, y: 0))
+    }
+
+    @Test func nonFiniteValuesShowTheWholeSlide() {
+        #expect(SlideZoom(scale: .nan, origin: .zero) == SlideZoom())
+        #expect(SlideZoom(scale: 2, origin: CGPoint(x: CGFloat.infinity, y: 0)) == SlideZoom())
+    }
+}
+
+@MainActor
+@Suite struct AudienceZoomShowTests {
+    @Test func showsAZoomAtOnce() {
+        let audience = AudienceZoom()
+        let zoom = SlideZoom(scale: 3, origin: CGPoint(x: 0.1, y: 0.2))
+        audience.show(zoom, animated: false)
+        #expect(audience.current == zoom)
+        #expect(audience.isZoomed)
+    }
+
+    @Test func animatedEndsWithTheZoom() {
+        let audience = AudienceZoom()
+        let zoom = SlideZoom(scale: 2, origin: CGPoint(x: 0.5, y: 0.5))
+        audience.show(zoom, animated: true)
+        #expect(audience.target == zoom)
+    }
+
+    /// Whether reading `target` now notices the next change.
+    private func noticesNextChange(of audience: AudienceZoom, after change: () -> Void) -> Bool {
+        let changed = Mutex(false)
+        withObservationTracking {
+            _ = audience.target
+        } onChange: {
+            changed.withLock { $0 = true }
+        }
+        change()
+        return changed.withLock { $0 }
+    }
+
+    // REM-04: the host sends `target` on change. While an animation runs, `target` does not
+    // read `current`, so its start and end must be observed themselves.
+    @Test func targetIsObservedThroughAnAnimation() {
+        let audience = AudienceZoom()
+        let zoomed = SlideZoom(scale: 2, origin: .zero)
+        #expect(noticesNextChange(of: audience) { audience.show(zoomed, animated: true) })
+        // During the animation, its end is replaced by a change without animation.
+        #expect(noticesNextChange(of: audience) { audience.show(SlideZoom(scale: 3, origin: .zero), animated: false) })
+        #expect(noticesNextChange(of: audience) { audience.show(zoomed, animated: false) })
     }
 }
