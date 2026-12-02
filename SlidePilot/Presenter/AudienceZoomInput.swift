@@ -14,39 +14,66 @@ enum AudienceZoomSurface {
 extension View {
     /// Zooms and pans the current slide with touch, trackpad, mouse and VoiceOver (PRE-03).
     /// Apply it to the `SlideSurface` itself, so locations are relative to the slide.
+    @ViewBuilder
     func audienceZoomInput(_ session: PresentationSession, in surface: AudienceZoomSurface) -> some View {
-        modifier(AudienceZoomInput(session: session, surface: surface))
-    }
-}
-
-private struct AudienceZoomInput: ViewModifier {
-    let session: PresentationSession
-    let surface: AudienceZoomSurface
-    @State private var size = CGSize.zero
-
-    private var zoom: AudienceZoom { session.zoom }
-
-    func body(content: Content) -> some View {
         if surface == .presentation {
-            #if os(macOS)
-            // A curtain covers the slide; zooming below it would surprise the audience later.
-            input(content, isEnabled: session.curtain == .none)
-                .background { AudienceZoomKeys(session: session) }
-            #else
-            content
-            #endif
+            modifier(PresentationZoomInput(session: session))
         } else {
-            input(content, isEnabled: true)
-                .audienceZoomAccessibility(session)
-                .overlay(alignment: .topTrailing) {
-                    AudienceZoomButton(session: session)
-                        .padding(8)
-                }
-                .background { AudienceZoomKeys(session: session) }
+            modifier(AudienceZoomInput(target: session, pansWithDrag: surface != .drawing))
         }
     }
 
-    private func input(_ content: Content, isEnabled: Bool) -> some View {
+    /// The same input, button and keys on a slide that shows the zoom of `target`, such as
+    /// a remote's current slide (REM-07). A drag pans while zoomed.
+    func audienceZoomInput(_ target: some AudienceZoomTarget) -> some View {
+        modifier(AudienceZoomInput(target: target, pansWithDrag: true))
+    }
+}
+
+/// The presenter's current slide and the like: the gestures, the zoom button, the window's
+/// keys and VoiceOver.
+private struct AudienceZoomInput<Target: AudienceZoomTarget>: ViewModifier {
+    let target: Target
+    let pansWithDrag: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .modifier(AudienceZoomGestures(target: target, isEnabled: true, pansWithDrag: pansWithDrag))
+            .audienceZoomAccessibility(target)
+            .overlay(alignment: .topTrailing) {
+                AudienceZoomButton(target: target)
+                    .padding(8)
+            }
+            .background { AudienceZoomKeys(target: target) }
+    }
+}
+
+/// The Mac presentation window; an external display of an iPad takes no input.
+private struct PresentationZoomInput: ViewModifier {
+    let session: PresentationSession
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        // A curtain covers the slide; zooming below it would surprise the audience later.
+        content
+            .modifier(AudienceZoomGestures(target: session, isEnabled: session.curtain == .none, pansWithDrag: true))
+            .background { AudienceZoomKeys(target: session) }
+        #else
+        content
+        #endif
+    }
+}
+
+/// Pinch, smart zoom, scrolling, dragging and the hover location for the keyboard.
+private struct AudienceZoomGestures<Target: AudienceZoomTarget>: ViewModifier {
+    let target: Target
+    let isEnabled: Bool
+    let pansWithDrag: Bool
+    @State private var size = CGSize.zero
+
+    private var zoom: AudienceZoom { target.zoom }
+
+    func body(content: Content) -> some View {
         content
             .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
             .onContinuousHover { phase in
@@ -59,9 +86,9 @@ private struct AudienceZoomInput: ViewModifier {
             }
             .onDisappear { zoom.hoverLocation = nil }
             #if os(macOS)
-            .audienceZoomMouse(session, size: size, isEnabled: isEnabled, pansWithDrag: surface != .drawing)
+            .audienceZoomMouse(target, size: size, isEnabled: isEnabled, pansWithDrag: pansWithDrag)
             #else
-            .audienceZoomTouch(zoom, size: size, pansWithDrag: surface != .drawing)
+            .audienceZoomTouch(zoom, size: size, pansWithDrag: pansWithDrag)
             #endif
     }
 }
@@ -69,15 +96,15 @@ private struct AudienceZoomInput: ViewModifier {
 /// The magnification, over the corner of the presenter's current slide while zoomed. A click
 /// or tap shows the whole slide again; its context menu has the other commands. The audience
 /// does not see it.
-private struct AudienceZoomButton: View {
-    let session: PresentationSession
+private struct AudienceZoomButton<Target: AudienceZoomTarget>: View {
+    let target: Target
 
     var body: some View {
-        let zoom = session.zoom
+        let zoom = target.zoom
         // Read here, so the text follows the zoom.
         if zoom.current.isZoomed {
             Button {
-                session.showWholeSlide()
+                target.showWholeSlide()
             } label: {
                 Label {
                     Text(zoom.target.percentText)
@@ -91,7 +118,7 @@ private struct AudienceZoomButton: View {
             .buttonStyle(.glassProminent)
             .controlSize(AudienceZoomButtonStyle.controlSize)
             .contextMenu {
-                ZoomCommandButtons(session: session, hasShortcuts: false)
+                ZoomCommandButtons(target: target, hasShortcuts: false)
             }
             .fixedSize()
             // Like a bar button: it must not cover the slide at the largest text sizes.
@@ -110,20 +137,20 @@ private struct AudienceZoomButton: View {
 /// Smaller have the same shortcuts in the menu bar, which would win, but a window's own keys
 /// come before it. Hidden buttons, because a menu cannot hide an item and keep its shortcut;
 /// not for VoiceOver.
-private struct AudienceZoomKeys: View {
-    let session: PresentationSession
+private struct AudienceZoomKeys<Target: AudienceZoomTarget>: View {
+    let target: Target
 
     var body: some View {
         Group {
-            Button("Zoom In") { session.zoomIn() }
+            Button("Zoom In") { target.zoomIn() }
                 .keyboardShortcut("=", modifiers: .command)
-            Button("Zoom In") { session.zoomIn() }
+            Button("Zoom In") { target.zoomIn() }
                 .keyboardShortcut("+", modifiers: .command)
-            Button("Zoom Out") { session.zoomOut() }
+            Button("Zoom Out") { target.zoomOut() }
                 .keyboardShortcut("-", modifiers: .command)
         }
         // While the notes are edited, the keys belong to the notes (NOTES-05).
-        .disabled(session.notes.isEditing)
+        .disabled(target.isEditingNotes)
         .opacity(0)
         .frame(width: 0, height: 0)
         .allowsHitTesting(false)
@@ -134,22 +161,22 @@ private struct AudienceZoomKeys: View {
 
 private extension View {
     /// The zoom gestures of VoiceOver and named actions, also to pan.
-    func audienceZoomAccessibility(_ session: PresentationSession) -> some View {
+    func audienceZoomAccessibility(_ target: some AudienceZoomTarget) -> some View {
         self
             .accessibilityZoomAction { action in
                 switch action.direction {
-                case .zoomIn: session.zoomIn()
-                case .zoomOut: session.zoomOut()
+                case .zoomIn: target.zoomIn()
+                case .zoomOut: target.zoomOut()
                 @unknown default: break
                 }
             }
             .accessibilityActions {
-                Button("Zoom In") { session.zoomIn() }
-                if session.zoom.isZoomed {
-                    Button("Zoom Out") { session.zoomOut() }
-                    Button("Actual Size") { session.showWholeSlide() }
+                Button("Zoom In") { target.zoomIn() }
+                if target.zoom.isZoomed {
+                    Button("Zoom Out") { target.zoomOut() }
+                    Button("Actual Size") { target.showWholeSlide() }
                     ForEach(AudienceZoom.Direction.allCases, id: \.self) { direction in
-                        Button(direction.title) { session.moveZoom(direction) }
+                        Button(direction.title) { target.moveZoom(direction) }
                     }
                 }
             }
