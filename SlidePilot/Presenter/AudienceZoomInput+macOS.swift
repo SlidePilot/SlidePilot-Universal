@@ -24,7 +24,7 @@ private struct AudienceZoomMouse<Target: AudienceZoomTarget>: ViewModifier {
     /// Whether the running drag began on a video, whose controls it belongs to.
     @State private var startedOnVideo = false
 
-    private var zoom: AudienceZoom { target.zoom }
+    private var zoom: AudienceZoom { target.audienceZoom }
 
     func body(content: Content) -> some View {
         let isPannable = isEnabled && pansWithDrag && zoom.isZoomed
@@ -37,7 +37,7 @@ private struct AudienceZoomMouse<Target: AudienceZoomTarget>: ViewModifier {
                         if applied == nil { startedOnVideo = Self.isOnVideo(NSApp.currentEvent) }
                         let last = applied ?? .zero
                         applied = value.translation
-                        guard !startedOnVideo, size.width > 0, size.height > 0 else { return }
+                        guard !startedOnVideo, target.pansZoomWithDrag, size.width > 0, size.height > 0 else { return }
                         zoom.pan(by: CGSize(
                             width: (value.translation.width - last.width) / size.width,
                             height: (value.translation.height - last.height) / size.height

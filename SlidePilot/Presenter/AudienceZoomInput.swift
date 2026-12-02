@@ -71,7 +71,7 @@ private struct AudienceZoomGestures<Target: AudienceZoomTarget>: ViewModifier {
     let pansWithDrag: Bool
     @State private var size = CGSize.zero
 
-    private var zoom: AudienceZoom { target.zoom }
+    private var zoom: AudienceZoom { target.audienceZoom }
 
     func body(content: Content) -> some View {
         content
@@ -88,7 +88,7 @@ private struct AudienceZoomGestures<Target: AudienceZoomTarget>: ViewModifier {
             #if os(macOS)
             .audienceZoomMouse(target, size: size, isEnabled: isEnabled, pansWithDrag: pansWithDrag)
             #else
-            .audienceZoomTouch(zoom, size: size, pansWithDrag: pansWithDrag)
+            .audienceZoomTouch(zoom, size: size, pansWithDrag: pansWithDrag) { [target] in target.pansZoomWithDrag }
             #endif
     }
 }
@@ -100,7 +100,7 @@ private struct AudienceZoomButton<Target: AudienceZoomTarget>: View {
     let target: Target
 
     var body: some View {
-        let zoom = target.zoom
+        let zoom = target.audienceZoom
         // Read here, so the text follows the zoom.
         if zoom.current.isZoomed {
             Button {
@@ -172,7 +172,7 @@ private extension View {
             }
             .accessibilityActions {
                 Button("Zoom In") { target.zoomIn() }
-                if target.zoom.isZoomed {
+                if target.audienceZoom.isZoomed {
                     Button("Zoom Out") { target.zoomOut() }
                     Button("Actual Size") { target.showWholeSlide() }
                     ForEach(AudienceZoom.Direction.allCases, id: \.self) { direction in

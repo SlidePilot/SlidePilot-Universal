@@ -12,16 +12,21 @@ import UIKit
 @MainActor
 protocol AudienceZoomTarget: AnyObject {
     /// The zoom that gestures and commands change.
-    var zoom: AudienceZoom { get }
+    var audienceZoom: AudienceZoom { get }
     /// While notes are edited, ⌘+ and ⌘- change their size instead (NOTES-05).
     var isEditingNotes: Bool { get }
     /// While the pointer is shown, the mouse pointer over the slide keeps its look (PTR-06).
     var isPointerShown: Bool { get }
+    /// While false, a drag does not move the zoomed slide, e.g. while it moves the remote's
+    /// pointer (REM-07). Asked when a drag begins.
+    var pansZoomWithDrag: Bool { get }
 }
 
 extension PresentationSession: AudienceZoomTarget {
     var isEditingNotes: Bool { notes.isEditing }
     var isPointerShown: Bool { pointer.isShown }
+    var audienceZoom: AudienceZoom { zoom }
+    var pansZoomWithDrag: Bool { true }
 }
 
 extension AudienceZoomTarget {
@@ -45,9 +50,9 @@ extension AudienceZoomTarget {
 
     /// Animated unless Reduce Motion is on; VoiceOver hears the new magnification.
     private func command(_ body: (AudienceZoom, Bool) -> Void) {
-        let before = zoom.target
-        body(zoom, !AudienceZoomMotion.isReduced)
-        let after = zoom.target
+        let before = audienceZoom.target
+        body(audienceZoom, !AudienceZoomMotion.isReduced)
+        let after = audienceZoom.target
         guard after.scale != before.scale else { return }
         AccessibilityNotification.Announcement(String(localized: "Zoom \(after.percentText)")).post()
     }
@@ -101,11 +106,13 @@ extension AudienceZoom.Direction {
 }
 
 /// Zoom In, Zoom Out, Actual Size and Zoomed Area in the Presentation menu (PRE-03).
+/// In a remote window they zoom the host's audience view (REM-07).
 struct ZoomMenuItems: View {
     @FocusedValue(\.slideNavigation) private var session
+    @FocusedValue(\.remoteSlideNavigation) private var remote
 
     var body: some View {
-        ZoomCommandButtons(target: session, hasShortcuts: true)
+        ZoomCommandButtons(target: session ?? remote.flatMap { $0.canZoom ? $0 : nil }, hasShortcuts: true)
     }
 }
 
@@ -118,7 +125,7 @@ struct ZoomCommandButtons: View {
     var body: some View {
         // While the notes are edited, ⌘+ and ⌘- change their size (NOTES-05).
         let hasSizeShortcuts = hasShortcuts && target?.isEditingNotes != true
-        let isZoomed = target?.zoom.isZoomed == true
+        let isZoomed = target?.audienceZoom.isZoomed == true
         // Zoom In and Out stay on at their limits: a disabled item would hand ⌘+ and ⌘- to
         // the notes' Bigger and Smaller.
         Button("Zoom In", systemImage: "plus.magnifyingglass") { target?.zoomIn() }
