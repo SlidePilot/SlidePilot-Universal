@@ -63,9 +63,10 @@ struct PresenterLayoutMenu: View {
 }
 
 /// The arrangement and, for each visible slot, which slide it shows (LAY-01, LAY-04): in
-/// View ▸ Arrangement and in the toolbar's Layout menu. The slot pickers replace the
-/// old layout editor's drag and drop (product-owner decision 2026-11-18).
-private struct ArrangementMenuContent: View {
+/// View ▸ Arrangement and in the Layout menus of the presenter and the remote (REM-07). The
+/// slot pickers replace the old layout editor's drag and drop (product-owner decision
+/// 2026-11-18).
+struct ArrangementMenuContent: View {
     let layout: PresenterLayoutModel?
 
     var body: some View {
