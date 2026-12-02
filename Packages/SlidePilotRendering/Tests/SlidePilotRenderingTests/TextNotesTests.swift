@@ -166,4 +166,18 @@ struct TextNotesTests {
         #expect(isItalic(try font(combined, at: 7)))
         #expect(try TextNotes.combined([blank]).isEmpty)
     }
+
+    // NOTES-14: combining never drops text, also of many notes, lists and several lines.
+    @Test func combiningKeepsEveryText() throws {
+        let list = NSMutableParagraphStyle()
+        list.textLists = [NSTextList(markerFormat: .disc, options: 0)]
+        let texts = ["First line\nsecond line", "\u{2022} Point\n\u{2022} Another point", "Third", "Ümläute & €", "Third and more"]
+        let notes = try texts.enumerated().map { index, string in
+            try TextNotes.encode(text(string, extra: index == 1 ? [.paragraphStyle: list] : [:]))
+        }
+        let combined = try TextNotes.decode(TextNotes.combined(notes)).string
+        for string in texts {
+            #expect(combined.contains(string))
+        }
+    }
 }
