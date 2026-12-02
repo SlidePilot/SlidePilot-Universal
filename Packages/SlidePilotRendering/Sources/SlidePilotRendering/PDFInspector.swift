@@ -1,5 +1,6 @@
 import Foundation
 import PDFKit
+import SlidePilotCore
 
 /// What the app needs to know about a PDF right after opening it.
 public struct PDFDocumentInfo: Sendable, Equatable {
@@ -10,11 +11,15 @@ public struct PDFDocumentInfo: Sendable, Equatable {
     /// The document's Keywords entry, e.g. `SP-Right` for split notes (NOTES-03).
     public let keywords: [String]
 
+    /// The bookmarks, for the navigator's contents (LAY-12).
+    public let outline: DocumentOutline
+
     public var pageCount: Int { pageSizes.count }
 
-    public init(pageSizes: [CGSize], keywords: [String] = []) {
+    public init(pageSizes: [CGSize], keywords: [String] = [], outline: DocumentOutline = .empty) {
         self.pageSizes = pageSizes
         self.keywords = keywords
+        self.outline = outline
     }
 }
 
@@ -30,7 +35,7 @@ public enum PDFOpenError: Error, Sendable, Equatable {
 
 /// Checks that opened file data is a PDF that can be presented.
 public enum PDFInspector {
-    /// Parses `data` and returns its page sizes, or the reason it cannot be presented.
+    /// Parses `data` and returns its page sizes, keywords and outline, or the reason it cannot be presented.
     ///
     /// Runs on any thread: it only reads a `PDFDocument` it owns and lets it go before returning.
     public static func inspect(_ data: Data) throws(PDFOpenError) -> PDFDocumentInfo {
@@ -41,7 +46,11 @@ public enum PDFInspector {
         let sizes = (0..<document.pageCount).map { index in
             document.page(at: index).map(PageGeometry.displayedSize) ?? .zero
         }
-        return PDFDocumentInfo(pageSizes: sizes, keywords: keywords(of: document))
+        return PDFDocumentInfo(
+            pageSizes: sizes,
+            keywords: keywords(of: document),
+            outline: PDFOutlineReader.outline(of: document)
+        )
     }
 
     /// PDFKit returns the Keywords as an array of strings, like the old app read them.

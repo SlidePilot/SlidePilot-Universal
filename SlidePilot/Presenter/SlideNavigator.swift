@@ -180,8 +180,8 @@ struct NavigatorMenuItems: View {
     }
 }
 
-/// Thumbnails of all slides with a page-number field (LAY-06). The current slide has a
-/// frame; choosing a thumbnail shows that slide. A number typed in the field
+/// Thumbnails of all slides with a page-number field (LAY-06), or the PDF's outline
+/// (LAY-12). The current slide has a frame; choosing a thumbnail shows that slide. A number typed in the field
 /// highlights a thumbnail and Return jumps to it.
 struct SlideNavigator: View {
     let session: PresentationSession
@@ -198,12 +198,18 @@ struct SlideNavigator: View {
 
     private var pageCount: Int { session.cache.info.pageCount }
 
+    /// The PDF's bookmarks for the contents (LAY-12); empty if it has none.
+    private var outline: DocumentOutline { session.cache.info.outline }
+
+    /// The stored style, or the list for the contents of a PDF without an outline.
+    private var shownStyle: NavigatorStyle { style.shown(hasOutline: !outline.isEmpty) }
+
     /// The space around a row: vertically what the system's sidebar list (Mac, iPad) and
     /// plain list (sheet) give their rows. Horizontally the page field's and the grid's
     /// margin everywhere; the iPad sidebar list's deeper inset only made the thumbnails smaller.
     private var rowInsets: EdgeInsets {
         // The grid has its own spacing.
-        guard style == .list else { return EdgeInsets() }
+        guard shownStyle == .list else { return EdgeInsets() }
         #if os(macOS)
         let vertical: CGFloat = 4
         #else
@@ -214,6 +220,54 @@ struct SlideNavigator: View {
 
     var body: some View {
         let highlighted = NavigatorPageField.page(for: pageNumber, pageCount: pageCount, labels: session.pageLabels)
+        Group {
+            if shownStyle == .contents {
+                NavigatorOutline(session: session, outline: outline, choose: choose)
+            } else {
+                thumbnails(style: shownStyle, highlighted: highlighted)
+            }
+        }
+        // Typing a letter or digit in the thumbnails moves it to the page field, like the old
+        // app. The contents never take the keyboard (see `NavigatorOutline`).
+        .onKeyPress(phases: .down) { press in
+            guard press.modifiers.subtracting(.shift).isEmpty,
+                  let character = press.characters.first,
+                  press.characters.count == 1,
+                  NavigatorPageField.startsInput(character)
+            else { return .ignored }
+            pageNumber = press.characters
+            isPageFieldFocused = true
+            return .handled
+        }
+        // The old app replaced a half-typed number on every page change.
+        .onChange(of: session.currentPage) { pageNumber = "" }
+        .modifier(PageNumberField(text: $pageNumber, isFocused: $isPageFieldFocused, hasOutline: !outline.isEmpty) {
+            guard let highlighted else { return }
+            choose(highlighted)
+            // The old app selected the number so the next one replaces it.
+            pageNumber = ""
+        } onEscape: {
+            guard !session.endBreak() else { return }
+            session.isNavigatorDisplayed = false
+        })
+        #if os(macOS)
+        // The page field takes the keyboard whenever the navigator opens, like in the old
+        // app, so a page number can be typed right after O. Not on iPad, where it would
+        // bring up the on-screen keyboard.
+        .task(id: session.isNavigatorDisplayed) {
+            guard session.isNavigatorDisplayed else { return }
+            // Focus can only move once the field is in the window.
+            await Task.yield()
+            isPageFieldFocused = true
+        }
+        #endif
+        // Set only while focused, so it does not hide the notes editor's value.
+        .focusedSceneValue(\.isEditingText, isPageFieldFocused ? true : nil)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Slide Navigator"))
+    }
+
+    private func thumbnails(style: NavigatorStyle, highlighted: Int?) -> some View {
         ScrollViewReader { proxy in
             // A lazy stack, not a `List`: a list guesses the height of rows it has not laid
             // out yet (on the Mac far too low for thumbnails), so a scroll to a distant slide
@@ -247,21 +301,8 @@ struct SlideNavigator: View {
             .onChange(of: NavigatorArrangement(style: style, columns: columns, width: width)) {
                 proxy.scrollTo(session.currentPage)
             }
-            // Typing a letter or digit in the thumbnails moves it to the page field, like the old app.
-            .onKeyPress(phases: .down) { press in
-                guard press.modifiers.subtracting(.shift).isEmpty,
-                      let character = press.characters.first,
-                      press.characters.count == 1,
-                      NavigatorPageField.startsInput(character)
-                else { return .ignored }
-                pageNumber = press.characters
-                isPageFieldFocused = true
-                return .handled
-            }
             .onChange(of: session.currentPage, initial: true) { _, page in
                 proxy.scrollTo(page)
-                // The old app replaced a half-typed number on every page change.
-                pageNumber = ""
             }
             .onChange(of: highlighted) { _, page in
                 guard let page else { return }
@@ -273,30 +314,6 @@ struct SlideNavigator: View {
                 proxy.scrollTo(session.currentPage)
             }
         }
-        .modifier(PageNumberField(text: $pageNumber, isFocused: $isPageFieldFocused) {
-            guard let highlighted else { return }
-            choose(highlighted)
-            // The old app selected the number so the next one replaces it.
-            pageNumber = ""
-        } onEscape: {
-            guard !session.endBreak() else { return }
-            session.isNavigatorDisplayed = false
-        })
-        #if os(macOS)
-        // The page field takes the keyboard whenever the navigator opens, like in the old
-        // app, so a page number can be typed right after O. Not on iPad, where it would
-        // bring up the on-screen keyboard.
-        .task(id: session.isNavigatorDisplayed) {
-            guard session.isNavigatorDisplayed else { return }
-            // Focus can only move once the field is in the window.
-            await Task.yield()
-            isPageFieldFocused = true
-        }
-        #endif
-        // Set only while focused, so it does not hide the notes editor's value.
-        .focusedSceneValue(\.isEditingText, isPageFieldFocused ? true : nil)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text("Slide Navigator"))
     }
 
     private func choose(_ page: Int) {
@@ -321,6 +338,8 @@ private struct NavigatorArrangement: Equatable {
 private struct PageNumberField: ViewModifier {
     @Binding var text: String
     var isFocused: FocusState<Bool>.Binding
+    /// Whether the switch offers the contents (LAY-12).
+    let hasOutline: Bool
     let onSubmit: () -> Void
     let onEscape: () -> Void
 
@@ -351,7 +370,7 @@ private struct PageNumberField: ViewModifier {
                 onEscape()
                 return .handled
             }
-            .modifier(NavigatorStyleSwitch())
+            .modifier(NavigatorStyleSwitch(hasOutline: hasOutline))
             .padding()
             content
         }

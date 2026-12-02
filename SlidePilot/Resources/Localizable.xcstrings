@@ -4509,6 +4509,74 @@
         }
       }
     },
+    "Show the slides as a list or a grid, or the table of contents" : {
+      "comment" : "Help for the navigator's switch when the PDF has an outline (bookmarks).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folien als Liste oder Raster oder das Inhaltsverzeichnis anzeigen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher les diapositives en liste ou en grille, ou la table des matières"
+          }
+        }
+      }
+    },
+    "Contents" : {
+      "comment" : "Navigator segment that shows the PDF's outline (bookmarks), like a table of contents.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inhalt"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Table des matières"
+          }
+        }
+      }
+    },
+    "%@, slide %@" : {
+      "comment" : "VoiceOver label of an outline entry in the navigator: its title and the number of the slide it goes to, e.g. “Measurement, slide 7”.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, Folie %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, diapositive %2$@"
+          }
+        }
+      }
+    },
+    "Current section" : {
+      "comment" : "VoiceOver value of the outline entry the current slide belongs to.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktueller Abschnitt"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Section actuelle"
+          }
+        }
+      }
+    },
     "Slide padding" : {
       "localizations" : {
         "de" : {
@@ -6089,7 +6157,7 @@
       }
     },
     "Untitled" : {
-      "comment" : "Name of a document without a file name, e.g. in the remote's list of presentations.",
+      "comment" : "Name of a document without a file name, e.g. in the remote's list of presentations, and of an outline entry without a title in the navigator.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
