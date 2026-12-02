@@ -109,6 +109,7 @@ extension DocumentSettings {
         if let pointerAppearance = other.pointerAppearance { result.pointerAppearance = pointerAppearance }
         if let notesMode = other.notesMode { result.notesMode = notesMode }
         if let notesPosition = other.notesPosition { result.notesPosition = notesPosition }
+        if let groupsBuildSteps = other.groupsBuildSteps { result.groupsBuildSteps = groupsBuildSteps }
         return result
     }
 }

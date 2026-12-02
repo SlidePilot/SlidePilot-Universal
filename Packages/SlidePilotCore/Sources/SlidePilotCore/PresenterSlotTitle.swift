@@ -4,7 +4,7 @@
 /// n / count"; product-owner decision 2026-11-25): shorter titles, and only the current
 /// slot shows the counter.
 public enum PresenterSlotTitle: Sendable, Equatable {
-    /// The current slide with its one-based number and the page count.
+    /// The current slide with its number and the slide count.
     case current(SlideCounter)
     /// The next slide preview.
     case next
@@ -13,9 +13,10 @@ public enum PresenterSlotTitle: Sendable, Equatable {
     /// The notes slot, split notes or text notes.
     case notes
 
-    public init(slot: PresenterSlot, position: DeckPosition) {
+    /// `numbers` are the slide numbers of the deck (NAV-10); `nil` counts pages.
+    public init(slot: PresenterSlot, position: DeckPosition, numbers: SlideNumbers? = nil) {
         switch slot {
-        case .current: self = .current(SlideCounter(position))
+        case .current: self = .current(SlideCounter(page: position.page, pageCount: position.pageCount, numbers: numbers))
         case .next: self = position.isOnLastPage ? .endOfPresentation : .next
         case .notes: self = .notes
         }
@@ -23,19 +24,23 @@ public enum PresenterSlotTitle: Sendable, Equatable {
 }
 
 /// Where the talk stands: "7 / 18" on screen, "Slide 7 of 18" for VoiceOver and the Mac
-/// window subtitle (LAY-10).
-public struct SlideCounter: Sendable, Equatable {
+/// window subtitle (LAY-10). With the build step, "7 / 18 (2/3)", if the slide has several (NAV-10).
+public struct SlideCounter: Sendable, Hashable {
     /// One-based number of the current slide.
     public let number: Int
     public let count: Int
+    /// `nil` for a slide with a single page.
+    public let step: SlideStep?
 
-    public init(number: Int, count: Int) {
+    public init(number: Int, count: Int, step: SlideStep? = nil) {
         self.number = number
         self.count = count
+        self.step = step
     }
 
-    public init(_ position: DeckPosition) {
-        self.init(number: position.page + 1, count: position.pageCount)
+    /// The slide number the audience sees, or the page number if the deck or the page has none.
+    public init(page: Int, pageCount: Int, numbers: SlideNumbers? = nil) {
+        self = numbers?.counter(ofPage: page) ?? SlideCounter(number: page + 1, count: pageCount)
     }
 }
 

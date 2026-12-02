@@ -213,7 +213,7 @@ struct SlideNavigator: View {
     }
 
     var body: some View {
-        let highlighted = NavigatorPageField.page(for: pageNumber, pageCount: pageCount)
+        let highlighted = NavigatorPageField.page(for: pageNumber, pageCount: pageCount, labels: session.pageLabels)
         ScrollViewReader { proxy in
             // A lazy stack, not a `List`: a list guesses the height of rows it has not laid
             // out yet (on the Mac far too low for thumbnails), so a scroll to a distant slide
@@ -233,6 +233,7 @@ struct SlideNavigator: View {
                             style: style,
                             page: page,
                             pageCount: pageCount,
+                            numbers: session.slideNumbers,
                             isCurrent: page == session.currentPage,
                             isHighlighted: page == highlighted && page != session.currentPage
                         )
@@ -357,9 +358,10 @@ private struct PageNumberField: ViewModifier {
     }
 }
 
-/// One thumbnail with its page number, in the list on the leading side like in the old app,
+/// One thumbnail with its number, in the list on the leading side like in the old app,
 /// in the grid below (LAY-11).
 private struct ThumbnailRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let cache: RenderCache
     let drawings: DocumentDrawings
     /// The audience's half with split notes (NOTES-02).
@@ -367,6 +369,8 @@ private struct ThumbnailRow: View {
     let style: NavigatorStyle
     let page: Int
     let pageCount: Int
+    /// The slide numbers the audience sees, shown instead of the page number (NAV-10).
+    let numbers: SlideNumbers?
     /// The slide on screen: a frame in the accent color around the thumbnail.
     let isCurrent: Bool
     /// The page typed in the page field, before Return jumps to it: a lighter frame.
@@ -374,7 +378,7 @@ private struct ThumbnailRow: View {
 
     var body: some View {
         Group {
-            if style == .grid {
+            if isNumberBelow {
                 VStack(spacing: 2) {
                     thumbnail
                     number
@@ -391,18 +395,31 @@ private struct ThumbnailRow: View {
         .accessibilityElement(children: .ignore)
         // With the total: the lazy stack only holds the rows near the visible ones, so
         // VoiceOver cannot count them.
-        .accessibilityLabel(Text("Slide \(page + 1) of \(pageCount)"))
+        .accessibilityLabel(SlideCounter(page: page, pageCount: pageCount, numbers: numbers).slideText)
+        .accessibilityValue(pageLabel.map { Text("Page label \($0)") } ?? Text(verbatim: ""))
         // The slide on screen, or the page typed in the page field that Return shows.
         .accessibilityAddTraits(isCurrent || isHighlighted ? .isSelected : [])
     }
 
-    /// As wide as the largest page number, so all thumbnails line up.
+    /// The label on this page when the spoken slide number does not say it, as it is not a number.
+    private var pageLabel: String? {
+        numbers.flatMap { $0.counter(ofPage: page) == nil ? $0.text(ofPage: page) : nil }
+    }
+
+    /// In the list at the accessibility text sizes as well: next to a thumbnail in a narrow
+    /// sidebar the build step would be cut off.
+    private var isNumberBelow: Bool { style == .grid || dynamicTypeSize.isAccessibilitySize }
+
     private var number: some View {
-        Text(pageCount, format: .number)
-            .hidden()
-            .overlay(alignment: style == .grid ? .center : .trailing) {
-                Text(page + 1, format: .number)
+        ZStack(alignment: .trailing) {
+            // As wide as the largest number, so all thumbnails line up.
+            if !isNumberBelow {
+                ForEach(numbers?.widest ?? [pageCount.formatted()], id: \.self, content: Text.init)
+                    .hidden()
             }
+            Text(numbers?.text(ofPage: page) ?? (page + 1).formatted())
+        }
+            .lineLimit(1)
             .font(.caption)
             .monospacedDigit()
             .foregroundStyle(.secondary)

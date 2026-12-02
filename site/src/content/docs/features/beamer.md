@@ -4,6 +4,21 @@ title: Beamer and LaTeX
 
 SlidePilot understands a few things that LaTeX Beamer puts into a PDF. Recompile while the PDF is open: SlidePilot reloads it and stays on the current slide.
 
+## Frames and build steps
+
+Overlays like `\pause`, `\item<2->` or `\only<3>` give a frame several PDF pages. SlidePilot recognizes these build steps:
+
+- **Presentation ▸ Next Frame** and **Previous Frame** (⇧→ and ⇧←) skip the remaining steps. Previous Frame first goes back to the start of the current frame. On iPad and iPhone, both are also in the **Layout** menu in the toolbar.
+- The arrow keys without ⇧ still go through every step.
+- SlidePilot shows the slide numbers of your deck and counts the build steps of a slide. In the [slide navigator](/features/layout/#slide-navigator), the three steps of slide 2 are **2 (1)**, **2 (2)** and **2 (3)**. Above the current slide, step 2 of 3 is **2 / 10 (2/3)**; the [remote](/features/remote/) shows **Slide 2 of 10, step 2 of 3**. An appendix that starts again at 1 counts for itself.
+- In the navigator's page field, type the slide number to go to its first step, also roman numerals or other custom numbers.
+
+The slide numbers come from the PDF's page labels. They are not available in decks with notes on the second screen, so page numbers are used there.
+
+If SlidePilot groups the wrong pages, turn off **Presentation ▸ Group Build Steps** (or in the **Layout** menu). SlidePilot then counts every page. Each PDF remembers this setting.
+
+**Tip:** the pages of a frame are recognized best with Beamer's navigation symbols. Without them, SlidePilot compares slide numbers and text.
+
 ## Notes on the second screen
 
 Beamer can put notes next to each slide:

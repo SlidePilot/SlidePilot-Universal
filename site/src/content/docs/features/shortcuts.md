@@ -12,6 +12,7 @@ The single-letter shortcuts work while you are not typing notes. On iPad and iPh
 | ← ↑ Page Up | Previous slide |
 | ⌃⌘→ / ⌃⌘← | Next / previous slide, also while typing notes |
 | ⌃G | Go back to the previously viewed slide |
+| ⇧→ / ⇧← | Next / previous [frame](/features/beamer/#frames-and-build-steps) (also ⇧ with the other slide keys) |
 | O | Show the slide navigator (Esc closes it) |
 | ⌥⌘P | Start Presentation (Mac) |
 

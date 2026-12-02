@@ -33,7 +33,7 @@ After the last slide, the next-slide slot says **End of Presentation**, so you k
 The navigator is a sidebar with all slides. Open it with **O**, the **Show Navigator** button in the toolbar, or **View ▸ Show Navigator**; close it with the same button or Esc.
 
 - Click or tap a slide to show it.
-- To jump to a slide by number, type the number and press Return. On iPad and iPhone, type it into the page field above the slides.
+- To jump to a slide by number, type the number and press Return. On iPad and iPhone, type it into the page field above the slides. The number is the [slide number in the PDF](/features/beamer/#frames-and-build-steps) if the PDF has its own.
 - Switch between a list and a grid at the top of the navigator. The grid shows as many slides next to each other as fit, so you find a slide faster. SlidePilot remembers your choice.
 - On the Mac and iPad, drag the edge of the sidebar to make it wider. In the grid, a wider sidebar shows more columns. On iPhone and in narrow iPad windows, the navigator opens as a sheet and closes when you choose a slide.
 

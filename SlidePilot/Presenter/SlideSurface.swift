@@ -27,6 +27,8 @@ struct SlideSurface: View {
     var crossfades = false
     /// The part of the slide that is shown, magnified (PRE-03).
     var zoom = SlideZoom()
+    /// The slide numbers VoiceOver reads (NAV-10); `nil` counts pages.
+    var numbers: SlideNumbers?
 
     @Environment(\.displayScale) private var displayScale
     @Environment(\.openURL) private var openURL
@@ -212,14 +214,17 @@ struct SlideSurface: View {
     }
 
     private var accessibilityLabel: Text {
-        let number = page + 1
-        let count = cache.info.pageCount
-        return switch role {
+        let counter = SlideCounter(page: page, pageCount: cache.info.pageCount, numbers: numbers)
+        let number = counter.number
+        let count = counter.count
+        let label = switch role {
         case .current: Text("Current slide, \(number) of \(count)")
         case .next: Text("Next slide, \(number) of \(count)")
         case .presentation: Text("Presentation, slide \(number) of \(count)")
         case .notes: Text("Notes slide, \(number) of \(count)")
         }
+        guard let step = counter.step else { return label }
+        return Text("\(label), step \(step.index) of \(step.count)", comment: "VoiceOver: a slide and which of its build steps is shown, e.g. “Current slide, 2 of 10, step 1 of 3”.")
     }
 
     private func load() async {

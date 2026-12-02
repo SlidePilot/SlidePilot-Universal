@@ -10,8 +10,8 @@ struct PresenterSlotTitleView: View {
         Group {
             switch title {
             case .current(let counter):
-                Text("Current · \(counter.number) / \(counter.count)")
-                    .accessibilityLabel(Text("Current, Slide \(counter.number) of \(counter.count)"))
+                currentTitle(counter)
+                    .accessibilityLabel(currentLabel(counter))
             case .next:
                 Text("Next", comment: "Title above the next-slide preview in the presenter.")
             case .endOfPresentation:
@@ -29,6 +29,16 @@ struct PresenterSlotTitleView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
+    private func currentTitle(_ counter: SlideCounter) -> Text {
+        guard let step = counter.step else { return Text("Current · \(counter.number) / \(counter.count)") }
+        return Text("Current · \(counter.number) / \(counter.count) (\(step.index)/\(step.count))")
+    }
+
+    private func currentLabel(_ counter: SlideCounter) -> Text {
+        guard let step = counter.step else { return Text("Current, Slide \(counter.number) of \(counter.count)") }
+        return Text("Current, Slide \(counter.number) of \(counter.count), step \(step.index) of \(step.count)")
+    }
+
     /// The Mac's footnote (10 pt) is hard to read next to the slides; callout is a step up.
     /// The iPad's footnote is already larger and follows Dynamic Type.
     private static var font: Font {
@@ -40,23 +50,30 @@ struct PresenterSlotTitleView: View {
     }
 }
 
+extension SlideCounter {
+    /// "Slide 7 of 18", with the build step if the slide has several (NAV-10).
+    var slideText: Text {
+        guard let step else { return Text("Slide \(number) of \(count)") }
+        return Text("Slide \(number) of \(count), step \(step.index) of \(step.count)")
+    }
+}
+
 extension View {
     /// Puts the slot's title centered above it, like the old app's label (LAY-10).
-    func presenterSlotTitle(_ slot: PresenterSlot, position: DeckPosition) -> some View {
+    func presenterSlotTitle(_ slot: PresenterSlot, position: DeckPosition, numbers: SlideNumbers?) -> some View {
         VStack(spacing: 4) {
-            PresenterSlotTitleView(title: PresenterSlotTitle(slot: slot, position: position))
+            PresenterSlotTitleView(title: PresenterSlotTitle(slot: slot, position: position, numbers: numbers))
             self
         }
     }
 
     /// The Mac presenter window's subtitle, "Slide 7 of 18" (LAY-10). The iPad has no window
     /// subtitle; the current slot's title shows the counter there.
-    func presenterWindowSubtitle(_ position: DeckPosition) -> some View {
+    func presenterWindowSubtitle(_ counter: SlideCounter) -> some View {
         #if os(macOS)
-        let counter = SlideCounter(position)
-        return navigationSubtitle(Text("Slide \(counter.number) of \(counter.count)"))
+        navigationSubtitle(counter.slideText)
         #else
-        return self
+        self
         #endif
     }
 }
