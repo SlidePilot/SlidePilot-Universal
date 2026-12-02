@@ -189,8 +189,10 @@ private struct RemoteCurrentSlide: View {
     @State private var pointer: CGPoint?
 
     var body: some View {
-        let slide = RemoteSlideImage(image: control.slides?.current, isLoading: control.slides == nil, aspectRatio: aspectRatio)
-            .remoteZoomed(control.audienceZoom.current)
+        let slide = RemoteSlideImage(
+            image: control.slides?.current, isLoading: control.slides == nil, aspectRatio: aspectRatio,
+            zoom: control.audienceZoom.current
+        )
             .overlay { curtainOverlay }
             .overlay(alignment: .topLeading) {
                 if let pointer {
@@ -363,12 +365,15 @@ private struct RemoteSlideImage: View {
     let image: CGImage?
     let isLoading: Bool
     let aspectRatio: CGFloat?
+    /// The current slide's zoom; the outline frames the visible part, as in the presenter.
+    var zoom = SlideZoom()
 
     var body: some View {
         Group {
             if let image {
                 Image(decorative: image, scale: 1)
                     .resizable()
+                    .remoteZoomed(zoom)
                     .slideOutline()
             } else if isLoading {
                 Rectangle()
