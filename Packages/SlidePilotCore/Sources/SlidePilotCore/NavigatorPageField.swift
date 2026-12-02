@@ -4,7 +4,7 @@ import Foundation
 ///
 /// A typed number highlights that page; Return jumps to it. Like the old app, a number
 /// past either end highlights the first or last page, and anything else (letters, an
-/// empty field) highlights nothing. Text search is not part of parity.
+/// empty field) highlights nothing. Other text searches the slides (`NavigatorQuery`, #169).
 ///
 /// New (NAV-10): a page label wins over a page number, because it is the number the audience
 /// sees; the first page with that label is meant.

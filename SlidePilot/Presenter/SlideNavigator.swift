@@ -5,6 +5,10 @@ import SwiftUI
 extension FocusedValues {
     /// The session of the focused presenter window, for Show Navigator (LAY-06).
     @Entry var slideNavigator: PresentationSession?
+    /// The session whose open navigator has search matches to step through, for Next Match
+    /// and Previous Match (#169). Menu items do not follow the search themselves, so the
+    /// navigator sets this whenever that changes.
+    @Entry var navigatorMatches: PresentationSession?
 }
 
 /// The presenter with the slide navigator as the sidebar of a split view (LAY-06), or as a
@@ -181,8 +185,9 @@ struct NavigatorMenuItems: View {
 }
 
 /// Thumbnails of all slides with a page-number field (LAY-06), or the PDF's outline
-/// (LAY-12). The current slide has a frame; choosing a thumbnail shows that slide. A number typed in the field
-/// highlights a thumbnail and Return jumps to it.
+/// (LAY-12). The current slide has a frame; choosing a thumbnail shows that slide. A number
+/// typed in the field highlights a thumbnail and Return jumps to it. Other text searches the
+/// slides and shows only the matches (#169); ↓ and ↑ highlight the next and previous match.
 struct SlideNavigator: View {
     let session: PresentationSession
     /// In the compact sheet the navigator covers the slides, so choosing one closes it.
@@ -192,8 +197,8 @@ struct SlideNavigator: View {
     @AppStorage(NavigatorStyle.storageKey) private var style = NavigatorStyle.list
     @State private var columns = 1
     @State private var width: CGFloat = 0
-    @State private var pageNumber = ""
     @FocusState private var isPageFieldFocused: Bool
+    @State private var fieldSelection: TextSelection?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var pageCount: Int { session.cache.info.pageCount }
@@ -207,9 +212,9 @@ struct SlideNavigator: View {
     /// The space around a row: vertically what the system's sidebar list (Mac, iPad) and
     /// plain list (sheet) give their rows. Horizontally the page field's and the grid's
     /// margin everywhere; the iPad sidebar list's deeper inset only made the thumbnails smaller.
-    private var rowInsets: EdgeInsets {
+    private func rowInsets(for style: NavigatorStyle) -> EdgeInsets {
         // The grid has its own spacing.
-        guard shownStyle == .list else { return EdgeInsets() }
+        guard style == .list else { return EdgeInsets() }
         #if os(macOS)
         let vertical: CGFloat = 4
         #else
@@ -219,12 +224,21 @@ struct SlideNavigator: View {
     }
 
     var body: some View {
-        let highlighted = NavigatorPageField.page(for: pageNumber, pageCount: pageCount, labels: session.pageLabels)
+        @Bindable var search = session.navigatorSearch
+        let query = search.query(in: session)
+        let matches = search.matches(in: session)
+        let highlighted = highlightedPage(for: query)
         Group {
-            if shownStyle == .contents {
+            // A search lists its matches, also when the contents were shown.
+            if shownStyle == .contents, query.searchText == nil {
                 NavigatorOutline(session: session, outline: outline, choose: choose)
             } else {
-                thumbnails(style: shownStyle, highlighted: highlighted)
+                thumbnails(
+                    style: shownStyle == .contents ? .list : shownStyle,
+                    query: query,
+                    matches: matches,
+                    highlighted: highlighted
+                )
             }
         }
         // Typing a letter or digit in the thumbnails moves it to the page field, like the old
@@ -235,20 +249,46 @@ struct SlideNavigator: View {
                   press.characters.count == 1,
                   NavigatorPageField.startsInput(character)
             else { return .ignored }
-            pageNumber = press.characters
+            search.text = press.characters
             isPageFieldFocused = true
             return .handled
         }
-        // The old app replaced a half-typed number on every page change.
-        .onChange(of: session.currentPage) { pageNumber = "" }
-        .modifier(PageNumberField(text: $pageNumber, isFocused: $isPageFieldFocused, hasOutline: !outline.isEmpty) {
-            guard let highlighted else { return }
-            choose(highlighted)
-            // The old app selected the number so the next one replaces it.
-            pageNumber = ""
+        .onChange(of: session.currentPage, initial: true) {
+            if search.query(in: session).searchText == nil {
+                // The old app replaced a half-typed number on every page change.
+                search.text = ""
+            } else {
+                // A search stays, and Return goes on to the next match.
+                search.currentPageDidChange(in: session)
+            }
+        }
+        // Off the main actor: reading the slide text, once per PDF version and split
+        // position, and searching it. A reload or closing the navigator cancels both; a new
+        // keystroke cancels the search, not the reading.
+        .task(id: TextRequest(source: FrameSource(session), isSearching: query.searchText != nil)) {
+            guard query.searchText != nil else { return }
+            await search.readText(of: session)
+        }
+        .task(id: SearchRequest(text: query.searchText, textSource: search.textSource, frames: session.frames)) {
+            guard let text = query.searchText else { return }
+            await search.search(text, in: session)
+        }
+        .modifier(PageNumberField(
+            text: $search.text,
+            selection: $fieldSelection,
+            isFocused: $isPageFieldFocused,
+            hasOutline: !outline.isEmpty,
+            count: matches.flatMap { $0.isEmpty ? nil : $0.pages.count },
+            status: searchStatus(query: query, matches: matches, highlighted: highlighted)
+        ) {
+            submit()
         } onEscape: {
             guard !session.endBreak() else { return }
             session.isNavigatorDisplayed = false
+        } onStep: { forward in
+            // While the field holds a search, the arrows never change the slide, also while
+            // it runs or when it found nothing.
+            search.step(forward: forward, in: session) || search.query(in: session).searchText != nil
         })
         #if os(macOS)
         // The page field takes the keyboard whenever the navigator opens, like in the old
@@ -261,13 +301,28 @@ struct SlideNavigator: View {
             isPageFieldFocused = true
         }
         #endif
+        // Search Slides (⌘F) puts the keyboard into the field, on iPad too, and selects its
+        // text like a find field, so the next word replaces it.
+        .task(id: search.isFocusRequested) {
+            guard search.isFocusRequested else { return }
+            await Task.yield()
+            isPageFieldFocused = true
+            fieldSelection = TextSelection(range: search.text.startIndex..<search.text.endIndex)
+            search.isFocusRequested = false
+        }
         // Set only while focused, so it does not hide the notes editor's value.
         .focusedSceneValue(\.isEditingText, isPageFieldFocused ? true : nil)
+        .focusedSceneValue(\.navigatorMatches, canStepMatches ? session : nil)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Slide Navigator"))
     }
 
-    private func thumbnails(style: NavigatorStyle, highlighted: Int?) -> some View {
+    private func thumbnails(
+        style: NavigatorStyle,
+        query: NavigatorQuery,
+        matches: SlideSearchMatches?,
+        highlighted: Int?
+    ) -> some View {
         ScrollViewReader { proxy in
             // A lazy stack, not a `List`: a list guesses the height of rows it has not laid
             // out yet (on the Mac far too low for thumbnails), so a scroll to a distant slide
@@ -276,7 +331,7 @@ struct SlideNavigator: View {
             // frame around its thumbnail, and the arrow keys reach the presenter, which
             // changes the slide.
             ScrollView {
-                NavigatorThumbnails(style: style, pageCount: pageCount, columns: $columns) { page in
+                NavigatorThumbnails(style: style, pages: pages(for: query, matches: matches), columns: $columns) { page in
                     Button {
                         choose(page)
                     } label: {
@@ -293,7 +348,20 @@ struct SlideNavigator: View {
                         )
                     }
                     .buttonStyle(.plain)
-                    .padding(rowInsets)
+                    .padding(rowInsets(for: style))
+                }
+            }
+            .overlay {
+                if let text = query.searchText {
+                    if let matches {
+                        if matches.isEmpty, session.navigatorSearch.isUpToDate(in: session) {
+                            ContentUnavailableView.search(text: text)
+                        }
+                    } else {
+                        // Only while the slide text is read for the first search.
+                        ProgressView()
+                            .accessibilityLabel(Text("Searching"))
+                    }
                 }
             }
             // The thumbnails move when their width or arrangement changes (LAY-11).
@@ -316,12 +384,71 @@ struct SlideNavigator: View {
         }
     }
 
+    /// What VoiceOver reads as the field's value during a search: the number of matches and
+    /// the slide that Return shows.
+    private func searchStatus(query: NavigatorQuery, matches: SlideSearchMatches?, highlighted: Int?) -> Text? {
+        guard query.searchText != nil else { return nil }
+        guard let matches else { return Text("Searching") }
+        guard !matches.isEmpty else { return Text("No Matches") }
+        let count = Text("\(matches.pages.count) matches")
+        guard let highlighted else { return count }
+        let slide = SlideCounter(page: highlighted, pageCount: pageCount, numbers: session.slideNumbers).slideText
+        return Text("\(count), \(slide)")
+    }
+
+    /// All pages, or only the matches of a search (#169).
+    private func pages(for query: NavigatorQuery, matches: SlideSearchMatches?) -> [Int] {
+        query.searchText == nil ? Array(0..<pageCount) : matches?.pages ?? []
+    }
+
+    /// Whether Next Match and Previous Match have something to do. Not in draw mode, which
+    /// locks the navigator (DRAW-05).
+    private var canStepMatches: Bool {
+        session.isNavigatorDisplayed && !session.drawing.isActive && session.navigatorSearch.canStep(in: session)
+    }
+
+    /// The page that Return shows: the typed page, or the highlighted match.
+    private func highlightedPage(for query: NavigatorQuery) -> Int? {
+        switch query {
+        case .none: nil
+        case .page(let page): page
+        case .text: session.navigatorSearch.highlightedMatch(in: session)
+        }
+    }
+
+    /// Return in the field. Reads the field now: on the Mac the field keeps the submit action
+    /// of the last keystroke, from before the search finished.
+    private func submit() {
+        let search = session.navigatorSearch
+        let query = search.query(in: session)
+        guard let page = highlightedPage(for: query) else { return }
+        choose(page)
+        // The old app selected the number so the next one replaces it. A search stays.
+        if query.searchText == nil {
+            search.text = ""
+        }
+    }
+
     private func choose(_ page: Int) {
         session.showPage(page)
         if closesOnSelection {
             session.isNavigatorDisplayed = false
         }
     }
+}
+
+/// What the slide text is read for: a PDF version and split position, once a search is typed.
+private struct TextRequest: Equatable {
+    let source: FrameSource
+    let isSearching: Bool
+}
+
+/// What a search depends on: the text, the slide text it searches, and the frames whose
+/// build steps count once.
+private struct SearchRequest: Equatable {
+    let text: String?
+    let textSource: FrameSource?
+    let frames: DeckFrames
 }
 
 /// What decides where the thumbnails are.
@@ -331,36 +458,64 @@ private struct NavigatorArrangement: Equatable {
     let width: CGFloat
 }
 
-/// The page-number field above the thumbnails, with the list and grid switch (LAY-11). A
-/// plain text field on both platforms: the Mac sidebar's search field selects its text on
-/// Return instead of submitting it, and the iPad column bar that would hold a search field
-/// is hidden.
+/// The page and search field above the thumbnails, with the list and grid switch (LAY-11),
+/// and the number of matches below it while searching (#169). A plain text field on both
+/// platforms: the Mac sidebar's search field selects its text on Return instead of
+/// submitting it, and the iPad column bar that would hold a search field is hidden. So the
+/// magnifying glass and the clear button that a search field has are added here.
 private struct PageNumberField: ViewModifier {
     @Binding var text: String
+    @Binding var selection: TextSelection?
     var isFocused: FocusState<Bool>.Binding
     /// Whether the switch offers the contents (LAY-12).
     let hasOutline: Bool
+    /// The number of matches of a search that found any.
+    let count: Int?
+    /// VoiceOver's value of the field during a search.
+    let status: Text?
     let onSubmit: () -> Void
     let onEscape: () -> Void
+    /// Down (`true`) or up highlights the next or previous match; `false` if there is no search.
+    let onStep: (_ forward: Bool) -> Bool
 
     func body(content: Content) -> some View {
         // Above the thumbnails, not over them: the thumbnails never scroll under the field.
         VStack(spacing: 0) {
-            // A capsule of Liquid Glass like the system's search fields in bars; a search
-            // field itself is not used (see above).
-            TextField(text: $text, prompt: Text("Page Number")) {
-                Text("Page Number")
+            VStack(spacing: 8) {
+                field
+                    .modifier(NavigatorStyleSwitch(hasOutline: hasOutline))
+                if let count {
+                    Text("\(count) matches")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
+            .padding()
+            content
+        }
+    }
+
+    private var field: some View {
+        // A capsule of Liquid Glass like the system's search fields in bars; a search
+        // field itself is not used (see above).
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            // The prompt is short so it fits the default sidebar width in every language;
+            // the label and hint tell VoiceOver that a page number works too.
+            TextField("Page or Search", text: $text, selection: $selection, prompt: Text("Search"))
             .textFieldStyle(.plain)
             // The plain style shows the label nowhere, and the Mac does not pass it on to
             // VoiceOver, which then reads only the prompt.
-            .accessibilityLabel(Text("Page Number"))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .glassEffect(.regular.interactive(), in: .capsule)
+            .accessibilityLabel(Text("Page or Search"))
+            // The query and, during a search, what it found, as a search field reads them.
+            .accessibilityValue(status.map { Text("\(Text(verbatim: text)), \($0)") } ?? Text(verbatim: text))
+            .accessibilityHint(Text("Goes to a page number or searches the text of the slides."))
+            .autocorrectionDisabled()
             #if os(iOS)
-            // Digits with a Return key.
-            .keyboardType(.numbersAndPunctuation)
+            .textInputAutocapitalization(.never)
             .submitLabel(.go)
             #endif
             .focused(isFocused)
@@ -370,10 +525,30 @@ private struct PageNumberField: ViewModifier {
                 onEscape()
                 return .handled
             }
-            .modifier(NavigatorStyleSwitch(hasOutline: hasOutline))
-            .padding()
-            content
+            .onKeyPress(.downArrow) { onStep(true) ? .handled : .ignored }
+            .onKeyPress(.upArrow) { onStep(false) ? .handled : .ignored }
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Label("Clear Text", systemImage: "xmark.circle.fill")
+                        .labelStyle(.iconOnly)
+                        // The capsule's height and its trailing end take the tap, not only the
+                        // small symbol.
+                        .padding(.vertical, 8)
+                        .padding(.horizontal, 12)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .padding(.vertical, -8)
+                .padding(.trailing, -12)
+                .foregroundStyle(.secondary)
+                .help(Text("Clear Text"))
+            }
         }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .glassEffect(.regular.interactive(), in: .capsule)
     }
 }
 

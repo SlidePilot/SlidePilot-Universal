@@ -73,7 +73,8 @@ struct NavigatorStyleSwitch: ViewModifier {
 /// columns as fit.
 struct NavigatorThumbnails<Thumbnail: View>: View {
     let style: NavigatorStyle
-    let pageCount: Int
+    /// All pages, or the matches of a search (#169).
+    let pages: [Int]
     /// The grid's columns, for the scroll position after a change.
     @Binding var columns: Int
     @ViewBuilder let thumbnail: (Int) -> Thumbnail
@@ -94,7 +95,7 @@ struct NavigatorThumbnails<Thumbnail: View>: View {
             // The contents are no thumbnails; `SlideNavigator` shows `NavigatorOutline` instead.
             case .list, .contents:
                 LazyVStack(spacing: 0) {
-                    ForEach(0..<pageCount, id: \.self, content: thumbnail)
+                    ForEach(pages, id: \.self, content: thumbnail)
                 }
             case .grid:
                 LazyVGrid(
@@ -104,7 +105,7 @@ struct NavigatorThumbnails<Thumbnail: View>: View {
                     ),
                     spacing: Self.spacing
                 ) {
-                    ForEach(0..<pageCount, id: \.self, content: thumbnail)
+                    ForEach(pages, id: \.self, content: thumbnail)
                 }
                 .padding(.horizontal, Self.inset)
             }

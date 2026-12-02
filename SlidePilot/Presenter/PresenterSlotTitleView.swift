@@ -56,6 +56,12 @@ extension SlideCounter {
         guard let step else { return Text("Slide \(number) of \(count)") }
         return Text("Slide \(number) of \(count), step \(step.index) of \(step.count)")
     }
+
+    /// `slideText` for a VoiceOver announcement.
+    var slideString: String {
+        guard let step else { return String(localized: "Slide \(number) of \(count)") }
+        return String(localized: "Slide \(number) of \(count), step \(step.index) of \(step.count)")
+    }
 }
 
 extension View {

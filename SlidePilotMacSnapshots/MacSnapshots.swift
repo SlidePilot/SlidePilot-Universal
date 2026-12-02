@@ -222,6 +222,33 @@ extension MacSnapshots {
         try await WindowSnapshot.record(window, name: "navigator-grid-\(appearance.rawValue)")
     }
 
+    // LAY-06 (#169): a text search typed letter by letter while the contents are shown lists
+    // only the matching slides, with the first match after the current slide outlined.
+    @Test(arguments: WindowSnapshot.Appearance.allCases)
+    func navigatorSearchOverContents(appearance: WindowSnapshot.Appearance) async throws {
+        let document = try PDFFileDocument(data: Fixture.data("outline.pdf"))
+        let session = PresentationSession(data: document.data, info: document.info, page: 0, layoutStore: InMemoryPresenterLayoutStore())
+        let defaults = try #require(UserDefaults(suiteName: "navigatorSearchOverContents"))
+        defaults.set(NavigatorStyle.contents.rawValue, forKey: NavigatorStyle.storageKey)
+        let view = NavigationStack {
+            SlideNavigator(session: session, closesOnSelection: false)
+        }
+        .defaultAppStorage(defaults)
+        let window = WindowSnapshot.makeWindow(view, size: CGSize(width: 240, height: 650), appearance: appearance)
+        defer { window.close() }
+        try await Task.sleep(for: .seconds(1))
+        var typed = ""
+        for letter in "method" {
+            typed.append(letter)
+            session.navigatorSearch.text = typed
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        try await Task.sleep(for: .seconds(2))
+        #expect(session.navigatorSearch.matches(in: session)?.pages == [2])
+        #expect(session.navigatorSearch.highlightedMatch(in: session) == 2)
+        try await WindowSnapshot.record(window, name: "navigator-search-contents-\(appearance.rawValue)")
+    }
+
     // NAV-07: slide 2 of media.pdf with its video in the system player, and the same slide
     // without the video file (the presenter says so over the PDF's poster).
     @Test(arguments: WindowSnapshot.Appearance.allCases)

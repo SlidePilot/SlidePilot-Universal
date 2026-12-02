@@ -9,6 +9,7 @@ struct ModeratorCommands: Commands {
     var body: some Commands {
         CommandMenu("Moderator") {
             NavigatorMenuItems()
+            NavigatorSearchMenuItems()
             Divider()
             DrawingMenuItems()
             Divider()

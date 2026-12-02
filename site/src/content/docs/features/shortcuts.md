@@ -14,6 +14,8 @@ The single-letter shortcuts work while you are not typing notes. On iPad and iPh
 | ⌃G | Go back to the previously viewed slide |
 | ⇧→ / ⇧← | Next / previous [frame](/features/beamer/#frames-and-build-steps) (also ⇧ with the other slide keys) |
 | O | Show the slide navigator (Esc closes it) |
+| ⌘F | [Search the slides](/features/layout/#slide-navigator): opens the navigator and puts the cursor in its search field |
+| ⌘G / ⇧⌘G | Next / previous [search match](/features/layout/#slide-navigator) in the navigator (also ↓ / ↑ in its field) |
 | ⌥⌘P | Start Presentation (Mac) |
 
 ## Curtain and pointer
