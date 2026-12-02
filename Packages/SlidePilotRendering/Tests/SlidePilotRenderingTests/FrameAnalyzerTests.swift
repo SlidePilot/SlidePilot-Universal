@@ -78,6 +78,41 @@ private func starts(of frames: DeckFrames) -> [Int] {
         #expect(analysis.labels == nil)
     }
 
+    // pgfpages keeps the labels of the pages it combines, so they run past the last page; these
+    // would read 1, 1, 1, 2. Also when the deck is opened without the split position.
+    @Test(arguments: ["keyword-lowercase.pdf", "notes-right.pdf", "store-en.pdf"])
+    func splitNotesLabelsRunPastTheLastPage(_ file: String) async throws {
+        let analysis = try #require(await FrameAnalyzer.analyze(fixtureData(file), notesPosition: .none))
+        #expect(analysis.labels == nil)
+    }
+
+    // Decks with build steps keep their labels; in media-embedded.pdf the last range starts
+    // on the last page.
+    @Test(arguments: ["video-options.pdf", "media-embedded.pdf"])
+    func labelsThatFit(_ file: String) async throws {
+        let analysis = try #require(await FrameAnalyzer.analyze(fixtureData(file), notesPosition: .none))
+        #expect(analysis.labels != nil)
+    }
+
+    // A label tree split into nodes, as the PDF format allows: roman numbers, then 1.
+    @Test func labelTreeWithKids() async throws {
+        let data = TestPDF.make(pages: 3, pageLabels: "<< /Kids [6 0 R 7 0 R] >>", objects: [
+            "<< /Limits [0 1] /Nums [0 << /S /r >>] >>",
+            "<< /Limits [2 2] /Nums [2 << /S /D >>] >>",
+        ])
+        let analysis = try #require(await FrameAnalyzer.analyze(data, notesPosition: .none))
+        #expect((0..<3).map { analysis.labels?.label(ofPage: $0) } == ["i", "ii", "1"])
+    }
+
+    @Test func labelTreeWithKidsPastTheLastPage() async throws {
+        let data = TestPDF.make(pages: 3, pageLabels: "<< /Kids [6 0 R 7 0 R] >>", objects: [
+            "<< /Limits [0 1] /Nums [0 << /S /r >>] >>",
+            "<< /Limits [2 3] /Nums [2 << /S /D >> 3 << /S /D >>] >>",
+        ])
+        let analysis = try #require(await FrameAnalyzer.analyze(data, notesPosition: .none))
+        #expect(analysis.labels == nil)
+    }
+
     // Split-notes decks whose slides have no build steps: four or six frames whatever the labels.
     @Test(arguments: [
         ("notes-right.pdf", NotesPosition.right), ("notes-left.pdf", .left),

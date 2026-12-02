@@ -32,7 +32,7 @@ public enum FrameAnalyzer {
     /// write one without links, as it drops the page labels on macOS 26.
     static func analyze(_ data: Data, notesPosition: NotesPosition, readsLinks: Bool) -> DeckAnalysis? {
         guard let document = PDFDocument(data: data), !document.isLocked, document.pageCount > 0 else { return nil }
-        let labels = hasPageLabels(document) ? (0..<document.pageCount).map { document.page(at: $0)?.label } : nil
+        let labels = hasFittingPageLabels(document) ? (0..<document.pageCount).map { document.page(at: $0)?.label } : nil
         let linkTargets = readsLinks ? document.documentRef.map(PDFLinkTargets.init) : nil
         var pages: [FramePage] = []
         for index in 0..<document.pageCount {
@@ -58,11 +58,45 @@ public enum FrameAnalyzer {
         return Task.isCancelled ? nil : DeckAnalysis(frames: frames, labels: pageLabels)
     }
 
-    /// PDFKit numbers the pages itself when the PDF has no labels.
-    private static func hasPageLabels(_ document: PDFDocument) -> Bool {
+    /// Whether the PDF has page labels whose ranges all start on pages it has. PDFKit numbers
+    /// the pages itself when there are none. pgfpages (split notes) keeps the labels of the
+    /// pages it combines, so their ranges run past the last page and PDFKit gives each page
+    /// the label of another one, whatever split position the deck is opened with.
+    private static func hasFittingPageLabels(_ document: PDFDocument) -> Bool {
         guard let catalog = document.documentRef?.catalog else { return false }
         var labels: CGPDFDictionaryRef?
-        return CGPDFDictionaryGetDictionary(catalog, "PageLabels", &labels)
+        guard CGPDFDictionaryGetDictionary(catalog, "PageLabels", &labels), let labels,
+              let last = lastRangeStart(in: labels)
+        else { return false }
+        return last < document.pageCount
+    }
+
+    /// The highest page a range of this page label number tree starts on; `nil` without
+    /// ranges or if the tree is malformed.
+    private static func lastRangeStart(in node: CGPDFDictionaryRef, depth: Int = 0) -> Int? {
+        // A tree of a few levels is enough for any deck; deeper ones are taken as malformed.
+        guard depth < 16 else { return nil }
+        var last: Int?
+        var nums: CGPDFArrayRef?
+        if CGPDFDictionaryGetArray(node, "Nums", &nums), let nums {
+            // Pairs of a page index and the label range starting there.
+            for index in stride(from: 0, to: CGPDFArrayGetCount(nums), by: 2) {
+                var start: CGPDFInteger = 0
+                guard CGPDFArrayGetInteger(nums, index, &start) else { return nil }
+                last = max(last ?? start, start)
+            }
+        }
+        var kids: CGPDFArrayRef?
+        if CGPDFDictionaryGetArray(node, "Kids", &kids), let kids {
+            for index in 0..<CGPDFArrayGetCount(kids) {
+                var kid: CGPDFDictionaryRef?
+                guard CGPDFArrayGetDictionary(kids, index, &kid), let kid,
+                      let start = lastRangeStart(in: kid, depth: depth + 1)
+                else { return nil }
+                last = max(last ?? start, start)
+            }
+        }
+        return last
     }
 
     /// The lines without empty ones, spaces collapsed.
