@@ -16,7 +16,7 @@ struct WindowKeyboardAnchor: NSViewRepresentable {
     let handle: (WindowKey) -> Bool
 
     enum WindowKey {
-        case previous, next, period
+        case previous, next, previousFrame, nextFrame, period
         /// Space, Return or Escape: ends a break (CUR-04).
         case endBreak
     }
@@ -72,12 +72,13 @@ struct WindowKeyboardAnchor: NSViewRepresentable {
             return handle?(key) == true
         }
 
-        /// Arrows with ⇧ or ⌥ count too, like the SwiftUI key handlers; "." only plain,
-        /// like `blackCurtainKey(_:)`.
+        /// Arrows with ⌥ count too and with ⇧ change the frame, like the SwiftUI key
+        /// handlers; "." only plain, like `blackCurtainKey(_:)`.
         private static func key(for event: NSEvent) -> WindowKey? {
-            switch event.specialKey {
-            case .leftArrow?, .upArrow?, .pageUp?: .previous
-            case .rightArrow?, .downArrow?, .pageDown?: .next
+            let isShifted = event.modifierFlags.contains(.shift)
+            return switch event.specialKey {
+            case .leftArrow?, .upArrow?, .pageUp?: isShifted ? .previousFrame : .previous
+            case .rightArrow?, .downArrow?, .pageDown?: isShifted ? .nextFrame : .next
             case _ where BreakEndKeys.matches(event): .endBreak
             default:
                 event.charactersIgnoringModifiers == "."

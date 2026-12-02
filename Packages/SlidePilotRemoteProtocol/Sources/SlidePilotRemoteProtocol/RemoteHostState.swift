@@ -9,6 +9,8 @@ public struct HostedPresentation: Sendable, Equatable {
     /// Zero-based index of the current slide.
     public var slideIndex: Int
     public var slideCount: Int
+    /// The slide number the host shows, if it is not the page number (NAV-10).
+    public var counter: SlideCounter?
     public var curtain: RemoteCurtain
     /// RTF notes of the current slide; `nil` if it has none.
     public var notesRTF: Data?
@@ -22,7 +24,7 @@ public struct HostedPresentation: Sendable, Equatable {
 
     public init(
         id: PresentationID, title: String, slideIndex: Int, slideCount: Int, curtain: RemoteCurtain, notesRTF: Data?,
-        contentVersion: Int, currentDrawing: PageDrawing? = nil, nextDrawing: PageDrawing? = nil
+        contentVersion: Int, currentDrawing: PageDrawing? = nil, nextDrawing: PageDrawing? = nil, counter: SlideCounter? = nil
     ) {
         self.id = id
         self.title = title
@@ -33,6 +35,7 @@ public struct HostedPresentation: Sendable, Equatable {
         self.contentVersion = contentVersion
         self.currentDrawing = currentDrawing?.isEmpty == false ? currentDrawing : nil
         self.nextDrawing = nextDrawing?.isEmpty == false ? nextDrawing : nil
+        self.counter = counter
     }
 
     var summary: PresentationSummary {
@@ -40,7 +43,10 @@ public struct HostedPresentation: Sendable, Equatable {
     }
 
     var status: PresentationStatus {
-        PresentationStatus(presentationID: id, slideIndex: slideIndex, slideCount: slideCount, curtain: curtain, notesRTF: notesRTF)
+        PresentationStatus(
+            presentationID: id, slideIndex: slideIndex, slideCount: slideCount, curtain: curtain, notesRTF: notesRTF,
+            counter: counter.map(RemoteSlideCounter.init)
+        )
     }
 }
 

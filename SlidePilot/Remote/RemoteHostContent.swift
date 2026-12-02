@@ -17,7 +17,8 @@ extension PresentationSession {
             // Only committed strokes: a stroke in progress is not streamed, the images are
             // resent once it ends.
             currentDrawing: drawing.drawings.drawing(onPage: currentPage),
-            nextDrawing: currentPage + 1 < position.pageCount ? drawing.drawings.drawing(onPage: currentPage + 1) : nil
+            nextDrawing: currentPage + 1 < position.pageCount ? drawing.drawings.drawing(onPage: currentPage + 1) : nil,
+            counter: slideNumbers?.counter(ofPage: currentPage)
         )
     }
 

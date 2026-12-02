@@ -156,12 +156,14 @@ struct SlidePilotFileFormatTests {
         stored.notesMode = .text
         var imported = DocumentSettings(isNavigatorDisplayed: true, isPointerDisplayed: true)
         imported.notesPosition = .right
+        imported.groupsBuildSteps = false
         let result = stored.overridden(by: imported)
         #expect(result.layout?.arrangement == .single)
         #expect(result.isNavigatorDisplayed == true)
         #expect(result.isPointerDisplayed == true)
         #expect(result.notesMode == .text)
         #expect(result.notesPosition == .right)
+        #expect(result.groupsBuildSteps == false)
         #expect(result.declinedLegacyNotes == true)
     }
 }

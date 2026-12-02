@@ -56,6 +56,8 @@ struct DocumentView: View {
             .presenterToolbarFocus(session)
             .shrinksOnMemoryWarning(session)
             .companionFile(session, fileURL: fileURL)
+            // The build steps of each slide (NAV-10).
+            .frameDetection(session)
             // "Save drawings" and the stored drawings (DRAW-06, DRAW-07).
             .savedDrawings(session)
             .notesFileTransfer(session, fileURL: fileURL)
@@ -134,7 +136,7 @@ private struct PresenterChrome: ViewModifier {
             // The "." key for the black curtain (CUR-01).
             .blackCurtainKey(session)
             // "Slide 7 of 18" under the Mac window title (LAY-10).
-            .presenterWindowSubtitle(session.position)
+            .presenterWindowSubtitle(session.slideCounter)
             #if os(iOS)
             // The tips above the slides (#82, PTR-01).
             .externalDisplayHint()

@@ -1,4 +1,5 @@
 import Foundation
+import SlidePilotCore
 
 /// Identifies one open presentation (document) of a host. A host with several open
 /// documents offers each of them (DOC-01, ADR 0015).
@@ -53,13 +54,20 @@ public struct PresentationStatus: Codable, Sendable, Equatable {
     /// Text notes of the current slide as RTF, so formatting survives (NOTES-04); `nil` if
     /// the document has no text notes.
     public let notesRTF: Data?
+    /// The slide number the audience sees (NAV-10); `nil` from a host that counts pages or
+    /// does not know the field.
+    public let counter: RemoteSlideCounter?
 
-    public init(presentationID: PresentationID, slideIndex: Int, slideCount: Int, curtain: RemoteCurtain, notesRTF: Data?) {
+    public init(
+        presentationID: PresentationID, slideIndex: Int, slideCount: Int, curtain: RemoteCurtain, notesRTF: Data?,
+        counter: RemoteSlideCounter? = nil
+    ) {
         self.presentationID = presentationID
         self.slideIndex = slideIndex
         self.slideCount = slideCount
         self.curtain = curtain
         self.notesRTF = notesRTF
+        self.counter = counter
     }
 
     /// A curtain this version does not know reads as `.none`, so slide changes and notes
@@ -75,14 +83,42 @@ public struct PresentationStatus: Codable, Sendable, Equatable {
             curtain = .none
         }
         notesRTF = try container.decodeIfPresent(Data.self, forKey: .notesRTF)
+        counter = try container.decodeIfPresent(RemoteSlideCounter.self, forKey: .counter)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case presentationID, slideIndex, slideCount, curtain, notesRTF
+        case presentationID, slideIndex, slideCount, curtain, notesRTF, counter
     }
 
-    /// One-based slide number as shown to the user.
+    /// One-based number of the current page.
     public var slideNumber: Int { slideIndex + 1 }
+
+    /// The slide number as shown to the user, the same one the host shows (NAV-10).
+    public var displayedCounter: SlideCounter {
+        counter?.slideCounter ?? SlideCounter(number: slideNumber, count: slideCount)
+    }
+}
+
+/// The host's slide counter on the wire (NAV-10).
+public struct RemoteSlideCounter: Codable, Sendable, Equatable {
+    public let number: Int
+    public let count: Int
+    /// The build step and how many the slide has; both `nil` for a slide with a single page.
+    public let step: Int?
+    public let stepCount: Int?
+
+    public init(_ counter: SlideCounter) {
+        number = counter.number
+        count = counter.count
+        step = counter.step?.index
+        stepCount = counter.step?.count
+    }
+
+    var slideCounter: SlideCounter {
+        var slideStep: SlideStep?
+        if let step, let stepCount { slideStep = SlideStep(index: step, count: stepCount) }
+        return SlideCounter(number: number, count: count, step: slideStep)
+    }
 }
 
 public enum ImageFormat: String, Codable, Sendable {

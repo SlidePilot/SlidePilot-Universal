@@ -177,6 +177,9 @@ extension PresentationSession {
         if let pointerAppearance = settings.pointerAppearance {
             pointer.appearance = pointerAppearance
         }
+        if let groupsBuildSteps = settings.groupsBuildSteps {
+            frameModel.groupsBuildSteps = groupsBuildSteps
+        }
         applyStoredNotesDisplay(mode: settings.notesMode, position: settings.notesPosition)
     }
 }

@@ -65,7 +65,7 @@ struct PresenterLayoutView: View {
     private var drawingSlot: some View {
         SlideSurface(
             cache: session.cache, page: session.currentPage, region: session.audienceRegion, role: .current,
-            zoom: session.zoom.current
+            zoom: session.zoom.current, numbers: session.slideNumbers
         )
             .overlay {
                 EditableDrawingLayer(
@@ -78,14 +78,14 @@ struct PresenterLayoutView: View {
             // The audience still sees where the presenter is about to draw (PTR-01).
             .presenterPointer(session)
             .audienceZoomInput(session, in: .drawing)
-            .presenterSlotTitle(.current, position: session.position)
+            .presenterSlotTitle(.current, position: session.position, numbers: session.slideNumbers)
             .padding(padding)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func slot(_ kind: PresenterSlot) -> some View {
         PresenterSlotView(session: session, kind: kind)
-            .presenterSlotTitle(kind, position: session.position)
+            .presenterSlotTitle(kind, position: session.position, numbers: session.slideNumbers)
             .padding(padding)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // The Mac columns host their own views, outside the window's tap area.
@@ -103,13 +103,13 @@ struct PresenterLayoutView: View {
         let across: Edge.Set = sideBySide ? .vertical : .horizontal
         return pair {
             PresenterSlotView(session: session, kind: first)
-                .presenterSlotTitle(first, position: session.position)
+                .presenterSlotTitle(first, position: session.position, numbers: session.slideNumbers)
                 .padding(across.union(leadingEdge), padding)
                 .padding(trailingEdge, padding / 2)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .finishesNotesEditingOnTap(session.notes)
             PresenterSlotView(session: session, kind: second)
-                .presenterSlotTitle(second, position: session.position)
+                .presenterSlotTitle(second, position: session.position, numbers: session.slideNumbers)
                 .padding(across.union(trailingEdge), padding)
                 .padding(leadingEdge, padding / 2)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -150,7 +150,7 @@ private struct PresenterSlotView: View {
         case .current:
             SlideSurface(
                 cache: session.cache, page: session.currentPage, region: session.audienceRegion, role: .current,
-                pageLinkAction: session.showPage, zoom: session.zoom.current
+                pageLinkAction: session.showPage, zoom: session.zoom.current, numbers: session.slideNumbers
             )
                 .drawingOverlay(
                     session.drawing.drawings, page: session.currentPage, region: session.audienceRegion,
@@ -164,7 +164,7 @@ private struct PresenterSlotView: View {
         case .next:
             NextSlidePreview(
                 cache: session.cache, currentPage: session.currentPage, region: session.audienceRegion,
-                pageLinkAction: session.showPage, drawings: session.drawing.drawings
+                pageLinkAction: session.showPage, drawings: session.drawing.drawings, numbers: session.slideNumbers
             )
                 .slideNavigationForVoiceOver(session)
                 .finishesNotesEditing(session)
@@ -174,7 +174,7 @@ private struct PresenterSlotView: View {
                 // belongs to the audience's half, so none is shown here.
                 SlideSurface(
                     cache: session.cache, page: session.currentPage, region: region, role: .notes,
-                    pageLinkAction: session.showPage
+                    pageLinkAction: session.showPage, numbers: session.slideNumbers
                 )
                     .slideNavigationForVoiceOver(session)
             } else {
