@@ -151,4 +151,33 @@ struct TextNotesTests {
         #expect(try notes.changeFontSize(by: -1, onPage: 0, defaultSize: 13) == TextNotes.fontSizes.lowerBound)
         #expect(notes == before)
     }
+
+    // NOTES-14: the different notes of a frame's build steps become one.
+    @Test func combinesNotes() throws {
+        let first = try TextNotes.encode(text("First", font: boldFont))
+        let second = try TextNotes.encode(text("Second", font: italicFont))
+        let sameText = try TextNotes.encode(text("First", font: italicFont))
+        let blank = try TextNotes.encode(text(" \n", font: italicFont))
+        var notes = try TextNotes(nil)
+        try notes.setPage(0, to: TextNotes.decode(TextNotes.combined([first, blank, second, sameText])))
+        let combined = try notes.page(0)
+        #expect(combined.string == "First\n\nSecond")
+        #expect(isBold(try font(combined, at: 0)))
+        #expect(isItalic(try font(combined, at: 7)))
+        #expect(try TextNotes.combined([blank]).isEmpty)
+    }
+
+    // NOTES-14: combining never drops text, also of many notes, lists and several lines.
+    @Test func combiningKeepsEveryText() throws {
+        let list = NSMutableParagraphStyle()
+        list.textLists = [NSTextList(markerFormat: .disc, options: 0)]
+        let texts = ["First line\nsecond line", "\u{2022} Point\n\u{2022} Another point", "Third", "Ümläute & €", "Third and more"]
+        let notes = try texts.enumerated().map { index, string in
+            try TextNotes.encode(text(string, extra: index == 1 ? [.paragraphStyle: list] : [:]))
+        }
+        let combined = try TextNotes.decode(TextNotes.combined(notes)).string
+        for string in texts {
+            #expect(combined.contains(string))
+        }
+    }
 }

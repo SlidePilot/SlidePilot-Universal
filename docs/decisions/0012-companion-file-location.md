@@ -28,3 +28,7 @@ ADR 0007 introduced one companion file per PDF (notes, drawings, per-document se
 ## Amendment (2026-11-18, #25)
 - Each PDF has one versioned JSON file in Application Support (`CompanionFileFormat` in SlidePilotCore). New fields are optional, so older files stay readable; files from a later version are used but never overwritten.
 - Text notes are stored as one RTF document per page with the format tag `rtf` (product-owner decision). RTF names fonts instead of storing platform font objects, so the same notes open on Mac and iPad.
+
+## Amendment (2026-12-01, #168)
+- Build steps of a frame share one text note (NOTES-14). Notes stay **one RTF document per page**: an edited shared note is written to every page of its frame, so versions before 2.1 and a changed frame detection still show it. A note that is not edited is not copied, only shown on the other steps.
+- `notes` gains the optional field `separatePages` (page indices whose frame does not share one note). It is written only when used and read leniently, because the notes are complete without it. The format versions of the companion file and the `.slidepilot` file stay 1; an older version that saves the file drops the field, and the pages keep their notes.

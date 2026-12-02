@@ -61,6 +61,8 @@ struct DocumentView: View {
             // "Save drawings" and the stored drawings (DRAW-06, DRAW-07).
             .savedDrawings(session)
             .notesFileTransfer(session, fileURL: fileURL)
+            // Build steps with different notes (NOTES-14).
+            .combineNotesConfirmation(session.notes)
             .drawingsExport(session, fileURL: fileURL)
             // The .slidepilot file with notes, drawings and settings (NOTES-11).
             .slidePilotFileTransfer(session, fileURL: fileURL)

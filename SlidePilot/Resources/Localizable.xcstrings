@@ -902,6 +902,38 @@
         }
       }
     },
+    "Combine Notes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notizen zusammenführen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réunir les notes"
+          }
+        }
+      }
+    },
+    "Combine the Notes of These Build Steps?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notizen dieser Aufbauschritte zusammenführen?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réunir les notes de ces étapes d’affichage ?"
+          }
+        }
+      }
+    },
     "Connect a display, or start Screen Mirroring in Control Center." : {
       "localizations" : {
         "de" : {
@@ -4093,6 +4125,22 @@
         }
       }
     },
+    "Share Notes Between Build Steps" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gemeinsame Notiz für alle Aufbauschritte"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note commune aux étapes d’affichage"
+          }
+        }
+      }
+    },
     "Show Current Slide" : {
       "localizations" : {
         "de" : {
@@ -5230,6 +5278,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le temps de pause est écoulé"
+          }
+        }
+      }
+    },
+    "The build steps of this slide have different notes. They become one note that all steps share. This can’t be undone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Aufbauschritte dieser Folie haben unterschiedliche Notizen. Daraus wird eine gemeinsame Notiz für alle Schritte. Das kann nicht widerrufen werden."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les étapes d’affichage de cette diapositive ont des notes différentes. Elles deviennent une seule note commune à toutes les étapes. Cette action est irréversible."
           }
         }
       }

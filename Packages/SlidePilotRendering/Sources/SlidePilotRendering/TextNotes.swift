@@ -80,6 +80,26 @@ public struct TextNotes: Sendable, Equatable {
         return size
     }
 
+    /// One note with the text of all `notes`, separated by an empty line (NOTES-14). Notes
+    /// that differ only in formatting are taken once.
+    public static func combined(_ notes: [Data]) throws(LegacyNotesRTFError) -> Data {
+        let result = NSMutableAttributedString()
+        var texts: Set<String> = []
+        for note in notes {
+            let text = try decode(note)
+            let trimmed = text.string.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, texts.insert(trimmed).inserted else { continue }
+            if result.length > 0 {
+                let font = result.attribute(.font, at: result.length - 1, effectiveRange: nil)
+                // Plain paragraphs, so a list at the end of a note does not continue.
+                let separator = result.string.hasSuffix("\n") ? "\n" : "\n\n"
+                result.append(NSAttributedString(string: separator, attributes: font.map { [.font: $0] } ?? [:]))
+            }
+            result.append(text)
+        }
+        return try encode(result)
+    }
+
     // MARK: - Conversion
 
     private static func setFontSize(_ size: CGFloat, in text: NSMutableAttributedString) {
@@ -102,7 +122,8 @@ public struct TextNotes: Sendable, Equatable {
         #endif
     }
 
-    static func encode(_ text: NSAttributedString) throws(LegacyNotesRTFError) -> Data {
+    /// The notes of one page as RTF, without colors (see above).
+    public static func encode(_ text: NSAttributedString) throws(LegacyNotesRTFError) -> Data {
         guard text.length > 0 else { return Data() }
         let stored = NSMutableAttributedString(attributedString: text)
         let all = NSRange(location: 0, length: stored.length)
