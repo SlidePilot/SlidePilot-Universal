@@ -42,6 +42,32 @@ enum TestPDF {
         return data as Data
     }
 
+    /// Empty pages with `pageLabels` as the catalog's `/PageLabels`, written by hand, as
+    /// neither CoreGraphics nor PDFKit writes label trees. `objects` come after the pages, so
+    /// the first one is object `pages + 3`.
+    static func make(pages: Int, pageLabels: String, objects: [String] = []) -> Data {
+        let pageObjects = (0..<pages).map { _ in "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 362.8 272.1] >>" }
+        let kids = (0..<pages).map { "\($0 + 3) 0 R" }.joined(separator: " ")
+        let all = [
+            "<< /Type /Catalog /Pages 2 0 R /PageLabels \(pageLabels) >>",
+            "<< /Type /Pages /Kids [\(kids)] /Count \(pages) >>",
+        ] + pageObjects + objects
+        // ASCII only, so string lengths are byte offsets.
+        var text = "%PDF-1.7\n"
+        var offsets: [Int] = []
+        for (index, object) in all.enumerated() {
+            offsets.append(text.utf8.count)
+            text += "\(index + 1) 0 obj\n\(object)\nendobj\n"
+        }
+        let xref = text.utf8.count
+        text += "xref\n0 \(all.count + 1)\n0000000000 65535 f \n"
+        for offset in offsets {
+            text += String(format: "%010d 00000 n \n", offset)
+        }
+        text += "trailer\n<< /Size \(all.count + 1) /Root 1 0 R >>\nstartxref\n\(xref)\n%%EOF\n"
+        return Data(text.utf8)
+    }
+
     /// Sets `/Rotate` of each page, like a PDF that was saved rotated.
     static func rotating(_ data: Data, by rotations: [Int]) throws -> Data {
         let document = try #require(PDFDocument(data: data))
