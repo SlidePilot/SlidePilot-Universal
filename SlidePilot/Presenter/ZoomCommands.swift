@@ -7,7 +7,29 @@ import AppKit
 import UIKit
 #endif
 
-extension PresentationSession {
+/// What the zoom input, the zoom button and the zoom commands act on: the presenter's
+/// session, or a remote control that zooms the host's audience view (PRE-03, REM-07).
+@MainActor
+protocol AudienceZoomTarget: AnyObject {
+    /// The zoom that gestures and commands change.
+    var audienceZoom: AudienceZoom { get }
+    /// While notes are edited, ⌘+ and ⌘- change their size instead (NOTES-05).
+    var isEditingNotes: Bool { get }
+    /// While the pointer is shown, the mouse pointer over the slide keeps its look (PTR-06).
+    var isPointerShown: Bool { get }
+    /// While false, a drag does not move the zoomed slide, e.g. while it moves the remote's
+    /// pointer (REM-07). Asked when a drag begins.
+    var pansZoomWithDrag: Bool { get }
+}
+
+extension PresentationSession: AudienceZoomTarget {
+    var isEditingNotes: Bool { notes.isEditing }
+    var isPointerShown: Bool { pointer.isShown }
+    var audienceZoom: AudienceZoom { zoom }
+    var pansZoomWithDrag: Bool { true }
+}
+
+extension AudienceZoomTarget {
     // The zoom commands of the menu, keyboard and VoiceOver (PRE-03).
 
     func zoomIn() {
@@ -28,14 +50,17 @@ extension PresentationSession {
 
     /// Animated unless Reduce Motion is on; VoiceOver hears the new magnification.
     private func command(_ body: (AudienceZoom, Bool) -> Void) {
-        let before = zoom.target
-        body(zoom, !Self.reducesMotion)
-        let after = zoom.target
+        let before = audienceZoom.target
+        body(audienceZoom, !AudienceZoomMotion.isReduced)
+        let after = audienceZoom.target
         guard after.scale != before.scale else { return }
         AccessibilityNotification.Announcement(String(localized: "Zoom \(after.percentText)")).post()
     }
+}
 
-    static var reducesMotion: Bool {
+enum AudienceZoomMotion {
+    /// Zoom changes jump instead of animating.
+    static var isReduced: Bool {
         #if os(macOS)
         NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         #else
@@ -81,44 +106,46 @@ extension AudienceZoom.Direction {
 }
 
 /// Zoom In, Zoom Out, Actual Size and Zoomed Area in the Presentation menu (PRE-03).
+/// In a remote window they zoom the host's audience view (REM-07).
 struct ZoomMenuItems: View {
     @FocusedValue(\.slideNavigation) private var session
+    @FocusedValue(\.remoteSlideNavigation) private var remote
 
     var body: some View {
-        ZoomCommandButtons(session: session, hasShortcuts: true)
+        ZoomCommandButtons(target: session ?? remote.flatMap { $0.canZoom ? $0 : nil }, hasShortcuts: true)
     }
 }
 
 /// The zoom commands of the Presentation menu and of the zoom button on the slide.
 struct ZoomCommandButtons: View {
-    let session: PresentationSession?
+    let target: (any AudienceZoomTarget)?
     /// Only the menu bar shows the shortcuts; a second set would clash.
     let hasShortcuts: Bool
 
     var body: some View {
         // While the notes are edited, ⌘+ and ⌘- change their size (NOTES-05).
-        let hasSizeShortcuts = hasShortcuts && session?.notes.isEditing != true
-        let isZoomed = session?.zoom.isZoomed == true
+        let hasSizeShortcuts = hasShortcuts && target?.isEditingNotes != true
+        let isZoomed = target?.audienceZoom.isZoomed == true
         // Zoom In and Out stay on at their limits: a disabled item would hand ⌘+ and ⌘- to
         // the notes' Bigger and Smaller.
-        Button("Zoom In", systemImage: "plus.magnifyingglass") { session?.zoomIn() }
+        Button("Zoom In", systemImage: "plus.magnifyingglass") { target?.zoomIn() }
             .keyboardShortcut(hasSizeShortcuts ? KeyboardShortcut("+") : nil)
-            .disabled(session == nil)
-        Button("Zoom Out", systemImage: "minus.magnifyingglass") { session?.zoomOut() }
+            .disabled(target == nil)
+        Button("Zoom Out", systemImage: "minus.magnifyingglass") { target?.zoomOut() }
             .keyboardShortcut(hasSizeShortcuts ? KeyboardShortcut("-") : nil)
-            .disabled(session == nil)
-        Button("Actual Size", systemImage: "1.magnifyingglass") { session?.showWholeSlide() }
+            .disabled(target == nil)
+        Button("Actual Size", systemImage: "1.magnifyingglass") { target?.showWholeSlide() }
             .keyboardShortcut(hasShortcuts ? KeyboardShortcut("0") : nil)
             .disabled(!isZoomed)
         Menu {
             ForEach(AudienceZoom.Direction.allCases, id: \.self) { direction in
-                Button(direction.title, systemImage: direction.systemImage) { session?.moveZoom(direction) }
+                Button(direction.title, systemImage: direction.systemImage) { target?.moveZoom(direction) }
                     .keyboardShortcut(hasShortcuts ? KeyboardShortcut(direction.key, modifiers: [.option, .command]) : nil)
             }
         } label: {
             Label("Zoomed Area", systemImage: "arrow.up.and.down.and.arrow.left.and.right")
         }
         // On at 100 % too: while off, ⌥⌘ and an arrow would change the slide.
-        .disabled(session == nil)
+        .disabled(target == nil)
     }
 }
