@@ -212,9 +212,9 @@ struct SlideNavigator: View {
     /// The space around a row: vertically what the system's sidebar list (Mac, iPad) and
     /// plain list (sheet) give their rows. Horizontally the page field's and the grid's
     /// margin everywhere; the iPad sidebar list's deeper inset only made the thumbnails smaller.
-    private var rowInsets: EdgeInsets {
+    private func rowInsets(for style: NavigatorStyle) -> EdgeInsets {
         // The grid has its own spacing.
-        guard shownStyle == .list else { return EdgeInsets() }
+        guard style == .list else { return EdgeInsets() }
         #if os(macOS)
         let vertical: CGFloat = 4
         #else
@@ -348,7 +348,7 @@ struct SlideNavigator: View {
                         )
                     }
                     .buttonStyle(.plain)
-                    .padding(rowInsets)
+                    .padding(rowInsets(for: style))
                 }
             }
             .overlay {
