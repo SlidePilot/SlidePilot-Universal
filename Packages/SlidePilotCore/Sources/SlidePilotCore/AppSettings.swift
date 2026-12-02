@@ -42,8 +42,11 @@ public final class AppSettings {
         public static let savesDrawings = "saveDrawings"
         public static let layoutPadding = "layoutPadding"
         public static let timeDisplaySize = TimeDisplaySize.defaultsKey
-        public static let remoteControlLayout = "remoteControlLayout"
-        public static let remoteShowsProgress = "remoteShowsProgress"
+        public static let remoteLayout = "remoteLayout"
+        /// Replaced by `remoteLayout`; read once to migrate it.
+        public static let legacyRemoteControlLayout = "remoteControlLayout"
+        /// The remote's progress bar, which was removed; deleted on launch.
+        public static let legacyRemoteShowsProgress = "remoteShowsProgress"
         public static let remoteLastDeviceID = "remoteLastDeviceID"
         public static let individualPointer = "individualPointerKey"
         public static let appearance = "appearance"
@@ -88,15 +91,14 @@ public final class AppSettings {
         didSet { store.set(timeDisplaySize.rawValue, forKey: Key.timeDisplaySize) }
     }
 
-    /// What remote mode shows of the controlled presentation (REM-07). Default: current and
-    /// next slide.
-    public var remoteControlLayout: RemoteControlLayout {
-        didSet { store.set(remoteControlLayout.rawValue, forKey: Key.remoteControlLayout) }
-    }
-
-    /// Remote mode shows the presentation's progress (REM-07). Default on.
-    public var remoteShowsProgress: Bool {
-        didSet { store.set(remoteShowsProgress, forKey: Key.remoteShowsProgress) }
+    /// The layout of remote mode: arrangement, slot contents and separator positions, like
+    /// the presenter's (REM-07). One for all remote windows and devices it controls, stored as
+    /// JSON. Default: current and next slide.
+    public var remoteLayout: PresenterLayout {
+        didSet {
+            guard remoteLayout != oldValue else { return }
+            store.set(try? JSONEncoder().encode(remoteLayout), forKey: Key.remoteLayout)
+        }
     }
 
     /// The device remote mode controlled last; a new remote mode window connects to it
@@ -137,9 +139,7 @@ public final class AppSettings {
             .flatMap(LayoutPadding.init(rawValue:)) ?? .default
         timeDisplaySize = (store.object(forKey: Key.timeDisplaySize) as? Int)
             .flatMap(TimeDisplaySize.init(rawValue:)) ?? .default
-        remoteControlLayout = (store.object(forKey: Key.remoteControlLayout) as? String)
-            .flatMap(RemoteControlLayout.init(rawValue:)) ?? .default
-        remoteShowsProgress = store.object(forKey: Key.remoteShowsProgress) as? Bool ?? true
+        remoteLayout = Self.remoteLayout(in: store)
         remoteLastDeviceID = store.object(forKey: Key.remoteLastDeviceID) as? String
         individualPointer = (store.object(forKey: Key.individualPointer) as? Data)
             .flatMap { try? JSONDecoder().decode(PointerConfiguration.self, from: $0) }?
@@ -150,6 +150,24 @@ public final class AppSettings {
             secondMinutes: Self.warningMinutes(in: store, key: Key.timerSecondWarningMinutes)
                 ?? TimerWarningThresholds.default.secondMinutes
         )
+    }
+
+    /// The stored remote layout, or the one migrated from the old fixed layouts (REM-07). The
+    /// migrated layout is stored right away and the old keys are removed.
+    private static func remoteLayout(in store: any SettingsStore) -> PresenterLayout {
+        defer {
+            store.set(nil, forKey: Key.legacyRemoteControlLayout)
+            store.set(nil, forKey: Key.legacyRemoteShowsProgress)
+        }
+        if let data = store.object(forKey: Key.remoteLayout) as? Data,
+           let layout = try? JSONDecoder().decode(PresenterLayout.self, from: data) {
+            return layout
+        }
+        guard let legacy = (store.object(forKey: Key.legacyRemoteControlLayout) as? String)
+            .flatMap(PresenterLayout.init(legacyRemoteControlLayout:))
+        else { return .remoteDefault }
+        store.set(try? JSONEncoder().encode(legacy), forKey: Key.remoteLayout)
+        return legacy
     }
 
     /// Only values the settings offer; anything else falls back to the default.

@@ -17,34 +17,35 @@ extension View {
     }
 }
 
-/// The Curtain button in the presenter's toolbar (CUR-01; product-owner decision
-/// 2026-11-25, #189): a click or tap shows the curtain in the color shown last, black until
-/// white is chosen, or hides it.
+/// The Curtain button in the presenter's and the remote's toolbar (CUR-01, REM-07;
+/// product-owner decision 2026-11-25, #189): a click or tap shows the curtain in the color
+/// shown last, black until white is chosen, or hides it.
 ///
 /// Its menu differs per platform (same decision): on iPad and iPhone it shows or hides
 /// black or white. On the Mac the split button's two halves split the jobs: the left one
 /// shows and hides, the menu only picks the color, with a checkmark on the current one.
+///
+/// `state` is the presenter's curtain, or for the remote one whose changes go to the host.
 struct CurtainToolbarMenu: View {
-    let session: PresentationSession
+    @Binding var state: CurtainState
 
     var body: some View {
-        let state = session.curtainState
         Menu {
             #if os(macOS)
-            Picker("Curtain Color", selection: colorBinding(state)) {
+            Picker("Curtain Color", selection: colorBinding) {
                 Label("Black Screen", systemImage: Curtain.black.curtainSymbol).tag(Curtain.black)
                 Label("White Screen", systemImage: Curtain.white.curtainSymbol).tag(Curtain.white)
             }
             .pickerStyle(.inline)
             .labelsHidden()
             #else
-            CurtainToggle(curtain: .black, session: session)
-            CurtainToggle(curtain: .white, session: session)
+            toggle(.black, title: "Black Screen")
+            toggle(.white, title: "White Screen")
             #endif
         } label: {
             Label("Curtain", systemImage: state.color.curtainSymbol)
         } primaryAction: {
-            session.curtainState.toggle()
+            state.toggle()
         }
         .help(state.helpText)
         // VoiceOver on iOS does not read the help text: the hint says what a tap does.
@@ -54,25 +55,30 @@ struct CurtainToolbarMenu: View {
     }
 
     #if os(macOS)
-    private func colorBinding(_ state: CurtainState) -> Binding<Curtain> {
-        Binding { state.color } set: { session.curtainState.setColor($0) }
+    private var colorBinding: Binding<Curtain> {
+        Binding { state.color } set: { state.setColor($0) }
+    }
+    #else
+    /// Like `CurtainToggle` in the Presentation menu.
+    private func toggle(_ curtain: Curtain, title: LocalizedStringKey) -> some View {
+        Toggle(isOn: Binding { state.shown == curtain } set: { state.shown.set(curtain, shown: $0) }) {
+            Label(title, systemImage: curtain.curtainSymbol)
+        }
     }
     #endif
 }
 
-/// Tells the presenter that the audience sees a curtain instead of the slide (CUR-02).
-/// Replaces the old app's custom warning banner.
+/// Tells the presenter that the audience sees a curtain instead of the slide (CUR-02), in
+/// the presenter and the remote (REM-07). Replaces the old app's custom warning banner.
 /// A click or tap hides the curtain (product-owner decision 2026-11-25, #189).
 struct HiddenScreenWarning: View {
-    let session: PresentationSession
+    let hideCurtain: () -> Void
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
 
     var body: some View {
-        Button {
-            session.curtain = .none
-        } label: {
+        Button(action: hideCurtain) {
             // Toolbars show labels icon-only on iPad (also with .titleAndIcon); the warning
             // needs its text. Only the icon is orange: orange text is too faint in light mode.
             HStack {

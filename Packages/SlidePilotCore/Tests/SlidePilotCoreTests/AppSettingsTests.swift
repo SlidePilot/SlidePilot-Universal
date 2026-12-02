@@ -87,22 +87,52 @@ struct AppSettingsTests {
         #expect(settings.timeDisplaySize == .normal)
     }
 
-    // REM-07: remote mode remembers its layout and progress display.
+    // REM-07: remote mode remembers its layout, with the separator positions, and the last
+    // device.
     @Test func remoteControlSettings() {
         let store = InMemorySettingsStore()
         let settings = AppSettings(store: store)
-        #expect(settings.remoteControlLayout == .currentAndNext)
-        #expect(settings.remoteShowsProgress)
+        #expect(settings.remoteLayout == .default)
+        #expect(settings.remoteLayout.visibleSlots == [.current, .next])
         #expect(settings.remoteLastDeviceID == nil)
-        settings.remoteControlLayout = .currentAndNotes
-        settings.remoteShowsProgress = false
+        var layout = PresenterLayout(arrangement: .tripleRight, slots: [.notes, .next, .current])
+        layout.setLeadingFraction(0.3, in: .tripleRight)
+        layout.setLeadingFraction(0.7, in: .tripleRight, stacked: true)
+        settings.remoteLayout = layout
         settings.remoteLastDeviceID = "device"
         let reloaded = AppSettings(store: store)
-        #expect(reloaded.remoteControlLayout == .currentAndNotes)
-        #expect(!reloaded.remoteShowsProgress)
+        #expect(reloaded.remoteLayout == layout)
+        #expect(reloaded.remoteLayout.leadingFraction(in: .tripleRight) == 0.3)
+        #expect(reloaded.remoteLayout.leadingFraction(in: .tripleRight, stacked: true) == 0.7)
         #expect(reloaded.remoteLastDeviceID == "device")
-        let unknown = AppSettings(store: InMemorySettingsStore(values: ["remoteControlLayout": "grid"]))
-        #expect(unknown.remoteControlLayout == .currentAndNext)
+    }
+
+    // REM-07: the old fixed layouts become the matching presenter layouts.
+    @Test(arguments: [
+        ("currentAndNext", PresenterArrangement.double, [PresenterSlot.current, .next]),
+        ("currentAndNotes", .double, [.current, .notes]),
+        ("current", .single, [.current]),
+        ("grid", .double, [.current, .next]),
+    ])
+    func remoteLayoutMigration(old: String, arrangement: PresenterArrangement, visible: [PresenterSlot]) {
+        let store = InMemorySettingsStore(values: ["remoteControlLayout": old, "remoteShowsProgress": false])
+        let settings = AppSettings(store: store)
+        #expect(settings.remoteLayout.arrangement == arrangement)
+        #expect(settings.remoteLayout.visibleSlots == visible)
+        #expect(store.values["remoteControlLayout"] == nil)
+        #expect(store.values["remoteShowsProgress"] == nil)
+        // Migrated once: the new layout is stored and wins from then on.
+        #expect(AppSettings(store: store).remoteLayout == settings.remoteLayout)
+    }
+
+    // A stored remote layout wins over a leftover old value; a damaged one falls back.
+    @Test func storedRemoteLayoutWins() throws {
+        let stored = try JSONEncoder().encode(PresenterLayout(arrangement: .single, slots: [.notes, .current, .next]))
+        let store = InMemorySettingsStore(values: ["remoteLayout": stored, "remoteControlLayout": "currentAndNext"])
+        #expect(AppSettings(store: store).remoteLayout.visibleSlots == [.notes])
+        #expect(store.values["remoteControlLayout"] == nil)
+        let damaged = InMemorySettingsStore(values: ["remoteLayout": Data("x".utf8)])
+        #expect(AppSettings(store: damaged).remoteLayout == .default)
     }
 
     @Test func layoutPaddingPoints() {

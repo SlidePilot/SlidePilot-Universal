@@ -1187,38 +1187,6 @@
         }
       }
     },
-    "Current Slide and Notes" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktuelle Folie und Notizen"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diapositive actuelle et notes"
-          }
-        }
-      }
-    },
-    "Current and Next Slide" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktuelle und nächste Folie"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diapositive actuelle et suivante"
-          }
-        }
-      }
-    },
     "Current slide, %lld of %lld" : {
       "localizations" : {
         "de" : {
@@ -4390,22 +4358,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher le pointeur"
-          }
-        }
-      }
-    },
-    "Show Progress" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fortschritt anzeigen"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Afficher la progression"
           }
         }
       }

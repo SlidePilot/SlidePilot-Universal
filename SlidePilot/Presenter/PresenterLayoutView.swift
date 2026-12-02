@@ -2,7 +2,8 @@ import SlidePilotCore
 import SlidePilotRendering
 import SwiftUI
 
-/// The presenter's slots in the session's arrangement (LAY-01 to LAY-03).
+/// The presenter's slots in the session's arrangement (LAY-01 to LAY-03); the arrangement
+/// itself is `SlotArrangementView`, shared with the remote.
 struct PresenterLayoutView: View {
     let session: PresentationSession
 
@@ -17,47 +18,15 @@ struct PresenterLayoutView: View {
     private var layout: PresenterLayoutModel { session.layout }
 
     var body: some View {
-        let slots = layout.layout.visibleSlots
-        let arrangement = layout.arrangement
-        Group {
-            if session.drawing.isActive {
-                // Draw mode replaces the arrangement with the current slide (LAY-08).
-                drawingSlot
-            } else {
-            switch arrangement {
-            case .single:
-                slot(slots[0])
-            case .double:
-                columns(arrangement) {
-                    slot(slots[0])
-                } trailing: {
-                    slot(slots[1])
-                }
-            case .tripleLeft:
-                columns(arrangement) {
-                    slot(slots[2])
-                } trailing: {
-                    stack(slots[0], slots[1])
-                }
-            case .tripleRight:
-                columns(arrangement) {
-                    stack(slots[0], slots[1])
-                } trailing: {
-                    slot(slots[2])
-                }
-            }
+        if session.drawing.isActive {
+            // Draw mode replaces the arrangement with the current slide (LAY-08).
+            drawingSlot
+        } else {
+            SlotArrangementView(layout: layout, padding: padding, cell: FinishesNotesEditingOnTap(notes: session.notes)) { kind in
+                PresenterSlotView(session: session, kind: kind)
+                    .presenterSlotTitle(kind, position: session.position, numbers: session.slideNumbers)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        #if os(iOS)
-        // The slot pickers name the places by the stacked columns (LAY-04). The same test
-        // as `TouchSplitView`, which fills this view.
-        .onGeometryChange(for: Bool.self) { proxy in
-            PresenterSplit.stacksVertically(width: proxy.size.width, height: proxy.size.height, separatorWidth: 1)
-        } action: { [layout] isStacked in
-            layout.isStacked = isStacked
-        }
-        #endif
     }
 
     /// The current slide with the editable drawing on top (DRAW-01). Links are off, the
@@ -82,60 +51,15 @@ struct PresenterLayoutView: View {
             .padding(padding)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+}
 
-    private func slot(_ kind: PresenterSlot) -> some View {
-        PresenterSlotView(session: session, kind: kind)
-            .presenterSlotTitle(kind, position: session.position, numbers: session.slideNumbers)
-            .padding(padding)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // The Mac columns host their own views, outside the window's tap area.
-            .finishesNotesEditingOnTap(session.notes)
-    }
+/// The Mac columns host their own views, outside the window's tap area, so each slot
+/// finishes the notes editing itself.
+private struct FinishesNotesEditingOnTap: ViewModifier {
+    let notes: NotesModel
 
-    /// The two small slots of a triple arrangement, each half the column (LAY-03): on top
-    /// of each other in a column, side by side once the window stacks the columns into
-    /// rows, so the slides stay as large as the row allows (#206).
-    private func stack(_ first: PresenterSlot, _ second: PresenterSlot) -> some View {
-        let sideBySide = layout.isStacked
-        let pair = sideBySide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
-        let leadingEdge: Edge.Set = sideBySide ? .leading : .top
-        let trailingEdge: Edge.Set = sideBySide ? .trailing : .bottom
-        let across: Edge.Set = sideBySide ? .vertical : .horizontal
-        return pair {
-            PresenterSlotView(session: session, kind: first)
-                .presenterSlotTitle(first, position: session.position, numbers: session.slideNumbers)
-                .padding(across.union(leadingEdge), padding)
-                .padding(trailingEdge, padding / 2)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .finishesNotesEditingOnTap(session.notes)
-            PresenterSlotView(session: session, kind: second)
-                .presenterSlotTitle(second, position: session.position, numbers: session.slideNumbers)
-                .padding(across.union(trailingEdge), padding)
-                .padding(leadingEdge, padding / 2)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .finishesNotesEditingOnTap(session.notes)
-        }
-    }
-
-    @ViewBuilder
-    private func columns<Leading: View, Trailing: View>(
-        _ arrangement: PresenterArrangement,
-        @ViewBuilder leading: () -> Leading,
-        @ViewBuilder trailing: () -> Trailing
-    ) -> some View {
-        let fraction = layout.leadingFraction(in: arrangement)
-        #if os(macOS)
-        let onDrag = { [layout] (fraction: Double) in layout.setLeadingFraction(fraction, in: arrangement) }
-        MacSplitView(fraction: fraction, onDrag: onDrag, leading: leading, trailing: trailing)
-            .frame(minWidth: 2 * PresenterSplit.minimumColumnWidth + 1)
-        #else
-        // The stacked rows keep their own position (#256).
-        TouchSplitView(
-            fraction: fraction, stackedFraction: layout.leadingFraction(in: arrangement, stacked: true),
-            onDrag: { [layout] fraction, stacked in layout.setLeadingFraction(fraction, in: arrangement, stacked: stacked) },
-            leading: leading, trailing: trailing
-        )
-        #endif
+    func body(content: Content) -> some View {
+        content.finishesNotesEditingOnTap(notes)
     }
 }
 

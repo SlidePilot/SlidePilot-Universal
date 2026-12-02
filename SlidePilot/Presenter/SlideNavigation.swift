@@ -11,20 +11,31 @@ extension FocusedValues {
 /// they would win over text fields such as the notes editor.
 struct SlideNavigationMenuItems: View {
     @FocusedValue(\.slideNavigation) private var session
+    /// The focused remote window, which changes the slides on its host (REM-07).
+    @FocusedValue(\.remoteSlideNavigation) private var remote
 
     var body: some View {
-        Button("Previous Slide") { session?.showPreviousPage() }
+        Button("Previous Slide") {
+            if let session { session.showPreviousPage() } else { remote?.showPreviousSlide() }
+        }
             .keyboardShortcut(.leftArrow, modifiers: [.control, .command])
             // Off while draw mode blocks slide changes (NAV-04).
-            .disabled(session?.allowsPageSwitching != true)
-        Button("Next Slide") { session?.nextSlideCommand() }
+            .disabled(!allowsSlideChange)
+        Button("Next Slide") {
+            if let session { session.nextSlideCommand() } else { remote?.showNextSlide() }
+        }
             .keyboardShortcut(.rightArrow, modifiers: [.control, .command])
-            .disabled(session?.allowsPageSwitching != true)
+            .disabled(!allowsSlideChange)
         Button("Go Back") { session?.goBack() }
             .keyboardShortcut("g", modifiers: .control)
             .disabled(session?.canGoBack != true)
         Divider()
         FrameMenuItems(session: session, assignsShortcuts: true)
+    }
+
+    private var allowsSlideChange: Bool {
+        if let session { return session.allowsPageSwitching }
+        return remote != nil
     }
 }
 
