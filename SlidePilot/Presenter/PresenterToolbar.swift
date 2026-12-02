@@ -83,20 +83,20 @@ struct PresenterToolbar: ToolbarContent {
     @ToolbarContentBuilder private var timeItems: some ToolbarContent {
         #if os(macOS)
         ToolbarItem(placement: focus.placement()) {
-            TimeToolbarMenu(session: session, isSettingTimer: $isSettingTimer, style: .split)
+            TimeToolbarMenu(controller: session, isSettingTimer: $isSettingTimer, style: .split)
         }
         #else
         if focus == .none {
             // Two items in one glass capsule, like the Mac's split button (#189).
             ToolbarItem {
-                TimeStartStopButton(session: session)
+                TimeStartStopButton(controller: session)
             }
             ToolbarItem {
-                TimeToolbarMenu(session: session, isSettingTimer: $isSettingTimer, style: .options)
+                TimeToolbarMenu(controller: session, isSettingTimer: $isSettingTimer, style: .options)
             }
         } else {
             ToolbarItem(placement: focus.placement()) {
-                TimeToolbarMenu(session: session, isSettingTimer: $isSettingTimer, style: .compact)
+                TimeToolbarMenu(controller: session, isSettingTimer: $isSettingTimer, style: .compact)
             }
         }
         #endif
