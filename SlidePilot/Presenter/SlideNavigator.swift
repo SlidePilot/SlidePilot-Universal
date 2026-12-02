@@ -438,12 +438,16 @@ private struct ThumbnailRow: View {
                     RoundedRectangle(cornerRadius: 4).strokeBorder(.tint.secondary, lineWidth: Self.frameInset)
                 }
             }
-            // The number next to it lines up with the slide, not with the frame below it.
-            .alignmentGuide(.bottom) { $0[.bottom] - Self.frameInset }
+            // The number next to it sits a little above the slide's bottom edge (not the
+            // frame's): flush with it, it looks as if it hangs below.
+            .alignmentGuide(.bottom) { $0[.bottom] - Self.frameInset - Self.numberLift }
     }
 
     /// The width of the frame around the current slide, kept free around every thumbnail.
     private nonisolated static let frameInset: CGFloat = 3
+
+    /// How far the number in the list sits above the slide's bottom edge.
+    private nonisolated static let numberLift: CGFloat = 3
 }
 
 /// A slide image from the render cache's thumbnail store (PRE-02). Links are not active.
