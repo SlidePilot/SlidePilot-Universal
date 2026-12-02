@@ -198,6 +198,7 @@ struct SlideNavigator: View {
     @State private var columns = 1
     @State private var width: CGFloat = 0
     @FocusState private var isPageFieldFocused: Bool
+    @State private var fieldSelection: TextSelection?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var pageCount: Int { session.cache.info.pageCount }
@@ -274,6 +275,7 @@ struct SlideNavigator: View {
         }
         .modifier(PageNumberField(
             text: $search.text,
+            selection: $fieldSelection,
             isFocused: $isPageFieldFocused,
             hasOutline: !outline.isEmpty,
             count: matches.flatMap { $0.isEmpty ? nil : $0.pages.count },
@@ -299,6 +301,15 @@ struct SlideNavigator: View {
             isPageFieldFocused = true
         }
         #endif
+        // Search Slides (⌘F) puts the keyboard into the field, on iPad too, and selects its
+        // text like a find field, so the next word replaces it.
+        .task(id: search.isFocusRequested) {
+            guard search.isFocusRequested else { return }
+            await Task.yield()
+            isPageFieldFocused = true
+            fieldSelection = TextSelection(range: search.text.startIndex..<search.text.endIndex)
+            search.isFocusRequested = false
+        }
         // Set only while focused, so it does not hide the notes editor's value.
         .focusedSceneValue(\.isEditingText, isPageFieldFocused ? true : nil)
         .focusedSceneValue(\.navigatorMatches, canStepMatches ? session : nil)
@@ -454,6 +465,7 @@ private struct NavigatorArrangement: Equatable {
 /// magnifying glass and the clear button that a search field has are added here.
 private struct PageNumberField: ViewModifier {
     @Binding var text: String
+    @Binding var selection: TextSelection?
     var isFocused: FocusState<Bool>.Binding
     /// Whether the switch offers the contents (LAY-12).
     let hasOutline: Bool
@@ -493,9 +505,7 @@ private struct PageNumberField: ViewModifier {
                 .accessibilityHidden(true)
             // The prompt is short so it fits the default sidebar width in every language;
             // the label and hint tell VoiceOver that a page number works too.
-            TextField(text: $text, prompt: Text("Search")) {
-                Text("Page or Search")
-            }
+            TextField("Page or Search", text: $text, selection: $selection, prompt: Text("Search"))
             .textFieldStyle(.plain)
             // The plain style shows the label nowhere, and the Mac does not pass it on to
             // VoiceOver, which then reads only the prompt.

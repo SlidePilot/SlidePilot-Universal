@@ -4090,6 +4090,22 @@
         }
       }
     },
+    "Search Slides…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folien durchsuchen …"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher dans les diapositives…"
+          }
+        }
+      }
+    },
     "Searching" : {
       "localizations" : {
         "de" : {

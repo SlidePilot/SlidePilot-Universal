@@ -24,6 +24,9 @@ final class NavigatorSearch {
     private(set) var result: Result?
     /// The match that Return shows, with a lighter frame in the navigator.
     private var highlight: Int?
+    /// Set by Search Slides; the navigator puts the keyboard into its field and clears it,
+    /// also when it only appears because of it (the iPad sheet).
+    var isFocusRequested = false
 
     /// What `texts` was read from; a search waits until it is the open PDF's.
     private(set) var textSource: FrameSource?
@@ -108,13 +111,24 @@ final class NavigatorSearch {
     }
 }
 
-/// Next Match and Previous Match in the Moderator menu, with the system's Find Next and Find
-/// Previous shortcuts (#169); the app's Edit menu has no Find items. They move the highlight;
-/// Return in the field shows the slide.
+/// Search Slides, Next Match and Previous Match in the Moderator menu, with the system's Find,
+/// Find Next and Find Previous shortcuts (#169); the app's Edit menu has no Find items.
+/// Search Slides opens the navigator and puts the keyboard into its field. The other two
+/// move the highlight; Return in the field shows the slide.
 struct NavigatorSearchMenuItems: View {
+    @FocusedValue(\.slideNavigator) private var presenter
     @FocusedValue(\.navigatorMatches) private var session
 
     var body: some View {
+        Button("Search Slides…") {
+            guard let presenter else { return }
+            presenter.isNavigatorDisplayed = true
+            presenter.navigatorSearch.isFocusRequested = true
+        }
+        .keyboardShortcut("f")
+        // The navigator is locked in draw mode (DRAW-05).
+        .disabled(presenter == nil || presenter?.drawing.isActive == true)
+
         Button("Next Match") {
             guard let session else { return }
             session.navigatorSearch.step(forward: true, in: session)
