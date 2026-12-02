@@ -8,8 +8,7 @@ import SwiftUI
 /// - Time: the presenter's Time item (TIME-09), only while the host sends its time.
 /// - Curtain (CUR-01).
 /// - Layout: arrangement and slot contents (LAY-01, LAY-04); the notes mode stays with the
-///   host. On iPhone and iPad it is the trailing group or, in compact sizes, the overflow
-///   menu, like the presenter's Layout.
+///   host. Always in the bar, also in compact sizes.
 ///
 /// Slide changes have no buttons: swipes, keys and VoiceOver change slides.
 struct RemoteToolbar: ToolbarContent {
@@ -40,19 +39,13 @@ struct RemoteToolbar: ToolbarContent {
             CurtainToolbarMenu(state: $curtain)
         }
 
-        if focus.isInBar(isLessImportant: true) {
+        // Unlike the presenter's, Layout stays in the bar in compact sizes too: with so few
+        // items there is room, and an overflow menu with one item would only hide it.
+        if focus.isInBar() {
             ToolbarSpacer(.fixed)
-            ToolbarItem {
-                RemoteLayoutMenu(layout: layout)
-            }
-        } else {
-            ToolbarItemGroup(placement: .secondaryAction) {
-                // A section draws a separator above it in the overflow menu, like the
-                // presenter's.
-                Section {
-                    RemoteLayoutMenu(layout: layout)
-                }
-            }
+        }
+        ToolbarItem(placement: focus.placement()) {
+            RemoteLayoutMenu(layout: layout)
         }
     }
 }

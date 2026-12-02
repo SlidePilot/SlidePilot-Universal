@@ -12,6 +12,9 @@ protocol TimeControlling: AnyObject {
     /// The presentation whose break the Time menu also offers (CUR-04); `nil` where there
     /// is no break countdown, like the remote.
     var breakSession: PresentationSession? { get }
+    /// Whether the Time menu offers the timer warnings (TIME-08). The remote leaves them
+    /// out: they would only color its own display.
+    var offersTimerWarnings: Bool { get }
     func toggleTime()
     func resetTime()
     /// Sets or changes the timer, also a running one (TIME-03, TIME-04).
@@ -22,6 +25,7 @@ protocol TimeControlling: AnyObject {
 extension PresentationSession: TimeControlling {
     var presentationTimer: PresentationTimer? { timer }
     var breakSession: PresentationSession? { self }
+    var offersTimerWarnings: Bool { true }
     func toggleTime() { timer.toggle() }
     func resetTime() { timer.reset() }
     func setTimer(seconds: Int) { timer.setTimer(seconds: seconds) }

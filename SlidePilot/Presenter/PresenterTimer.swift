@@ -163,7 +163,7 @@ struct TimeToolbarMenu: View {
             controller.turnOffTimer()
         }
         .disabled(!hasTimer)
-        if let settings {
+        if controller.offersTimerWarnings, let settings {
             TimerWarningPickers(settings: settings)
         }
         if let session = controller.breakSession {
