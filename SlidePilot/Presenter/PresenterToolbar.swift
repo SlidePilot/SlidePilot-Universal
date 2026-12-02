@@ -31,7 +31,7 @@ struct PresenterToolbar: ToolbarContent {
 
         if session.curtain.isShown {
             ToolbarItem(placement: HiddenScreenWarning.placement) {
-                HiddenScreenWarning(session: session)
+                HiddenScreenWarning { session.curtain = .none }
             }
             // A status first: no glass capsule around it.
             .sharedBackgroundVisibility(.hidden)
@@ -48,7 +48,7 @@ struct PresenterToolbar: ToolbarContent {
             PointerToolbarMenu(pointer: session.pointer)
         }
         ToolbarItem(placement: focus.placement()) {
-            CurtainToolbarMenu(session: session)
+            CurtainToolbarMenu(state: Bindable(session).curtainState)
         }
         // The drawing tools are the focused task's own items while drawing; while the notes
         // are edited in a compact bar, Draw makes room for Done (#152).

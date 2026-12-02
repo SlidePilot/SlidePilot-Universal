@@ -2,31 +2,39 @@ import SlidePilotCore
 import SlidePilotRemoteProtocol
 import SwiftUI
 
-/// The controlled presentation (REM-07): the slides of the chosen layout, the progress, and
-/// the toolbar with slide change, curtain, layout and progress buttons.
+/// The controlled presentation (REM-07): the slots of the presenter's layout (LAY-01 to
+/// LAY-04) filled with the host's slides and notes, and the toolbar with the curtain and the
+/// layout (`RemoteToolbar`).
 ///
 /// Custom UI (ADR 0010): the slide images are the slide surface and the dot that follows a
-/// remote pointer is the pointer overlay; everything else is standard.
+/// remote pointer is the pointer overlay; everything else is standard or the presenter's.
 struct RemoteSlidesView: View {
     @Environment(AppSettings.self) private var settings
+    @Environment(\.displayScale) private var displayScale
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    #endif
     let control: RemoteControl
     @FocusState private var hasKeyboardFocus: Bool
     /// The host's curtain and the color the Curtain button shows next (CUR-01).
     @State private var curtainState = CurtainState()
+    /// This window's copy of the remote layout in the settings, which every remote window
+    /// shares (REM-07). Changes go to the settings; the model adds the menus' stacked state.
+    @State private var layout = PresenterLayoutModel(store: InMemoryPresenterLayoutStore())
+    /// The size of each slot's content, to request the slide images at the size of the
+    /// largest slide slot.
+    @State private var slotSizes: [PresenterSlot: CGSize] = [:]
 
     var body: some View {
-        @Bindable var settings = settings
-        VStack(spacing: 0) {
-            if settings.remoteShowsProgress, let progress = control.state.progress, let status = control.state.status {
-                ProgressView(value: progress) {
-                    EmptyView()
-                } currentValueLabel: {
-                    status.displayedCounter.slideText
-                }
-                .padding([.horizontal, .top])
-            }
-            RemoteSlideArea(control: control, layout: settings.remoteControlLayout)
-                .padding()
+        SlotArrangementView(layout: layout, padding: settings.layoutPadding.points) { kind in
+            RemoteSlot(control: control, kind: kind)
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { slotSizes[kind] = $0 }
+                .presenterSlotTitle(title(of: kind))
+        }
+        .onChange(of: imageAreaSize, initial: true) { _, size in
+            guard size.width > 0, size.height > 0 else { return }
+            control.setSlideAreaSize(size, scale: displayScale)
         }
         .overlay {
             if control.connection != .connected {
@@ -48,39 +56,24 @@ struct RemoteSlidesView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button("Previous Slide", systemImage: "chevron.backward") {
-                    control.perform(.previousSlide)
-                }
-                Button("Next Slide", systemImage: "chevron.forward") {
-                    control.perform(.nextSlide)
-                }
-            }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-            ToolbarItemGroup(placement: .primaryAction) {
-                curtainMenu
-                Menu {
-                    Picker("Layout", selection: $settings.remoteControlLayout) {
-                        Label("Current and Next Slide", systemImage: "rectangle.split.2x1")
-                            .tag(RemoteControlLayout.currentAndNext)
-                        Label("Current Slide and Notes", systemImage: "rectangle.and.text.magnifyingglass")
-                            .tag(RemoteControlLayout.currentAndNotes)
-                        Label("Current Slide", systemImage: "rectangle.center.inset.filled")
-                            .tag(RemoteControlLayout.current)
-                    }
-                    .pickerStyle(.inline)
-                } label: {
-                    Label("Layout", systemImage: "rectangle.3.group")
-                }
-                Toggle(isOn: $settings.remoteShowsProgress) {
-                    Label("Show Progress", systemImage: "gauge.with.dots.needle.33percent")
-                }
-            }
+            RemoteToolbar(layout: layout, curtain: curtainBinding, focus: toolbarFocus)
         }
         .disabled(control.connection != .connected)
         .onChange(of: curtain, initial: true) { _, newCurtain in
             curtainState.shown = Curtain(newCurtain)
         }
+        .onChange(of: settings.remoteLayout, initial: true) { _, stored in
+            if layout.layout != stored {
+                layout.applyStoredLayout(stored)
+            }
+        }
+        .onAppear {
+            layout.onChange = { [settings] in settings.remoteLayout = $0 }
+        }
+        // View ▸ Arrangement and the slot toggles act on this window's layout (LAY-01, LAY-02),
+        // Presentation ▸ Previous Slide and Next Slide on the host (NAV-02).
+        .presenterLayoutControls(layout)
+        .focusedSceneValue(\.remoteSlideNavigation, control.connection == .connected ? control : nil)
         // Clickers and keyboards: the presenter's keys (NAV-01) and B, W and "." for the
         // curtain (CUR-01).
         .focusable()
@@ -109,78 +102,77 @@ struct RemoteSlidesView: View {
 
     private var curtain: RemoteCurtain { control.state.status?.curtain ?? .none }
 
-    /// Like the presenter's Curtain button (CUR-01, REM-07; product-owner decision
-    /// 2026-11-25, #189): a tap shows the curtain in the color shown last or hides it, the
-    /// menu picks black or white. The color shown last is the one the host reported last,
-    /// so a color chosen on the host counts too.
-    private var curtainMenu: some View {
-        Menu {
-            curtainToggle(.black, title: "Black Screen")
-            curtainToggle(.white, title: "White Screen")
-        } label: {
-            Label("Curtain", systemImage: curtainState.color.curtainSymbol)
-        } primaryAction: {
-            control.perform(.setCurtain(RemoteCurtain(curtainState.toggled)))
-        }
-        .help(curtainState.helpText)
-        .accessibilityHint(curtainState.helpText)
-        .accessibilityValue(curtainState.accessibilityValue)
-    }
-
-    private func curtainToggle(_ color: Curtain, title: LocalizedStringKey) -> some View {
-        Toggle(isOn: Binding {
-            curtainState.shown == color
-        } set: { isOn in
-            control.perform(.setCurtain(RemoteCurtain(isOn ? color : .none)))
-        }) {
-            Label(title, systemImage: color.curtainSymbol)
+    /// The presenter's Curtain button drives the host's curtain (CUR-01, REM-07; product-owner
+    /// decision 2026-11-25, #189). What is shown is what the host reported last, so a color
+    /// chosen on the host counts too; a color picked here while the curtain is hidden is
+    /// remembered here until it is shown.
+    private var curtainBinding: Binding<CurtainState> {
+        Binding {
+            curtainState
+        } set: { newState in
+            if newState.shown != curtainState.shown {
+                control.perform(.setCurtain(RemoteCurtain(newState.shown)))
+            }
+            if !curtainState.shown.isShown {
+                curtainState.setColor(newState.color)
+            }
         }
     }
 
     private func toggleCurtain(_ color: RemoteCurtain) {
         control.perform(.setCurtain(curtain == color ? .none : color))
     }
+
+    /// Like the presenter's: compact sizes move Layout to the overflow menu.
+    private var toolbarFocus: PresenterToolbarFocus {
+        #if os(iOS)
+        horizontalSizeClass == .compact || verticalSizeClass == .compact ? .compact : .none
+        #else
+        .none
+        #endif
+    }
+
+    /// The slot titles of the presenter, with the host's counter (LAY-10).
+    private func title(of kind: PresenterSlot) -> PresenterSlotTitle {
+        switch kind {
+        case .current:
+            .current(control.state.status?.displayedCounter ?? SlideCounter(number: 1, count: 1))
+        case .next:
+            control.state.status.map { $0.slideIndex >= $0.slideCount - 1 } == true ? .endOfPresentation : .next
+        case .notes:
+            .notes
+        }
+    }
+
+    /// The largest visible slide slot; the notes slot only when it is the only one.
+    private var imageAreaSize: CGSize {
+        let visible = layout.layout.visibleSlots
+        let slideSlots = visible.filter { $0 != .notes }
+        let sizes = (slideSlots.isEmpty ? visible : slideSlots).compactMap { slotSizes[$0] }
+        return sizes.max { $0.width * $0.height < $1.width * $1.height } ?? .zero
+    }
 }
 
-/// The slides of the layout: side by side in a wide area, stacked in a tall one.
-private struct RemoteSlideArea: View {
-    @Environment(\.displayScale) private var displayScale
+extension FocusedValues {
+    /// The focused remote window, for Presentation ▸ Previous Slide and Next Slide (REM-07).
+    @Entry var remoteSlideNavigation: RemoteControl?
+}
+
+extension RemoteControl {
+    func showNextSlide() { perform(.nextSlide) }
+    func showPreviousSlide() { perform(.previousSlide) }
+}
+
+/// The content of one slot of the remote's layout.
+private struct RemoteSlot: View {
     let control: RemoteControl
-    let layout: RemoteControlLayout
+    let kind: PresenterSlot
 
     var body: some View {
-        GeometryReader { proxy in
-            let isWide = proxy.size.width >= proxy.size.height
-            let spacing = 16.0
-            // The current slide gets 60 % of the area when it shares it.
-            let share = layout == .current ? 1 : 0.6
-            let sharedLength = { (length: CGFloat) in max((length - (share < 1 ? spacing : 0)) * share, 0) }
-            // Not negative while the area is smaller than the spacing (first layout pass,
-            // sheet animations, tiny windows).
-            let currentSize = isWide
-                ? CGSize(width: sharedLength(proxy.size.width), height: proxy.size.height)
-                : CGSize(width: proxy.size.width, height: sharedLength(proxy.size.height))
-            let otherSize = isWide
-                ? CGSize(width: proxy.size.width - currentSize.width - spacing, height: proxy.size.height)
-                : CGSize(width: proxy.size.width, height: proxy.size.height - currentSize.height - spacing)
-            let stack = isWide ? AnyLayout(HStackLayout(spacing: spacing)) : AnyLayout(VStackLayout(spacing: spacing))
-            stack {
-                RemoteCurrentSlide(control: control)
-                    .frame(width: currentSize.width, height: currentSize.height)
-                    .onChange(of: currentSize, initial: true) { _, size in
-                        control.setSlideAreaSize(size, scale: displayScale)
-                    }
-                if layout != .current {
-                    Group {
-                        if layout.showsNext {
-                            RemoteNextSlide(control: control)
-                        } else {
-                            RemoteNotesPane(control: control)
-                        }
-                    }
-                    .frame(width: max(otherSize.width, 0), height: max(otherSize.height, 0))
-                }
-            }
+        switch kind {
+        case .current: RemoteCurrentSlide(control: control)
+        case .next: RemoteNextSlide(control: control)
+        case .notes: RemoteNotesPane(control: control)
         }
     }
 }
@@ -349,6 +341,16 @@ private struct RemoteNextSlide: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("Next Slide"))
             .accessibilityValue(isEnd ? Text("End of presentation") : Text(verbatim: ""))
+            // Slide changes work on every slot, as in the presenter (NAV-01), also when no
+            // slot shows the current slide.
+            .remoteSlideChangeSwipe(control)
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: control.perform(.nextSlide)
+                case .decrement: control.perform(.previousSlide)
+                @unknown default: break
+                }
+            }
     }
 }
 
@@ -376,6 +378,24 @@ private struct RemoteNotesPane: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Notes"))
+        .remoteSlideChangeSwipe(control)
+    }
+}
+
+private extension View {
+    /// A horizontal swipe changes slides: left for the next slide, right for the previous
+    /// one, like on the current slide (REM-07). The current slide has its own, which also
+    /// handles the pointer and the zoom.
+    func remoteSlideChangeSwipe(_ control: RemoteControl) -> some View {
+        simultaneousGesture(
+            DragGesture(minimumDistance: RemoteGestureInterpreter.tapMovement)
+                .onEnded { value in
+                    let dx = value.translation.width
+                    guard abs(dx) >= RemoteGestureInterpreter.swipeDistance,
+                          abs(dx) > abs(value.translation.height) else { return }
+                    control.perform(dx < 0 ? .nextSlide : .previousSlide)
+                }
+        )
     }
 }
 
