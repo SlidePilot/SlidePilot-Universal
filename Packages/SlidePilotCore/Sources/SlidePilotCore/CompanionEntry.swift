@@ -113,10 +113,36 @@ public struct CompanionNotes: Codable, Sendable, Equatable {
     public var format: Format
     /// Empty data is a page without notes.
     public var pages: [Data]
+    /// Pages whose frame does not share one note (NOTES-14). Not the frames themselves:
+    /// like the notes, the choice belongs to the page numbers. Optional in the
+    /// file: versions before 2.1 neither write nor need it.
+    public var separatePages: Set<Int>
 
-    public init(format: Format, pages: [Data]) {
+    public init(format: Format, pages: [Data], separatePages: Set<Int> = []) {
         self.format = format
         self.pages = pages
+        self.separatePages = separatePages
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case format, pages, separatePages
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        format = try container.decode(Format.self, forKey: .format)
+        pages = try container.decode([Data].self, forKey: .pages)
+        // Lenient: the notes are complete without it.
+        separatePages = (try? container.decodeIfPresent(Set<Int>.self, forKey: .separatePages)) ?? []
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(format, forKey: .format)
+        try container.encode(pages, forKey: .pages)
+        if !separatePages.isEmpty {
+            try container.encode(separatePages.sorted(), forKey: .separatePages)
+        }
     }
 
     public var isEmpty: Bool { pages.allSatisfy(\.isEmpty) }

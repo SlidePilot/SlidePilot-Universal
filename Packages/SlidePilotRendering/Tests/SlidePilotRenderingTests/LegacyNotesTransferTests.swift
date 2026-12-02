@@ -93,4 +93,19 @@ private func texts(_ notes: CompanionNotes) throws -> [String] {
         let reimported = try LegacyNotesTransfer.notes(fromLegacyRTF: exported, pageCount: 6)
         #expect(try texts(reimported) == texts(imported))
     }
+
+    // NOTES-14: a shared note is exported on every page of its frame, and is shared again
+    // when that file is imported.
+    @Test func exportsAndImportsSharedNotes() throws {
+        let frames = DeckFrames(pageCount: 4) { $0 == 1 || $0 == 2 }
+        let note = try TextNotes.encode(NSAttributedString(
+            string: "Shared\nin two lines", attributes: [.font: NotesFont.boldSystemFont(ofSize: 14)]
+        ))
+        let notes = FrameNotes(CompanionNotes(format: .rtf, pages: [Data(), note]), frames: frames)
+        let file = try LegacyNotesTransfer.legacyRTF(from: notes.expanded, pageCount: 4)
+        let imported = try LegacyNotesTransfer.notes(fromLegacyRTF: file, pageCount: 4)
+        let shared = "Shared\nin two lines"
+        #expect(try texts(imported) == [shared, shared, shared, ""])
+        #expect(FrameNotes(imported, frames: frames).isShared(at: 0))
+    }
 }

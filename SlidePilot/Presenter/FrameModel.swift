@@ -3,6 +3,19 @@ import SlidePilotCore
 import SlidePilotRendering
 import SwiftUI
 
+/// What the frames are found in: a version of the PDF and the half the audience sees.
+struct FrameSource: Equatable {
+    private let session: UUID
+    private let pdfVersion: Int
+    let notesPosition: NotesPosition
+
+    init(_ session: PresentationSession) {
+        self.session = session.id
+        pdfVersion = session.pdfVersion
+        notesPosition = session.notesDisplay.position
+    }
+}
+
 /// The frames and page labels of the open PDF (NAV-10): what detection found and whether the
 /// user wants build steps grouped.
 @Observable
@@ -13,8 +26,12 @@ final class FrameModel {
     /// analyzed, so frames do not fall apart for a moment on every reload (DOC-08).
     private(set) var analysis: DeckAnalysis?
 
-    func show(_ analysis: DeckAnalysis?) {
+    /// What detection last finished for, also when it found nothing.
+    private(set) var source: FrameSource?
+
+    func show(_ analysis: DeckAnalysis?, for source: FrameSource) {
         self.analysis = analysis
+        self.source = source
     }
 
     /// The frames of a deck with `pageCount` pages. A result for another deck length is not used.
@@ -23,6 +40,11 @@ final class FrameModel {
             return DeckFrames(pageCount: pageCount)
         }
         return analysis.frames
+    }
+
+    /// Whether detection finished for a deck of this length, or grouping is off.
+    func knowsFrames(pageCount: Int) -> Bool {
+        !groupsBuildSteps || analysis?.frames.pageCount == pageCount
     }
 
     /// The page labels, if they tell more than the page numbers. Without grouping, pages count.
@@ -54,23 +76,16 @@ extension View {
 private struct FrameDetectionModifier: ViewModifier {
     let session: PresentationSession
 
-    private struct Request: Equatable {
-        let cache: ObjectIdentifier
-        let notesPosition: NotesPosition
-    }
-
     func body(content: Content) -> some View {
+        let source = FrameSource(session)
         content
             // Low priority: opening the deck and rendering the first slides come first.
-            .task(
-                id: Request(cache: ObjectIdentifier(session.cache), notesPosition: session.notesDisplay.position),
-                priority: .utility
-            ) {
-                let analysis = await FrameAnalyzer.analyze(
-                    session.data, notesPosition: session.notesDisplay.position
-                )
-                guard !Task.isCancelled else { return }
-                session.frameModel.show(analysis)
+            .task(id: source, priority: .utility) {
+                let analysis = await FrameAnalyzer.analyze(session.data, notesPosition: source.notesPosition)
+                // After a reload this task is canceled only with the next view update.
+                guard !Task.isCancelled, source == FrameSource(session) else { return }
+                session.frameModel.show(analysis, for: source)
+                session.notes.framesDidArrive()
             }
             .onChange(of: session.frameModel.groupsBuildSteps) { _, groupsBuildSteps in
                 session.companion.updateSettings { $0.groupsBuildSteps = groupsBuildSteps }

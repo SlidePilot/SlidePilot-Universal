@@ -39,6 +39,8 @@ struct NotesModeMenus: View {
             Text(position.wrappedValue.title)
         }
         .pickerStyle(.menu)
+        Divider()
+        FrameNotesMenuItems(session: session)
     }
 
     private var modePicker: some View {

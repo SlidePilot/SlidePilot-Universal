@@ -107,6 +107,8 @@ private struct NotesFileTransferModifier: ViewModifier {
     /// The exported notes on their way to the share sheet.
     @State private var sharedFile: TemporaryShareFile?
     #endif
+    /// The running export; a new value per command, so every one starts its own task.
+    @State private var exportRequest: UUID?
     @State private var legacyNotesFile: URL?
     @State private var pendingImport: PendingImport?
     @State private var failure: Failure?
@@ -119,7 +121,7 @@ private struct NotesFileTransferModifier: ViewModifier {
     private var notesFileCommands: FocusedNotesFile? {
         session.notes.isAvailable && !session.drawing.isActive ? FocusedNotesFile(
             importNotes: { pick(.notesFile) },
-            exportNotes: { Task { await export() } }
+            exportNotes: { if exportRequest == nil { exportRequest = UUID() } }
         ) : nil
     }
 
@@ -129,7 +131,7 @@ private struct NotesFileTransferModifier: ViewModifier {
             .environment(\.notesFile, notesFileCommands)
             // On iPad the commands are also in the toolbar's Import and Export menu
             // (FileTransferMenu.swift).
-            // The unstructured tasks below are short and stay on the main actor; a result that
+            // The importer's unstructured tasks are short and stay on the main actor; a result that
             // arrives after the window closed is dropped by the checks in `importNotes`.
             // One importer for both cases: two importers on the same view would not both work.
             .fileImporter(
@@ -166,6 +168,12 @@ private struct NotesFileTransferModifier: ViewModifier {
             #else
             .exportShareSheet($sharedFile)
             #endif
+            // Ends with the window: the export waits for the frames.
+            .task(id: exportRequest) {
+                guard let request = exportRequest else { return }
+                await export()
+                if exportRequest == request { exportRequest = nil }
+            }
             // NOTES-08: offer a legacy notes file found next to the PDF once its entry is loaded.
             .task(id: companion.entry?.id) {
                 await loadLegacyNotes()
@@ -344,10 +352,15 @@ private struct NotesFileTransferModifier: ViewModifier {
         )
     }
 
-    /// Writes the notes as a legacy RTF file, one page per slide (NOTES-06).
+    /// Writes the notes as a legacy RTF file, one section per page (NOTES-06). A note shared by
+    /// build steps is on each of their pages (NOTES-14).
     private func export() async {
         session.notes.finishEditing()
-        let notes = companion.notes
+        // Right after opening, the build steps that share a note may not be known yet.
+        await session.waitForFrames()
+        // Draw mode may have started meanwhile; the command is off in it.
+        guard !Task.isCancelled, session.notes.isAvailable, !session.drawing.isActive else { return }
+        let notes = session.notes.forExport
         let pageCount = pageCount
         let data: Data
         do {
@@ -359,6 +372,7 @@ private struct NotesFileTransferModifier: ViewModifier {
             )
             return
         }
+        guard !Task.isCancelled else { return }
         #if os(macOS)
         exportFile = RTFNotesFile(data: data)
         #else

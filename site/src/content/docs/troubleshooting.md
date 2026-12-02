@@ -24,4 +24,4 @@ Turn on **Settings ▸ General ▸ Save drawings**, or stop drawing first. See [
 
 ## My notes are on the wrong slides after I changed the PDF
 
-Notes stay with their slide number. After adding or removing slides, move the notes of the following slides. If you keep notes in an RTF file, you can also insert an empty section there and import it again; see [Notes](/features/notes/#importing-and-exporting-notes).
+Notes stay with their page. After adding or removing slides, move the notes of the following slides. If you keep notes in an RTF file, you can also insert an empty section there and import it again; see [Notes](/features/notes/#importing-and-exporting-notes).
