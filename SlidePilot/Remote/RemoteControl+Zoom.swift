@@ -14,7 +14,8 @@ extension RemoteControl: AudienceZoomTarget {
     var canZoom: Bool { zoom != nil }
 
     /// `audienceZoom` changed: by a gesture, a command or the host's zoom shown here.
-    func localZoomChanged() {
+    /// `isRecheck` when a wait is over rather than the zoom changing now.
+    func localZoomChanged(isRecheck: Bool = false) {
         let target = audienceZoom.target
         // A command animates here and on the host; a gesture follows the fingers on both.
         let isAnimated = target != audienceZoom.current
@@ -22,13 +23,17 @@ extension RemoteControl: AudienceZoomTarget {
         switch action {
         case .send:
             setZoom(target, animated: isAnimated)
+            // The host drops a zoom meant for a slide it no longer shows and reports nothing
+            // new; once its echoes are over, its zoom is shown here again.
+            recheckZoom(after: RemoteZoomSync.echoDelay)
         case .wait(let delay):
             recheckZoom(after: delay)
         case .none, .show:
             return
         }
-        // A pinch or a drag that zooms is no swipe and ends the pointer (REM-07).
-        if !isAnimated {
+        // A pinch or a drag that zooms is no swipe and ends the pointer (REM-07). A recheck
+        // comes later and must not end a touch that started since.
+        if !isAnimated, !isRecheck {
             cancelTouch()
         }
         requestImageSize()
@@ -50,13 +55,19 @@ extension RemoteControl: AudienceZoomTarget {
 
     /// Decides again with the newest values once a gesture has rested or the next message
     /// may be sent.
+    /// One pending recheck, at the earliest deadline asked for: it decides everything again
+    /// and asks for the next wait if one is still needed.
     private func recheckZoom(after delay: Duration) {
-        guard zoomRecheck == nil else { return }
+        let deadline = ContinuousClock.now + delay
+        if zoomRecheck != nil, let zoomRecheckDeadline, zoomRecheckDeadline <= deadline { return }
+        zoomRecheck?.cancel()
+        zoomRecheckDeadline = deadline
         zoomRecheck = Task { [weak self] in
-            try? await Task.sleep(for: delay)
+            try? await Task.sleep(until: deadline)
             guard !Task.isCancelled, let self else { return }
             zoomRecheck = nil
-            localZoomChanged()
+            zoomRecheckDeadline = nil
+            localZoomChanged(isRecheck: true)
             hostZoomChanged()
         }
     }

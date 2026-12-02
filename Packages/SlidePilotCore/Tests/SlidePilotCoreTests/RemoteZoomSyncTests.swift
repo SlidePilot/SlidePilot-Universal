@@ -51,6 +51,15 @@ import Testing
         #expect(sync.hostChanged(to: SlideZoom(), local: doubled, at: time(600)) == .show(SlideZoom()))
     }
 
+    @Test func showsTheHostsZoomAgainWhenItDroppedTheOwn() {
+        var sync = RemoteZoomSync()
+        _ = sync.hostChanged(to: SlideZoom(), local: SlideZoom(), at: time(0))
+        // Sent for a slide the host had just left: it keeps its zoom and reports nothing new.
+        #expect(sync.localChanged(to: doubled, at: time(1000)) == .send)
+        // Asked again with the same host zoom once the echoes are over.
+        #expect(sync.hostChanged(to: SlideZoom(), local: doubled, at: time(1500)) == .show(SlideZoom()))
+    }
+
     @Test func showsTheWholeSlideWithoutAHostZoom() {
         var sync = RemoteZoomSync()
         _ = sync.localChanged(to: doubled, at: time(0))

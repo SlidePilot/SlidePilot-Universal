@@ -85,6 +85,8 @@ final class RemoteControl {
     @ObservationIgnored var zoomSync = RemoteZoomSync()
     /// Decides again once a wait of `zoomSync` is over.
     @ObservationIgnored var zoomRecheck: Task<Void, Never>?
+    /// When `zoomRecheck` runs; a wait that ends sooner replaces it.
+    @ObservationIgnored var zoomRecheckDeadline: ContinuousClock.Instant?
     /// The slide area in pixels; the requested images are larger while zoomed.
     @ObservationIgnored var slideAreaPixels: CGSize?
 
@@ -151,6 +153,10 @@ final class RemoteControl {
         slides = nil
         notes = nil
         gestures = RemoteGestureInterpreter()
+        zoomRecheck?.cancel()
+        zoomRecheck = nil
+        zoomRecheckDeadline = nil
+        zoomSync = RemoteZoomSync()
     }
 
     private enum SessionEnd {
