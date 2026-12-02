@@ -327,3 +327,67 @@ struct TimerStageTests {
         #expect(TimerWarningThresholds.choices.contains(1))
     }
 }
+
+/// A host's time on a remote controller (REM-04, TIME-07).
+@Suite
+struct RemotePresentationTimerTests {
+    private let received = Date(timeIntervalSinceReferenceDate: 5_000)
+
+    @Test func runningTimeContinuesOnThisClock() {
+        let timer = PresentationTimer(mode: .stopwatch, timerDuration: 0, elapsed: 61.5, isRunning: true, at: received)
+        #expect(timer.isRunning)
+        #expect(timer.displayedSeconds(at: received) == 61)
+        #expect(timer.displayedSeconds(at: received.addingTimeInterval(0.5)) == 62)
+        #expect(timer.tickAnchor == received.addingTimeInterval(-61.5))
+    }
+
+    @Test func stoppedTimeStays() {
+        let timer = PresentationTimer(mode: .timer, timerDuration: 600, elapsed: 30, isRunning: false, at: received)
+        #expect(!timer.isRunning)
+        #expect(timer.mode == .timer)
+        #expect(timer.displayedSeconds(at: received.addingTimeInterval(100)) == 570)
+        #expect(timer.tickAnchor == nil)
+    }
+
+    @Test func overtimeAndStagesWorkLikeTheHosts() {
+        let timer = PresentationTimer(mode: .timer, timerDuration: 60, elapsed: 59, isRunning: true, at: received)
+        #expect(!timer.isOvertime(at: received.addingTimeInterval(1)))
+        #expect(timer.isOvertime(at: received.addingTimeInterval(2)))
+        #expect(timer.stage(at: received, thresholds: .default) == .secondWarning)
+    }
+
+    @Test func doesNotStartOnTheNextSlide() {
+        var timer = PresentationTimer(mode: .stopwatch, timerDuration: 0, elapsed: 0, isRunning: false, at: received)
+        #expect(!timer.startsOnNextSlide)
+        timer.nextSlideCommandWasUsed(at: received)
+        #expect(!timer.isRunning)
+    }
+
+    @Test func invalidValuesAreLimited() {
+        let timer = PresentationTimer(mode: .timer, timerDuration: -5, elapsed: .nan, isRunning: false, at: received)
+        #expect(timer.timerDuration == 0)
+        #expect(timer.elapsed(at: received) == 0)
+        let negative = PresentationTimer(mode: .stopwatch, timerDuration: 0, elapsed: -10, isRunning: true, at: received)
+        #expect(negative.elapsed(at: received) == 0)
+    }
+
+    // REM-05: start and stop are not toggles, so a repeated command does not undo itself.
+    @Test func setRunningIsIdempotentAndEndsTheAutoStart() {
+        var timer = PresentationTimer()
+        timer.setRunning(true, at: received)
+        timer.setRunning(true, at: received.addingTimeInterval(5))
+        #expect(!timer.startsOnNextSlide)
+        #expect(timer.elapsed(at: received.addingTimeInterval(10)) == 10)
+        timer.setRunning(false, at: received.addingTimeInterval(10))
+        timer.setRunning(false, at: received.addingTimeInterval(20))
+        #expect(!timer.isRunning)
+        #expect(timer.elapsed(at: received.addingTimeInterval(30)) == 10)
+    }
+
+    @Test func stoppingAStoppedTimeEndsTheAutoStart() {
+        var timer = PresentationTimer()
+        timer.setRunning(false, at: received)
+        #expect(!timer.startsOnNextSlide)
+        #expect(!timer.isRunning)
+    }
+}

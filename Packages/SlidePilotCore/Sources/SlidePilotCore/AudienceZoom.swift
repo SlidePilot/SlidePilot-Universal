@@ -23,7 +23,9 @@ public final class AudienceZoom {
     @ObservationIgnored public var hoverLocation: CGPoint?
 
     /// The zoom the running animation ends with.
-    @ObservationIgnored private var animationEnd: SlideZoom?
+    /// Observed, so whoever reads `target` notices when an animation starts and ends; while
+    /// it runs, `target` does not read `current` (REM-04 sends the zoom on change).
+    private var animationEnd: SlideZoom?
     /// What `magnify` has reached; differs from `current.scale` just above 100 %.
     @ObservationIgnored private var magnifiedScale: Double?
     @ObservationIgnored private(set) var animation: Task<Void, Never>?
@@ -82,6 +84,11 @@ public final class AudienceZoom {
         change(animated: animated) { $0 = SlideZoom() }
     }
 
+    /// Shows `zoom`, e.g. one a remote controller asked for (REM-05).
+    public func show(_ zoom: SlideZoom, animated: Bool) {
+        change(animated: animated) { $0 = zoom }
+    }
+
     /// Moves the visible part of a zoomed slide.
     public func move(_ direction: Direction, animated: Bool) {
         let distance = Self.moveDistance
@@ -116,7 +123,7 @@ public final class AudienceZoom {
     private func show(_ zoom: SlideZoom) {
         animation?.cancel()
         animation = nil
-        animationEnd = nil
+        if animationEnd != nil { animationEnd = nil }
         magnifiedScale = nil
         if zoom != current {
             current = zoom
@@ -128,7 +135,7 @@ public final class AudienceZoom {
     /// separate windows and canvases do not.
     private func animate(to end: SlideZoom) {
         animation?.cancel()
-        animationEnd = end
+        if animationEnd != end { animationEnd = end }
         magnifiedScale = nil
         let start = current
         let clock = ContinuousClock()

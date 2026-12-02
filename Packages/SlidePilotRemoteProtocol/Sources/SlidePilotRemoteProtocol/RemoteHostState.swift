@@ -21,10 +21,16 @@ public struct HostedPresentation: Sendable, Equatable {
     /// images show them, so a changed drawing resends the images (REM-04, DRAW-01).
     public var currentDrawing: PageDrawing?
     public var nextDrawing: PageDrawing?
+    /// The stopwatch or timer (TIME-02 to TIME-04). Its measured time is taken when the
+    /// message is sent (`HostAction.sendTime`), so it changes only on commands.
+    public var timer: PresentationTimer
+    /// What the audience sees of the current slide (PRE-03).
+    public var zoom: SlideZoom
 
     public init(
         id: PresentationID, title: String, slideIndex: Int, slideCount: Int, curtain: RemoteCurtain, notesRTF: Data?,
-        contentVersion: Int, currentDrawing: PageDrawing? = nil, nextDrawing: PageDrawing? = nil, counter: SlideCounter? = nil
+        contentVersion: Int, currentDrawing: PageDrawing? = nil, nextDrawing: PageDrawing? = nil, counter: SlideCounter? = nil,
+        timer: PresentationTimer = PresentationTimer(), zoom: SlideZoom = SlideZoom()
     ) {
         self.id = id
         self.title = title
@@ -36,6 +42,8 @@ public struct HostedPresentation: Sendable, Equatable {
         self.currentDrawing = currentDrawing?.isEmpty == false ? currentDrawing : nil
         self.nextDrawing = nextDrawing?.isEmpty == false ? nextDrawing : nil
         self.counter = counter
+        self.timer = timer
+        self.zoom = zoom
     }
 
     var summary: PresentationSummary {
@@ -84,6 +92,12 @@ public enum HostCommand: Sendable, Equatable {
     case setCurtain(RemoteCurtain)
     case pointerMoved(PointerPosition)
     case pointerFinished
+    case setTimeRunning(Bool)
+    case resetTime
+    /// Whole seconds; zero turns the timer off (TIME-03).
+    case setTimer(seconds: Int)
+    case turnOffTimer
+    case setZoom(SlideZoom, animated: Bool)
 }
 
 /// What the host does next, in this order.
@@ -92,6 +106,9 @@ public enum HostAction<Controller: Hashable & Sendable>: Sendable, Equatable {
     case send(HostMessage, to: Controller)
     /// Renders slide images and sends them to a verified controller.
     case sendImages(SlideImageRequest, to: Controller)
+    /// Sends `HostMessage.time` with the time measured when it is sent, not when it was
+    /// queued, so a message waiting behind slide images is still exact (TIME-07).
+    case sendTime(PresentationTimer, of: PresentationID, to: Controller)
     /// Applies a controller's command to a presentation.
     case perform(HostCommand, on: PresentationID)
 }
@@ -110,6 +127,8 @@ public struct RemoteHostState<Controller: Hashable & Sendable>: Sendable {
         var imageSize = PixelSize(width: 1, height: 1)
         var sentStatus: PresentationStatus?
         var sentImages: SlideImageRequest?
+        var sentTimer: PresentationTimer?
+        var sentZoom: SlideZoom?
     }
 
     private var presentations: [HostedPresentation] = []
@@ -188,6 +207,16 @@ public struct RemoteHostState<Controller: Hashable & Sendable>: Sendable {
         case .setCurtain(let curtain): return command(.setCurtain(curtain), from: state)
         case .pointerMoved(let position): return command(.pointerMoved(position), from: state)
         case .pointerFinished: return command(.pointerFinished, from: state)
+        case .setTimeRunning(let running): return command(.setTimeRunning(running), from: state)
+        case .resetTime: return command(.resetTime, from: state)
+        case .setTimer(let seconds): return command(.setTimer(seconds: seconds), from: state)
+        case .turnOffTimer: return command(.turnOffTimer, from: state)
+        case .setZoom(let zoom, let slideIndex, let animated):
+            // Meant for a slide the host no longer shows: a slide change shows the whole
+            // slide (PRE-03).
+            guard let selection = state.selection,
+                  presentations.first(where: { $0.id == selection })?.slideIndex == slideIndex else { return [] }
+            return command(.setZoom(zoom.slideZoom, animated: animated), from: state)
         }
     }
 
@@ -218,6 +247,15 @@ public struct RemoteHostState<Controller: Hashable & Sendable>: Sendable {
         if status != state.sentStatus {
             state.sentStatus = status
             actions.append(.send(.status(status), to: controller))
+        }
+        // Before the images, so they do not wait while the images render.
+        if presentation.timer != state.sentTimer {
+            state.sentTimer = presentation.timer
+            actions.append(.sendTime(presentation.timer, of: selection, to: controller))
+        }
+        if presentation.zoom != state.sentZoom {
+            state.sentZoom = presentation.zoom
+            actions.append(.send(.zoom(selection, RemoteZoom(presentation.zoom)), to: controller))
         }
         let images = SlideImageRequest(
             presentationID: selection,

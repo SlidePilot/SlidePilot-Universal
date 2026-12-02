@@ -78,6 +78,8 @@ struct HostStateTests {
         _ = state.controllerVerified(1)
         #expect(state.receive(.selectPresentation(deckA, imageSize: size), from: 1) == [
             .send(status(deckA, slide: 2, curtain: .white, notes: Data("rtf".utf8)), to: 1),
+            .sendTime(PresentationTimer(), of: deckA, to: 1),
+            .send(.zoom(deckA, RemoteZoom(SlideZoom())), to: 1),
             .sendImages(images(deckA, slide: 2, next: 3), to: 1),
         ])
         #expect(state.selection(of: 1) == deckA)
@@ -242,7 +244,8 @@ struct HostStateTests {
 
     @Test func selectingAgainResendsEverything() {
         var state = selectedState()
-        #expect(state.receive(.selectPresentation(deckA, imageSize: size), from: 1).count == 2)
+        // Status, time, zoom and images.
+        #expect(state.receive(.selectPresentation(deckA, imageSize: size), from: 1).count == 4)
     }
 
     // MARK: - Commands (REM-05)
@@ -270,7 +273,7 @@ struct HostStateTests {
         _ = state.update([presentation(deckA), presentation(deckB)])
         let actions = state.receive(.selectPresentation(deckB, imageSize: size), from: 1)
         #expect(actions.first == .perform(.pointerFinished, on: deckA))
-        #expect(actions.count == 3)
+        #expect(actions.count == 5)
     }
 
     @Test func commandsWithoutSelectionAreIgnored() {
