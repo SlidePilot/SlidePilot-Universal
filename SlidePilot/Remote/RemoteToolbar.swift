@@ -5,7 +5,7 @@ import SwiftUI
 /// (`PresenterToolbar`), with fewer items. From leading to trailing:
 ///
 /// - The Screen is hidden warning while the host shows a curtain (CUR-02).
-/// - Time: comes here, where the presenter has it.
+/// - Time: the presenter's Time item (TIME-09), only while the host sends its time.
 /// - Curtain (CUR-01).
 /// - Layout: arrangement and slot contents (LAY-01, LAY-04); the notes mode stays with the
 ///   host. On iPhone and iPad it is the trailing group or, in compact sizes, the overflow
@@ -13,10 +13,12 @@ import SwiftUI
 ///
 /// Slide changes have no buttons: swipes, keys and VoiceOver change slides.
 struct RemoteToolbar: ToolbarContent {
+    let control: RemoteControl
     let layout: PresenterLayoutModel
     /// The host's curtain; changes are sent to the host.
     @Binding var curtain: CurtainState
     let focus: PresenterToolbarFocus
+    @Binding var isSettingTimer: Bool
 
     var body: some ToolbarContent {
         if curtain.shown.isShown {
@@ -25,6 +27,13 @@ struct RemoteToolbar: ToolbarContent {
             }
             // A status first: no glass capsule around it.
             .sharedBackgroundVisibility(.hidden)
+        }
+
+        if control.timer != nil {
+            TimeToolbarItems(controller: control, isSettingTimer: $isSettingTimer, focus: focus)
+            if focus.isInBar() {
+                ToolbarSpacer(.fixed)
+            }
         }
 
         ToolbarItem(placement: focus.placement()) {

@@ -39,7 +39,7 @@ struct PresenterToolbar: ToolbarContent {
             BreakToolbarItems(session: session, isCompact: focus != .none)
         }
 
-        timeItems
+        TimeToolbarItems(controller: session, isSettingTimer: $isSettingTimer, focus: focus)
         if focus.isInBar() {
             ToolbarSpacer(.fixed)
         }
@@ -78,28 +78,6 @@ struct PresenterToolbar: ToolbarContent {
         ToolbarItem(placement: focus.placement(Self.goBackPlacement, isLessImportant: true)) {
             GoBackButton(session: session)
         }
-    }
-
-    @ToolbarContentBuilder private var timeItems: some ToolbarContent {
-        #if os(macOS)
-        ToolbarItem(placement: focus.placement()) {
-            TimeToolbarMenu(controller: session, isSettingTimer: $isSettingTimer, style: .split)
-        }
-        #else
-        if focus == .none {
-            // Two items in one glass capsule, like the Mac's split button (#189).
-            ToolbarItem {
-                TimeStartStopButton(controller: session)
-            }
-            ToolbarItem {
-                TimeToolbarMenu(controller: session, isSettingTimer: $isSettingTimer, style: .options)
-            }
-        } else {
-            ToolbarItem(placement: focus.placement()) {
-                TimeToolbarMenu(controller: session, isSettingTimer: $isSettingTimer, style: .compact)
-            }
-        }
-        #endif
     }
 
     @ToolbarContentBuilder private var outputItems: some ToolbarContent {

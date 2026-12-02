@@ -43,6 +43,36 @@ private struct PresenterTimerModifier: ViewModifier {
     }
 }
 
+/// The Time item of the presenter's and the remote's toolbar (#189, TIME-09): the Mac's split
+/// button, the iPad's two items in one glass capsule, or the compact Time menu.
+struct TimeToolbarItems: ToolbarContent {
+    let controller: any TimeControlling
+    @Binding var isSettingTimer: Bool
+    let focus: PresenterToolbarFocus
+
+    var body: some ToolbarContent {
+        #if os(macOS)
+        ToolbarItem(placement: focus.placement()) {
+            TimeToolbarMenu(controller: controller, isSettingTimer: $isSettingTimer, style: .split)
+        }
+        #else
+        if focus == .none {
+            // Two items in one glass capsule, like the Mac's split button (#189).
+            ToolbarItem {
+                TimeStartStopButton(controller: controller)
+            }
+            ToolbarItem {
+                TimeToolbarMenu(controller: controller, isSettingTimer: $isSettingTimer, style: .options)
+            }
+        } else {
+            ToolbarItem(placement: focus.placement()) {
+                TimeToolbarMenu(controller: controller, isSettingTimer: $isSettingTimer, style: .compact)
+            }
+        }
+        #endif
+    }
+}
+
 /// The Time controls in the presenter's toolbar (TIME-02 to TIME-04; product-owner decision
 /// 2026-11-25, #189): a click or tap starts or stops the time, a menu resets it and sets or
 /// turns off the timer. The clock above the slides shows whether the timer is on. The
