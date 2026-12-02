@@ -3,8 +3,8 @@ import SlidePilotRemoteProtocol
 import SwiftUI
 
 /// The controlled presentation (REM-07): the slots of the presenter's layout (LAY-01 to
-/// LAY-04) filled with the host's slides and notes, and the toolbar with the curtain and the
-/// layout (`RemoteToolbar`).
+/// LAY-04) filled with the host's slides and notes, the host's time above them (TIME-09), and
+/// the toolbar with the time, the curtain and the layout (`RemoteToolbar`).
 ///
 /// Custom UI (ADR 0010): the slide images are the slide surface and the dot that follows a
 /// remote pointer is the pointer overlay; everything else is standard or the presenter's.
@@ -25,6 +25,8 @@ struct RemoteSlidesView: View {
     /// The size of each slot's content, to request the slide images at the size of the
     /// largest slide slot.
     @State private var slotSizes: [PresenterSlot: CGSize] = [:]
+    /// The Set Timer sheet of the host's time (TIME-09).
+    @State private var isSettingTimer = false
 
     var body: some View {
         SlotArrangementView(layout: layout, padding: settings.layoutPadding.points) { kind in
@@ -32,6 +34,8 @@ struct RemoteSlidesView: View {
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { slotSizes[kind] = $0 }
                 .presenterSlotTitle(title(of: kind))
         }
+        // The host's time above the slots, like the presenter's (TIME-09).
+        .timeDisplay(control)
         .onChange(of: imageAreaSize, initial: true) { _, size in
             guard size.width > 0, size.height > 0 else { return }
             control.setSlideAreaSize(size, scale: displayScale)
@@ -56,9 +60,16 @@ struct RemoteSlidesView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar {
-            RemoteToolbar(layout: layout, curtain: curtainBinding, focus: toolbarFocus)
+            RemoteToolbar(control: control, layout: layout, curtain: curtainBinding, focus: toolbarFocus, isSettingTimer: $isSettingTimer)
         }
+        // Set Timer and the Moderator menu's S, R and T, like in the presenter (TIME-02, TIME-03);
+        // off while reconnecting, like the slide commands.
+        .timeControls(control, isSettingTimer: $isSettingTimer, isBlocked: control.connection != .connected)
         .disabled(control.connection != .connected)
+        .onChange(of: control.connection) { _, connection in
+            // A lost connection would leave the open sheet disabled.
+            if connection != .connected { isSettingTimer = false }
+        }
         .onChange(of: curtain, initial: true) { _, newCurtain in
             curtainState.shown = Curtain(newCurtain)
         }

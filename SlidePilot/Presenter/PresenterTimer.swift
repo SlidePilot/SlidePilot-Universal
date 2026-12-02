@@ -1,7 +1,8 @@
 import SlidePilotCore
 import SwiftUI
 
-/// The timer of the focused presenter window, for the Moderator menu (TIME-02 to TIME-04).
+/// The timer of the focused presenter window, for the break, curtain and pointer commands.
+/// The Moderator menu's time commands use `FocusedTimeControls`.
 struct FocusedPresenterTimer {
     let session: PresentationSession
     /// `nil` in the Mac presentation window: the Set Timer sheet belongs to the presenter.
@@ -15,7 +16,7 @@ extension FocusedValues {
 extension View {
     /// The clock and the stopwatch/timer above the slides.
     func presenterTimeDisplay(_ session: PresentationSession) -> some View {
-        modifier(PresenterTimeDisplayModifier(session: session))
+        timeDisplay(session)
     }
 
     /// The Set Timer sheet and the menu commands. The toolbar's Time button opens the same
@@ -26,57 +27,56 @@ extension View {
     }
 }
 
-private struct PresenterTimeDisplayModifier: ViewModifier {
-    let session: PresentationSession
-    // TIME-06: global, set in the Layout settings (LAY-04). Optional, so snapshots and
-    // previews without settings use the default.
-    @Environment(AppSettings.self) private var settings: AppSettings?
-    @Environment(\.isCompactHeight) private var isCompactHeight
-    @Environment(\.presenterMakesRoomForDrawing) private var makesRoomForDrawing
-
-    private var size: TimeDisplaySize { settings?.timeDisplaySize ?? .default }
-
-    func body(content: Content) -> some View {
-        content
-            .safeAreaInset(edge: .top, spacing: 0) {
-                // Drawing on iPhone and iPad gives the slide the room of the clock (#152).
-                if size != .hidden, !makesRoomForDrawing {
-                    TimeDisplay(timer: session.timer, size: size, warnings: settings?.timerWarnings ?? .default)
-                        // Aligned with the slides' 30 pt padding; the old app's top margin,
-                        // the small one in compact height like the smaller display there.
-                        .padding(.horizontal, 30)
-                        .padding(.top, size == .small || isCompactHeight ? 5 : 20)
-                }
-            }
-    }
-}
-
 private struct PresenterTimerModifier: ViewModifier {
     let session: PresentationSession
     @Binding var isSettingTimer: Bool
 
     func body(content: Content) -> some View {
+        let isBlocked = isSettingTimer || session.isChoosingBreakDuration
         content
-            .sheet(isPresented: $isSettingTimer) {
-                SetTimerSheet(duration: session.timer.timerDuration) { seconds in
-                    session.timer.setTimer(seconds: seconds)
-                }
-            }
-            // While the sheet is open, the plain-letter shortcuts must not fire from its
-            // text fields: the timer commands are off, and `isEditingText` turns off the
-            // other plain-letter shortcuts (layout, navigator, draw).
-            .focusedSceneValue(\.presenterTimer, isSettingTimer || session.isChoosingBreakDuration ? nil : FocusedPresenterTimer(
+            .timeControls(session, isSettingTimer: $isSettingTimer, isBlocked: session.isChoosingBreakDuration)
+            .focusedSceneValue(\.presenterTimer, isBlocked ? nil : FocusedPresenterTimer(
                 session: session,
                 showSetTimer: { isSettingTimer = true }
             ))
-            .focusedSceneValue(\.isEditingText, isSettingTimer || session.isChoosingBreakDuration ? true : nil)
             .presenterBreak(session)
+    }
+}
+
+/// The Time item of the presenter's and the remote's toolbar (#189, TIME-09): the Mac's split
+/// button, the iPad's two items in one glass capsule, or the compact Time menu.
+struct TimeToolbarItems: ToolbarContent {
+    let controller: any TimeControlling
+    @Binding var isSettingTimer: Bool
+    let focus: PresenterToolbarFocus
+
+    var body: some ToolbarContent {
+        #if os(macOS)
+        ToolbarItem(placement: focus.placement()) {
+            TimeToolbarMenu(controller: controller, isSettingTimer: $isSettingTimer, style: .split)
+        }
+        #else
+        if focus == .none {
+            // Two items in one glass capsule, like the Mac's split button (#189).
+            ToolbarItem {
+                TimeStartStopButton(controller: controller)
+            }
+            ToolbarItem {
+                TimeToolbarMenu(controller: controller, isSettingTimer: $isSettingTimer, style: .options)
+            }
+        } else {
+            ToolbarItem(placement: focus.placement()) {
+                TimeToolbarMenu(controller: controller, isSettingTimer: $isSettingTimer, style: .compact)
+            }
+        }
+        #endif
     }
 }
 
 /// The Time controls in the presenter's toolbar (TIME-02 to TIME-04; product-owner decision
 /// 2026-11-25, #189): a click or tap starts or stops the time, a menu resets it and sets or
-/// turns off the timer. The clock above the slides shows whether the timer is on.
+/// turns off the timer. The clock above the slides shows whether the timer is on. The
+/// remote shows the same (TIME-09), without the break.
 ///
 /// - Mac: one split button, Start/Stop on the left, the menu behind the chevron.
 /// - iPad: the same as two buttons, `TimeStartStopButton` and this menu with the chevron, since
@@ -93,7 +93,7 @@ struct TimeToolbarMenu: View {
         case compact
     }
 
-    let session: PresentationSession
+    let controller: any TimeControlling
     @Binding var isSettingTimer: Bool
     let style: Style
     /// The length of the next break (CUR-04), read here for the menu's identity.
@@ -102,12 +102,13 @@ struct TimeToolbarMenu: View {
     @Environment(AppSettings.self) private var settings: AppSettings?
 
     var body: some View {
-        let isRunning = session.timer.isRunning
+        let timer = controller.presentationTimer
+        let isRunning = timer?.isRunning ?? false
         // Read here, not in the menu's content: the system builds the content outside the
         // body's observation, so a timer set later left Turn Off Timer disabled (iOS).
-        let hasTimer = session.timer.mode == .timer
+        let hasTimer = timer?.mode == .timer
         let warnings = settings?.timerWarnings ?? .default
-        let hasBreak = session.breakCountdown != nil
+        let hasBreak = controller.breakSession?.breakCountdown != nil
         Group {
             switch style {
             case .split:
@@ -116,7 +117,7 @@ struct TimeToolbarMenu: View {
                 } label: {
                     TimeStartStopButton.label(isRunning: isRunning)
                 } primaryAction: {
-                    session.timer.toggle()
+                    controller.toggleTime()
                 }
                 .help(TimeStartStopButton.help(isRunning: isRunning))
             case .options:
@@ -144,14 +145,14 @@ struct TimeToolbarMenu: View {
     @ViewBuilder private func items(isRunning: Bool, hasTimer: Bool, hasBreak: Bool) -> some View {
         if style == .compact {
             Button {
-                session.timer.toggle()
+                controller.toggleTime()
             } label: {
                 TimeStartStopButton.label(isRunning: isRunning)
             }
             Divider()
         }
         Button("Reset Time", systemImage: "arrow.counterclockwise") {
-            session.timer.reset()
+            controller.resetTime()
         }
         Divider()
         // Also changes a running timer without switching it off (TIME-04).
@@ -159,25 +160,27 @@ struct TimeToolbarMenu: View {
             isSettingTimer = true
         }
         Button("Turn Off Timer", systemImage: "stopwatch") {
-            session.timer.turnOffTimer()
+            controller.turnOffTimer()
         }
         .disabled(!hasTimer)
-        if let settings {
+        if controller.offersTimerWarnings, let settings {
             TimerWarningPickers(settings: settings)
         }
-        Divider()
-        BreakMenu(session: session, hasBreak: hasBreak, allowsCustom: true, showsSymbols: true)
+        if let session = controller.breakSession {
+            Divider()
+            BreakMenu(session: session, hasBreak: hasBreak, allowsCustom: true, showsSymbols: true)
+        }
     }
 }
 
 /// Starts or stops the time (TIME-02), left of `TimeToolbarMenu` on the iPad.
 struct TimeStartStopButton: View {
-    let session: PresentationSession
+    let controller: any TimeControlling
 
     var body: some View {
-        let isRunning = session.timer.isRunning
+        let isRunning = controller.presentationTimer?.isRunning ?? false
         Button {
-            session.timer.toggle()
+            controller.toggleTime()
         } label: {
             Self.label(isRunning: isRunning)
         }
@@ -198,12 +201,12 @@ struct TimeStartStopButton: View {
 
 /// Back to the stopwatch (TIME-04, changed), in the Moderator menu.
 struct TurnOffTimerButton: View {
-    let session: PresentationSession
+    let controller: any TimeControlling
 
     var body: some View {
         Button("Turn Off Timer") {
-            session.timer.turnOffTimer()
+            controller.turnOffTimer()
         }
-        .disabled(session.timer.mode != .timer)
+        .disabled(controller.presentationTimer?.mode != .timer)
     }
 }

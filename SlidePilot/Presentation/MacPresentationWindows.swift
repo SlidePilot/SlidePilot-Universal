@@ -347,6 +347,7 @@ struct PresentationWindowContent: View {
                 // Start/Stop and Reset also work after a click into the presentation; Set Timer… needs
                 // the presenter, which shows its sheet (TIME-03).
                 .focusedSceneValue(\.presenterTimer, FocusedPresenterTimer(session: session, showSetTimer: nil))
+                .focusedSceneValue(\.timeControls, FocusedTimeControls(controller: session, showSetTimer: nil))
         } else {
             // Fallback if the document went away first: close this window. The window
             // itself, not by value, since the scene's value is non-optional.

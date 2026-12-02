@@ -23,17 +23,17 @@ struct ModeratorCommands: Commands {
 /// The timer warnings (TIME-08) are app-wide, so they work without a document too.
 private struct TimerMenuItems: View {
     let settings: AppSettings
-    @FocusedValue(\.presenterTimer) private var timer
+    @FocusedValue(\.timeControls) private var time
 
     var body: some View {
         Button("Set Timer…") {
-            timer?.showSetTimer?()
+            time?.showSetTimer?()
         }
         .plainKeyShortcut("t")
-        .disabled(timer?.showSetTimer == nil)
+        .disabled(time?.showSetTimer == nil)
 
-        if let timer {
-            TurnOffTimerButton(session: timer.session)
+        if let time {
+            TurnOffTimerButton(controller: time.controller)
         } else {
             Button("Turn Off Timer") {}
                 .disabled(true)
@@ -41,15 +41,15 @@ private struct TimerMenuItems: View {
         TimerWarningPickers(settings: settings, showsSymbols: false)
 
         Button("Start/Stop Time") {
-            timer?.session.timer.toggle()
+            time?.controller.toggleTime()
         }
         .plainKeyShortcut("s")
-        .disabled(timer == nil)
+        .disabled(time == nil)
 
         Button("Reset Time") {
-            timer?.session.timer.reset()
+            time?.controller.resetTime()
         }
         .plainKeyShortcut("r")
-        .disabled(timer == nil)
+        .disabled(time == nil)
     }
 }
