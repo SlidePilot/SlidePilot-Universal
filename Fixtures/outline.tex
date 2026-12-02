@@ -1,0 +1,71 @@
+% Sections and subsections, which Beamer writes as the PDF outline (bookmarks), with
+% build steps, so slide numbers and page numbers differ. Page numbers are in README.md.
+\documentclass{beamer}
+\input{common/preamble}
+\title{Outline}
+\hypersetup{pdftitle={Outline}}
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\section{Introduction}
+
+\begin{frame}{Motivation}
+  Why this deck has an outline.
+\end{frame}
+
+\begin{frame}{Contents}
+  \tableofcontents
+\end{frame}
+
+\section{Method}
+\subsection{Setup}
+
+\begin{frame}{Setup}
+  \begin{itemize}
+    \item<1-> First step
+    \item<2-> Second step
+    \item<3-> Third step
+  \end{itemize}
+\end{frame}
+
+\subsection{Measurement}
+
+\begin{frame}{Measurement}
+  The section entry points here.
+\end{frame}
+
+\begin{frame}{Calibration}
+  Still part of Measurement.
+\end{frame}
+
+\section{Results}
+
+\begin{frame}{Results}
+  Before the pause.
+  \pause
+  After the pause.
+\end{frame}
+
+\subsection{Discussion}
+
+\begin{frame}{Discussion}
+  A subsection of Results.
+\end{frame}
+
+\section{Conclusion}
+
+\begin{frame}{Summary}
+  The last section before the appendix.
+\end{frame}
+
+\appendix
+\section{Backup}
+
+\begin{frame}{Backup slide}
+  A slide in the appendix.
+\end{frame}
+
+\end{document}

@@ -35,6 +35,7 @@ The navigator is a sidebar with all slides. Open it with **O**, the **Show Navig
 - Click or tap a slide to show it.
 - To jump to a slide by number, type the number and press Return. On iPad and iPhone, type it into the page field above the slides. The number is the [slide number in the PDF](/features/beamer/#frames-and-build-steps) if the PDF has its own.
 - Switch between a list and a grid at the top of the navigator. The grid shows as many slides next to each other as fit, so you find a slide faster. SlidePilot remembers your choice.
+- If the PDF has an outline (Beamer writes your sections and subsections as one), a third button at the top shows it as a table of contents. Click or tap an entry to jump to its slide. The section you are in is highlighted and opens as you present; the number next to each entry is its slide number.
 - On the Mac and iPad, drag the edge of the sidebar to make it wider. In the grid, a wider sidebar shows more columns. On iPhone and in narrow iPad windows, the navigator opens as a sheet and closes when you choose a slide.
 
 ## Layout settings
