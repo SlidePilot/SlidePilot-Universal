@@ -918,22 +918,6 @@
         }
       }
     },
-    "Combine Notes of Build Steps…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Notizen zusammenführen …"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Réunir les notes…"
-          }
-        }
-      }
-    },
     "Combine the Notes of These Build Steps?" : {
       "localizations" : {
         "de" : {

@@ -126,7 +126,7 @@ final class NotesModel {
         companion.setNotes(notes.notes)
     }
 
-    func askToCombine(page: Int) {
+    private func askToCombine(page: Int) {
         guard canCombine(page: page) else { return }
         notesToCombine = frameNotes.distinctNotes(at: page)
         confirmsCombining = page

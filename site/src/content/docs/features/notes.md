@@ -22,10 +22,10 @@ Notes are **saved automatically** with the PDF inside SlidePilot. There is nothi
 
 All [build steps](/features/beamer/#frames-and-build-steps) of a slide share one note: type it on any step, and it is there on all of them.
 
-- If the steps already have different notes, they stay as they are. **Layout ▸ Combine Notes of Build Steps…** joins them into one note.
 - To write a note for each step, turn off **Layout ▸ Share Notes Between Build Steps** on that slide. Each step then starts with a copy of the note.
+- If the steps already have different notes, for example from an older version or an imported file, they stay as they are. Turning on **Share Notes Between Build Steps** combines them into one note, after asking.
 
-On the Mac both are also in the **View** menu. If you turn off **Group Build Steps**, every PDF page has its own note.
+On the Mac the item is also in the **View** menu. If you turn off **Group Build Steps**, every PDF page has its own note.
 
 ## Split notes from Beamer
 

@@ -2,15 +2,13 @@ import SwiftUI
 
 /// Whether the build steps of the current frame share one note (NOTES-14): in the View menu
 /// and the toolbar's Layout menu, below Notes Mode. Off where no text notes are shown, so
-/// the effect is always visible.
+/// the effect is always visible. Turning it on asks before different notes are combined.
 struct FrameNotesMenuItems: View {
     let session: PresentationSession?
 
     var body: some View {
         Toggle("Share Notes Between Build Steps", isOn: isShared)
             .disabled(notes?.canShare(page: page) != true)
-        Button("Combine Notes of Build Steps…") { notes?.askToCombine(page: page) }
-            .disabled(notes?.canCombine(page: page) != true)
     }
 
     private var page: Int { session?.currentPage ?? 0 }
