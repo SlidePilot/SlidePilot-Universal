@@ -40,7 +40,7 @@ The single-letter shortcuts and Space, ↩, Home and End work while you are not 
 | A | Show or hide the current slide |
 | P | Show or hide the next slide |
 | N | Show or hide the notes |
-| ⌥⌘0 … ⌥⌘4 | Notes: Text Notes, Right, Left, Bottom or Top Half of the PDF |
+| ⌥⌘0 … ⌥⌘4 | Notes: Text Notes, Right, Left, Bottom or Top Half |
 | ⇧⌘O | Import ▸ Notes… |
 | ⇧⌘E | Export ▸ Notes… |
 | ⌘↩ or Esc | Finish editing the notes |

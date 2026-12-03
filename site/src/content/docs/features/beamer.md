@@ -37,7 +37,7 @@ Beamer can put notes next to each slide:
 \end{document}
 ```
 
-Open the PDF and choose **Notes ▸ Right Half of the PDF** (see [Notes](/features/notes/#split-notes-from-beamer)), or let the PDF choose it: add one of the keywords `SP-Right`, `SP-Left`, `SP-Top` or `SP-Bottom` (exactly like this) to the PDF, and SlidePilot opens it in Split mode at that position:
+Open the PDF and choose **Notes ▸ Right Half** (see [Notes](/features/notes/#split-notes-from-beamer)), or let the PDF choose it: add one of the keywords `SP-Right`, `SP-Left`, `SP-Top` or `SP-Bottom` (exactly like this) to the PDF, and SlidePilot opens it in Split mode at that position:
 
 ```latex
 \hypersetup{pdfkeywords={SP-Right}}

@@ -5,7 +5,7 @@ title: Notes
 Show or hide the notes with **N** or the toolbar's **Layout** menu. Choose what the notes show in **Notes** (Mac: **View ▸ Notes**; iPad and iPhone: the **Notes** menu in the toolbar):
 
 - **Text Notes**: notes you type, one page of notes per slide. Works with any PDF.
-- **Right, Left, Bottom or Top Half of the PDF**: the notes are part of the PDF pages, as Beamer creates them with `show notes on second screen`. You see the notes half; the audience sees the slide half.
+- **Right, Left, Bottom or Top Half**: the notes are part of the PDF pages, as Beamer creates them with `show notes on second screen`. You see the notes half; the audience sees the slide half.
 
 ## Text notes
 
@@ -34,10 +34,10 @@ With `\setbeameroption{show notes on second screen=right}`, every PDF page holds
 | Notes | Shortcut |
 |---|---|
 | Text Notes (no split) | ⌥⌘0 |
-| Right Half of the PDF | ⌥⌘1 |
-| Left Half of the PDF | ⌥⌘2 |
-| Bottom Half of the PDF | ⌥⌘3 |
-| Top Half of the PDF | ⌥⌘4 |
+| Right Half | ⌥⌘1 |
+| Left Half | ⌥⌘2 |
+| Bottom Half | ⌥⌘3 |
+| Top Half | ⌥⌘4 |
 
 The audience, the next-slide preview, the navigator and remote devices then show only the slide half. The PDF can choose the position itself; see [Beamer and LaTeX](/features/beamer/#notes-on-the-second-screen).
 

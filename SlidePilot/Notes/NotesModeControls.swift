@@ -82,10 +82,10 @@ extension NotesSource {
     var title: LocalizedStringKey {
         switch self {
         case .text: "Text Notes"
-        case .right: "Right Half of the PDF"
-        case .left: "Left Half of the PDF"
-        case .bottom: "Bottom Half of the PDF"
-        case .top: "Top Half of the PDF"
+        case .right: "Right Half"
+        case .left: "Left Half"
+        case .bottom: "Bottom Half"
+        case .top: "Top Half"
         }
     }
 

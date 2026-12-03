@@ -6620,70 +6620,6 @@
         }
       }
     },
-    "Right Half of the PDF" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rechte Hälfte des PDFs"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Moitié droite du PDF"
-          }
-        }
-      }
-    },
-    "Left Half of the PDF" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Linke Hälfte des PDFs"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Moitié gauche du PDF"
-          }
-        }
-      }
-    },
-    "Bottom Half of the PDF" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Untere Hälfte des PDFs"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Moitié inférieure du PDF"
-          }
-        }
-      }
-    },
-    "Top Half of the PDF" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Obere Hälfte des PDFs"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Moitié supérieure du PDF"
-          }
-        }
-      }
-    },
     "Pointer.Custom" : {
       "comment" : "Pointer appearance whose pointer is edited in Settings ▸ Pointer.",
       "localizations" : {
@@ -6975,6 +6911,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Indisponible"
+          }
+        }
+      }
+    },
+    "Right Half" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechte Hälfte"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moitié droite"
+          }
+        }
+      }
+    },
+    "Left Half" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linke Hälfte"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moitié gauche"
+          }
+        }
+      }
+    },
+    "Bottom Half" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untere Hälfte"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moitié inférieure"
+          }
+        }
+      }
+    },
+    "Top Half" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obere Hälfte"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moitié supérieure"
           }
         }
       }

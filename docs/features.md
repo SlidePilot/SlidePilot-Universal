@@ -86,7 +86,7 @@ The features of SlidePilot on Mac, iPad and iPhone. Every feature has a stable I
 
 | ID | Feature | Status |
 |---|---|---|
-| NOTES-01 | Two notes modes: **Text** (rich-text notes per page) and **Split** (the notes are half of each PDF page, Beamer "show notes on second screen"). One choice named **Notes**: Text Notes or the right, left, bottom or top half of the PDF (**⌥⌘0…4**), in View ▸ Notes and, on iPad and iPhone, the toolbar's Notes menu (hidden in draw mode). Mode and split position are coupled while the notes slot is shown (`NotesDisplay`, `NotesSource`, Core). Importing notes switches to Text | done |
+| NOTES-01 | Two notes modes: **Text** (rich-text notes per page) and **Split** (the notes are half of each PDF page, Beamer "show notes on second screen"). One choice named **Notes**: Text Notes or the Right, Left, Bottom or Top Half of each PDF page (**⌥⌘0…4**), in View ▸ Notes and, on iPad and iPhone, the toolbar's Notes menu (hidden in draw mode). Mode and split position are coupled while the notes slot is shown (`NotesDisplay`, `NotesSource`, Core). Importing notes switches to Text | done |
 | NOTES-02 | Split notes: the right, left, bottom or top half of each page (**⌥⌘1…4**; ⌥⌘0 is Text Notes). The audience sees one half (current and next slide, presentation, thumbnails, drawings, remote images), the notes slot shows the other with its links and video posters. Page rotation is respected. Choosing a half switches to Split, also with the notes hidden; Text Notes clears the position; a notes slot shown in Split mode without a position shows the right half. Halves: `PageRegion.audience` / `.notes` (Rendering) | done |
 | NOTES-03 | PDF keywords `SP-Right`, `SP-Left`, `SP-Top`, `SP-Bottom` (exact, case-sensitive, also inside a comma-separated list) set Split mode and the position on open, until the user changes them for that document (SET-02) | done |
 | NOTES-04 | Text notes editor: rich text with bold, italic, underline, alignment, lists and spacing (no images), in system text and background colors; text colors are not kept. `NSTextView` / `UITextView` in one wrapper, because `TextEditor` has no lists, paragraph spacing or RTF-compatible fonts. Done button, **⌘↩** or **Esc** (unless an input method is composing) finish editing; undo is cleared on page change. While editing, slide keys, plain-letter shortcuts and the iPad swipe are off. An empty page shows the placeholder "Add notes for this slide"; a document without any notes also points to Import Notes…. Mac: Format menu. iPad: B/I/U and the system formatting panel in the keyboard bar. In compact sizes the other toolbar items move to the overflow menu while editing, so Done stays in the bar | done |
@@ -204,7 +204,7 @@ ADR 0020. Applies to the App Store build on Mac, iPad and iPhone; the free Mac d
 | View | Next Match / Previous Match | ⌘G / ⇧⌘G; in the page field also ↓ / ↑ | LAY-06 |
 | View | Arrangement ▸ arrangements and a slide picker per visible slot | – | LAY-01, LAY-04 |
 | View | Show Current Slide / Preview Next Slide / Show Notes | A / P / N (plain) | LAY-02 |
-| View | Notes ▸ Text Notes / Right, Left, Bottom, Top Half of the PDF | ⌥⌘0 … ⌥⌘4 | NOTES-01, NOTES-02 |
+| View | Notes ▸ Text Notes / Right, Left, Bottom, Top Half | ⌥⌘0 … ⌥⌘4 | NOTES-01, NOTES-02 |
 | View | Share Notes Between Build Steps | – | NOTES-14 |
 | View | Group Build Steps | – | NAV-10 |
 | View | Enter Full Screen | ⌃⌘F | DOC-05 |
