@@ -219,6 +219,19 @@ public enum TimerStage: Sendable, Equatable, Comparable {
     case overtime
 }
 
+extension TimerStage {
+    /// How many strong taps signal the stage on iPhone (#299): more as the end comes closer,
+    /// so the stages can be told apart without looking. `0` for normal.
+    public var signalPulses: Int {
+        switch self {
+        case .normal: 0
+        case .firstWarning: 3
+        case .secondWarning: 5
+        case .overtime: 8
+        }
+    }
+}
+
 /// When the timer warns that its end comes closer (TIME-08): whole minutes of remaining
 /// time, `0` for off. App-wide settings, not per document.
 public struct TimerWarningThresholds: Sendable, Equatable {

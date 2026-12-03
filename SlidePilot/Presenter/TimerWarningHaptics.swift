@@ -5,8 +5,8 @@ import UIKit
 #endif
 
 extension View {
-    /// On iPhone, a haptic when the running timer reaches the first warning, the second
-    /// warning and the end of the time (TIME-08, #299), in the presenter and the remote. No
+    /// On iPhone, a burst of strong taps when the running timer reaches the first warning, the
+    /// second warning and the end of the time (TIME-08, #299), in the presenter and the remote. No
     /// sound, no own setting: the system turns it off with System Haptics. Independent of the
     /// time display, so it also works while the display is hidden or makes room for drawing.
     /// Nothing on iPad and Mac.
@@ -31,6 +31,8 @@ private struct TimerWarningHapticsWatcher: View {
     let warnings: TimerWarningThresholds
     /// Created with the first stage seen, which signals nothing.
     @State private var signal: TimerWarningSignal?
+    /// Counts the pulses of a burst; each change is one strong tap.
+    @State private var pulse = 0
 
     var body: some View {
         Group {
@@ -42,10 +44,19 @@ private struct TimerWarningHapticsWatcher: View {
                 observer(stage: timer.stage(at: .now, thresholds: warnings))
             }
         }
-        // The count changes with every signal, also for the same stage after a reset.
-        .sensoryFeedback(trigger: signal?.signalCount ?? 0) { _, _ in
-            signal?.lastSignal?.feedback
+        // A single tap is easy to miss while talking, so each signal is a burst of strong
+        // taps, longer as the end comes closer (#299). The count changes with every signal,
+        // also for the same stage after a reset; a newer signal cancels a running burst.
+        .task(id: signal?.signalCount ?? 0) {
+            guard let stage = signal?.lastSignal, signal?.signalCount ?? 0 > 0 else { return }
+            for index in 0..<stage.signalPulses {
+                if index > 0 {
+                    do { try await Task.sleep(for: .milliseconds(90)) } catch { return }
+                }
+                pulse += 1
+            }
         }
+        .sensoryFeedback(.impact(weight: .heavy, intensity: 1), trigger: pulse)
         .accessibilityHidden(true)
     }
 
@@ -60,18 +71,6 @@ private struct TimerWarningHapticsWatcher: View {
             signal = TimerWarningSignal(stage: stage)
         } else {
             signal?.update(stage: stage, isRunning: timer.isRunning)
-        }
-    }
-}
-
-private extension TimerStage {
-    /// Stronger as the end comes closer.
-    var feedback: SensoryFeedback? {
-        switch self {
-        case .normal: nil
-        case .firstWarning: .impact(weight: .medium)
-        case .secondWarning: .warning
-        case .overtime: .error
         }
     }
 }

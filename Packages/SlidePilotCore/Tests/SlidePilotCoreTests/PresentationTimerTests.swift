@@ -488,3 +488,13 @@ struct TimerWarningSignalTests {
         #expect(quiet.update(stage: stopwatch.stage(at: start.addingTimeInterval(10_000), thresholds: thresholds), isRunning: true) == nil)
     }
 }
+
+extension TimerWarningSignalTests {
+    // The burst grows as the end comes closer, so the stages differ without looking.
+    @Test func burstsGrowTowardsTheEnd() {
+        #expect(TimerStage.normal.signalPulses == 0)
+        #expect(TimerStage.firstWarning.signalPulses > 1)
+        #expect(TimerStage.firstWarning.signalPulses < TimerStage.secondWarning.signalPulses)
+        #expect(TimerStage.secondWarning.signalPulses < TimerStage.overtime.signalPulses)
+    }
+}
