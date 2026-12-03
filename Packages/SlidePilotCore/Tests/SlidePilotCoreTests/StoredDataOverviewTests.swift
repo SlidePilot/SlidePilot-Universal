@@ -163,7 +163,7 @@ struct StoredDataOverviewTests {
         drawings.keepsDrawings = true
         drawings.onPagesChange = { companion.setDrawings(CompanionDrawings(pages: $0)) }
         companion.onStoredDataDeleted = { [weak drawings] in drawings?.deleteAll() }
-        drawings.startDrawing(onPage: 1)
+        drawings.startDrawing()
         drawings.beginLiveStroke(onPage: 1, at: [RelativePoint(x: 0.1, y: 0.2), RelativePoint(x: 0.3, y: 0.4)])
         drawings.commitLiveStroke()
         await companion.flush()

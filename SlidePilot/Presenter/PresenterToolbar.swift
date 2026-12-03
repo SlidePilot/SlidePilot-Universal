@@ -54,6 +54,13 @@ struct PresenterToolbar: ToolbarContent {
         ToolbarItem(placement: focus.placement()) {
             CurtainToolbarMenu(state: Bindable(session).curtainState)
         }
+        #if os(iOS)
+        // In draw mode Draw and its tools form a group of their own; Draw goes back next to
+        // Curtain when drawing ends (DRAW-03).
+        if session.drawing.isActive && focus.isInBar() {
+            ToolbarSpacer(.fixed)
+        }
+        #endif
         // The drawing tools are the focused task's own items while drawing; while the notes
         // are edited in a compact bar, Draw makes room for Done (#152).
         DrawingToolbar(

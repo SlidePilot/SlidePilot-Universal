@@ -1,3 +1,4 @@
+import Foundation
 import SlidePilotCore
 import Testing
 
@@ -12,13 +13,48 @@ struct PageDrawingTests {
         #expect(drawing.background == .white)
     }
 
-    // DRAW-04: switching the background clears the strokes.
-    @Test func settingTheBackgroundClearsStrokes() {
+    // DRAW-04 (#297): each canvas keeps its own strokes.
+    @Test func switchingTheCanvasKeepsItsStrokes() {
+        let other = DrawingStroke(color: .orange, points: [RelativePoint(x: 0.5, y: 0.5)])
         var drawing = PageDrawing(strokes: [stroke])
         drawing.setBackground(.white)
         #expect(drawing.strokes.isEmpty)
+        #expect(drawing.hiddenStrokes == [stroke])
         #expect(drawing.background == .white)
         #expect(!drawing.isEmpty)
+
+        drawing.strokes = [other]
+        drawing.setBackground(.transparent)
+        #expect(drawing == PageDrawing(strokes: [stroke], background: .transparent, hiddenStrokes: [other]))
+        #expect(drawing.strokes(on: .white) == [other])
+        #expect(drawing.strokes(on: .transparent) == [stroke])
+
+        // Showing the visible canvas again changes nothing.
+        drawing.setBackground(.transparent)
+        #expect(drawing.strokes == [stroke])
+    }
+
+    // DRAW-04 (#297): Clear removes only the visible strokes.
+    @Test func clearKeepsTheHiddenStrokes() {
+        var drawing = PageDrawing(strokes: [stroke], background: .white, hiddenStrokes: [stroke])
+        drawing.clear()
+        #expect(drawing.strokes.isEmpty)
+        #expect(drawing.hiddenStrokes == [stroke])
+        drawing.setBackground(.transparent)
+        #expect(!drawing.isEmpty)
+        drawing.clear()
+        #expect(drawing.isEmpty)
+    }
+
+    // The remote host sends drawings as JSON; one from 2.0 has no hidden strokes.
+    @Test func decodesDrawingsWithoutHiddenStrokes() throws {
+        let json = #"{"strokes":[],"background":"white"}"#
+        let drawing = try JSONDecoder().decode(PageDrawing.self, from: Data(json.utf8))
+        #expect(drawing == PageDrawing(background: .white))
+        let encoded = try JSONEncoder().encode(drawing)
+        #expect(!String(decoding: encoded, as: UTF8.self).contains("hiddenStrokes"))
+        let withHidden = PageDrawing(strokes: [], background: .white, hiddenStrokes: [stroke])
+        #expect(try JSONDecoder().decode(PageDrawing.self, from: JSONEncoder().encode(withHidden)) == withHidden)
     }
 
     @Test func presetsAreTheOldToolbarColorsInOrder() {
@@ -87,24 +123,12 @@ struct DocumentDrawingsTests {
         let drawings = DocumentDrawings()
         #expect(!drawings.isDrawing)
         #expect(drawings.color == .black)
-        #expect(drawings.allowsPageSwitching)
     }
 
-    // NAV-04: without "Save drawings" the slide cannot change while drawing.
-    @Test func drawModeBlocksPageSwitchingUnlessDrawingsAreKept() {
-        let drawings = DocumentDrawings()
-        drawings.startDrawing(onPage: 0)
-        #expect(!drawings.allowsPageSwitching)
-        drawings.keepsDrawings = true
-        #expect(drawings.allowsPageSwitching)
-        drawings.stopDrawing(onPage: 0)
-        drawings.keepsDrawings = false
-        #expect(drawings.allowsPageSwitching)
-    }
 
     @Test func liveStrokeIsShownUntilCommitted() {
         let drawings = DocumentDrawings()
-        drawings.startDrawing(onPage: 2)
+        drawings.startDrawing()
         drawings.selectColor(.orange)
         drawings.beginLiveStroke(onPage: 2, at: [a])
         drawings.extendLiveStroke(with: [b])
@@ -124,14 +148,16 @@ struct DocumentDrawingsTests {
         #expect(drawings.pages.isEmpty)
     }
 
-    // DRAW-06 (off): leaving draw mode deletes the drawing, and entering starts clean.
-    @Test func withoutSavingLeavingDrawModeDeletesTheDrawing() {
+    // DRAW-06 (off), NAV-04 (#297): slides change while drawing; leaving draw mode deletes
+    // the drawings of every slide drawn on, including a white canvas.
+    @Test func withoutSavingLeavingDrawModeDeletesEveryDrawing() {
         let drawings = DocumentDrawings()
-        drawings.startDrawing(onPage: 1)
+        drawings.startDrawing()
         draw(drawings, onPage: 1)
-        #expect(!drawings.drawing(onPage: 1).isEmpty)
-        drawings.stopDrawing(onPage: 1)
-        #expect(drawings.drawing(onPage: 1).isEmpty)
+        draw(drawings, onPage: 2)
+        drawings.setBackground(.white, onPage: 3)
+        #expect(drawings.pages.count == 3)
+        drawings.stopDrawing()
         #expect(drawings.pages.isEmpty)
     }
 
@@ -139,32 +165,67 @@ struct DocumentDrawingsTests {
     @Test func keptDrawingsSurviveDrawMode() {
         let drawings = DocumentDrawings()
         drawings.keepsDrawings = true
-        drawings.startDrawing(onPage: 0)
+        drawings.startDrawing()
         draw(drawings, onPage: 0)
         draw(drawings, onPage: 3)
-        drawings.stopDrawing(onPage: 3)
-        drawings.startDrawing(onPage: 0)
+        drawings.stopDrawing()
+        drawings.startDrawing()
         #expect(drawings.drawing(onPage: 0).strokes.count == 1)
         #expect(drawings.drawing(onPage: 3).strokes.count == 1)
     }
 
-    // DRAW-04: clear and white canvas.
+    // DRAW-04 (#297): Clear removes the visible strokes; each canvas keeps its own.
     @Test func clearAndBackground() {
         let drawings = DocumentDrawings()
-        drawings.startDrawing(onPage: 0)
+        drawings.startDrawing()
         draw(drawings, onPage: 0)
+        let onSlide = drawings.drawing(onPage: 0).strokes
         #expect(drawings.setBackground(.white, onPage: 0))
-        #expect(drawings.drawing(onPage: 0) == PageDrawing(background: .white))
+        #expect(drawings.drawing(onPage: 0) == PageDrawing(background: .white, hiddenStrokes: onSlide))
         draw(drawings, onPage: 0)
         #expect(drawings.clear(page: 0))
-        #expect(drawings.drawing(onPage: 0) == PageDrawing(background: .white))
+        #expect(drawings.drawing(onPage: 0) == PageDrawing(background: .white, hiddenStrokes: onSlide))
         #expect(drawings.setBackground(.transparent, onPage: 0))
+        #expect(drawings.drawing(onPage: 0) == PageDrawing(strokes: onSlide))
+        #expect(drawings.clear(page: 0))
         #expect(drawings.pages.isEmpty)
+    }
+
+    // DRAW-04, DRAW-08 (#297): strokes survive switching the canvas in both directions, and
+    // undo and redo step through the switches.
+    @Test func strokesSurviveTheCanvasToggleWithUndo() {
+        let drawings = DocumentDrawings()
+        drawings.keepsDrawings = true
+        drawings.startDrawing()
+        draw(drawings, onPage: 0)
+        drawings.setBackground(.white, onPage: 0)
+        draw(drawings, onPage: 0)
+        draw(drawings, onPage: 0)
+        drawings.setBackground(.transparent, onPage: 0)
+        #expect(drawings.drawing(onPage: 0).strokes.count == 1)
+        #expect(drawings.drawing(onPage: 0).hiddenStrokes.count == 2)
+        drawings.setBackground(.white, onPage: 0)
+        #expect(drawings.drawing(onPage: 0).strokes.count == 2)
+
+        #expect(drawings.undo(onPage: 0))
+        #expect(drawings.drawing(onPage: 0).background == .transparent)
+        #expect(drawings.drawing(onPage: 0).strokes.count == 1)
+        #expect(drawings.undo(onPage: 0))
+        #expect(drawings.drawing(onPage: 0).background == .white)
+        #expect(drawings.drawing(onPage: 0).strokes.count == 2)
+        #expect(drawings.undo(onPage: 0))
+        #expect(drawings.drawing(onPage: 0).strokes.count == 1)
+        #expect(drawings.redo(onPage: 0))
+        #expect(drawings.redo(onPage: 0))
+        #expect(drawings.redo(onPage: 0))
+        #expect(drawings.drawing(onPage: 0).background == .white)
+        #expect(drawings.drawing(onPage: 0).strokes.count == 2)
+        #expect(drawings.drawing(onPage: 0).hiddenStrokes.count == 1)
     }
 
     @Test func noOpChangesRecordNoUndo() {
         let drawings = DocumentDrawings()
-        drawings.startDrawing(onPage: 0)
+        drawings.startDrawing()
         #expect(!drawings.clear(page: 0))
         #expect(!drawings.setBackground(.transparent, onPage: 0))
         #expect(!drawings.canUndo(onPage: 0))
@@ -174,7 +235,7 @@ struct DocumentDrawingsTests {
     @Test func undoAndRedoPerPage() {
         let drawings = DocumentDrawings()
         drawings.keepsDrawings = true
-        drawings.startDrawing(onPage: 0)
+        drawings.startDrawing()
         draw(drawings, onPage: 0)
         drawings.setBackground(.white, onPage: 0)
         draw(drawings, onPage: 1)
@@ -191,7 +252,9 @@ struct DocumentDrawingsTests {
 
         #expect(drawings.redo(onPage: 0))
         #expect(drawings.redo(onPage: 0))
-        #expect(drawings.drawing(onPage: 0) == PageDrawing(background: .white))
+        #expect(drawings.drawing(onPage: 0).background == .white)
+        #expect(drawings.drawing(onPage: 0).strokes.isEmpty)
+        #expect(drawings.drawing(onPage: 0).hiddenStrokes.count == 1)
         #expect(!drawings.canRedo(onPage: 0))
     }
 
@@ -201,7 +264,7 @@ struct DocumentDrawingsTests {
     @Test func undoStopsAtTheVisiblePagesOwnHistory() {
         let drawings = DocumentDrawings()
         drawings.keepsDrawings = true
-        drawings.startDrawing(onPage: 0)
+        drawings.startDrawing()
         draw(drawings, onPage: 0)
         draw(drawings, onPage: 1)
 
@@ -228,7 +291,7 @@ struct DocumentDrawingsTests {
     @Test func undoAndRedoNameTheChangeOfTheirPage() {
         let drawings = DocumentDrawings()
         drawings.keepsDrawings = true
-        drawings.startDrawing(onPage: 0)
+        drawings.startDrawing()
         #expect(drawings.undoChange(onPage: 0) == nil)
         #expect(drawings.redoChange(onPage: 0) == nil)
 
@@ -253,7 +316,7 @@ struct DocumentDrawingsTests {
 
     @Test func newChangeDropsRedo() {
         let drawings = DocumentDrawings()
-        drawings.startDrawing(onPage: 0)
+        drawings.startDrawing()
         draw(drawings, onPage: 0)
         drawings.undo(onPage: 0)
         #expect(drawings.canRedo(onPage: 0))
@@ -265,9 +328,9 @@ struct DocumentDrawingsTests {
     @Test func leavingDrawModeClearsUndo() {
         let drawings = DocumentDrawings()
         drawings.keepsDrawings = true
-        drawings.startDrawing(onPage: 0)
+        drawings.startDrawing()
         draw(drawings, onPage: 0)
-        drawings.stopDrawing(onPage: 0)
+        drawings.stopDrawing()
         #expect(!drawings.canUndo(onPage: 0))
         #expect(drawings.drawing(onPage: 0).strokes.count == 1)
     }
@@ -275,7 +338,7 @@ struct DocumentDrawingsTests {
     // PencilKit reports all strokes of the page when a stroke ends.
     @Test func replacingStrokesEndsTheLiveStrokeAndIsUndoable() {
         let drawings = DocumentDrawings()
-        drawings.startDrawing(onPage: 0)
+        drawings.startDrawing()
         drawings.beginLiveStroke(onPage: 0, at: [a])
         let reported = [DrawingStroke(color: .black, points: [a, b])]
         #expect(drawings.replaceStrokes(reported, onPage: 0))
@@ -304,7 +367,7 @@ struct DocumentDrawingsTests {
     @Test func shorterDeckKeepsDrawingsOfRemovedPages() {
         let drawings = DocumentDrawings()
         drawings.keepsDrawings = true
-        drawings.startDrawing(onPage: 0)
+        drawings.startDrawing()
         draw(drawings, onPage: 0)
         draw(drawings, onPage: 4)
         drawings.beginLiveStroke(onPage: 4, at: [a])
@@ -318,10 +381,10 @@ struct DocumentDrawingsTests {
     // the reload removed (the page is clamped, so ending draw mode clears another page).
     @Test func shorterDeckDropsRemovedPagesWithoutSaving() {
         let drawings = DocumentDrawings()
-        drawings.startDrawing(onPage: 4)
+        drawings.startDrawing()
         draw(drawings, onPage: 4)
         drawings.pageCountChanged(to: 3)
-        drawings.stopDrawing(onPage: 2)
+        drawings.stopDrawing()
         #expect(drawings.pages.isEmpty)
     }
 }

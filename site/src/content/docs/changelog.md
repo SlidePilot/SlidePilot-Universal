@@ -14,6 +14,7 @@ title: Changelog
 - **End Presentation** on the Mac with the same shortcut as Start Presentation (⌥⌘P); the toolbar button shows whether the presentation runs.
 - **Choose the display** of the presentation on the Mac, or swap it with the presenter; SlidePilot remembers the choice.
 - **The break screen says when the break ends**, for example "Ends 14:30".
+- **Drawing**: drawings are kept by default, slides change while you draw, and the white canvas keeps the strokes of the slide and its own.
 
 ## SlidePilot 2.0
 

@@ -656,22 +656,6 @@
         }
       }
     },
-    "Canvas Background" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hintergrund der Zeichenfläche"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fond du canevas"
-          }
-        }
-      }
-    },
     "Can’t Connect to “%@”" : {
       "localizations" : {
         "de" : {
@@ -867,34 +851,18 @@
         }
       }
     },
-    "Clear Canvas" : {
+    "Clear Drawing" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zeichenfläche leeren"
+            "value" : "Zeichnung löschen"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Effacer le canevas"
-          }
-        }
-      }
-    },
-    "Clear Drawings" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zeichnungen löschen"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Effacer les dessins"
+            "value" : "Effacer le dessin"
           }
         }
       }
@@ -3789,18 +3757,18 @@
         }
       }
     },
-    "Remove all strokes from the slide" : {
+    "Remove the visible strokes" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alle Striche von der Folie entfernen"
+            "value" : "Sichtbare Striche entfernen"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Supprimer tous les traits de la diapositive"
+            "value" : "Supprimer les traits visibles"
           }
         }
       }
