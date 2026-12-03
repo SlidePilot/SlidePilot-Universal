@@ -26,9 +26,16 @@ public enum Curtain: String, Sendable, Equatable, CaseIterable {
     }
 }
 
-/// The curtain with the color its button shows (CUR-01, changed 2026-11-25): one button
-/// shows and hides the curtain in the color shown last, black until white is chosen. Only
-/// choosing the other color changes it; hiding the curtain keeps it.
+/// What the curtain button holds the audience screen with (CUR-01, CUR-05): a black or a
+/// white curtain, or the frozen slide.
+public enum CurtainChoice: String, Sendable, Equatable, CaseIterable {
+    case black, white, freeze
+}
+
+/// The curtain with the choice its button shows (CUR-01, changed 2026-12-03): one button
+/// turns the audience screen's hold on and off, with the kind shown last, a black curtain
+/// until another is chosen. Only showing or choosing another kind changes it; turning it off
+/// keeps it.
 ///
 /// Also holds the break countdown (CUR-04) and the freeze (CUR-05): the audience sees a
 /// curtain, a break or a frozen slide, so showing one ends the others.
@@ -37,7 +44,7 @@ public struct CurtainState: Sendable, Equatable {
     public var shown: Curtain {
         didSet {
             if shown.isShown {
-                color = shown
+                choice = shown == .white ? .white : .black
                 breakCountdown = nil
                 isFrozen = false
             }
@@ -60,6 +67,7 @@ public struct CurtainState: Sendable, Equatable {
     public var isFrozen = false {
         didSet {
             if isFrozen {
+                choice = .freeze
                 shown = .none
                 breakCountdown = nil
             }
@@ -77,23 +85,43 @@ public struct CurtainState: Sendable, Equatable {
         isFrozen.toggle()
     }
 
-    /// The color the button shows next: `.black` or `.white`, never `.none`.
-    public private(set) var color: Curtain
+    /// What the curtain button shows next; a curtain or freeze shown last, else black.
+    public private(set) var choice: CurtainChoice
 
     public init(shown: Curtain = .none) {
         self.shown = shown
-        color = shown.isShown ? shown : .black
+        choice = shown == .white ? .white : .black
     }
 
-    /// What one press of the curtain button shows: the remembered color, or no curtain
-    /// while one is shown. The remote asks the host for it (REM-07).
-    public var toggled: Curtain {
-        shown.isShown ? .none : color
+    /// Whether a curtain or the freeze holds the audience screen: what the curtain button
+    /// turns off. A break is not: it has its own End Break.
+    public var isOn: Bool {
+        shown.isShown || isFrozen
     }
 
-    /// The curtain button: shows the remembered color or hides the curtain.
+    /// The curtain button: turns the curtain or the freeze off, or shows the chosen kind.
     public mutating func toggle() {
-        shown = toggled
+        if isOn {
+            shown = .none
+            isFrozen = false
+        } else {
+            show(choice)
+        }
+    }
+
+    /// Chooses what the curtain button shows (its menu): while a curtain or the freeze is on,
+    /// the new kind replaces it; otherwise it is shown next time.
+    public mutating func choose(_ newChoice: CurtainChoice) {
+        choice = newChoice
+        if isOn { show(newChoice) }
+    }
+
+    private mutating func show(_ choice: CurtainChoice) {
+        switch choice {
+        case .black: shown = .black
+        case .white: shown = .white
+        case .freeze: isFrozen = true
+        }
     }
 
     /// Ends the break (CUR-04); returns whether one was shown.
@@ -108,14 +136,5 @@ public struct CurtainState: Sendable, Equatable {
     public mutating func endFinishedBreak(at now: Date = Date()) -> Bool {
         guard breakCountdown?.isFinished(at: now) == true else { return false }
         return endBreak()
-    }
-
-    /// Chooses the curtain's color without showing or hiding it (the Mac's color menu):
-    /// a shown curtain changes to the new color, a hidden one shows it next time. `.none`
-    /// changes nothing.
-    public mutating func setColor(_ newColor: Curtain) {
-        guard newColor.isShown else { return }
-        color = newColor
-        if shown.isShown { shown = newColor }
     }
 }

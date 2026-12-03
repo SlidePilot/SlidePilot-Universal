@@ -30,13 +30,10 @@ extension View {
     }
 }
 
-/// The Curtain button in the presenter's and the remote's toolbar (CUR-01, REM-07):
-/// a click or tap shows the curtain in the color
-/// shown last, black until white is chosen, or hides it.
-///
-/// Its menu differs per platform (same decision): on iPad and iPhone it shows or hides
-/// black or white. On the Mac the split button's two halves split the jobs: the left one
-/// shows and hides, the menu only picks the color, with a checkmark on the current one.
+/// The Curtain button in the presenter's and the remote's toolbar (CUR-01, CUR-05, REM-07;
+/// changed 2026-12-03): a click or tap turns the curtain or the freeze on or off, its menu
+/// only chooses the kind, with a checkmark on the current one. Its symbol shows whether the
+/// curtain is closed; the status next to the title says which kind is on (CUR-02).
 ///
 /// `state` is the presenter's curtain, or for the remote one whose changes go to the host.
 struct CurtainToolbarMenu: View {
@@ -44,48 +41,46 @@ struct CurtainToolbarMenu: View {
 
     var body: some View {
         Menu {
-            #if os(macOS)
-            Picker("Curtain Color", selection: colorBinding) {
-                Label("Black Screen", systemImage: Curtain.black.curtainSymbol).tag(Curtain.black)
-                Label("White Screen", systemImage: Curtain.white.curtainSymbol).tag(Curtain.white)
+            Picker("Curtain", selection: choiceBinding) {
+                ForEach(CurtainChoice.allCases, id: \.self) { choice in
+                    Label(choice.title, systemImage: choice.symbol).tag(choice)
+                }
             }
             .pickerStyle(.inline)
             .labelsHidden()
-            #else
-            toggle(.black, title: "Black Screen")
-            toggle(.white, title: "White Screen")
-            #endif
-            // The third way to hold the audience screen (CUR-05); not a color, so its own
-            // section on the Mac too.
-            Section {
-                Toggle(isOn: $state.isFrozen) {
-                    Label("Freeze Screen", systemImage: HiddenScreenWarning.freezeSymbol)
-                }
-            }
         } label: {
-            Label("Curtain", systemImage: state.color.curtainSymbol)
+            Label("Curtain", systemImage: state.isOn ? "curtains.closed" : "curtains.open")
         } primaryAction: {
             state.toggle()
         }
         .help(state.helpText)
         // VoiceOver on iOS does not read the help text: the hint says what a tap does.
         .accessibilityHint(state.helpText)
-        // The symbol shows the color; the warning next to the title shows that it is on.
         .accessibilityValue(state.accessibilityValue)
     }
 
-    #if os(macOS)
-    private var colorBinding: Binding<Curtain> {
-        Binding { state.color } set: { state.setColor($0) }
+    private var choiceBinding: Binding<CurtainChoice> {
+        Binding { state.choice } set: { state.choose($0) }
     }
-    #else
-    /// Like `CurtainToggle` in the Presentation menu.
-    private func toggle(_ curtain: Curtain, title: LocalizedStringKey) -> some View {
-        Toggle(isOn: Binding { state.shown == curtain } set: { state.shown.set(curtain, shown: $0) }) {
-            Label(title, systemImage: curtain.curtainSymbol)
+}
+
+extension CurtainChoice {
+    /// The same titles as the Presentation menu's items (CUR-01, CUR-05).
+    var title: LocalizedStringKey {
+        switch self {
+        case .black: "Black Screen"
+        case .white: "White Screen"
+        case .freeze: "Freeze Screen"
         }
     }
-    #endif
+
+    var symbol: String {
+        switch self {
+        case .black: Curtain.black.curtainSymbol
+        case .white: Curtain.white.curtainSymbol
+        case .freeze: HiddenScreenWarning.freezeSymbol
+        }
+    }
 }
 
 /// Tells the presenter that the audience sees a curtain instead of the slide (CUR-02) or a
@@ -162,10 +157,11 @@ extension Curtain {
 
 extension CurtainState {
     var helpText: Text {
-        switch toggled {
-        case .none: Text("Show the slides again")
+        if isOn { return Text("Show the slides again") }
+        return switch choice {
         case .black: Text("Cover the presentation with a black screen")
         case .white: Text("Cover the presentation with a white screen")
+        case .freeze: Text("Freeze the audience screen at the current slide")
         }
     }
 

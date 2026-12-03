@@ -81,11 +81,11 @@ struct BreakCountdownTests {
 /// One thing covers the presentation at a time: a break or a curtain (CUR-04).
 @Suite
 struct BreakAndCurtainTests {
-    @Test func startingABreakHidesTheCurtainAndKeepsItsColor() {
+    @Test func startingABreakHidesTheCurtainAndKeepsTheChoice() {
         var state = CurtainState(shown: .white)
         state.breakCountdown = BreakCountdown(seconds: 60)
         #expect(state.shown == .none)
-        #expect(state.color == .white)
+        #expect(state.choice == .white)
         #expect(state.breakCountdown != nil)
     }
 
@@ -102,11 +102,11 @@ struct BreakAndCurtainTests {
         #expect(state.breakCountdown == nil)
     }
 
-    @Test func hidingTheCurtainOrChoosingItsColorKeepsTheBreak() {
+    @Test func hidingTheCurtainOrChoosingAKindKeepsTheBreak() {
         var state = CurtainState()
         state.breakCountdown = BreakCountdown(seconds: 60)
         state.shown = .none
-        state.setColor(.white)
+        state.choose(.white)
         #expect(state.breakCountdown != nil)
     }
 
@@ -146,7 +146,7 @@ struct BreakAndCurtainTests {
     }
 }
 
-// The break screen says when the break ends (CUR-04, "Back at 14:30").
+// The break screen says when the break ends (CUR-04, "Ends 14:30").
 @Suite
 struct BreakEndTimeTests {
     /// The start of a minute.

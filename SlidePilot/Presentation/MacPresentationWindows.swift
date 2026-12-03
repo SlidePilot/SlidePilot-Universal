@@ -339,7 +339,8 @@ final class MacPresentationWindows {
     }
 
     /// Opens the presentation window directly on the chosen screen, so it never shows up
-    /// on the presenter's screen first. `WindowPlacement` uses top-left coordinates
+    /// on the presenter's screen first. Sized like a new presenter window, so leaving full
+    /// screen gives a normal window (DOC-05). `WindowPlacement` uses top-left coordinates
     /// relative to the screen with the menu bar.
     func placement() -> WindowPlacement {
         let next = pendingScreens.isEmpty ? nil : pendingScreens.removeFirst()
@@ -347,7 +348,7 @@ final class MacPresentationWindows {
         guard let primary = screens.first,
               let target = screens.first(where: { $0.displayID == next }) ?? screens.first
         else { return WindowPlacement() }
-        let frame = target.visibleFrame
+        let frame = PresenterWindowSize.frame(centeredIn: target.visibleFrame)
         let position = CGPoint(x: frame.minX, y: primary.frame.maxY - frame.maxY)
         return WindowPlacement(position, size: frame.size)
     }
@@ -374,7 +375,7 @@ final class MacPresentationWindows {
                window.screen?.displayID != screen,
                let target = NSScreen.screens.first(where: { $0.displayID == screen })
             {
-                window.setFrame(target.visibleFrame, display: true)
+                window.setFrame(PresenterWindowSize.frame(centeredIn: target.visibleFrame), display: true)
             }
             if !window.styleMask.contains(.fullScreen) {
                 window.toggleFullScreen(nil)

@@ -120,8 +120,8 @@ struct RemoteSlidesView: View {
     private var curtain: RemoteCurtain { control.state.status?.curtain ?? .none }
 
     /// The presenter's Curtain button drives the host's curtain (CUR-01, REM-07; product-owner
-    /// decision 2026-11-25, #189). What is shown is what the host reported last, so a color
-    /// chosen on the host counts too; a color picked here while the curtain is hidden is
+    /// decision 2026-11-25, #189). What is shown is what the host reported last, so a curtain
+    /// chosen on the host counts too; a kind picked here while the curtain is off is
     /// remembered here until it is shown.
     private var curtainBinding: Binding<CurtainState> {
         Binding {
@@ -131,8 +131,8 @@ struct RemoteSlidesView: View {
             if RemoteCurtain(newState) != RemoteCurtain(curtainState) {
                 control.perform(.setCurtain(RemoteCurtain(newState)))
             }
-            if !curtainState.shown.isShown {
-                curtainState.setColor(newState.color)
+            if !curtainState.isOn {
+                curtainState.choose(newState.choice)
             }
         }
     }

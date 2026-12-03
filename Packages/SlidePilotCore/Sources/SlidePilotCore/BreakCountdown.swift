@@ -48,7 +48,7 @@ public struct BreakCountdown: Sendable, Equatable {
         start.addingTimeInterval(TimeInterval(duration))
     }
 
-    /// The end time the audience sees below the countdown ("Back at 14:30"), rounded up to a
+    /// The end time the audience sees below the countdown ("Ends 14:30"), rounded up to a
     /// whole minute: the time shows no seconds, and whoever is back by then has not missed
     /// anything. `nil` once 0:00 is reached, when there is nothing left to wait for.
     public func endTime(at now: Date) -> Date? {

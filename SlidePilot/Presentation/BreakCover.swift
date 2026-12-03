@@ -35,7 +35,7 @@ struct BreakCover: View {
     }
 }
 
-/// "Back at 14:30" below the countdown (CUR-04). Follows Add 1 Minute and is gone at 0:00.
+/// "Ends 14:30" below the countdown (CUR-04). Follows Add 1 Minute and is gone at 0:00.
 private struct BreakEndTime: View {
     let countdown: BreakCountdown
 
@@ -44,7 +44,7 @@ private struct BreakEndTime: View {
             // Ticks with the countdown, so the line goes at 0:00 with it.
             TimelineView(.periodic(from: countdown.start, by: 1)) { context in
                 if let end = countdown.endTime(at: context.date) {
-                    Text("Back at \(BreakCountdown.endText(end))", comment: "Break screen: when the break ends, e.g. “Back at 14:30”.")
+                    Text("Ends \(BreakCountdown.endText(end))", comment: "Break screen: when the break ends, e.g. “Ends 14:30”.")
                 }
             }
         }
