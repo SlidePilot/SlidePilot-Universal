@@ -79,10 +79,13 @@ private struct ExternalDisplayExplanation: View {
     @ScaledMetric(relativeTo: .body) private var idealWidth = 320
     /// The text's height, so the compact sheet fits it.
     @State private var height: CGFloat = 0
-    /// Room for the sheet's drag indicator.
-    @ScaledMetric(relativeTo: .body) private var dragIndicatorRoom = 20
     /// Between the title and the message.
-    @ScaledMetric(relativeTo: .body) private var titleSpacing = 4
+    @ScaledMetric(relativeTo: .body) private var titleSpacing = 8
+    /// Around the text, so it keeps clear of the sheet's rounded corners. The top also
+    /// leaves room for the drag indicator.
+    @ScaledMetric(relativeTo: .body) private var horizontalPadding = 24
+    @ScaledMetric(relativeTo: .body) private var topPadding = 28
+    @ScaledMetric(relativeTo: .body) private var bottomPadding = 24
 
     var body: some View {
         // Scrolls when the text is taller than the sheet can get (large text, landscape).
@@ -93,7 +96,7 @@ private struct ExternalDisplayExplanation: View {
         .scrollBounceBehavior(.basedOnSize)
         .frame(idealWidth: idealWidth, idealHeight: height)
         // Popovers ignore detents.
-        .presentationDetents(height > 0 ? [.height(height + dragIndicatorRoom)] : [.medium])
+        .presentationDetents(height > 0 ? [.height(height)] : [.medium])
         .presentationDragIndicator(.visible)
     }
 
@@ -110,7 +113,9 @@ private struct ExternalDisplayExplanation: View {
             Image(systemName: ExternalDisplayStatusButton.mirroringSymbol)
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding()
+        .padding(.horizontal, horizontalPadding)
+        .padding(.top, topPadding)
+        .padding(.bottom, bottomPadding)
     }
 }
 #endif
