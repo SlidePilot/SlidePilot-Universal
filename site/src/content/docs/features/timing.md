@@ -29,4 +29,4 @@ To show the audience a countdown during a break, see [Break](/features/curtain/#
 
 Every PDF window has its own stopwatch or timer.
 
-The size of the time display, or hiding it, is set in **Settings ▸ Layout ▸ Time display**. On iPad and iPhone, the time is hidden while you draw, so the slide gets more room.
+The size of the time display, or hiding it, is set in **Settings ▸ Presenter ▸ Time display**. On iPad and iPhone, the time is hidden while you draw, so the slide gets more room.
