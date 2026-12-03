@@ -2,6 +2,10 @@
 title: Changelog
 ---
 
+## SlidePilot 2.1
+
+- **Drawing**: drawings are kept by default, slides change while you draw, and the white canvas keeps the strokes of the slide and its own.
+
 ## SlidePilot 2.0
 
 A new SlidePilot, written from scratch for macOS 26, iPadOS 26 and iOS 26.

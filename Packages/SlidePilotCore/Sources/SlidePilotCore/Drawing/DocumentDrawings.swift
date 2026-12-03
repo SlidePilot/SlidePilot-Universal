@@ -19,7 +19,7 @@ public enum DrawingChange: Sendable, Hashable {
     case stroke
     /// All strokes were removed (DRAW-04).
     case clear
-    /// The canvas background changed, which also removes the strokes (DRAW-04).
+    /// The slide or the white canvas was shown; each keeps its own strokes (DRAW-04).
     case background
 }
 
@@ -42,9 +42,9 @@ public final class DocumentDrawings {
     /// action (DRAW-11).
     public private(set) var previousColor: StrokeColor?
 
-    /// "Save drawings" (DRAW-06). Off: the drawing is deleted when draw mode ends and the
-    /// slide cannot change while drawing. On: drawings stay per page and slides can change.
-    /// The app sets it from `AppSettings.savesDrawings`.
+    /// "Save drawings" (DRAW-06). Off: the drawings of all slides are deleted when draw
+    /// mode ends. On: drawings stay per page. Slides can change while drawing either way
+    /// (NAV-04, #297). The app sets it from `AppSettings.savesDrawings`.
     public var keepsDrawings = false
 
     /// The drawings by page index. Pages without an entry have an empty drawing. May hold
@@ -69,30 +69,25 @@ public final class DocumentDrawings {
 
     // MARK: - Draw mode
 
-    /// Slides may change unless draw mode is on without "Save drawings" (NAV-04).
-    public var allowsPageSwitching: Bool {
-        !isDrawing || keepsDrawings
-    }
-
-    /// Turns draw mode on for `page` (DRAW-01).
-    public func startDrawing(onPage page: Int) {
+    /// Turns draw mode on (DRAW-01). Without "Save drawings" it starts on clean slides.
+    public func startDrawing() {
         guard !isDrawing else { return }
         isDrawing = true
         if !keepsDrawings {
-            // Without "Save drawings" every session starts on a clean page, like the old app.
-            pages[page] = nil
+            pages = [:]
         }
         histories.removeAll()
     }
 
-    /// Turns draw mode off (DRAW-01). Without "Save drawings" the drawing of `page` is
-    /// deleted (DRAW-06). The undo history always ends with draw mode (DRAW-08).
-    public func stopDrawing(onPage page: Int) {
+    /// Turns draw mode off (DRAW-01). Without "Save drawings" the drawings of every slide
+    /// drawn on in this draw mode are deleted (DRAW-06). The undo history always ends with
+    /// draw mode (DRAW-08).
+    public func stopDrawing() {
         guard isDrawing else { return }
         isDrawing = false
         liveStroke = nil
         if !keepsDrawings {
-            pages[page] = nil
+            pages = [:]
         }
         histories.removeAll()
     }
@@ -159,13 +154,14 @@ public final class DocumentDrawings {
         return change(page, .stroke) { $0.strokes = strokes }
     }
 
-    /// Removes all strokes of `page`; the background stays (DRAW-04).
+    /// Removes the visible strokes of `page`; the canvas and the strokes of the other
+    /// canvas stay (DRAW-04).
     @discardableResult
     public func clear(page: Int) -> Bool {
         change(page, .clear) { $0.clear() }
     }
 
-    /// Sets the canvas background of `page`; this also removes its strokes (DRAW-04).
+    /// Shows the slide or the white canvas on `page`, each with its own strokes (DRAW-04).
     @discardableResult
     public func setBackground(_ background: CanvasBackground, onPage page: Int) -> Bool {
         change(page, .background) { $0.setBackground(background) }
@@ -240,7 +236,7 @@ public final class DocumentDrawings {
     /// A recompiled PDF has `pageCount` pages (DOC-08). Drawings of pages it no longer has
     /// are kept, like the notes (NOTES-10), so a deck that is short for one compile gets
     /// them back; only their undo history and a stroke in progress end. Without "Save
-    /// drawings" they are removed: draw mode clears only the page it ends on (DRAW-06).
+    /// drawings" they are removed, since they are not stored (DRAW-06).
     public func pageCountChanged(to pageCount: Int) {
         if !keepsDrawings {
             pages = pages.filter { $0.key < pageCount }

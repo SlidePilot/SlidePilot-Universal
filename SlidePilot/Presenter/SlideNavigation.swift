@@ -202,8 +202,9 @@ private struct PresenterNavigation: ViewModifier {
             #if os(iOS)
             .contentShape(.rect)
             // Off while the notes are edited, so dragging in the text never changes slides.
-            // Off in draw mode too, where a finger draws (DRAW-01).
-            .gesture(swipe, isEnabled: !session.notes.isEditing && !session.drawing.isActive)
+            // In draw mode the canvas keeps its own touches, so a swipe changes slides only
+            // outside it (NAV-04, #297).
+            .gesture(swipe, isEnabled: !session.notes.isEditing)
             #endif
     }
 

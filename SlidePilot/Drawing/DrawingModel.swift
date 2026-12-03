@@ -25,14 +25,14 @@ final class DrawingModel {
 
     // MARK: - Draw mode
 
-    func start(onPage page: Int) {
-        drawings.startDrawing(onPage: page)
+    func start() {
+        drawings.startDrawing()
     }
 
     /// Leaves draw mode; the undo history ends with it (DRAW-08).
-    func stop(onPage page: Int) {
+    func stop() {
         isColorPaletteShown = false
-        drawings.stopDrawing(onPage: page)
+        drawings.stopDrawing()
     }
 
     /// Deletes all drawings and their undo history, when "Save drawings" is turned off
@@ -53,12 +53,12 @@ final class DrawingModel {
         drawings.replaceStrokes(strokes, onPage: page)
     }
 
-    /// Clear Drawings (DRAW-04).
+    /// Clear Drawing: the visible strokes of `page` (DRAW-04).
     func clear(page: Int) {
         drawings.clear(page: page)
     }
 
-    /// Transparent or white canvas (DRAW-04); clears the strokes.
+    /// The slide or the white canvas, each with its own strokes (DRAW-04).
     func setBackground(_ background: CanvasBackground, onPage page: Int) {
         drawings.setBackground(background, onPage: page)
     }
@@ -94,8 +94,8 @@ final class DrawingModel {
     private static func actionName(of change: DrawingChange) -> String {
         switch change {
         case .stroke: String(localized: "Drawing")
-        case .clear: String(localized: "Clear Drawings")
-        case .background: String(localized: "Canvas Background")
+        case .clear: String(localized: "Clear Drawing")
+        case .background: String(localized: "White Canvas")
         }
     }
 }

@@ -57,9 +57,8 @@ The single-letter shortcuts work while you are not typing notes. On iPad and iPh
 | Shortcut | Action |
 |---|---|
 | D | Draw on the current slide (Esc ends) |
-| ⌃C | Clear the drawing |
-| ⌃⇧K | White canvas |
-| ⌃K | Back to the slide (transparent canvas) |
+| ⌃C | Clear the strokes you see |
+| ⌃⇧K | White canvas on or off |
 | ⌘Z / ⇧⌘Z | Undo / redo |
 | ⌥⌘E | Export Drawings… |
 
