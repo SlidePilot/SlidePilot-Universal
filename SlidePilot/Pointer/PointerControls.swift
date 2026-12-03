@@ -31,7 +31,7 @@ struct PointerToolbarMenu: View {
             Section {
                 ShowPointerToggle(pointer: pointer)
             } header: {
-                Text("Double-tap and hold the current slide to point. With Show Pointer on, it also follows a trackpad, mouse or hovering Apple Pencil.")
+                Text("Tap the slide twice, then hold and drag to point.")
             }
             #endif
             PointerAppearancePicker(pointer: pointer, hasShortcuts: false)
