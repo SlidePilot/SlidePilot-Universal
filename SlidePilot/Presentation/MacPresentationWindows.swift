@@ -37,7 +37,8 @@ final class MacPresentationWindows {
         /// Follow the adopted presentation window: its screen and the start of full screen.
         var presentationObservers: [Task<Void, Never>] = []
         var didStartEnteringFullScreen = false
-        /// Full screen and keyboard for the adopted window.
+        /// Full screen and keyboard for the adopted window, or closing it right after it
+        /// attached (End or a reopen came while it opened).
         var windowSetup: Task<Void, Never>?
         /// Gives up on a requested window that never attaches (`Lifecycle.openingTimeout`).
         var openingTimeout: Task<Void, Never>?
@@ -172,9 +173,15 @@ final class MacPresentationWindows {
     }
 
     /// The presentation window closed. Ignores a late call from a window that was already
-    /// replaced or never adopted.
+    /// replaced or never adopted. Without a window (its view closed before it reported
+    /// one) it only counts while a window is opening.
     func presentationDidClose(_ id: PresentationSession.ID, window: NSWindow?) {
-        guard let entry = entries[id], window == nil || entry.presentation === window else { return }
+        guard let entry = entries[id] else { return }
+        if let window {
+            guard entry.presentation === window else { return }
+        } else {
+            guard entry.presentation == nil, case .opening = lifecycle(id).state else { return }
+        }
         entries[id]?.detachPresentation()
         send(.windowClosed, to: id)
     }
@@ -275,7 +282,18 @@ final class MacPresentationWindows {
         case .showWindow:
             showPresentation(id)
         case .closeWindow:
-            entries[id]?.presentation?.close()
+            guard let presentation = entries[id]?.presentation else { return }
+            if window === presentation {
+                // It only just attached, from inside the view's move into the window: close
+                // it once SwiftUI has finished setting it up, so its onDisappear comes.
+                entries[id]?.windowSetup?.cancel()
+                entries[id]?.windowSetup = Task { [weak self] in
+                    guard !Task.isCancelled, self?.entries[id]?.presentation === presentation else { return }
+                    presentation.close()
+                }
+            } else {
+                presentation.close()
+            }
         }
     }
 
@@ -316,17 +334,31 @@ final class MacPresentationWindows {
         window.tabbingMode = .disallowed
         window.collectionBehavior.insert(.fullScreenPrimary)
         // Both end in detachPresentation, with the window or the document.
+        // A notification already on its way when the window was replaced must not count for
+        // the next one: each body checks that the window is still the adopted one.
         let screenChanges = NotificationCenter.default.notifications(named: NSWindow.didChangeScreenNotification, object: window)
         let fullScreen = NotificationCenter.default.notifications(named: NSWindow.willEnterFullScreenNotification, object: window)
+        let willClose = NotificationCenter.default.notifications(named: NSWindow.willCloseNotification, object: window)
         entries[id]?.presentationObservers = [
             Task { [weak self] in
-                for await _ in screenChanges {
+                for await _ in screenChanges where self?.entries[id]?.presentation === window {
                     self?.presentationDidChangeScreen(id)
                 }
             },
             Task { [weak self] in
-                for await _ in fullScreen {
+                for await _ in fullScreen where self?.entries[id]?.presentation === window {
                     self?.entries[id]?.didStartEnteringFullScreen = true
+                }
+            },
+            // The close is reported by the view's onDisappear, which SwiftUI may skip for a
+            // window closed right after it opened. Then this ends the wait, so the
+            // presentation never stays running without a window.
+            Task { [weak self] in
+                for await _ in willClose {
+                    // As long as the close was given before; onDisappear normally comes first.
+                    try? await Task.sleep(for: .seconds(2))
+                    guard !Task.isCancelled else { return }
+                    self?.presentationDidClose(id, window: window)
                 }
             },
         ]
