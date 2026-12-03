@@ -391,3 +391,101 @@ struct RemotePresentationTimerTests {
         #expect(!timer.isRunning)
     }
 }
+
+/// TIME-08 (#299): when a warning signals, e.g. with a haptic on iPhone.
+@Suite
+struct TimerWarningSignalTests {
+    private let start = Date(timeIntervalSinceReferenceDate: 1_000_000)
+    private let thresholds = TimerWarningThresholds(firstMinutes: 5, secondMinutes: 1)
+
+    /// Follows a running timer second by second, like the display, and records each signal
+    /// with the displayed value.
+    private func signals(
+        of timer: PresentationTimer, from: Int, through: Int, signal: inout TimerWarningSignal
+    ) -> [(Int, TimerStage)] {
+        var fired: [(Int, TimerStage)] = []
+        for second in from...through {
+            let now = start.addingTimeInterval(TimeInterval(second))
+            if let stage = signal.update(stage: timer.stage(at: now, thresholds: thresholds), isRunning: timer.isRunning) {
+                fired.append((timer.displayedSeconds(at: now), stage))
+            }
+        }
+        return fired
+    }
+
+    @Test func signalsEachStageOnceWhenItStarts() {
+        var timer = PresentationTimer()
+        timer.setTimer(seconds: 360)
+        timer.toggle(at: start)
+        var signal = TimerWarningSignal(stage: timer.stage(at: start, thresholds: thresholds))
+        let fired = signals(of: timer, from: 0, through: 400, signal: &signal)
+        #expect(fired.map(\.0) == [300, 60, -1])
+        #expect(fired.map(\.1) == [.firstWarning, .secondWarning, .overtime])
+        #expect(signal.signalCount == 3)
+        #expect(signal.lastSignal == .overtime)
+    }
+
+    @Test func stopAndStartDoNotSignalAgain() {
+        var timer = PresentationTimer()
+        timer.setTimer(seconds: 360)
+        timer.toggle(at: start)
+        var signal = TimerWarningSignal(stage: .normal)
+        #expect(signals(of: timer, from: 0, through: 70, signal: &signal).map(\.1) == [.firstWarning])
+        timer.toggle(at: start.addingTimeInterval(70))
+        #expect(signal.update(stage: timer.stage(at: start.addingTimeInterval(80), thresholds: thresholds), isRunning: false) == nil)
+        timer.toggle(at: start.addingTimeInterval(100))
+        #expect(signals(of: timer, from: 100, through: 110, signal: &signal).isEmpty)
+        #expect(signal.signalCount == 1)
+    }
+
+    @Test func startingStateSignalsNothing() {
+        var signal = TimerWarningSignal(stage: .secondWarning)
+        #expect(signal.update(stage: .secondWarning, isRunning: true) == nil)
+        #expect(signal.update(stage: .overtime, isRunning: true) == .overtime)
+    }
+
+    // A timer set below a threshold while stopped takes the stage over quietly.
+    @Test func stageReachedWhileStoppedIsQuiet() {
+        var signal = TimerWarningSignal(stage: .normal)
+        #expect(signal.update(stage: .secondWarning, isRunning: false) == nil)
+        #expect(signal.update(stage: .secondWarning, isRunning: true) == nil)
+        #expect(signal.update(stage: .overtime, isRunning: true) == .overtime)
+    }
+
+    // Reset or a longer timer goes back; the warnings signal again.
+    @Test func goingBackLetsStagesSignalAgain() {
+        var signal = TimerWarningSignal(stage: .normal)
+        #expect(signal.update(stage: .firstWarning, isRunning: true) == .firstWarning)
+        #expect(signal.update(stage: .normal, isRunning: false) == nil)
+        #expect(signal.update(stage: .firstWarning, isRunning: true) == .firstWarning)
+        #expect(signal.signalCount == 2)
+        #expect(signal.lastSignal == .firstWarning)
+    }
+
+    // A timer changed while it runs can skip stages: only the stage reached signals.
+    @Test func jumpSignalsOnlyTheStageReached() {
+        var signal = TimerWarningSignal(stage: .normal)
+        #expect(signal.update(stage: .secondWarning, isRunning: true) == .secondWarning)
+        #expect(signal.signalCount == 1)
+    }
+
+    // A warning set to Off gives no signal; the stopwatch never signals.
+    @Test func offWarningsAndStopwatchAreQuiet() {
+        let firstOff = TimerWarningThresholds(firstMinutes: 0, secondMinutes: 1)
+        var timer = PresentationTimer()
+        timer.setTimer(seconds: 360)
+        timer.toggle(at: start)
+        var signal = TimerWarningSignal(stage: .normal)
+        var fired: [TimerStage] = []
+        for second in 0...400 {
+            let stage = timer.stage(at: start.addingTimeInterval(TimeInterval(second)), thresholds: firstOff)
+            if let signaled = signal.update(stage: stage, isRunning: true) { fired.append(signaled) }
+        }
+        #expect(fired == [.secondWarning, .overtime])
+
+        var stopwatch = PresentationTimer()
+        stopwatch.toggle(at: start)
+        var quiet = TimerWarningSignal(stage: .normal)
+        #expect(quiet.update(stage: stopwatch.stage(at: start.addingTimeInterval(10_000), thresholds: thresholds), isRunning: true) == nil)
+    }
+}

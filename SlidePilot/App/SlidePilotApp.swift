@@ -66,7 +66,7 @@ struct SlidePilotApp: App {
         .commands {
             PresentationCommands()
             LayoutCommands()
-            ModeratorCommands(settings: settings)
+            ModeratorCommands()
             NotesFormatCommands()
             NotesFileCommands()
             DrawingsExportCommands()
@@ -142,7 +142,7 @@ struct SlidePilotApp: App {
         }
         .commands {
             PresentationCommands()
-            ModeratorCommands(settings: settings)
+            ModeratorCommands()
             SettingsCommands()
             HelpCommands()
         }

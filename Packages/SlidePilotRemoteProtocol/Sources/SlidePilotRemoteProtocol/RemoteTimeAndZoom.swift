@@ -39,25 +39,50 @@ public struct RemoteTime: Codable, Sendable, Equatable {
     /// Seconds measured since the last reset, at sending.
     public let elapsed: Double
     public let isRunning: Bool
+    /// The host's timer warnings (TIME-08, #299); `nil` from a host that sends none.
+    public let warnings: RemoteTimerWarnings?
 
-    public init(mode: RemoteTimeMode, timerDuration: Int, elapsed: Double, isRunning: Bool) {
+    public init(mode: RemoteTimeMode, timerDuration: Int, elapsed: Double, isRunning: Bool, warnings: RemoteTimerWarnings? = nil) {
         self.mode = mode
         self.timerDuration = timerDuration
         self.elapsed = elapsed
         self.isRunning = isRunning
+        self.warnings = warnings
     }
 
-    /// The host's `timer` as measured at `now`.
-    public init(_ timer: PresentationTimer, at now: Date) {
+    /// The host's `timer` as measured at `now`, with its warnings.
+    public init(_ timer: PresentationTimer, warnings: TimerWarningThresholds? = nil, at now: Date) {
         self.init(
             mode: RemoteTimeMode(timer.mode), timerDuration: timer.timerDuration,
-            elapsed: timer.elapsed(at: now), isRunning: timer.isRunning
+            elapsed: timer.elapsed(at: now), isRunning: timer.isRunning,
+            warnings: warnings.map(RemoteTimerWarnings.init)
         )
     }
 
     /// The time as the controller shows it, received at `now`.
     public func timer(at now: Date) -> PresentationTimer {
         PresentationTimer(mode: mode.timeMode, timerDuration: timerDuration, elapsed: elapsed, isRunning: isRunning, at: now)
+    }
+}
+
+/// When the host's timer warns (TIME-08): whole minutes of remaining time, `0` for off.
+/// Added in 2.1 (#299); older peers ignore it.
+public struct RemoteTimerWarnings: Codable, Sendable, Equatable {
+    public let firstMinutes: Int
+    public let secondMinutes: Int
+
+    public init(firstMinutes: Int, secondMinutes: Int) {
+        self.firstMinutes = firstMinutes
+        self.secondMinutes = secondMinutes
+    }
+
+    public init(_ thresholds: TimerWarningThresholds) {
+        self.init(firstMinutes: thresholds.firstMinutes, secondMinutes: thresholds.secondMinutes)
+    }
+
+    /// Negative values, which no host sends, count as off.
+    public var thresholds: TimerWarningThresholds {
+        TimerWarningThresholds(firstMinutes: max(0, firstMinutes), secondMinutes: max(0, secondMinutes))
     }
 }
 

@@ -209,8 +209,8 @@ public enum TimeDisplaySize: Int, Sendable, CaseIterable {
 }
 
 /// How close the timer is to its end (TIME-08). The display shows each stage in its own
-/// color and says it to VoiceOver.
-public enum TimerStage: Sendable, Equatable {
+/// color and says it to VoiceOver. Ordered from normal to overtime.
+public enum TimerStage: Sendable, Equatable, Comparable {
     /// More time left than the first warning, or the stopwatch.
     case normal
     case firstWarning
@@ -251,5 +251,39 @@ extension PresentationTimer {
     public func stage(at now: Date, thresholds: TimerWarningThresholds) -> TimerStage {
         guard mode == .timer else { return .normal }
         return thresholds.stage(remainingSeconds: displayedSeconds(at: now))
+    }
+}
+
+/// Decides when the timer signals a warning (TIME-08), e.g. with a haptic on iPhone: once
+/// when a running timer reaches the first warning, the second warning and the end of the
+/// time (overtime).
+///
+/// The stage at creation is the starting point and signals nothing, so a display that
+/// appears during a warning stays quiet. Stopping and starting the time does not change
+/// the stage, so it does not signal again. A stage reached while the time is stopped (a
+/// timer set below a threshold) is taken over quietly. Going back (reset, a longer timer,
+/// a later warning) lets the next stage signal again. A jump over several stages signals
+/// only the one reached.
+public struct TimerWarningSignal: Sendable, Equatable {
+    /// The stage last seen.
+    public private(set) var stage: TimerStage
+    /// The stage of the last signal and how many signals there were, so two signals of the
+    /// same stage still differ (the trigger of a haptic).
+    public private(set) var lastSignal: TimerStage?
+    public private(set) var signalCount = 0
+
+    public init(stage: TimerStage) {
+        self.stage = stage
+    }
+
+    /// Takes the stage the timer shows now; returns the stage to signal, if any.
+    @discardableResult
+    public mutating func update(stage newStage: TimerStage, isRunning: Bool) -> TimerStage? {
+        let previous = stage
+        stage = newStage
+        guard isRunning, newStage > previous else { return nil }
+        lastSignal = newStage
+        signalCount += 1
+        return newStage
     }
 }
