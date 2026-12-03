@@ -41,7 +41,7 @@ The navigator is a sidebar with all slides. Open it with **O**, the **Show Navig
 
 ## Presenter settings
 
-**Settings ▸ Presenter** applies to all PDFs (on iPad and iPhone it is on the first page of Settings):
+**Settings ▸ Presenter** applies to all PDFs:
 
 - **Slide padding**: the space around each slide (None, Small, Normal).
 - **Time display**: the size of the clock and timer above the slides (Hidden, Small, Normal).

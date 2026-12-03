@@ -39,9 +39,10 @@ struct SettingsView: View {
                 // The offer and Restore Purchases (PRO-05).
                 ProSettingsSection()
                 GeneralSettingsView()
-                // On the first page: a link to two controls was one tap too many (#302).
-                PresenterSettingsView()
                 Section {
+                    NavigationLink(value: SettingsTab.presenter) {
+                        Label("Presenter", systemImage: "rectangle.split.2x1")
+                    }
                     NavigationLink(value: SettingsTab.pointer) {
                         Label("Pointer", systemImage: "scope")
                     }
@@ -55,6 +56,9 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationDestination(for: SettingsTab.self) { tab in
                 switch tab {
+                case .presenter:
+                    Form { PresenterSettingsView() }
+                        .navigationTitle("Presenter")
                 case .pointer:
                     Form { PointerSettingsView() }
                         .navigationTitle("Pointer")
@@ -62,7 +66,7 @@ struct SettingsView: View {
                     RemoteSettingsPane()
                 case .storedData:
                     StoredDataList()
-                case .general, .presenter:
+                case .general:
                     EmptyView()
                 }
             }

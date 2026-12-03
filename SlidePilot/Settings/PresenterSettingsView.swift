@@ -39,11 +39,6 @@ struct PresenterSettingsView: View {
                 Text("Save drawings")
                 Text("Drawings stay on their slides and are stored with the PDF. Turning this off deletes all drawings.")
             }
-        } header: {
-            #if os(iOS)
-            // The iPhone and iPad sheet shows the pane on its first page.
-            Text("Presenter")
-            #endif
         }
         .alert("Delete all drawings?", isPresented: $confirmsDeletingDrawings) {
             Button("Delete Drawings", role: .destructive) {
