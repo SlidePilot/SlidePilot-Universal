@@ -10,34 +10,37 @@ struct SlidePilotFileRequest: Identifiable {
     let fileName: String
 }
 
-/// What importing a `.slidepilot` file into a PDF would do (NOTES-11): it imports at once
-/// when nothing is replaced, nothing differs and nothing is left out; otherwise the user
-/// confirms after reading why.
-struct SlidePilotFileImportCheck {
-    let replacesData: Bool
-    /// `nil` when the import needs no confirmation.
-    let confirmationMessage: String?
+extension SlidePilotFileImportCheck {
+    /// The text of the confirmation, one paragraph per reason; `nil` when the import needs
+    /// no confirmation.
+    func confirmationMessage(for file: SlidePilotFile, named fileName: String, pageCount: Int) -> String? {
+        guard needsConfirmation else { return nil }
+        return reasons.map { reason in
+            switch reason {
+            case .replacesData:
+                replacedDataParagraph(fileName: fileName)
+            case .fileName:
+                String(localized: "The file was exported for “\(file.pdfFileName)”.")
+            case .pageCount:
+                String(localized: "The file was exported for a PDF with a different number of pages (\(file.pdfPageCount) instead of \(pageCount)).")
+            case .skipsDrawings:
+                String(localized: "The drawings in the file aren’t imported because Save drawings is off.")
+            }
+        }
+        .joined(separator: "\n\n")
+    }
 
-    init(file: SlidePilotFile, fileName: String, pdfFileName: String?, pageCount: Int, hasData: Bool, savesDrawings: Bool) {
-        let mismatch = file.mismatch(withPDFNamed: pdfFileName, pageCount: pageCount)
-        let skipsDrawings = file.drawings != nil && !savesDrawings
-        replacesData = hasData
-        var paragraphs: [String] = []
-        if hasData && savesDrawings {
-            paragraphs.append(String(localized: "The notes and drawings of this PDF are replaced by those in “\(fileName)”, and its settings are applied. This can’t be undone."))
-        } else if hasData {
-            paragraphs.append(String(localized: "The notes of this PDF are replaced by those in “\(fileName)”, and its settings are applied. This can’t be undone."))
+    /// Names only what the PDF has and loses; the file's settings are applied in every case.
+    private func replacedDataParagraph(fileName: String) -> String {
+        if replaced.isSuperset(of: [.notes, .drawings]) {
+            String(localized: "The notes and drawings of this PDF are replaced by those in “\(fileName)”, and its settings are applied. This can’t be undone.")
+        } else if replaced.contains(.notes) {
+            String(localized: "The notes of this PDF are replaced by those in “\(fileName)”, and its settings are applied. This can’t be undone.")
+        } else if replaced.contains(.drawings) {
+            String(localized: "The drawings of this PDF are replaced by those in “\(fileName)”, and its settings are applied. This can’t be undone.")
+        } else {
+            String(localized: "The settings of this PDF are replaced by those in “\(fileName)”. This can’t be undone.")
         }
-        if mismatch.contains(.fileName) {
-            paragraphs.append(String(localized: "The file was exported for “\(file.pdfFileName)”."))
-        }
-        if mismatch.contains(.pageCount) {
-            paragraphs.append(String(localized: "The file was exported for a PDF with a different number of pages (\(file.pdfPageCount) instead of \(pageCount))."))
-        }
-        if skipsDrawings {
-            paragraphs.append(String(localized: "The drawings in the file aren’t imported because Save drawings is off."))
-        }
-        confirmationMessage = paragraphs.isEmpty ? nil : paragraphs.joined(separator: "\n\n")
     }
 }
 
@@ -86,10 +89,12 @@ private struct SlidePilotFileTransferModifier: ViewModifier {
         let message: String
     }
 
-    /// Runs the request check again when a request arrives or the entry loads.
+    /// Runs the request check again when a request arrives, the entry loads or draw mode
+    /// ends.
     private struct RequestTrigger: Hashable {
         let requestID: UUID?
         let entryID: UUID?
+        let isDrawing: Bool
     }
 
     @State private var isImporting = false
@@ -117,10 +122,16 @@ private struct SlidePilotFileTransferModifier: ViewModifier {
             .background {
                 Color.clear
                     .fileImporter(isPresented: $isImporting, allowedContentTypes: UTType.slidePilotFileTypes) { result in
-                        // A short task on the main actor; a result after the window closed is
-                        // dropped because the entry is gone.
-                        guard case .success(let url) = result else { return }
-                        Task { await read(url) }
+                        switch result {
+                        case .success(let url):
+                            // A short task on the main actor; a result after the window closed
+                            // is dropped because the entry is gone.
+                            Task { await read(url) }
+                        case .failure(let error) where !error.isUserCancellation:
+                            failure = Failure(title: "The SlidePilot File Couldn’t Be Imported", message: error.localizedDescription)
+                        case .failure:
+                            break
+                        }
                     }
                     #if os(macOS)
                     .fileDialogMessage(Text("Choose a SlidePilot file to import into this PDF."))
@@ -134,16 +145,22 @@ private struct SlidePilotFileTransferModifier: ViewModifier {
                 contentType: .slidePilotFile,
                 defaultFilename: exportName
             ) { result in
-                if case .failure(let error) = result, (error as? CocoaError)?.code != .userCancelled {
+                if case .failure(let error) = result, !error.isUserCancellation {
                     failure = Failure(title: "The SlidePilot File Couldn’t Be Exported", message: error.localizedDescription)
                 }
             }
             #else
             .exportShareSheet($sharedFile)
             #endif
-            // A `.slidepilot` file opened on its own and applied to this PDF.
-            .task(id: RequestTrigger(requestID: session.slidePilotFileRequest?.id, entryID: companion.entry?.id)) {
-                guard companion.entry != nil, let request = session.slidePilotFileRequest else { return }
+            // A `.slidepilot` file opened on its own and applied to this PDF. It waits while
+            // draw mode is on (DRAW-05): the import would replace the drawing being edited.
+            .task(id: RequestTrigger(
+                requestID: session.slidePilotFileRequest?.id,
+                entryID: companion.entry?.id,
+                isDrawing: session.drawing.isActive
+            )) {
+                guard companion.entry != nil, !session.drawing.isActive,
+                      let request = session.slidePilotFileRequest else { return }
                 session.slidePilotFileRequest = nil
                 begin(request.file, named: request.fileName)
             }
@@ -153,7 +170,13 @@ private struct SlidePilotFileTransferModifier: ViewModifier {
                 presenting: pendingImport
             ) { pending in
                 Button("Import", role: pending.replacesData ? .destructive : nil) {
-                    apply(pending.file)
+                    if session.drawing.isActive {
+                        // Draw mode started while the confirmation was up (DRAW-05): the file
+                        // waits like one handed over, and is asked for again when it ends.
+                        session.slidePilotFileRequest = SlidePilotFileRequest(file: pending.file, fileName: pending.fileName)
+                    } else {
+                        apply(pending.file)
+                    }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { pending in
@@ -217,7 +240,10 @@ private struct SlidePilotFileTransferModifier: ViewModifier {
         let entryID = companion.entry?.id
         do {
             let file = try await Self.readFile(url)
-            guard !Task.isCancelled, entryID != nil, companion.entry?.id == entryID else { return }
+            // The window may have closed, or draw mode started (DRAW-05), while a file in
+            // iCloud Drive was downloaded: the import is dropped, like the notes export.
+            guard !Task.isCancelled, entryID != nil, companion.entry?.id == entryID,
+                  !session.drawing.isActive else { return }
             begin(file, named: url.lastPathComponent)
         } catch let error as SlidePilotFileFormat.DecodingError {
             failure = Failure(title: "The SlidePilot File Couldn’t Be Imported", message: SlidePilotFileView.message(for: error, fileName: url.lastPathComponent))
@@ -240,13 +266,15 @@ private struct SlidePilotFileTransferModifier: ViewModifier {
 
     /// Imports at once when nothing would be replaced and nothing differs; asks otherwise.
     private func begin(_ file: SlidePilotFile, named fileName: String) {
+        guard let entry = companion.entry else { return }
+        let pageCount = session.cache.info.pageCount
+        // Drawings on screen count only with Save drawings on: otherwise the import keeps them.
         let check = SlidePilotFileImportCheck(
-            file: file, fileName: fileName,
-            pdfFileName: fileURL?.lastPathComponent, pageCount: session.cache.info.pageCount,
-            hasData: companion.entry?.hasStoredData == true || !session.drawing.drawings.pages.isEmpty,
-            savesDrawings: savesDrawings
+            file: file, pdfFileName: fileURL?.lastPathComponent, pageCount: pageCount,
+            entry: entry, savesDrawings: savesDrawings,
+            hasDrawingsOnScreen: !session.drawing.drawings.pages.isEmpty
         )
-        if let message = check.confirmationMessage {
+        if let message = check.confirmationMessage(for: file, named: fileName, pageCount: pageCount) {
             pendingImport = PendingImport(file: file, fileName: fileName, message: message, replacesData: check.replacesData)
         } else {
             apply(file)
@@ -254,6 +282,8 @@ private struct SlidePilotFileTransferModifier: ViewModifier {
     }
 
     private func apply(_ file: SlidePilotFile) {
+        // Never in draw mode (DRAW-05): it would replace the drawing being edited.
+        guard !session.drawing.isActive else { return }
         session.notes.finishEditing()
         let savesDrawings = savesDrawings
         guard let settings = companion.importFile(file, includingDrawings: savesDrawings) else { return }
