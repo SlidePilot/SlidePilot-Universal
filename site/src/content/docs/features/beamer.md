@@ -8,7 +8,7 @@ SlidePilot understands a few things that LaTeX Beamer puts into a PDF. Recompile
 
 Overlays like `\pause`, `\item<2->` or `\only<3>` give a frame several PDF pages. SlidePilot recognizes these build steps:
 
-- **Presentation ▸ Next Frame** and **Previous Frame** (⇧→ and ⇧←) skip the remaining steps. Previous Frame first goes back to the start of the current frame. On iPad and iPhone, both are also in the **Layout** menu in the toolbar.
+- **Presentation ▸ Next Frame** and **Previous Frame** (⇧→ and ⇧←) skip the remaining steps. Previous Frame first goes back to the start of the current frame. On iPad and iPhone, both are in the **Navigation** menu: touch and hold the Go Back button in the toolbar, or find it in the toolbar's overflow menu on iPhone.
 - The arrow keys without ⇧ still go through every step.
 - SlidePilot shows the slide numbers of your deck and counts the build steps of a slide. In the [slide navigator](/features/layout/#slide-navigator), the three steps of slide 2 are **2 (1)**, **2 (2)** and **2 (3)**. Above the current slide, in SlidePilot and on the [remote](/features/remote/), step 2 of 3 is **2 / 10 (2/3)**. An appendix that starts again at 1 counts for itself.
 - In the navigator's page field, type the slide number to go to its first step, also roman numerals or other custom numbers.
@@ -16,7 +16,7 @@ Overlays like `\pause`, `\item<2->` or `\only<3>` give a frame several PDF pages
 
 The slide numbers come from the PDF's page labels. They are not available in decks with notes on the second screen, so page numbers are used there.
 
-If SlidePilot groups the wrong pages, turn off **Presentation ▸ Group Build Steps** (or in the **Layout** menu). SlidePilot then counts every page. Each PDF remembers this setting.
+If SlidePilot groups the wrong pages, turn off **View ▸ Group Build Steps** (on iPad and iPhone in the **Navigation** menu). SlidePilot then counts every page. Each PDF remembers this setting.
 
 **Tip:** the pages of a frame are recognized best with Beamer's navigation symbols. Without them, SlidePilot compares slide numbers and text.
 
@@ -37,7 +37,7 @@ Beamer can put notes next to each slide:
 \end{document}
 ```
 
-Open the PDF and choose **Split Position ▸ Right** (see [Notes](/features/notes/#split-notes-from-beamer)), or let the PDF choose it: add one of the keywords `SP-Right`, `SP-Left`, `SP-Top` or `SP-Bottom` (exactly like this) to the PDF, and SlidePilot opens it in Split mode at that position:
+Open the PDF and choose **Notes ▸ Right Half** (see [Notes](/features/notes/#split-notes-from-beamer)), or let the PDF choose it: add one of the keywords `SP-Right`, `SP-Left`, `SP-Top` or `SP-Bottom` (exactly like this) to the PDF, and SlidePilot opens it in Split mode at that position:
 
 ```latex
 \hypersetup{pdfkeywords={SP-Right}}

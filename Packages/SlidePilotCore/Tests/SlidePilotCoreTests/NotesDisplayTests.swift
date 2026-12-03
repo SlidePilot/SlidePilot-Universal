@@ -131,3 +131,33 @@ import Testing
         #expect(decoded.isNavigatorDisplayed == true)
     }
 }
+
+@Suite struct NotesSourceTests {
+    // NOTES-01, NOTES-02: one choice sets mode and position, also with the notes hidden.
+    @Test func choosingAHalfShowsSplitNotes() {
+        var display = NotesDisplay.default
+        display.setSource(.bottom)
+        #expect(display == NotesDisplay(mode: .split, position: .bottom))
+        #expect(display.source == .bottom)
+        #expect(display.showsSplitNotes)
+    }
+
+    @Test func textNotesShowWholePages() {
+        var display = NotesDisplay(mode: .split, position: .left)
+        display.setSource(.text)
+        #expect(display == NotesDisplay(mode: .text, position: .none))
+        #expect(display.source == .text)
+    }
+
+    // A stored Text with a position (the audience half of older versions) reads as text notes.
+    @Test func textWithAPositionIsText() {
+        #expect(NotesDisplay(mode: .text, position: .right).source == .text)
+        #expect(NotesDisplay(mode: .split, position: .none).source == .text)
+    }
+
+    // ⌥⌘0 to ⌥⌘4 keep the old Split Position order (NOTES-02).
+    @Test func shortcutsKeepTheOldOrder() {
+        #expect(NotesSource.allCases.map(\.shortcutDigit) == [0, 1, 2, 3, 4])
+        #expect(NotesSource.allCases.map(\.position) == [.none, .right, .left, .bottom, .top])
+    }
+}

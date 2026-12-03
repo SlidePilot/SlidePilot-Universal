@@ -6,11 +6,16 @@ extension FocusedValues {
     @Entry var presenterLayout: PresenterLayoutModel?
 }
 
-/// Arrangement, slot contents and slot toggles in the View menu (LAY-01, LAY-02, LAY-04),
-/// with the plain-key shortcuts A, P and N.
+/// The View menu's own items (product-owner decision 2026-12-03, #302): the navigator and
+/// its search (LAY-06, #169), then the arrangement, slot toggles, the Notes choice and the
+/// build step commands (LAY-01, LAY-02, LAY-04, NOTES-01, NOTES-14, NAV-10), with the
+/// plain-key shortcuts O, A, P and N.
 struct LayoutCommands: Commands {
     var body: some Commands {
         CommandGroup(before: .toolbar) {
+            NavigatorMenuItems()
+            NavigatorSearchMenuItems()
+            Divider()
             LayoutMenuItems()
             Divider()
         }
@@ -33,26 +38,23 @@ private struct LayoutMenuItems: View {
             .plainKeyShortcut("p")
         SlotToggle(layout: layout, slot: .notes)
             .plainKeyShortcut("n")
+        // The notes commands form a section of their own, apart from the layout.
+        Divider()
         NotesModeMenuItems()
     }
 }
 
-/// The Layout menu in the presenter's toolbar: arrangement, slot contents and notes mode in
-/// one menu (LAY-01, LAY-04, NOTES-01). The slot toggles stay in the View menu only, since
-/// next to this menu they made the toolbar confusing; the menu still reaches every layout.
+/// The Layout menu in the presenter's toolbar: the arrangement and the slot contents, like
+/// the remote's Layout menu (LAY-01, LAY-04, #302). The slot toggles stay in the View menu
+/// only, since next to this menu they made the toolbar confusing; the menu still reaches
+/// every layout. On iPhone and iPad the notes commands have a menu of their own
+/// (`NotesToolbarMenu`).
 struct PresenterLayoutMenu: View {
     let session: PresentationSession
 
     var body: some View {
         Menu {
             ArrangementMenuContent(layout: session.layout)
-            Divider()
-            NotesModeMenus(session: session)
-            #if os(iOS)
-            // The iPhone has no menu bar (NAV-10).
-            Divider()
-            FrameMenuItems(session: session)
-            #endif
         } label: {
             // The remote's Layout button uses the same symbol (REM-07).
             Label("Layout", systemImage: "rectangle.3.group")

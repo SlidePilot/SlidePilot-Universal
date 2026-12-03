@@ -33,7 +33,7 @@ extension PresentationSession: TimeControlling {
     func turnOffTimer() { timer.turnOffTimer() }
 }
 
-/// The time controls of the focused window, for the Moderator menu's Start/Stop, Reset and
+/// The time controls of the focused window, for the Tools menu's Start/Stop, Reset and
 /// timer commands (TIME-02 to TIME-04).
 struct FocusedTimeControls {
     let controller: any TimeControlling

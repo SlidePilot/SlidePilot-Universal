@@ -26,8 +26,8 @@ extension PresentationSession {
     }
 }
 
-/// Draw, Clear Drawings, Clear Canvas and White Canvas in the Moderator menu, with the old
-/// app's shortcuts (DRAW-01, DRAW-04).
+/// Draw, Clear Drawings, Clear Canvas and White Canvas in the Tools menu, with their
+/// shortcuts (DRAW-01, DRAW-04).
 struct DrawingMenuItems: View {
     @FocusedValue(\.slideNavigation) private var session
 

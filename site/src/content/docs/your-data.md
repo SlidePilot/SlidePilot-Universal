@@ -12,8 +12,8 @@ The data stays with the PDF when you rename or move it, and when LaTeX replaces 
 
 The data stays on the device. To take it to another device, or to keep a copy, export a **SlidePilot file**:
 
-- Mac: **File ▸ Export SlidePilot File…**
-- iPad and iPhone: **Import and Export ▸ Export SlidePilot File…** in the toolbar, which opens the share sheet (Save to Files, AirDrop, Mail)
+- Mac: **File ▸ Export ▸ SlidePilot File…**
+- iPad and iPhone: **Import and Export ▸ SlidePilot File…** under Export in the toolbar, which opens the share sheet (Save to Files, AirDrop, Mail)
 
 Open the file on the other device (for example with AirDrop or from Files) to import it into the matching PDF. SlidePilot asks before it replaces existing notes or drawings, and warns if the file was made for a PDF with another name or number of pages. The PDF itself is not part of the file.
 

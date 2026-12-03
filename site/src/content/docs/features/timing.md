@@ -23,7 +23,7 @@ To count down instead, choose **Set Timer…** (**T**, or in the **Time** menu) 
 
 ### Warnings before the end
 
-The timer changes color as the end comes closer: **orange** from the first warning, **purple** from the second, **red** in overtime. Choose when in **Settings ▸ Layout ▸ Timer**: **First warning** and **Second warning**, each Off or 1 to 30 minutes before the end (default: 5 and 1 minute). With **Differentiate Without Color** turned on in the Accessibility settings, the timer also shows one or two exclamation marks.
+The timer changes color as the end comes closer: **orange** from the first warning, **purple** from the second, **red** in overtime. Choose when in **Settings ▸ Presenter ▸ Timer**: **First warning** and **Second warning**, each Off or 1 to 30 minutes before the end (default: 5 and 1 minute). With **Differentiate Without Color** turned on in the Accessibility settings, the timer also shows one or two exclamation marks.
 
 On iPhone you also **feel** each warning and the end of the time as a burst of strong vibrations, so you notice them without looking: 3 at the first warning, 5 at the second, 8 at the end. Each one comes once; stopping and starting the time doesn't repeat it. There is no sound. To turn the vibrations off, turn off **System Haptics** in the iPhone's Settings ▸ Sounds & Haptics, or set a warning to Off.
 
@@ -33,4 +33,4 @@ To show the audience a countdown during a break, see [Break](/features/curtain/#
 
 Every PDF window has its own stopwatch or timer.
 
-The size of the time display, or hiding it, is set in **Settings ▸ Layout ▸ Time display**. On iPad and iPhone, the time is hidden while you draw, so the slide gets more room.
+The size of the time display, or hiding it, is set in **Settings ▸ Presenter ▸ Time display**. On iPad and iPhone, the time is hidden while you draw, so the slide gets more room.

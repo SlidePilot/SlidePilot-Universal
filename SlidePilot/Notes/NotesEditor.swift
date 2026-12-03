@@ -45,9 +45,9 @@ extension NotesModel {
         let add = String(localized: "Add notes for this slide")
         guard isEmpty else { return [add] }
         #if os(macOS)
-        return [add, String(localized: "To use a notes file, choose File ▸ Import Notes.")]
+        return [add, String(localized: "To use a notes file, choose File ▸ Import ▸ Notes.")]
         #else
-        return [add, String(localized: "To use a notes file, choose Import and Export ▸ Import Notes.")]
+        return [add, String(localized: "To use a notes file, choose Import and Export, then Notes under Import.")]
         #endif
     }
 }

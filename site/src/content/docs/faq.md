@@ -20,7 +20,7 @@ No. SlidePilot finds the PDF again. For a copy, SlidePilot asks when you open it
 
 ## Can I use my notes from SlidePilot 1?
 
-Yes. On the Mac, SlidePilot imports a notes file like `<pdf name>-notes.rtf` next to the PDF by itself. Everywhere else, use **Import Notes…**. See [Notes](/features/notes/#importing-and-exporting-notes).
+Yes. On the Mac, SlidePilot imports a notes file like `<pdf name>-notes.rtf` next to the PDF by itself. Everywhere else, use **Import ▸ Notes…**. See [Notes](/features/notes/#importing-and-exporting-notes).
 
 ## Does SlidePilot work with the old SlidePilot Remote app?
 
