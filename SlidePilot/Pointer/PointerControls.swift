@@ -23,9 +23,9 @@ struct PointerMenuItems: View {
 
 /// The pointer's toolbar item in the presenter, like the Curtain item (#302): a click or tap
 /// shows or hides the pointer, the menu chooses its appearance. On iPad the menu also has
-/// Show Pointer, because in the overflow menu it is a submenu and a tap only opens it, and
-/// says how to point by touch (PTR-01). An iPhone has no hover pointing (no trackpad, mouse or
-/// Pencil), so there Show Pointer would do nothing: a tap opens the menu.
+/// Show Pointer, because in the overflow menu it is a submenu and a tap only opens it. An
+/// iPhone has no hover pointing (no trackpad, mouse or Pencil), so there Show Pointer would do
+/// nothing: a tap opens the menu. The touch gesture is explained by `TouchPointerTip` (PTR-01).
 struct PointerToolbarMenu: View {
     let pointer: PointerState
 
@@ -33,11 +33,6 @@ struct PointerToolbarMenu: View {
         #if os(iOS)
         if UIDevice.current.userInterfaceIdiom == .phone {
             Menu {
-                // A section header or the picker's title would be dropped: a menu with only an
-                // inline picker shows neither. Text in a menu is a row that cannot be chosen.
-                Section {
-                    Text("Tap the slide twice, then hold and drag to point.")
-                }
                 appearancePicker
             } label: {
                 Label("Pointer", systemImage: "cursorarrow")
@@ -56,8 +51,6 @@ struct PointerToolbarMenu: View {
             #if os(iOS)
             Section {
                 ShowPointerToggle(pointer: pointer)
-            } header: {
-                Text("Tap the slide twice, then hold and drag to point. Show Pointer is for a trackpad, mouse or Apple Pencil.")
             }
             #endif
             appearancePicker
