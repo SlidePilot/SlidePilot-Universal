@@ -32,7 +32,7 @@ extension PresentationSession: TimeControlling {
     func turnOffTimer() { timer.turnOffTimer() }
 }
 
-/// The time controls of the focused window, for the Moderator menu's Start/Stop, Reset and
+/// The time controls of the focused window, for the Tools menu's Start/Stop, Reset and
 /// timer commands (TIME-02 to TIME-04).
 struct FocusedTimeControls {
     let controller: any TimeControlling
@@ -79,8 +79,8 @@ private struct TimeDisplayModifier<Controller: TimeControlling>: ViewModifier {
                 // Drawing on iPhone and iPad gives the slide the room of the clock (#152).
                 if size != .hidden, !makesRoomForDrawing, let timer = controller.presentationTimer {
                     TimeDisplay(timer: timer, size: size, warnings: settings?.timerWarnings ?? .default)
-                        // Aligned with the slides' 30 pt padding; the old app's top margin,
-                        // the small one in compact height like the smaller display there.
+                        // Aligned with the slides' 30 pt padding; a smaller top margin for
+                        // the small display and in compact height.
                         .padding(.horizontal, 30)
                         .padding(.top, size == .small || isCompactHeight ? 5 : 20)
                 }

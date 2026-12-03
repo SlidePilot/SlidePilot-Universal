@@ -13,7 +13,7 @@ body:
     id: feature-ids
     attributes:
       label: Related feature IDs
-      description: IDs from the feature catalog (docs/feature-parity.md) this task supports, if any.
+      description: IDs from the feature catalog (docs/features.md) this task supports, if any.
       placeholder: NOTES-03, NAV-06
   - type: textarea
     id: acceptance
@@ -23,6 +23,6 @@ body:
       value: |
         - [ ] 
         - [ ] No personal data in files, metadata or commits
-        - [ ] Docs updated (README, docs/architecture.md or docs/feature-parity.md) where affected
+        - [ ] Docs updated (README, docs/architecture.md or docs/features.md) where affected
     validations:
       required: true

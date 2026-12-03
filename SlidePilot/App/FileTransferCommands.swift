@@ -92,7 +92,7 @@ struct FileExportItems: View {
             .accessibilityLabel(Text("Export Notes"))
             .keyboardShortcut(hasShortcuts ? KeyboardShortcut("e", modifiers: [.command, .shift]) : nil)
             .disabled(notesFile == nil)
-        // The old app used ⇧⌘S, which is easily mistaken for a save (DRAW-10).
+        // Not ⇧⌘S, which is easily mistaken for a save (DRAW-10).
         Button { drawingsExport?.export() } label: { label("PDF with Drawings…", FileTransferSymbols.drawings) }
             .keyboardShortcut(hasShortcuts ? KeyboardShortcut("e", modifiers: [.command, .option]) : nil)
             .disabled(drawingsExport == nil)

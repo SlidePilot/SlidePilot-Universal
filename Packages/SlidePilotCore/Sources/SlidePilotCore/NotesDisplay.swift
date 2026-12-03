@@ -59,17 +59,16 @@ public enum NotesSource: Sendable, Hashable, CaseIterable {
 
 /// The notes mode and split position of a document (NOTES-01 to NOTES-03).
 ///
-/// The two depend on each other only while the notes slot is shown, like in the old app
-/// (`AppDelegate.notesModeDidChange`, `notesPositionDidChange`, `displayNotesDidChange`):
+/// The two depend on each other only while the notes slot is shown:
 /// choosing Split sets the position Right if it was None, choosing Text sets None, and
-/// choosing None switches to Text. Choosing a half always switches to Split (changed).
+/// choosing None switches to Text. Choosing a half always switches to Split.
 /// With the notes slot hidden, Text can keep a position, which still decides which half
 /// the audience sees.
 public struct NotesDisplay: Sendable, Equatable {
     public private(set) var mode: NotesMode
     public private(set) var position: NotesPosition
 
-    /// Text notes on whole pages, the old app's state before a PDF's keywords are read.
+    /// Text notes on whole pages, the state before a PDF's keywords are read.
     public static let `default` = NotesDisplay(mode: .text, position: .none)
 
     public init(mode: NotesMode, position: NotesPosition) {
@@ -121,9 +120,8 @@ public struct NotesDisplay: Sendable, Equatable {
         }
     }
 
-    /// Choosing a half always switches to Split, also with the notes hidden (changed: the old app
-    /// kept Text and only cropped the audience's slide). Choosing None switches to Text while the
-    /// notes are shown, like the old app.
+    /// Choosing a half always switches to Split, also with the notes hidden, so the choice is
+    /// visible. Choosing None switches to Text while the notes are shown.
     public mutating func setPosition(_ newPosition: NotesPosition, notesShown: Bool) {
         position = newPosition
         if newPosition != .none {

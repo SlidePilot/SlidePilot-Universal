@@ -2,7 +2,7 @@ import SlidePilotCore
 import SwiftUI
 
 /// The two timer warnings (TIME-08) as submenus, next to Set Timer… and Turn Off Timer in the
-/// toolbar's Time menu and the Moderator menu (product-owner decision 2026-11-25). They are
+/// toolbar's Time menu and the Tools menu. They are
 /// app-wide settings, so they also work while the stopwatch runs.
 struct TimerWarningPickers: View {
     let settings: AppSettings

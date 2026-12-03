@@ -2,7 +2,7 @@ import SlidePilotCore
 import SwiftUI
 
 /// The timer of the focused presenter window, for the break, curtain and pointer commands.
-/// The Moderator menu's time commands use `FocusedTimeControls`.
+/// The Tools menu's time commands use `FocusedTimeControls`.
 struct FocusedPresenterTimer {
     let session: PresentationSession
     /// `nil` in the Mac presentation window: the Set Timer sheet belongs to the presenter.
@@ -73,8 +73,7 @@ struct TimeToolbarItems: ToolbarContent {
     }
 }
 
-/// The Time controls in the presenter's toolbar (TIME-02 to TIME-04; product-owner decision
-/// 2026-11-25, #189): a click or tap starts or stops the time, a menu resets it and sets or
+/// The Time controls in the presenter's toolbar (TIME-02 to TIME-04): a click or tap starts or stops the time, a menu resets it and sets or
 /// turns off the timer. The clock above the slides shows whether the timer is on. The
 /// remote shows the same (TIME-09), without the break.
 ///
@@ -199,7 +198,7 @@ struct TimeStartStopButton: View {
     }
 }
 
-/// Back to the stopwatch (TIME-04, changed), in the Moderator menu.
+/// Back to the stopwatch (TIME-04, changed), in the Tools menu.
 struct TurnOffTimerButton: View {
     let controller: any TimeControlling
 

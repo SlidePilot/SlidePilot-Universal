@@ -8,8 +8,8 @@ extension FocusedValues {
 
 /// The View menu's own items (product-owner decision 2026-12-03, #302): the navigator and
 /// its search (LAY-06, #169), then the arrangement, slot toggles, the Notes choice and the
-/// build step commands (LAY-01, LAY-02, LAY-04, NOTES-01, NOTES-14, NAV-10). The plain-key
-/// shortcuts O, A, P and N are the old app's.
+/// build step commands (LAY-01, LAY-02, LAY-04, NOTES-01, NOTES-14, NAV-10), with the
+/// plain-key shortcuts O, A, P and N.
 struct LayoutCommands: Commands {
     var body: some Commands {
         CommandGroup(before: .toolbar) {
@@ -43,10 +43,10 @@ private struct LayoutMenuItems: View {
 }
 
 /// The Layout menu in the presenter's toolbar: the arrangement and the slot contents, like
-/// the remote's Layout menu (LAY-01, LAY-04; product-owner decisions 2026-11-25, #189, and
-/// 2026-12-03, #302). The slot toggles stay in the View menu only, since next to this menu
-/// they made the toolbar confusing (product-owner decision 2026-11-19); the menu still
-/// reaches every layout. On iPhone and iPad the notes commands have a menu of their own (`NotesToolbarMenu`).
+/// the remote's Layout menu (LAY-01, LAY-04, #302). The slot toggles stay in the View menu
+/// only, since next to this menu they made the toolbar confusing; the menu still reaches
+/// every layout. On iPhone and iPad the notes commands have a menu of their own
+/// (`NotesToolbarMenu`).
 struct PresenterLayoutMenu: View {
     let session: PresentationSession
 
@@ -62,9 +62,7 @@ struct PresenterLayoutMenu: View {
 }
 
 /// The arrangement and, for each visible slot, which slide it shows (LAY-01, LAY-04): in
-/// View ▸ Arrangement and in the Layout menus of the presenter and the remote (REM-07). The
-/// slot pickers replace the old layout editor's drag and drop (product-owner decision
-/// 2026-11-18).
+/// View ▸ Arrangement and in the Layout menus of the presenter and the remote (REM-07).
 struct ArrangementMenuContent: View {
     let layout: PresenterLayoutModel?
 
@@ -184,7 +182,7 @@ extension PresenterArrangement {
 }
 
 extension PresenterSlot {
-    /// The old app's menu titles.
+    /// The menu titles.
     var title: LocalizedStringKey {
         switch self {
         case .current: "Show Current Slide"

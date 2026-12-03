@@ -19,7 +19,7 @@ struct ToolsCommands: Commands {
     }
 }
 
-/// Start/Stop Time, Reset Time, Set Timer and Turn Off Timer with the old app's
+/// Start/Stop Time, Reset Time, Set Timer and Turn Off Timer with their
 /// plain-letter shortcuts (TIME-02 to TIME-04). Set Timer also changes a running timer.
 /// The timer warnings (TIME-08) are app-wide, so they work without a document too.
 private struct TimerMenuItems: View {

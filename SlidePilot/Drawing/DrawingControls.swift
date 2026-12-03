@@ -26,8 +26,8 @@ extension PresentationSession {
     }
 }
 
-/// Draw, Clear Drawings, Clear Canvas and White Canvas in the Moderator menu, with the old
-/// app's shortcuts (DRAW-01, DRAW-04).
+/// Draw, Clear Drawings, Clear Canvas and White Canvas in the Tools menu, with their
+/// shortcuts (DRAW-01, DRAW-04).
 struct DrawingMenuItems: View {
     @FocusedValue(\.slideNavigation) private var session
 
@@ -41,7 +41,7 @@ struct DrawingMenuItems: View {
         }
         .keyboardShortcut("c", modifiers: .control)
         .disabled(!isActive)
-        // The old app's names: Clear Canvas sets the transparent background and, like
+        // Clear Canvas sets the transparent background and, like
         // every background change, removes the strokes (DRAW-04).
         Button("Clear Canvas") {
             setBackground(.transparent)
@@ -101,7 +101,7 @@ struct DrawingToolbar: ToolbarContent {
         #if os(macOS)
         // One item, not an item group: the Mac gives the active Draw toggle and the color
         // swatch capsules of their own, and Draw, Color, Clear and White Canvas belong in
-        // one group (product-owner decision 2026-11-25, #189).
+        // one group (DRAW-03).
         ToolbarItem(placement: placement) {
             HStack {
                 tools

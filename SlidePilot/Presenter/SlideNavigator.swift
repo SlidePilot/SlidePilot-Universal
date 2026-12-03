@@ -125,8 +125,7 @@ struct SlideNavigatorSplitView<Detail: View, SlidesChrome: ViewModifier, Chrome:
                 // from the sidebar column.
                 .toolbar(removing: session.drawing.isActive ? .sidebarToggle : nil)
                 #endif
-                // The old navigator was 180 pt wide; now it can be resized (approved deviation),
-                // up to several grid columns (LAY-11). Last in the chain: a toolbar modifier
+                // 180 pt by default, resizable up to several grid columns (LAY-06, LAY-11). Last in the chain: a toolbar modifier
                 // outside it makes both platforms ignore these widths.
                 .navigationSplitViewColumnWidth(min: 120, ideal: 180, max: 800)
         } detail: {
@@ -134,7 +133,7 @@ struct SlideNavigatorSplitView<Detail: View, SlidesChrome: ViewModifier, Chrome:
                 // A wide navigator leaves the slides readable, e.g. on an upright iPad.
                 .navigationSplitViewColumnWidth(min: 400, ideal: 700)
         }
-        // The slides make room for the navigator instead of being covered, like in the old app.
+        // The slides make room for the navigator instead of being covered.
         .navigationSplitViewStyle(.balanced)
         .focusedSceneValue(\.slideNavigator, session)
     }
@@ -164,7 +163,7 @@ extension View {
     }
 }
 
-/// Show Navigator in the View menu with the old app's plain **O** (LAY-06).
+/// Show Navigator in the View menu with the plain **O** (LAY-06).
 struct NavigatorMenuItems: View {
     @FocusedValue(\.slideNavigator) private var session
 
@@ -255,7 +254,7 @@ struct SlideNavigator: View {
         }
         .onChange(of: session.currentPage, initial: true) {
             if search.query(in: session).searchText == nil {
-                // The old app replaced a half-typed number on every page change.
+                // A page change replaces a half-typed number.
                 search.text = ""
             } else {
                 // A search stays, and Return goes on to the next match.
@@ -423,7 +422,7 @@ struct SlideNavigator: View {
         let query = search.query(in: session)
         guard let page = highlightedPage(for: query) else { return }
         choose(page)
-        // The old app selected the number so the next one replaces it. A search stays.
+        // Cleared so the next number starts fresh. A search stays.
         if query.searchText == nil {
             search.text = ""
         }
@@ -520,7 +519,7 @@ private struct PageNumberField: ViewModifier {
             #endif
             .focused(isFocused)
             .onSubmit(onSubmit)
-            // Esc closes the navigator also while typing, like in the old app.
+            // Esc closes the navigator also while typing.
             .onKeyPress(.escape) {
                 onEscape()
                 return .handled
@@ -552,7 +551,7 @@ private struct PageNumberField: ViewModifier {
     }
 }
 
-/// One thumbnail with its number, in the list on the leading side like in the old app,
+/// One thumbnail with its number, in the list on the leading side,
 /// in the grid below (LAY-11).
 private struct ThumbnailRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize

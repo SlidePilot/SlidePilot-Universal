@@ -239,7 +239,7 @@ final class PresentationSession: Identifiable {
     }
 
     /// Applies stored per-document settings (SET-02); they win over the keywords. Position
-    /// first, then mode, coupled like the old app's `load(configuration:)`.
+    /// first, then mode, with the usual coupling (`NotesDisplay`).
     func applyStoredNotesDisplay(mode: NotesMode?, position: NotesPosition?) {
         notesDisplay.applyStored(mode: mode, position: position, notesShown: areNotesShown)
         if notesDisplay.showsSplitNotes { notes.finishEditing() }
@@ -253,7 +253,7 @@ final class PresentationSession: Identifiable {
     }
 
     /// Shows a recompiled version of the PDF (DOC-08). The page stays, clamped to the
-    /// new last page when the deck got shorter (DEF-18).
+    /// new last page when the deck got shorter.
     func reload(with version: PDFVersion) {
         data = version.data
         cache = RenderCache(data: version.data, info: version.info, embeddedFiles: embeddedFiles)

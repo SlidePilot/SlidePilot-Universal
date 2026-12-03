@@ -34,7 +34,7 @@ public enum RenderError: Error, Sendable, Equatable {
 /// Renders pages of its own `PDFDocument`.
 ///
 /// Every worker opens the PDF data itself and keeps it for the session, so no `PDFPage`
-/// is ever shared between threads (DEF-02). Pages are only read, never modified: the
+/// is ever shared between threads. Pages are only read, never modified: the
 /// region is selected with a transform instead of changing the crop box.
 actor SlideRasterizer {
     private let data: Data

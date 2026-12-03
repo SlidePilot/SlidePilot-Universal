@@ -107,7 +107,7 @@ extension View {
     }
 }
 
-/// Format ▸ Font and Format ▸ Text, with the old app's items and shortcuts (NOTES-04,
+/// Format ▸ Font and Format ▸ Text, with the standard items and shortcuts (NOTES-04,
 /// NOTES-05). On iPad, alignment, lists and spacing are in the text view's formatting panel.
 struct NotesFormatCommands: Commands {
     var body: some Commands {

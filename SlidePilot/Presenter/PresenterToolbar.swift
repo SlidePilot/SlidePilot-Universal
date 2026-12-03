@@ -1,8 +1,8 @@
 import SlidePilotCore
 import SwiftUI
 
-/// The presenter's toolbar items in one place, so their order and groups are fixed
-/// (product-owner decision 2026-11-25, #189). From leading to trailing:
+/// The presenter's toolbar items in one place, so their order and groups are fixed.
+/// From leading to trailing:
 ///
 /// - Navigation: the sidebar button and Go Back.
 /// - Time: start or stop with a click, more in its menu (`TimeToolbarMenu`).
@@ -83,8 +83,8 @@ struct PresenterToolbar: ToolbarContent {
 
     @ToolbarContentBuilder private var outputItems: some ToolbarContent {
         #if os(macOS)
-        // Layout next to Start Presentation, which stays last (product-owner decision
-        // 2026-11-25, #189). Layout changes are locked in draw mode (DRAW-05).
+        // Layout next to Start Presentation, which stays last. Layout changes are locked
+        // in draw mode (DRAW-05).
         if !session.drawing.isActive {
             ToolbarSpacer(.fixed)
             ToolbarItem {
@@ -111,9 +111,9 @@ struct PresenterToolbar: ToolbarContent {
     }
 
     #if os(iOS)
-    /// Layout, Notes, Import and Export, then Settings (product-owner decisions 2026-11-25,
-    /// #189, and 2026-12-03, #302): one group at the trailing edge, or the last section of the
-    /// overflow menu. `.secondaryAction` would put them in the middle of the iPad's bar.
+    /// Layout, Notes, Import and Export, then Settings (#302): one group at the trailing
+    /// edge, or the last section of the overflow menu. `.secondaryAction` would put them in
+    /// the middle of the iPad's bar.
     @ToolbarContentBuilder private var documentItems: some ToolbarContent {
         if focus.isInBar(isLessImportant: true) {
             ToolbarSpacer(.fixed)

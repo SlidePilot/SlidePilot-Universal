@@ -86,7 +86,7 @@ private struct DrawingsExportModifier: ViewModifier {
                 contentType: .pdf,
                 defaultFilename: drawingsPDF.fileName
             ) { result in
-                // Cancelling the save panel is not a failure (DEF-05).
+                // Cancelling the save panel is not a failure.
                 if case .failure(let error) = result, (error as? CocoaError)?.code != .userCancelled {
                     failureMessage = error.localizedDescription
                 }

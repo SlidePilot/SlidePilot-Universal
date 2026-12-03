@@ -1,6 +1,6 @@
 import Foundation
 
-/// The page format of the old app's notes files (NOTES-09).
+/// The page format of SlidePilot 1 notes files (NOTES-09).
 ///
 /// Each page starts with a line `#SLIDEPILOT-NOTES-PAGE-SEPARATOR#-Page-N`, followed by
 /// the page's notes and a newline. The RTF encoding itself lives in SlidePilotRendering,
@@ -11,7 +11,7 @@ public enum LegacyNotesFormat {
 
     /// Splits the text of a legacy notes file into pages.
     ///
-    /// Like the old loader, page numbers are ignored (pages are taken in file order),
+    /// Page numbers are ignored (pages are taken in file order),
     /// a separator without a number is accepted and text before the first separator
     /// is dropped. One trailing newline per page is removed, because the writer adds it.
     /// Text without any separator yields no pages.
@@ -37,8 +37,7 @@ public enum LegacyNotesFormat {
         return offsets.indices.map { i in
             let start = offsets[i].end
             var end = i + 1 < offsets.count ? offsets[i + 1].start : totalCount
-            // DEF-12: the old code also removed a "\n" from empty pages and built a
-            // negative range when two separators were adjacent.
+            // Empty pages keep their text, and adjacent separators never give a negative range.
             if end > start, scalars[scalars.index(scalars.startIndex, offsetBy: end - 1)] == "\n" {
                 end -= 1
             }
@@ -59,7 +58,7 @@ public enum LegacyNotesFormat {
         return result
     }
 
-    /// Pads `pages` with empty pages up to `pageCount`, like the old loader.
+    /// Pads `pages` with empty pages up to `pageCount`.
     /// Extra pages are kept, so notes survive when slides are removed and added back.
     public static func pages(_ pages: [AttributedString], paddedTo pageCount: Int) -> [AttributedString] {
         guard pages.count < pageCount else { return pages }

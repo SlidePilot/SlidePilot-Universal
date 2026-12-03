@@ -8,8 +8,7 @@ extension FocusedValues {
 
 extension View {
     /// A menu shortcut without modifiers (e.g. **O** for the navigator). It is off while a
-    /// text field of the focused window has the keyboard, so typing there never fires it
-    /// (the old app had no such check).
+    /// text field of the focused window has the keyboard, so typing there never fires it.
     func plainKeyShortcut(_ key: KeyEquivalent) -> some View {
         modifier(PlainKeyShortcut(key: key))
     }

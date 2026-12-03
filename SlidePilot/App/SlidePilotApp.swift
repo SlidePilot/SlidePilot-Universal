@@ -45,7 +45,7 @@ struct SlidePilotApp: App {
         pro.start()
         _pro = State(initialValue: pro)
         _remote = State(initialValue: RemoteService.live(settings: settings, registry: registry, pro: pro))
-        // Like the old app: the presenter and presentation windows never merge into tabs (DOC-04).
+        // The presenter and presentation windows never merge into tabs (DOC-06).
         NSWindow.allowsAutomaticWindowTabbing = false
         CompanionStore.cleanUpAtLaunch()
         // Copies of embedded videos that a crash or force quit left behind (#142).
@@ -62,7 +62,7 @@ struct SlidePilotApp: App {
             DocumentView(document: file.document, fileURL: file.fileURL)
                 // Pairing codes of devices that start controlling this one (REM-02).
                 .remoteAlerts()
-                // Free Mac download only (DROP-03).
+                // Free Mac download only (SET-08).
                 .donationHint(appDelegate.donationHint)
                 .environment(registry)
                 .environment(presentationWindows)

@@ -23,7 +23,7 @@ body:
     id: expected
     attributes:
       label: Expected behavior
-      description: What should happen instead? If you know the feature's ID in the catalog (docs/feature-parity.md), name it.
+      description: What should happen instead? If you know the feature's ID in the catalog (docs/features.md), name it.
     validations:
       required: true
   - type: dropdown
