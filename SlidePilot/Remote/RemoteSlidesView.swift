@@ -30,7 +30,10 @@ struct RemoteSlidesView: View {
 
     var body: some View {
         SlotArrangementView(layout: layout, padding: settings.layoutPadding.points) { kind in
-            RemoteSlot(control: control, kind: kind)
+            RemoteSlot(control: control, kind: kind) {
+                // The double tap does what the Curtain button does (CUR-06).
+                curtainBinding.wrappedValue.toggle()
+            }
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { slotSizes[kind] = $0 }
                 .presenterSlotTitle(title(of: kind))
         }
@@ -71,7 +74,7 @@ struct RemoteSlidesView: View {
             if connection != .connected { isSettingTimer = false }
         }
         .onChange(of: curtain, initial: true) { _, newCurtain in
-            curtainState.shown = Curtain(newCurtain)
+            curtainState.apply(newCurtain)
         }
         .onChange(of: settings.remoteLayout, initial: true) { _, stored in
             if layout.layout != stored {
@@ -87,8 +90,8 @@ struct RemoteSlidesView: View {
         .focusedSceneValue(\.remoteSlideNavigation, control.connection == .connected ? control : nil)
         // The zoom follows the host's and zooms it (PRE-03).
         .remoteZoomSync(control)
-        // Clickers and keyboards: the presenter's keys (NAV-01) and B, W and "." for the
-        // curtain (CUR-01).
+        // Clickers and keyboards: the presenter's keys (NAV-01), B, W and "." for the
+        // curtain (CUR-01) and F for the freeze (CUR-05).
         .focusable()
         .focusEffectDisabled()
         .focused($hasKeyboardFocus)
@@ -106,9 +109,13 @@ struct RemoteSlidesView: View {
             control.perform(.nextSlide)
             return .handled
         }
-        .onKeyPress(characters: CharacterSet(charactersIn: "bw."), phases: .down) { press in
+        .onKeyPress(characters: CharacterSet(charactersIn: "bwf."), phases: .down) { press in
             guard press.modifiers.isEmpty else { return .ignored }
-            toggleCurtain(press.characters == "w" ? .white : .black)
+            switch press.characters {
+            case "w": toggleCurtain(.white)
+            case "f": toggleCurtain(.frozen)
+            default: toggleCurtain(.black)
+            }
             return .handled
         }
     }
@@ -116,18 +123,19 @@ struct RemoteSlidesView: View {
     private var curtain: RemoteCurtain { control.state.status?.curtain ?? .none }
 
     /// The presenter's Curtain button drives the host's curtain (CUR-01, REM-07; product-owner
-    /// decision 2026-11-25, #189). What is shown is what the host reported last, so a color
-    /// chosen on the host counts too; a color picked here while the curtain is hidden is
+    /// decision 2026-11-25, #189). What is shown is what the host reported last, so a curtain
+    /// chosen on the host counts too; a kind picked here while the curtain is off is
     /// remembered here until it is shown.
     private var curtainBinding: Binding<CurtainState> {
         Binding {
             curtainState
         } set: { newState in
-            if newState.shown != curtainState.shown {
-                control.perform(.setCurtain(RemoteCurtain(newState.shown)))
+            // A curtain or the freeze (CUR-05); a host older than 2.1 skips the freeze.
+            if RemoteCurtain(newState) != RemoteCurtain(curtainState) {
+                control.perform(.setCurtain(RemoteCurtain(newState)))
             }
-            if !curtainState.shown.isShown {
-                curtainState.setColor(newState.color)
+            if !curtainState.isOn {
+                curtainState.choose(newState.choice)
             }
         }
     }
@@ -180,10 +188,11 @@ extension RemoteControl {
 private struct RemoteSlot: View {
     let control: RemoteControl
     let kind: PresenterSlot
+    let toggleCurtain: () -> Void
 
     var body: some View {
         switch kind {
-        case .current: RemoteCurrentSlide(control: control)
+        case .current: RemoteCurrentSlide(control: control, toggleCurtain: toggleCurtain)
         case .next: RemoteNextSlide(control: control)
         case .notes: RemoteNotesPane(control: control)
         }
@@ -191,13 +200,13 @@ private struct RemoteSlot: View {
 }
 
 /// The current slide: swipe to change slides, double tap and drag for the pointer (REM-07),
-/// and the presenter's zoom, which zooms the host's audience view (PRE-03). VoiceOver changes
-/// slides with the adjustable action.
+/// double tap for the curtain (CUR-06), and the presenter's zoom, which zooms the host's
+/// audience view (PRE-03). VoiceOver changes slides with the adjustable action.
 private struct RemoteCurrentSlide: View {
     let control: RemoteControl
+    let toggleCurtain: () -> Void
     @State private var imageSize = CGSize.zero
-    /// Where the controller's pointer is, while it moves.
-    @State private var pointer: CGPoint?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         let slide = RemoteSlideImage(
@@ -206,7 +215,7 @@ private struct RemoteCurrentSlide: View {
         )
             .overlay { curtainOverlay }
             .overlay(alignment: .topLeading) {
-                if let pointer {
+                if let pointer = control.touchPointer.map(clamped) {
                     // Shows where the pointer is on the host.
                     Circle()
                         .fill(.red)
@@ -230,6 +239,7 @@ private struct RemoteCurrentSlide: View {
             }
             .accessibilityAction(named: Text("Next Slide")) { control.perform(.nextSlide) }
             .accessibilityAction(named: Text("Previous Slide")) { control.perform(.previousSlide) }
+            .accessibilityAction(named: Text("Curtain")) { toggleCurtain() }
         Group {
             // A host older than 2.1 cannot zoom.
             if control.canZoom {
@@ -241,6 +251,11 @@ private struct RemoteCurrentSlide: View {
         // Around the zoom input and simultaneous with it: a gesture inside would win over
         // the input's drag, which moves a zoomed slide.
         .simultaneousGesture(drag)
+        // The system cancels a drag without `onEnded` (Control Center, background): a held
+        // second touch must not start the pointer, and a moving pointer must finish.
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { control.touchInterrupted() }
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -255,15 +270,16 @@ private struct RemoteCurrentSlide: View {
 
     @ViewBuilder private var curtainOverlay: some View {
         switch control.state.status?.curtain ?? .none {
-        case .none:
+        case .none, .frozen:
+            // While frozen the remote shows the presenter's slide, like the host's presenter.
             EmptyView()
         case .black:
             // What the audience sees: the slide surface shows the curtain's color.
             Color.black.opacity(0.85)
-                .overlay { Label("Black Screen", systemImage: "rectangle.fill").foregroundStyle(.white) }
+                .overlay { Label("Black Curtain", systemImage: "rectangle.fill").foregroundStyle(.white) }
         case .white:
             Color.white.opacity(0.85)
-                .overlay { Label("White Screen", systemImage: "rectangle").foregroundStyle(.black) }
+                .overlay { Label("White Curtain", systemImage: "rectangle").foregroundStyle(.black) }
         }
     }
 
@@ -272,11 +288,11 @@ private struct RemoteCurrentSlide: View {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
                 control.touchMoved(start: value.startLocation, location: value.location, time: value.time, slideSize: imageSize)
-                pointer = control.isMovingPointer ? clamped(value.location) : nil
             }
             .onEnded { value in
-                control.touchEnded(start: value.startLocation, location: value.location, time: value.time)
-                pointer = nil
+                if control.touchEnded(start: value.startLocation, location: value.location, time: value.time) {
+                    toggleCurtain()
+                }
             }
     }
 

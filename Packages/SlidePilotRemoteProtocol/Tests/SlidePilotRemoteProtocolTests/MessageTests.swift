@@ -74,6 +74,11 @@ struct MessageTests {
         #expect(try ControllerMessage.fromWire(Data(#"{"type":"setCurtain","payload":"gray"}"#.utf8)) == nil)
     }
 
+    // The freeze (CUR-05) is a curtain value of 2.1: a 2.0 peer treats it like "gray" above.
+    @Test func freezeCommandIsReadByThisVersion() throws {
+        #expect(try ControllerMessage.fromWire(Data(#"{"type":"setCurtain","payload":"frozen"}"#.utf8)) == .setCurtain(.frozen))
+    }
+
     @Test func unknownCurtainInStatusReadsAsNoCurtain() throws {
         let id = Self.presentation.rawValue.uuidString
         let json = #"{"type":"status","payload":{"presentationID":"\#(id)","slideIndex":2,"slideCount":5,"curtain":"gray"}}"#

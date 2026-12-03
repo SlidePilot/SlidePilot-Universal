@@ -97,7 +97,7 @@ private struct PresenterPointer: ViewModifier {
     @Environment(AppSettings.self) private var settings: AppSettings?
     @State private var size = CGSize.zero
     #if os(iOS)
-    @State private var linkTaps = LinkTapDelay()
+    @State private var linkTaps = LinkTaps()
     private let tip = TouchPointerTip()
     #endif
 
@@ -115,28 +115,32 @@ private struct PresenterPointer: ViewModifier {
                 }
             }
             #if os(iOS)
-            // Double tap and hold points, whether or not the pointer is shown; a one-finger
-            // swipe always changes slides. Off in draw mode, where a finger draws.
+            // Double tap and hold or drag points, whether or not the pointer is shown; a plain
+            // double tap toggles the curtain (CUR-06); a one-finger swipe always changes slides.
+            // Off in draw mode, where a finger draws.
             .gesture(
                 TouchPointerGesture(
                     isEnabled: !isDrawing,
-                    began: {
-                        linkTaps.pointingBegan()
-                        tip.invalidate(reason: .actionPerformed)
-                    },
+                    secondTouchBegan: { linkTaps.secondTouchBegan() },
+                    began: { linkTaps.pointingBegan() },
                     moved: { pointer.touchMoved(to: $0, inSlideOfSize: size) },
-                    ended: {
+                    ended: { wasDoubleTap in
                         linkTaps.pointingEnded()
                         pointer.touchEnded()
+                        if wasDoubleTap {
+                            // Its first tap followed a link: the link wins (CUR-06).
+                            if !linkTaps.followedLinkDuringDoubleTap {
+                                session.toggleCurtainByDoubleTap()
+                            }
+                        } else {
+                            // Pointing used the gesture; a double tap for the curtain did not.
+                            tip.invalidate(reason: .actionPerformed)
+                        }
                     }
                 )
             )
-            .environment(\.linkTapDelay, linkTaps)
-            // A link tapped on the previous slide or before drawing must not follow later.
-            .onChange(of: session.currentPage) { linkTaps.cancel() }
-            .onChange(of: isDrawing) { linkTaps.cancel() }
+            .environment(\.linkTaps, linkTaps)
             .onDisappear {
-                linkTaps.cancel()
                 pointer.touchEnded()
             }
             // iPad has no cursor image to swap (PTR-06), so the presenter sees the pointer

@@ -293,3 +293,40 @@ struct RemoteCurtainTests {
         #expect(Curtain(remote) == curtain)
     }
 }
+
+@Suite("Remote freeze (CUR-05, REM-05)")
+struct RemoteFreezeTests {
+    @Test func frozenStateIsSentAsFrozen() {
+        var state = CurtainState()
+        state.isFrozen = true
+        #expect(RemoteCurtain(state) == .frozen)
+        #expect(RemoteCurtain(CurtainState(shown: .white)) == .white)
+        #expect(RemoteCurtain(CurtainState()) == .none)
+    }
+
+    @Test func freezeIsNoCurtain() {
+        #expect(Curtain(RemoteCurtain.frozen) == .none)
+    }
+
+    @Test func applyingFreezesAndEndsIt() {
+        var state = CurtainState(shown: .black)
+        state.apply(.frozen)
+        #expect(state.isFrozen)
+        #expect(state.shown == .none)
+        state.apply(.white)
+        #expect(!state.isFrozen)
+        #expect(state.shown == .white)
+        state.apply(.frozen)
+        state.apply(.none)
+        #expect(!state.isFrozen)
+        #expect(!state.holdsAudience)
+    }
+
+    // A controller's "no curtain" leaves a running break alone, as before the freeze.
+    @Test func noneKeepsABreak() {
+        var state = CurtainState()
+        state.breakCountdown = BreakCountdown(seconds: 60)
+        state.apply(.none)
+        #expect(state.breakCountdown != nil)
+    }
+}

@@ -1,21 +1,27 @@
 import SlidePilotCore
 import SwiftUI
 
-/// Covers the whole presentation with the time left of a break (CUR-04). Part of the slide
-/// surface, so the colors and the size, fitted to the screen, are the content, not UI. Only
-/// digits: they need no translation for the audience.
+/// Covers the whole presentation with the time left of a break and, below it, when the break
+/// ends (CUR-04). Part of the slide surface, so the colors and the size, fitted to the screen,
+/// are the content, not UI. The end time is in the system's language and time format.
 struct BreakCover: View {
     let countdown: BreakCountdown?
 
     var body: some View {
         if let countdown {
             GeometryReader { geometry in
-                BreakTime(countdown: countdown)
-                    .font(.system(size: fontSize(for: countdown, in: geometry.size), weight: .semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.1)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                let fontSize = fontSize(for: countdown, in: geometry.size)
+                VStack(spacing: fontSize * 0.1) {
+                    BreakTime(countdown: countdown)
+                        .font(.system(size: fontSize, weight: .semibold))
+                    BreakEndTime(countdown: countdown)
+                        .font(.system(size: fontSize * 0.25))
+                        .foregroundStyle(.white.opacity(0.75))
+                }
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.1)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .background(.black)
         }
@@ -26,6 +32,22 @@ struct BreakCover: View {
         let characters = CGFloat(BreakCountdown.text(seconds: countdown.duration).count)
         // A digit is about 0.65 times as wide as the font is high.
         return max(1, min(size.width * 0.85 / (characters * 0.65), size.height * 0.6))
+    }
+}
+
+/// "Ends 14:30" below the countdown (CUR-04). Follows Add 1 Minute and is gone at 0:00.
+private struct BreakEndTime: View {
+    let countdown: BreakCountdown
+
+    var body: some View {
+        if !countdown.hasFinished {
+            // Ticks with the countdown, so the line goes at 0:00 with it.
+            TimelineView(.periodic(from: countdown.start, by: 1)) { context in
+                if let end = countdown.endTime(at: context.date) {
+                    Text("Ends \(BreakCountdown.endText(end))", comment: "Break screen: when the break ends, e.g. “Ends 14:30”.")
+                }
+            }
+        }
     }
 }
 

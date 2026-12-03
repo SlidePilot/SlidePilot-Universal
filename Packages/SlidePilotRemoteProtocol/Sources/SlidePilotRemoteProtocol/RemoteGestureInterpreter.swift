@@ -3,8 +3,10 @@ import Foundation
 import SlidePilotCore
 
 /// Turns single-finger touches (or mouse drags) on the controller's slide into commands
-/// (REM-07): a horizontal swipe changes the slide, and a double tap whose second touch is
-/// held and dragged moves the pointer on the host.
+/// (REM-07): a horizontal swipe changes the slide, a double tap whose second touch is held
+/// or dragged moves the pointer on the host, and a plain double tap is reported in
+/// `endedWithDoubleTap` for the Curtain button's toggle (CUR-06). A touch that stays still
+/// sends no events: call `held(time:)` at `pointingDeadline`.
 ///
 /// Pinching is handled by the view; it calls `cancel()` so a pinch is never read as a swipe.
 public struct RemoteGestureInterpreter: Sendable {
@@ -30,11 +32,22 @@ public struct RemoteGestureInterpreter: Sendable {
     private var doubleTap = DoubleTapHoldGesture()
     /// Where the current touch started; a new start is a new touch.
     private var touchStart: Point?
+    /// Where the current touch is on the slide, for a pointer that starts while it is held.
+    private var slidePosition: PointerPosition?
 
     public init() {}
 
     /// Whether the current touch moves the pointer.
-    public var isMovingPointer: Bool { doubleTap.isHolding }
+    public var isMovingPointer: Bool { doubleTap.isPointing }
+
+    /// Whether a touch is down and neither ended nor cancelled.
+    public var isTouching: Bool { touchStart != nil && doubleTap.isTracking }
+
+    /// When the current touch, if it stays still, starts moving the pointer (seconds).
+    public var pointingDeadline: Double? { doubleTap.pointingDeadline }
+
+    /// Whether the last touch that ended was the second tap of a plain double tap.
+    public private(set) var endedWithDoubleTap = false
 
     /// The touch started at `start` and is now at `location`. `slidePosition` is `location`
     /// relative to the slide (0…1, origin top left).
@@ -45,18 +58,29 @@ public struct RemoteGestureInterpreter: Sendable {
             touchStart = start
             doubleTap.began(at: start.cgPoint, time: time)
         }
-        return doubleTap.isHolding ? [.pointerMoved(slidePosition)] : []
+        self.slidePosition = slidePosition
+        return doubleTap.moved(to: location.cgPoint, time: time) ? [.pointerMoved(slidePosition)] : []
+    }
+
+    /// The touch has not moved until `time`; a held second touch starts the pointer.
+    public mutating func held(time: Double) -> [ControllerCommand] {
+        guard !doubleTap.isPointing, doubleTap.held(until: time), let slidePosition else { return [] }
+        return [.pointerMoved(slidePosition)]
     }
 
     /// The touch ended at `location`.
     public mutating func ended(start: Point, location: Point, time: Double) -> [ControllerCommand] {
-        defer { touchStart = nil }
+        defer {
+            touchStart = nil
+            slidePosition = nil
+        }
         // A cancelled touch already finished its pointer.
         let isTracking = doubleTap.isTracking && touchStart == start
-        let wasHolding = doubleTap.isHolding
-        doubleTap.ended(at: location.cgPoint, time: time)
+        let wasPointing = doubleTap.isPointing
+        let isDoubleTap = doubleTap.ended(at: location.cgPoint, time: time)
+        endedWithDoubleTap = isTracking && isDoubleTap
         guard isTracking else { return [] }
-        if wasHolding {
+        if wasPointing {
             return [.pointerFinished]
         }
         let dx = location.x - start.x
@@ -71,6 +95,7 @@ public struct RemoteGestureInterpreter: Sendable {
     /// A pinch started: the current touch is neither a swipe nor a tap. A pointer it moved
     /// is finished.
     public mutating func cancel() -> [ControllerCommand] {
-        doubleTap.cancel() ? [.pointerFinished] : []
+        endedWithDoubleTap = false
+        return doubleTap.cancel() ? [.pointerFinished] : []
     }
 }

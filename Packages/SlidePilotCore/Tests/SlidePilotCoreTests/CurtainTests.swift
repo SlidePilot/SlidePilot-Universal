@@ -59,21 +59,22 @@ struct CurtainTests {
 struct CurtainStateTests {
     @Test func buttonStartsWithBlack() {
         var state = CurtainState()
-        #expect(state.color == .black)
-        #expect(state.toggled == .black)
+        #expect(state.choice == .black)
         state.toggle()
         #expect(state.shown == .black)
+        #expect(state.isOn)
         state.toggle()
         #expect(state.shown == .none)
+        #expect(!state.isOn)
     }
 
-    // Once white was chosen, the button keeps showing white (CUR-01, changed 2026-11-25).
-    @Test func buttonKeepsTheColorChosenLast() {
+    // Once white was shown, the button keeps showing white (CUR-01, changed 2026-11-25).
+    @Test func buttonKeepsTheKindShownLast() {
         var state = CurtainState()
         state.shown = .white
         state.toggle()
         #expect(state.shown == .none)
-        #expect(state.color == .white)
+        #expect(state.choice == .white)
         state.toggle()
         #expect(state.shown == .white)
         state.toggle()
@@ -90,41 +91,145 @@ struct CurtainStateTests {
         #expect(state.shown == .black)
     }
 
-    // Hiding the curtain never changes the remembered color.
-    @Test func hidingKeepsTheColor() {
+    // Turning the curtain off never changes the choice.
+    @Test func hidingKeepsTheChoice() {
         var state = CurtainState(shown: .white)
         state.shown = .none
-        #expect(state.color == .white)
+        #expect(state.choice == .white)
         state.shown.set(.black, shown: false)
-        #expect(state.color == .white)
+        #expect(state.choice == .white)
     }
 
-    // The Mac's color menu picks the color without showing the curtain.
-    @Test func choosingTheColorWhileHiddenOnlyRemembersIt() {
+    // The button's menu picks the kind without showing it (CUR-01, changed 2026-12-03).
+    @Test func choosingWhileOffOnlyRemembersIt() {
         var state = CurtainState()
-        state.setColor(.white)
+        state.choose(.white)
         #expect(state.shown == .none)
-        #expect(state.color == .white)
+        #expect(state.choice == .white)
         state.toggle()
         #expect(state.shown == .white)
     }
 
-    @Test func choosingTheColorWhileShownSwitchesTheCurtain() {
+    @Test func choosingWhileOnSwitchesTheKind() {
         var state = CurtainState(shown: .black)
-        state.setColor(.white)
+        state.choose(.white)
         #expect(state.shown == .white)
-        #expect(state.color == .white)
+        state.choose(.freeze)
+        #expect(state.isFrozen)
+        #expect(state.shown == .none)
+        state.choose(.black)
+        #expect(state.shown == .black)
+        #expect(!state.isFrozen)
     }
 
-    @Test func choosingNoColorChangesNothing() {
-        var state = CurtainState(shown: .white)
-        state.setColor(.none)
-        #expect(state == CurtainState(shown: .white))
+    // The freeze is one of the button's kinds (CUR-05).
+    @Test func buttonFreezesOnceFreezeIsChosen() {
+        var state = CurtainState()
+        state.choose(.freeze)
+        #expect(!state.isOn)
+        state.toggle()
+        #expect(state.isFrozen)
+        #expect(state.isOn)
+        state.toggle()
+        #expect(!state.isFrozen)
+        #expect(state.choice == .freeze)
+    }
+
+    // F, the menu item or the remote freeze: the button freezes next time too.
+    @Test func freezingMakesFreezeTheChoice() {
+        var state = CurtainState()
+        state.toggleFreeze()
+        #expect(state.choice == .freeze)
+        state.shown = .black
+        #expect(state.choice == .black)
+    }
+
+    // A break is not the button's to end: the button shows the chosen kind instead.
+    @Test func buttonDuringABreakShowsTheChoice() {
+        var state = CurtainState()
+        state.breakCountdown = BreakCountdown(seconds: 300)
+        #expect(!state.isOn)
+        state.toggle()
+        #expect(state.shown == .black)
+        #expect(state.breakCountdown == nil)
     }
 
     @Test func initFromShownCurtain() {
-        #expect(CurtainState(shown: .white).color == .white)
-        #expect(CurtainState(shown: .none).color == .black)
-        #expect(CurtainState(shown: .white).toggled == .none)
+        #expect(CurtainState(shown: .white).choice == .white)
+        #expect(CurtainState(shown: .none).choice == .black)
+        #expect(CurtainState(shown: .white).isOn)
+    }
+}
+
+// Freeze, curtain and break exclude each other (CUR-05).
+@Suite
+struct FreezeTests {
+    @Test func startsUnfrozen() {
+        let state = CurtainState()
+        #expect(!state.isFrozen)
+        #expect(!state.holdsAudience)
+    }
+
+    @Test func toggleFreezes() {
+        var state = CurtainState()
+        state.toggleFreeze()
+        #expect(state.isFrozen)
+        #expect(state.holdsAudience)
+        state.toggleFreeze()
+        #expect(!state.isFrozen)
+    }
+
+    @Test func freezingHidesTheCurtain() {
+        var state = CurtainState(shown: .white)
+        state.isFrozen = true
+        #expect(state.shown == .none)
+        // The curtain button ends the freeze; the next press freezes again.
+        state.toggle()
+        #expect(!state.isFrozen)
+        #expect(state.shown == .none)
+        state.toggle()
+        #expect(state.isFrozen)
+    }
+
+    @Test func curtainEndsTheFreeze() {
+        var state = CurtainState()
+        state.isFrozen = true
+        state.shown = .black
+        #expect(!state.isFrozen)
+        #expect(state.shown == .black)
+    }
+
+    @Test func breakEndsTheFreeze() {
+        var state = CurtainState()
+        state.isFrozen = true
+        state.breakCountdown = BreakCountdown(seconds: 60)
+        #expect(!state.isFrozen)
+        #expect(state.breakCountdown != nil)
+    }
+
+    @Test func freezingEndsTheBreak() {
+        var state = CurtainState()
+        state.breakCountdown = BreakCountdown(seconds: 60)
+        state.toggleFreeze()
+        #expect(state.isFrozen)
+        #expect(state.breakCountdown == nil)
+        let ended = state.endBreak()
+        #expect(!ended)
+        #expect(state.isFrozen)
+    }
+
+    @Test func hidingTheCurtainKeepsTheFreeze() {
+        var state = CurtainState()
+        state.isFrozen = true
+        // Hiding a color that is not shown, e.g. from the menu, changes nothing.
+        state.shown.set(.black, shown: false)
+        #expect(state.isFrozen)
+    }
+
+    @Test func holdsAudienceForEachCover() {
+        #expect(CurtainState(shown: .black).holdsAudience)
+        var state = CurtainState()
+        state.breakCountdown = BreakCountdown(seconds: 1)
+        #expect(state.holdsAudience)
     }
 }

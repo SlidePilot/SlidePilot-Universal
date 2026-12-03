@@ -85,6 +85,7 @@ private struct PresenterSlotView: View {
                 .slideNavigationForVoiceOver(session)
                 .audienceZoomInput(session, in: .presenter)
                 .finishesNotesEditing(session)
+                .curtainDoubleTap(session)
         case .next:
             NextSlidePreview(
                 cache: session.cache, currentPage: session.currentPage, region: session.audienceRegion,

@@ -21,4 +21,15 @@ struct PresenterWindowSizeTests {
     @Test func unknownScreenGivesThePreferredSize() {
         #expect(PresenterWindowSize.size(forVisibleScreen: .zero) == PresenterWindowSize.preferred)
     }
+
+    // The presentation window outside full screen (DOC-05): centered, at most the visible frame.
+    @Test func frameIsCenteredInTheVisibleFrame() {
+        let visible = CGRect(x: 1512, y: 0, width: 2560, height: 1410)
+        #expect(PresenterWindowSize.frame(centeredIn: visible) == CGRect(x: 2092, y: 255, width: 1400, height: 900))
+    }
+
+    @Test func frameFillsASmallScreen() {
+        let visible = CGRect(x: 0, y: 25, width: 1280, height: 775)
+        #expect(PresenterWindowSize.frame(centeredIn: visible) == visible)
+    }
 }

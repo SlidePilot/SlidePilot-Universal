@@ -92,6 +92,8 @@ private struct PresenterBreak: ViewModifier {
                     session.startBreak(seconds: newSeconds)
                 }
             }
+            // What VoiceOver says when the freeze begins and ends; the same place as the break's.
+            .freezeAnnouncements(session)
             // Notices 0:00 by the wall clock, also after sleep or a clock change.
             .task(id: session.breakCountdown) {
                 while !Task.isCancelled, let countdown = session.breakCountdown, !countdown.hasFinished {

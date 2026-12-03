@@ -240,13 +240,40 @@ struct GestureInterpreterTests {
         var interpreter = RemoteGestureInterpreter()
         tap(&interpreter, at: origin, time: 0)
         let second = Point(x: 105, y: 98)
-        #expect(interpreter.moved(start: second, location: second, time: 0.3, slidePosition: middle) == [.pointerMoved(middle)])
-        #expect(interpreter.isMovingPointer)
+        // The pointer starts only once the touch is no tap (changed 2026-12-03).
+        #expect(interpreter.moved(start: second, location: second, time: 0.3, slidePosition: middle).isEmpty)
+        #expect(!interpreter.isMovingPointer)
         let edge = PointerPosition(x: 1, y: 0)
         // A long drag moves the pointer and is no swipe.
         #expect(interpreter.moved(start: second, location: Point(x: 400, y: 98), time: 0.5, slidePosition: edge) == [.pointerMoved(edge)])
+        #expect(interpreter.isMovingPointer)
         #expect(interpreter.ended(start: second, location: Point(x: 400, y: 98), time: 0.6) == [.pointerFinished])
         #expect(!interpreter.isMovingPointer)
+    }
+
+    @Test func doubleTapAndHoldStartsThePointer() {
+        var interpreter = RemoteGestureInterpreter()
+        tap(&interpreter, at: origin, time: 0)
+        #expect(interpreter.moved(start: origin, location: origin, time: 0.3, slidePosition: middle).isEmpty)
+        #expect(interpreter.pointingDeadline == 0.6)
+        #expect(interpreter.held(time: 0.5).isEmpty)
+        #expect(interpreter.held(time: 0.65) == [.pointerMoved(middle)])
+        #expect(interpreter.isMovingPointer)
+        #expect(interpreter.held(time: 0.7).isEmpty)
+        #expect(interpreter.ended(start: origin, location: origin, time: 1) == [.pointerFinished])
+        #expect(!interpreter.endedWithDoubleTap)
+    }
+
+    @Test func isTouchingOnlyWhileATouchIsDown() {
+        var interpreter = RemoteGestureInterpreter()
+        #expect(!interpreter.isTouching)
+        _ = interpreter.moved(start: origin, location: origin, time: 0, slidePosition: middle)
+        #expect(interpreter.isTouching)
+        _ = interpreter.ended(start: origin, location: origin, time: 0.1)
+        #expect(!interpreter.isTouching)
+        _ = interpreter.moved(start: origin, location: origin, time: 1, slidePosition: middle)
+        _ = interpreter.cancel()
+        #expect(!interpreter.isTouching)
     }
 
     @Test func slowSecondTapDoesNotMoveThePointer() {
@@ -272,9 +299,37 @@ struct GestureInterpreterTests {
     @Test func tripleTapStartsThePointerOnlyOnce() {
         var interpreter = RemoteGestureInterpreter()
         tap(&interpreter, at: origin, time: 0)
-        // The second tap moves the pointer briefly, and the third starts fresh.
+        // The third tap starts fresh.
         tap(&interpreter, at: origin, time: 0.2)
         #expect(interpreter.moved(start: origin, location: origin, time: 0.4, slidePosition: middle).isEmpty)
+    }
+
+    // A plain double tap toggles the curtain, like on the presenter's slide (CUR-06).
+    @Test func plainDoubleTapIsReported() {
+        var interpreter = RemoteGestureInterpreter()
+        tap(&interpreter, at: origin, time: 0)
+        #expect(!interpreter.endedWithDoubleTap)
+        let second = Point(x: 104, y: 102)
+        // It never shows the pointer.
+        #expect(interpreter.moved(start: second, location: second, time: 0.3, slidePosition: middle).isEmpty)
+        #expect(interpreter.ended(start: second, location: second, time: 0.4).isEmpty)
+        #expect(interpreter.endedWithDoubleTap)
+        // The next single tap is none.
+        tap(&interpreter, at: origin, time: 2)
+        #expect(!interpreter.endedWithDoubleTap)
+    }
+
+    @Test func heldOrDraggedSecondTapIsNoDoubleTap() {
+        var interpreter = RemoteGestureInterpreter()
+        tap(&interpreter, at: origin, time: 0)
+        _ = interpreter.moved(start: origin, location: origin, time: 0.3, slidePosition: middle)
+        _ = interpreter.ended(start: origin, location: origin, time: 1.5)
+        #expect(!interpreter.endedWithDoubleTap)
+
+        tap(&interpreter, at: origin, time: 3)
+        _ = interpreter.moved(start: origin, location: Point(x: 200, y: 100), time: 3.3, slidePosition: middle)
+        _ = interpreter.ended(start: origin, location: Point(x: 200, y: 100), time: 3.4)
+        #expect(!interpreter.endedWithDoubleTap)
     }
 
     @Test func pinchCancelsSwipeAndPointer() {
@@ -285,6 +340,7 @@ struct GestureInterpreterTests {
 
         tap(&interpreter, at: origin, time: 1)
         _ = interpreter.moved(start: origin, location: origin, time: 1.2, slidePosition: middle)
+        _ = interpreter.held(time: 1.6)
         #expect(interpreter.cancel() == [.pointerFinished])
         #expect(interpreter.moved(start: origin, location: Point(x: 10, y: 10), time: 1.3, slidePosition: middle).isEmpty)
         #expect(interpreter.ended(start: origin, location: origin, time: 1.4).isEmpty)

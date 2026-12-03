@@ -7,8 +7,8 @@ import SwiftUI
 /// - Navigation: the sidebar button and Go Back.
 /// - Time: start or stop with a click, more in its menu (`TimeToolbarMenu`).
 /// - Live tools: Pointer, Curtain and Draw, with the drawing tools in draw mode.
-/// - Mac: the Layout menu (arrangement, slot contents), then Start Presentation, always
-///   last.
+/// - Mac: the Layout menu (arrangement, slot contents), then Start Presentation (End
+///   Presentation while it runs), always last.
 /// - iPhone, iPad: the external display hint (only while no display is connected), then
 ///   Layout, Notes, Import and Export, and Settings in one group at the trailing end or, in
 ///   compact sizes, as the last section of the overflow menu. Notes has the notes commands
@@ -30,9 +30,12 @@ struct PresenterToolbar: ToolbarContent {
     var body: some ToolbarContent {
         navigationItems
 
-        if session.curtain.isShown {
+        if session.curtain.isShown || session.curtainState.isFrozen {
             ToolbarItem(placement: HiddenScreenWarning.placement) {
-                HiddenScreenWarning { session.curtain = .none }
+                HiddenScreenWarning(isFrozen: session.curtainState.isFrozen) {
+                    session.curtainState.isFrozen = false
+                    session.curtain = .none
+                }
             }
             // A status first: no glass capsule around it.
             .sharedBackgroundVisibility(.hidden)
@@ -175,15 +178,19 @@ private struct SidebarButton: View {
     }
 }
 
-/// Starts the presentation in full screen (DOC-05).
+/// Starts the presentation in full screen or ends it (DOC-05). A toggle, so the bar shows
+/// whether the presentation runs; its label stays the same, so VoiceOver reads the state
+/// once ("Presentation, selected"). The menu item's title changes instead.
 private struct StartPresentationButton: View {
     @Environment(\.startPresentation) private var startPresentation
 
     var body: some View {
-        Button("Start Presentation", systemImage: "play.rectangle") {
-            startPresentation?()
+        let isPresenting = startPresentation?.isPresenting == true
+        Toggle(isOn: Binding { isPresenting } set: { _ in startPresentation?() }) {
+            Label("Presentation", systemImage: "play.rectangle")
         }
-        .help(Text("Show the presentation in full screen"))
+        .toggleStyle(.button)
+        .help(isPresenting ? Text("End the presentation") : Text("Show the presentation in full screen"))
         .disabled(startPresentation == nil)
     }
 }

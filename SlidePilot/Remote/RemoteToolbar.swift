@@ -1,10 +1,12 @@
 import SlidePilotCore
+import SlidePilotRemoteProtocol
 import SwiftUI
 
 /// The remote's toolbar items (REM-07), in the order and groups of the presenter's
 /// (`PresenterToolbar`), with fewer items. From leading to trailing:
 ///
-/// - The Screen is hidden warning while the host shows a curtain (CUR-02).
+/// - The Screen is hidden warning while the host shows a curtain (CUR-02), or Screen is
+///   frozen while it is frozen (CUR-05).
 /// - Time: the presenter's Time item (TIME-09), only while the host sends its time.
 /// - Curtain (CUR-01).
 /// - Layout: arrangement and slot contents (LAY-01, LAY-04); the notes mode stays with the
@@ -20,9 +22,9 @@ struct RemoteToolbar: ToolbarContent {
     @Binding var isSettingTimer: Bool
 
     var body: some ToolbarContent {
-        if curtain.shown.isShown {
+        if curtain.shown.isShown || curtain.isFrozen {
             ToolbarItem(placement: HiddenScreenWarning.placement) {
-                HiddenScreenWarning { curtain.shown = .none }
+                HiddenScreenWarning(isFrozen: curtain.isFrozen) { curtain.apply(.none) }
             }
             // A status first: no glass capsule around it.
             .sharedBackgroundVisibility(.hidden)

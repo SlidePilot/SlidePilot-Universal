@@ -464,18 +464,18 @@
         }
       }
     },
-    "Black Screen" : {
+    "Black Curtain" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Schwarzer Bildschirm"
+            "value" : "Schwarzer Vorhang"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Écran noir"
+            "value" : "Rideau noir"
           }
         }
       }
@@ -1631,6 +1631,40 @@
         }
       }
     },
+    "Double-Tap the Slide" : {
+      "comment" : "Tip at the Curtain button (iPad, iPhone).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doppeltippen auf die Folie"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez deux fois la diapositive"
+          }
+        }
+      }
+    },
+    "Double-tap your current slide to turn the curtain on or off. Touch and hold the Curtain button to choose black, white or freeze." : {
+      "comment" : "Tip at the Curtain button (iPad, iPhone).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe zweimal auf deine aktuelle Folie, um den Vorhang ein- oder auszuschalten. Halte den Vorhang-Button gedrückt, um Schwarz, Weiß oder Einfrieren zu wählen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez deux fois votre diapositive actuelle pour activer ou désactiver le rideau. Maintenez le bouton Rideau pour choisir noir, blanc ou figer."
+          }
+        }
+      }
+    },
     "Draw" : {
       "localizations" : {
         "de" : {
@@ -1816,6 +1850,23 @@
         }
       }
     },
+    "Ends %@" : {
+      "comment" : "Break screen: when the break ends, e.g. “Ends 14:30”.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endet %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fin à %@"
+          }
+        }
+      }
+    },
     "Exported" : {
       "localizations" : {
         "de" : {
@@ -1924,6 +1975,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Format"
+          }
+        }
+      }
+    },
+    "Freeze the audience screen at the current slide" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Publikumsbildschirm bei der aktuellen Folie einfrieren"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Figer l’écran du public sur la diapositive actuelle"
           }
         }
       }
@@ -5865,6 +5932,23 @@
         }
       }
     },
+    "Turn Off" : {
+      "comment" : "Curtain menu (iPad, iPhone): turns the curtain or the freeze off.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausschalten"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désactiver"
+          }
+        }
+      }
+    },
     "Turn Off Timer" : {
       "localizations" : {
         "de" : {
@@ -5877,6 +5961,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Désactiver le minuteur"
+          }
+        }
+      }
+    },
+    "Turn On" : {
+      "comment" : "Curtain menu (iPad, iPhone): shows the chosen curtain or freezes.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einschalten"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activer"
           }
         }
       }
@@ -6092,18 +6193,18 @@
         }
       }
     },
-    "White Screen" : {
+    "White Curtain" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Weißer Bildschirm"
+            "value" : "Weißer Vorhang"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Écran blanc"
+            "value" : "Rideau blanc"
           }
         }
       }
@@ -6412,22 +6513,6 @@
         }
       }
     },
-    "Curtain Color" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vorhangfarbe"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couleur du rideau"
-          }
-        }
-      }
-    },
     "Undo" : {
       "localizations" : {
         "de" : {
@@ -6472,6 +6557,152 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Masquer le rideau et afficher les diapositives"
+          }
+        }
+      }
+    },
+    "End Presentation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Präsentation beenden"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminer la présentation"
+          }
+        }
+      }
+    },
+    "End the freeze and show the current slide" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einfrieren beenden und aktuelle Folie zeigen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêter le gel et afficher la diapositive actuelle"
+          }
+        }
+      }
+    },
+    "End the presentation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Präsentation beenden"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminer la présentation"
+          }
+        }
+      }
+    },
+    "Freeze Screen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirm einfrieren"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Figer l’écran"
+          }
+        }
+      }
+    },
+    "Frozen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingefroren"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Figé"
+          }
+        }
+      }
+    },
+    "Presentation Display" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Präsentationsdisplay"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écran de présentation"
+          }
+        }
+      }
+    },
+    "Screen frozen" : {
+      "comment" : "VoiceOver announcement when the audience screen is frozen.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirm eingefroren"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écran figé"
+          }
+        }
+      }
+    },
+    "Screen is frozen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirm ist eingefroren"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’écran est figé"
+          }
+        }
+      }
+    },
+    "Screen unfrozen" : {
+      "comment" : "VoiceOver announcement when the freeze of the audience screen ends.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirm nicht mehr eingefroren"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écran libéré"
           }
         }
       }
