@@ -2,10 +2,11 @@ import SwiftUI
 
 /// How much room the presenter's toolbar has and which task it is focused on. In compact
 /// sizes (a phone, a narrow iPad window) the bar has room for a few items only: the less
-/// important items (Go Back, Layout, Pointer, the external display status) live in the
-/// overflow menu, and while the notes are edited or the presenter draws, every other item
-/// moves there too, so Done and the drawing tools stay in the bar (#152, #189). Regular sizes
-/// and the Mac keep every item in place.
+/// important items (Go Back, Pointer, Curtain, the external display status, Layout and the
+/// other document items) live in the overflow menu, and Time and Draw get the room left. While
+/// the notes are edited or the presenter draws, every other item moves there too, so Done and
+/// the drawing tools stay in the bar (#152, #189). Regular sizes and the Mac keep every item
+/// in place.
 enum PresenterToolbarFocus {
     /// Regular size: every item in the bar.
     case none
