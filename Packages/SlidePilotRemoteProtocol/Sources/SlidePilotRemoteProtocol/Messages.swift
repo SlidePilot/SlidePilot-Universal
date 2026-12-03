@@ -34,9 +34,11 @@ public struct PresentationSummary: Codable, Sendable, Hashable {
     }
 }
 
-/// What the presentation display shows instead of the slide.
+/// What the presentation display shows instead of the slide. `frozen` (CUR-05, 2.1) keeps
+/// the slide shown when the freeze began; older peers read it as `none` in a status and
+/// skip it as a command, like any value they do not know (ADR 0017).
 public enum RemoteCurtain: String, Codable, Sendable {
-    case none, black, white
+    case none, black, white, frozen
 
     /// A curtain added by a newer peer throws `UnknownWireValue` (ADR 0017).
     public init(from decoder: any Decoder) throws {

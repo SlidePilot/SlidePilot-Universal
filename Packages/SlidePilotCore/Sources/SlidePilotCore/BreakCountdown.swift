@@ -43,6 +43,28 @@ public struct BreakCountdown: Sendable, Equatable {
         remainingSeconds(at: now) == 0
     }
 
+    /// When the break ends on the wall clock; it follows Add 1 Minute.
+    public var end: Date {
+        start.addingTimeInterval(TimeInterval(duration))
+    }
+
+    /// The end time the audience sees below the countdown ("Ends 14:30"), rounded up to a
+    /// whole minute: the time shows no seconds, and whoever is back by then has not missed
+    /// anything. `nil` once 0:00 is reached, when there is nothing left to wait for.
+    public func endTime(at now: Date) -> Date? {
+        guard !isFinished(at: now) else { return nil }
+        let seconds = end.timeIntervalSinceReferenceDate
+        return Date(timeIntervalSinceReferenceDate: (seconds / 60).rounded(.up) * 60)
+    }
+
+    /// The end time in the system's time format, hours and minutes.
+    public static func endText(_ end: Date, locale: Locale = .autoupdatingCurrent, timeZone: TimeZone = .autoupdatingCurrent) -> String {
+        var style = Date.FormatStyle(date: .omitted, time: .shortened)
+        style.locale = locale
+        style.timeZone = timeZone
+        return end.formatted(style)
+    }
+
     /// Remembers that 0:00 is reached.
     public mutating func update(at now: Date = Date()) {
         // Only written when it changes, so observers do not see every check.

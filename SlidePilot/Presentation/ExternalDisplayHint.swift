@@ -14,20 +14,24 @@ struct ExternalDisplayTip: Tip {
 }
 
 extension View {
-    /// Adds the tips above the slides (this one, then the pointer gesture's, PTR-01); the
-    /// external-display status button is in `PresenterToolbar`. Inline, because a popover
+    /// Adds the tips above the slides: this one, then the pointer gesture's (PTR-01), and the
+    /// curtain double tap's (CUR-06) once the curtain was first turned on, before the others.
+    /// The external-display status button is in `PresenterToolbar`. Inline, because a popover
     /// tip on a toolbar item of a document window is never shown (iPadOS 27 simulator) and a
     /// popover on the slide would swallow the first swipe; a tip takes no space once it is
     /// invalidated.
-    func externalDisplayHint() -> some View {
-        modifier(ExternalDisplayHintModifier())
+    func externalDisplayHint(_ session: PresentationSession) -> some View {
+        modifier(ExternalDisplayHintModifier(session: session))
     }
 }
 
 private struct ExternalDisplayHintModifier: ViewModifier {
+    let session: PresentationSession
     @Environment(\.presenterMakesRoomForDrawing) private var makesRoomForDrawing
     /// Whether the display tip is gone, so the pointer tip may show (one tip at a time).
     @State private var displayTipIsDone = false
+    /// Whether the curtain tip may show; it comes first, right after the curtain was turned on.
+    @State private var showsCurtainTip = false
 
     func body(content: Content) -> some View {
         content
@@ -35,7 +39,9 @@ private struct ExternalDisplayHintModifier: ViewModifier {
                 // Drawing keeps the room for the slide (#152).
                 if !makesRoomForDrawing {
                     Group {
-                        if displayTipIsDone {
+                        if showsCurtainTip {
+                            TipView(CurtainDoubleTapTip())
+                        } else if displayTipIsDone {
                             TipView(TouchPointerTip(mentionsShowPointer: UIDevice.current.userInterfaceIdiom == .pad))
                         } else {
                             TipView(ExternalDisplayTip())
@@ -48,6 +54,16 @@ private struct ExternalDisplayHintModifier: ViewModifier {
                 for await status in ExternalDisplayTip().statusUpdates {
                     if case .invalidated = status { displayTipIsDone = true }
                 }
+            }
+            .task {
+                for await shouldDisplay in CurtainDoubleTapTip().shouldDisplayUpdates {
+                    showsCurtainTip = shouldDisplay
+                }
+            }
+            // Here, not at the Curtain button: in the iPhone's overflow menu the button
+            // is not in the view tree.
+            .onChange(of: session.curtainState.isOn) { _, isOn in
+                if isOn { CurtainDoubleTapTip.curtainTurnedOn.sendDonation() }
             }
     }
 }

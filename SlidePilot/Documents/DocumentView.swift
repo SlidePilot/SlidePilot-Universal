@@ -140,8 +140,8 @@ private struct PresenterChrome: ViewModifier {
             // "Slide 7 of 18" under the Mac window title (LAY-10).
             .presenterWindowSubtitle(session.slideCounter)
             #if os(iOS)
-            // The tips above the slides (#82, PTR-01).
-            .externalDisplayHint()
+            // The tips above the slides (#82, PTR-01, CUR-06).
+            .externalDisplayHint(session)
             #endif
             // Above the tips: "Trial Version – … Unlock Pro" while Pro is missing (PRO-05).
             .trialHint(showsOffer: $showsTrialOffer)

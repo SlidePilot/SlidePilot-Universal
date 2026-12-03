@@ -32,7 +32,15 @@ struct SlideSurface: View {
     /// Drawn read-only over the shown slide image, keyed like it, so a drawing changes and
     /// fades with its slide (DRAW-01, LAY-07). Only the presentation passes it; other
     /// surfaces use `drawingOverlay`.
-    var drawings: DocumentDrawings?
+    var drawings: Drawings?
+
+    /// The drawing the presentation shows over its slide.
+    enum Drawings {
+        /// The document's drawings, including the stroke in progress (DRAW-01).
+        case live(DocumentDrawings)
+        /// The drawing of a frozen slide, as it was when the freeze began (CUR-05).
+        case frozen(PageDrawing)
+    }
 
     @Environment(\.displayScale) private var displayScale
     @Environment(\.openURL) private var openURL
@@ -169,7 +177,16 @@ struct SlideSurface: View {
             .overlay {
                 ZStack {
                     if let slide, let drawings {
-                        ReadOnlyDrawingLayer(drawings: drawings, page: slide.pageIndex, region: slide.region, zoom: imageZoom)
+                        Group {
+                            switch drawings {
+                            case .live(let drawings):
+                                ReadOnlyDrawingLayer(drawings: drawings, page: slide.pageIndex, region: slide.region, zoom: imageZoom)
+                            case .frozen(let drawing):
+                                DrawingCanvas(drawing: drawing, section: slide.region.drawingSection, zoom: imageZoom)
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
+                            }
+                        }
                             .id(generation)
                             // Strokes are transparent around them, so the old drawing has
                             // to fade out while the new one fades in.

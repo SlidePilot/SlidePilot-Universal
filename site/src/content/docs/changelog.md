@@ -9,6 +9,11 @@ title: Changelog
 - **Pointer button**: click to show or hide the pointer; its menu chooses the appearance.
 - **Display stays awake** while the audience sees the presentation.
 - Settings: the new Presenter pane holds slide padding, time display, crossfade and saving drawings.
+- **Freeze the screen** (F): the audience keeps seeing the current slide while you look ahead, also from a remote device.
+- **Curtain button**: click to turn the curtain on or off; its menu chooses black, white or freeze. On iPad and iPhone, double-tap the slide to do the same.
+- **End Presentation** on the Mac with the same shortcut as Start Presentation (⌥⌘P); the toolbar button shows whether the presentation runs.
+- **Choose the display** of the presentation on the Mac, or swap it with the presenter; SlidePilot remembers the choice.
+- **The break screen says when the break ends**, for example "Ends 14:30".
 - **Drawing**: drawings are kept by default, slides change while you draw, and the white canvas keeps the strokes of the slide and its own.
 - **Crossfade slides** now fades each slide in over the previous one, without a white flash, in 0.4 seconds, and drawings fade with their slide.
 

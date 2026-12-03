@@ -54,9 +54,10 @@ private struct PresentationZoomInput: ViewModifier {
 
     func body(content: Content) -> some View {
         #if os(macOS)
-        // A curtain covers the slide; zooming below it would surprise the audience later.
+        // A curtain covers the slide and a freeze holds it (CUR-05); zooming below them
+        // would surprise the audience later.
         content
-            .modifier(AudienceZoomGestures(target: session, isEnabled: session.curtain == .none, pansWithDrag: true))
+            .modifier(AudienceZoomGestures(target: session, isEnabled: session.curtain == .none && !session.curtainState.isFrozen, pansWithDrag: true))
             .background { AudienceZoomKeys(target: session) }
         #else
         content
