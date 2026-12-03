@@ -3,8 +3,6 @@ import SwiftUI
 
 /// The Moderator menu. Layout, navigator and drawing commands are their own item views.
 struct ModeratorCommands: Commands {
-    let settings: AppSettings
-
     var body: some Commands {
         CommandMenu("Moderator") {
             NavigatorMenuItems()
@@ -12,16 +10,14 @@ struct ModeratorCommands: Commands {
             Divider()
             DrawingMenuItems()
             Divider()
-            TimerMenuItems(settings: settings)
+            TimerMenuItems()
         }
     }
 }
 
 /// Set Timer, Turn Off Timer, Start/Stop Time and Reset Time with their
 /// plain-letter shortcuts (TIME-02 to TIME-04). Set Timer also changes a running timer.
-/// The timer warnings (TIME-08) are app-wide, so they work without a document too.
 private struct TimerMenuItems: View {
-    let settings: AppSettings
     @FocusedValue(\.timeControls) private var time
 
     var body: some View {
@@ -37,7 +33,6 @@ private struct TimerMenuItems: View {
             Button("Turn Off Timer") {}
                 .disabled(true)
         }
-        TimerWarningPickers(settings: settings, showsSymbols: false)
 
         Button("Start/Stop Time") {
             time?.controller.toggleTime()

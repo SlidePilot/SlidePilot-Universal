@@ -7,6 +7,5 @@ extension RemoteControl: TimeControlling {
     var presentationTimer: PresentationTimer? { timer }
     /// The break countdown stays with the host.
     var breakSession: PresentationSession? { nil }
-    /// The warnings would only color the remote's own display, so they stay with the host.
-    var offersTimerWarnings: Bool { false }
+    var hostTimerWarnings: TimerWarningThresholds? { state.timerWarnings }
 }
