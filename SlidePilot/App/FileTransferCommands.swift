@@ -64,10 +64,13 @@ struct FileImportItems: View {
 
     var body: some View {
         Button { notesFile?.importNotes() } label: { label("Notes…", FileTransferSymbols.notes) }
+            // Import and Export both have a Notes item; VoiceOver and Voice Control tell them apart.
+            .accessibilityLabel(Text("Import Notes"))
             .keyboardShortcut(hasShortcuts ? KeyboardShortcut("o", modifiers: [.command, .shift]) : nil)
             .disabled(notesFile == nil)
         // Notes, drawings and settings in one file (NOTES-11).
         Button { slidePilotFile?.importFile() } label: { label("SlidePilot File…", FileTransferSymbols.importSlidePilotFile) }
+            .accessibilityLabel(Text("Import SlidePilot File"))
             .disabled(slidePilotFile == nil)
     }
 
@@ -86,6 +89,7 @@ struct FileExportItems: View {
 
     var body: some View {
         Button { notesFile?.exportNotes() } label: { label("Notes…", FileTransferSymbols.notes) }
+            .accessibilityLabel(Text("Export Notes"))
             .keyboardShortcut(hasShortcuts ? KeyboardShortcut("e", modifiers: [.command, .shift]) : nil)
             .disabled(notesFile == nil)
         // The old app used ⇧⌘S, which is easily mistaken for a save (DRAW-10).
@@ -93,6 +97,7 @@ struct FileExportItems: View {
             .keyboardShortcut(hasShortcuts ? KeyboardShortcut("e", modifiers: [.command, .option]) : nil)
             .disabled(drawingsExport == nil)
         Button { slidePilotFile?.exportFile() } label: { label("SlidePilot File…", FileTransferSymbols.exportSlidePilotFile) }
+            .accessibilityLabel(Text("Export SlidePilot File"))
             .disabled(slidePilotFile == nil)
     }
 

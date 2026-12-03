@@ -24,8 +24,19 @@ struct NotesSourcePicker: View {
     let session: PresentationSession?
     /// Only the menu bar declares ⌥⌘0…4, so the shortcuts exist once.
     var assignsShortcuts = false
+    /// In the toolbar's Notes menu the choices are listed right away, not in a submenu
+    /// that is called Notes too.
+    var isInline = false
 
     var body: some View {
+        if isInline {
+            picker.pickerStyle(.inline)
+        } else {
+            picker.pickerStyle(.menu)
+        }
+    }
+
+    private var picker: some View {
         Picker(selection: source) {
             ForEach(NotesSource.allCases, id: \.self) { source in
                 if source == .right {
@@ -44,7 +55,6 @@ struct NotesSourcePicker: View {
             Label("Notes", systemImage: "note.text")
             Text(source.wrappedValue.title)
         }
-        .pickerStyle(.menu)
     }
 
     private var source: Binding<NotesSource> {
@@ -98,7 +108,8 @@ struct NotesToolbarMenu: View {
 
     var body: some View {
         Menu {
-            NotesSourcePicker(session: session)
+            NotesSourcePicker(session: session, isInline: true)
+            Divider()
             FrameNotesMenuItems(session: session)
             Section("Text Size") {
                 // All pages of the document, also while not editing (NOTES-05).
@@ -112,7 +123,7 @@ struct NotesToolbarMenu: View {
         } label: {
             Label("Notes", systemImage: "note.text")
         }
-        .help(Text("Notes"))
+        .help(Text("Choose what the notes show and their text size"))
     }
 
     private func changeFontSize(by delta: CGFloat) {

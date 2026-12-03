@@ -77,6 +77,13 @@ struct DisplayAwakeDuringPresentationTests {
         }
     }
 
+    /// Gives the keeper's observation task time to apply a change that should not show.
+    private func letTheKeeperRun() async {
+        for _ in 0..<50 {
+            await Task.yield()
+        }
+    }
+
     // SET-04: an audience screen keeps the display awake with the setting off.
     @Test func blocksWhileAnAudienceScreenShows() async {
         let blocker = FakeAudienceBlocker()
@@ -92,10 +99,12 @@ struct DisplayAwakeDuringPresentationTests {
         await settle { blocker.isBlocking }
         #expect(blocker.isBlocking)
 
+        // Swapping one screen for another never lets the display sleep.
+        let before = blocker.values.count
         screens.show("b")
         screens.hide("a")
-        await Task.yield()
-        #expect(blocker.isBlocking)
+        await letTheKeeperRun()
+        #expect(!blocker.values.dropFirst(before).contains(false))
 
         screens.hide("b")
         await settle { !blocker.isBlocking }
@@ -111,10 +120,12 @@ struct DisplayAwakeDuringPresentationTests {
         let keeper = DisplayAwakeKeeper(settings: settings, blocker: blocker, isAudienceShown: { screens.isShowing })
         #expect(blocker.isBlocking)
 
+        // Turning the setting off while a screen shows keeps the display awake.
+        let before = blocker.values.count
         screens.show("a")
         settings.keepsDisplayAwake = false
-        await Task.yield()
-        #expect(blocker.isBlocking)
+        await letTheKeeperRun()
+        #expect(!blocker.values.dropFirst(before).contains(false))
 
         screens.hide("a")
         await settle { !blocker.isBlocking }
@@ -142,5 +153,9 @@ struct DisplayAwakeDuringPresentationTests {
 
 @MainActor
 private final class FakeAudienceBlocker: DisplaySleepBlocking {
-    var isBlocking = false
+    /// Every value the keeper set, so a test can see a short drop to `false`.
+    private(set) var values: [Bool] = []
+    var isBlocking = false {
+        didSet { values.append(isBlocking) }
+    }
 }

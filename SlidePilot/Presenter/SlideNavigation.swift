@@ -242,6 +242,8 @@ struct GoBackButton: View {
         .help(Text("Go back to the previously viewed slide"))
         // The menu stays available when there is nothing to go back to.
         .accessibilityHint(Text("Goes back to the previously viewed slide. The menu has the frame commands."))
+        // A menu cannot look disabled, so VoiceOver says when there is nothing to go back to.
+        .accessibilityValue(session.canGoBack ? Text(verbatim: "") : Text("Unavailable"))
         #else
         Button("Go Back", systemImage: Self.symbol) {
             session.goBack()
