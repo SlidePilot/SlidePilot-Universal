@@ -7,7 +7,7 @@ Open the settings with **SlidePilot ▸ Settings…** (⌘,) on the Mac, or the 
 | Pane | Settings |
 |---|---|
 | General | [SlidePilot Pro](/pro/), Appearance (System, Light, Dark), [Keep display awake](/features/presenting/#keeping-the-display-awake), [Stored Document Data…](/your-data/#stored-document-data) |
-| Presenter | [Slide padding, time display and crossfade](/features/layout/#presenter-settings), [Save drawings](/features/drawing/#keeping-drawings) |
+| Presenter | [Slide padding, time display and crossfade](/features/layout/#presenter-settings), [Save drawings](/features/drawing/#keeping-drawings), [timer warnings](/features/timing/#warnings-before-the-end) |
 | Pointer | The [Custom pointer](/features/pointer/#appearance) |
 | Remote | [Allow remote control and trusted devices](/features/remote/#connecting) |
 

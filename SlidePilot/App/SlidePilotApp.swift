@@ -75,7 +75,7 @@ struct SlidePilotApp: App {
         .commands {
             PresentationCommands()
             LayoutCommands()
-            ToolsCommands(settings: settings)
+            ToolsCommands()
             NotesFormatCommands()
             FileTransferCommands()
             RemoteControlCommands()
@@ -151,7 +151,7 @@ struct SlidePilotApp: App {
         }
         .commands {
             PresentationCommands()
-            ToolsCommands(settings: settings)
+            ToolsCommands()
             SettingsCommands()
             HelpCommands()
         }

@@ -3,17 +3,16 @@ import SwiftUI
 
 /// The Tools menu: what the presenter uses on the slides and the time while presenting
 /// (product-owner decision 2026-12-03, #302). The pointer, then the Draw commands
-/// (DRAW-01, DRAW-04), then the time and the break.
+/// (DRAW-01, DRAW-04), then the time and the break. The timer warnings (TIME-08) are in
+/// Settings ▸ Presenter.
 struct ToolsCommands: Commands {
-    let settings: AppSettings
-
     var body: some Commands {
         CommandMenu("Tools") {
             PointerMenuItems()
             Divider()
             DrawingMenuItems()
             Divider()
-            TimerMenuItems(settings: settings)
+            TimerMenuItems()
             BreakMenuItems()
         }
     }
@@ -21,9 +20,7 @@ struct ToolsCommands: Commands {
 
 /// Start/Stop Time, Reset Time, Set Timer and Turn Off Timer with their
 /// plain-letter shortcuts (TIME-02 to TIME-04). Set Timer also changes a running timer.
-/// The timer warnings (TIME-08) are app-wide, so they work without a document too.
 private struct TimerMenuItems: View {
-    let settings: AppSettings
     @FocusedValue(\.timeControls) private var time
 
     var body: some View {
@@ -51,6 +48,5 @@ private struct TimerMenuItems: View {
             Button("Turn Off Timer") {}
                 .disabled(true)
         }
-        TimerWarningPickers(settings: settings, showsSymbols: false)
     }
 }

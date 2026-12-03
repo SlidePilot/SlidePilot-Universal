@@ -4,7 +4,7 @@ import SwiftUI
 /// The Presenter pane (#302): Slide padding and Time display (LAY-04, TIME-06), Crossfade
 /// slides (LAY-07) and Save drawings (DRAW-06). All are global (LAY-05). Replaces the old
 /// drag-and-drop layout editor with standard pickers (ADR 0010). The timer warnings (TIME-08)
-/// are in the Time menus (`TimerWarningPickers`).
+/// follow as their own section (`TimerWarningSettings`).
 ///
 /// The pane only provides form sections; `SettingsView` puts it into a form on each platform.
 struct PresenterSettingsView: View {
@@ -59,6 +59,7 @@ struct PresenterSettingsView: View {
             guard !savesDrawings, let store = CompanionStore.app else { return }
             Task { await store.removeAllDrawings() }
         }
+        TimerWarningSettings()
     }
 
     /// Turns the setting on at once; turning it off waits for the confirmation.
