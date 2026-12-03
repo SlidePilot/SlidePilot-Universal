@@ -128,7 +128,7 @@ The features of SlidePilot on Mac, iPad and iPhone. Every feature has a stable I
 | DRAW-08 | Undo / redo per stroke, clear and background change (**⌘Z / ⇧⌘Z**, Edit menu, iPad undo gestures, and Undo / Redo buttons with the iPad drawing tools). One history per page, with its own `UndoManager`, cleared when draw mode ends | done |
 | DRAW-09 | A curtain on the presentation covers the drawing | done |
 | DRAW-10 | File ▸ Export ▸ PDF with Drawings… (**⌥⌘E**): a copy of the PDF with one ink annotation per stroke, the white background as a white square annotation over the canvas section; a white canvas with strokes is an extra page right after its slide, while the slide's own strokes stay on the slide's page, whichever canvas was visible (#297); real line width, correct placement on rotated pages, printable annotations, crop box reset to the media box. Default name `<pdf>-<localized "Drawings">.pdf`. Works with or without drawings, also in draw mode; cancelling shows no error. iPad: Import and Export menu or ⌥⌘E, opening the share sheet. Not yet: the item is off while the Mac presentation window is key. Code: `DrawingsPDFExporter` (Rendering) | done |
-| DRAW-11 | Apple Pencil double-tap and squeeze in draw mode follow the system setting: switch to the previous color, show the color choice (on iPad and iPhone a popover on the Draw button, which stays in the bar), or nothing | done |
+| DRAW-11 | Apple Pencil double-tap and squeeze in draw mode follow the system setting: switch to the previous color, show the color choice (on iPad and iPhone a popover on the Draw button, or on the More button when Draw is in the overflow menu), or nothing | done |
 
 ## 9. Curtain and break
 

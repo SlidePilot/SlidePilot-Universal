@@ -17,7 +17,7 @@ Draw with the mouse or trackpad on the Mac, and with a finger or Apple Pencil on
 
 You can change slides while drawing: with the arrow keys or a clicker, a swipe with two fingers on the slide (or one finger below it) on iPad and iPhone, the remote or a link on the slide. The navigator closes while you draw. Each slide keeps its own drawing.
 
-**Apple Pencil**: double-tap (or squeeze an Apple Pencil Pro) does what you chose in the system's Apple Pencil settings: switch to the previous color, or show the colors next to the **Draw** button.
+**Apple Pencil**: double-tap (or squeeze an Apple Pencil Pro) does what you chose in the system's Apple Pencil settings: switch to the previous color, or show the colors next to the **Draw** button (or the **More** button, when Draw is in that menu).
 
 ## Keeping drawings
 

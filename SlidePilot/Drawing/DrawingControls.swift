@@ -140,9 +140,9 @@ struct DrawingToolbar: ToolbarContent {
         Toggle("Draw", systemImage: "pencil.tip.crop.circle", isOn: isDrawing)
             .help(model.isActive ? Text("Stop drawing") : Text("Draw on the current slide"))
             #if os(iOS)
-            // The Apple Pencil's palette (DRAW-11) needs an anchor that stays in the bar: the
-            // Color menu may sit in the overflow menu, and a menu cannot be opened from code.
-            // Draw is an item of its own and stays in the bar while drawing.
+            // The Apple Pencil's palette (DRAW-11) needs an anchor: a menu cannot be opened
+            // from code. Draw is the last item to leave the bar; when it is in the overflow
+            // menu too (a break on iPad mini), the popover points at the overflow button.
             .modifier(ColorPalettePopover(model: model, isEnabled: model.isActive))
             #endif
     }
