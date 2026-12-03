@@ -44,7 +44,7 @@ private func texts(_ notes: CompanionNotes) throws -> [String] {
         #expect(try texts(notes).count == 6)
     }
 
-    // DEF-11: an unreadable file fails instead of yielding partial or empty notes.
+    // An unreadable file fails instead of yielding partial or empty notes.
     @Test func rejectsFilesThatAreNotRTF() {
         #expect(throws: LegacyNotesRTFError.unreadable) {
             try LegacyNotesTransfer.notes(fromLegacyRTF: Data("plain text".utf8), pageCount: 3)
@@ -86,7 +86,7 @@ private func texts(_ notes: CompanionNotes) throws -> [String] {
         }
     }
 
-    // The old app reads what the new one exports, and the round trip keeps the text.
+    // SlidePilot 1 can read what is exported, and the round trip keeps the text.
     @Test func fixtureSurvivesImportAndExport() throws {
         let imported = try LegacyNotesTransfer.notes(fromLegacyRTF: fixture("plain-slides-notes.rtf"), pageCount: 6)
         let exported = try LegacyNotesTransfer.legacyRTF(from: imported, pageCount: 6)

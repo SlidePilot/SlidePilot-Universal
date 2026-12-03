@@ -7,7 +7,7 @@ import SwiftUI
 struct SystemPointerImage: View {
     let shape: PointerShape
 
-    /// The cursor's size on the external display; fixed like the old app's pointers, which
+    /// The cursor's size on the external display; fixed like the other pointers, which
     /// do not follow Dynamic Type.
     private static let pointSize: CGFloat = 26
     private static let outline: CGFloat = 1.5

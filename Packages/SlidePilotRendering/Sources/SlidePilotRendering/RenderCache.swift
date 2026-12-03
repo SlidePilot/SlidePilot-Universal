@@ -76,7 +76,7 @@ public actor RenderCache {
     private var usedEmbeddedFiles: Set<URL> = []
 
     /// - Parameters:
-    ///   - data: The PDF. Every worker opens its own `PDFDocument` from it (DEF-02).
+    ///   - data: The PDF. Every worker opens its own `PDFDocument` from it, so no page is shared.
     ///   - info: The result of `PDFInspector.inspect(data)`.
     ///   - embeddedFiles: Where videos stored inside the PDF are written. Pass the document's
     ///     store, so the caches of a reloaded PDF share the files.

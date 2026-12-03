@@ -122,7 +122,7 @@ import Testing
         #expect(pixel(result, 50, 40) == [128, 128, 128, 255])
     }
 
-    // DEF-15: a stroke that cannot be drawn does not stop the following ones.
+    // A stroke that cannot be drawn does not stop the following ones.
     @Test func emptyStrokeDoesNotStopLaterStrokes() throws {
         let drawing = PageDrawing(strokes: [
             DrawingStroke(color: .black, points: []),

@@ -2,8 +2,7 @@ import Foundation
 
 /// What the navigator's field holds (LAY-06): a page to go to, or text to search the slides for.
 ///
-/// New (#169): the old app only went to pages and left text search as a TODO in the same
-/// field. A number or page label still goes to that page; any other text searches.
+/// A number or page label goes to that page; any other text searches.
 public enum NavigatorQuery: Equatable, Sendable {
     case none
     /// The zero-based page that the number or label points to.

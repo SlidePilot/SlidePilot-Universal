@@ -77,7 +77,7 @@ private struct CompanionFileModifier: ViewModifier {
                     companion.updateSettings { $0.layout = layout }
                 }
             }
-            // The navigator is a per-document setting like in the old app (SET-02, LAY-06).
+            // The navigator is a per-document setting (SET-02, LAY-06).
             .onChange(of: session.isNavigatorDisplayed) { _, isDisplayed in
                 companion.updateSettings { $0.isNavigatorDisplayed = isDisplayed }
             }
