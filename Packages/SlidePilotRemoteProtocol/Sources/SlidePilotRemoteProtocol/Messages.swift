@@ -237,7 +237,7 @@ public enum HostMessage: RemoteWireMessage, Equatable {
     case zoom(PresentationID, RemoteZoom)
     /// The host user removed this controller from the trusted devices (REM-03); the host
     /// closes the connection next. The controller deletes its key and stops reconnecting.
-    /// Only a verified host can send it, so a stranger cannot remove trust (DEF-04).
+    /// Only a verified host can send it, so a stranger cannot remove trust (REM-06).
     case trustRemoved
 
     public static let sender = RemoteRole.host

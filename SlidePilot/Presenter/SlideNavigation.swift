@@ -6,8 +6,8 @@ extension FocusedValues {
 }
 
 /// Previous Slide, Next Slide and Go Back in the Presentation menu (NAV-02, NAV-03).
-/// The old app had hidden ⌃⌘←/→ items; SwiftUI cannot hide a menu item and keep its
-/// shortcut, so they are visible. Plain arrows stay out of the menu: as key equivalents
+/// The ⌃⌘←/→ items are visible, since SwiftUI cannot hide a menu item and keep its
+/// shortcut. Plain arrows stay out of the menu: as key equivalents
 /// they would win over text fields such as the notes editor.
 struct SlideNavigationMenuItems: View {
     @FocusedValue(\.slideNavigation) private var session
@@ -76,7 +76,7 @@ extension View {
 
 /// Next: → ↓ PageDown. Previous: ← ↑ PageUp. Presentation clickers send these keys.
 /// With ⇧ they change the frame instead (NAV-10).
-/// Space and Return are deliberately not handled, like in the old app (NAV-01).
+/// Space and Return are deliberately not handled (NAV-01).
 enum SlideChangeKeys {
     static let previous: Set<KeyEquivalent> = [.leftArrow, .upArrow, .pageUp]
     static let next: Set<KeyEquivalent> = [.rightArrow, .downArrow, .pageDown]

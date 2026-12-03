@@ -33,7 +33,7 @@ public enum LinkedFile {
 /// Which `run:` link targets SlidePilot opens (NAV-06).
 ///
 /// A PDF can name any file, also a program or a script. Only documents and media are
-/// opened; anything that would run code is refused (approved deviation from the old app).
+/// opened; anything that would run code is refused.
 public enum RunLinkPolicy {
     /// Whether a file of `type` with `fileExtension` may be opened. Unknown types are
     /// refused, and so are runnable formats that the system may not have registered.

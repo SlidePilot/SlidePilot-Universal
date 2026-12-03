@@ -2,7 +2,7 @@ import SlidePilotCore
 import SwiftUI
 
 extension View {
-    /// The old app's hidden "." shortcut for the black screen (CUR-01); presentation
+    /// The "." shortcut for the black screen (CUR-01); presentation
     /// clickers send it. A key press instead of a menu item, since SwiftUI cannot hide a
     /// menu item and keep its shortcut. Must wrap `slideNavigationKeys(_:)`, which holds
     /// the keyboard focus.
@@ -30,8 +30,8 @@ extension View {
     }
 }
 
-/// The Curtain button in the presenter's and the remote's toolbar (CUR-01, REM-07;
-/// product-owner decision 2026-11-25, #189): a click or tap shows the curtain in the color
+/// The Curtain button in the presenter's and the remote's toolbar (CUR-01, REM-07):
+/// a click or tap shows the curtain in the color
 /// shown last, black until white is chosen, or hides it.
 ///
 /// Its menu differs per platform (same decision): on iPad and iPhone it shows or hides
@@ -89,9 +89,8 @@ struct CurtainToolbarMenu: View {
 }
 
 /// Tells the presenter that the audience sees a curtain instead of the slide (CUR-02) or a
-/// frozen slide (CUR-05), in the presenter and the remote (REM-07). Replaces the old app's
-/// custom warning banner. A click or tap hides the curtain or ends the freeze (product-owner
-/// decisions 2026-11-25, #189, and 2026-12-03, #298).
+/// frozen slide (CUR-05), in the presenter and the remote (REM-07). A click or tap hides the
+/// curtain or ends the freeze.
 struct HiddenScreenWarning: View {
     /// Whether the screen is frozen rather than covered.
     var isFrozen = false

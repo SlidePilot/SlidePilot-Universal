@@ -2,8 +2,7 @@ import SlidePilotCore
 import SwiftUI
 
 /// Black Screen (B), White Screen (W) and Freeze Screen (F) in the Presentation menu (CUR-01,
-/// CUR-05). The old app's
-/// hidden "." alternate for the black screen is a key press of the presenter and the
+/// CUR-05). The "." alternate for the black screen is a key press of the presenter and the
 /// presentation, see `blackCurtainKey(_:)`.
 struct CurtainMenuItems: View {
     @FocusedValue(\.slideNavigation) private var session

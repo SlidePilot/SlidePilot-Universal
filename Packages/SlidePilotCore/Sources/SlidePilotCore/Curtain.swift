@@ -10,7 +10,7 @@ public enum Curtain: String, Sendable, Equatable, CaseIterable {
     }
 
     /// Shows `curtain`, or hides it when it is already shown. Showing one color replaces
-    /// the other, like the old app's B and W keys.
+    /// the other (B and W keys).
     public mutating func toggle(_ curtain: Curtain) {
         self = self == curtain ? .none : curtain
     }
@@ -110,9 +110,9 @@ public struct CurtainState: Sendable, Equatable {
         return endBreak()
     }
 
-    /// Chooses the curtain's color without showing or hiding it (the Mac's color menu,
-    /// product-owner decision 2026-11-25): a shown curtain changes to the new color, a hidden
-    /// one shows it next time. `.none` changes nothing.
+    /// Chooses the curtain's color without showing or hiding it (the Mac's color menu):
+    /// a shown curtain changes to the new color, a hidden one shows it next time. `.none`
+    /// changes nothing.
     public mutating func setColor(_ newColor: Curtain) {
         guard newColor.isShown else { return }
         color = newColor

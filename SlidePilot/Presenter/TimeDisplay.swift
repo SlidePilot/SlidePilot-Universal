@@ -10,7 +10,7 @@ struct TimeDisplay: View {
     /// When the timer turns to its warning colors (TIME-08).
     var warnings = TimerWarningThresholds.default
 
-    // TIME-06: the old app's 70 pt (normal) and 55 pt (small) presenter time, readable from a
+    // TIME-06: 70 pt (normal) and 55 pt (small) presenter time, readable from a
     // step away. Scaled with Dynamic Type relative to the largest text style.
     @ScaledMetric(relativeTo: .largeTitle) private var normalFontSize: CGFloat = 70
     @ScaledMetric(relativeTo: .largeTitle) private var smallFontSize: CGFloat = 55
@@ -24,7 +24,7 @@ struct TimeDisplay: View {
     }
 
     var body: some View {
-        // Like the old app: two equal halves, the timer centered in the left one and the
+        // Two equal halves, the timer centered in the left one and the
         // clock in the right one, so neither moves when the other's width changes. The
         // padding keeps a gap between them when narrow windows shrink both to their halves.
         HStack(spacing: 0) {
@@ -38,7 +38,7 @@ struct TimeDisplay: View {
         .minimumScaleFactor(0.3)
     }
 
-    /// TIME-01: the wall clock with seconds in the user's locale (12 or 24 h, DEF-09).
+    /// TIME-01: the wall clock with seconds in the user's locale (12 or 24 h).
     private var clock: some View {
         // Refreshes on every whole wall-clock second.
         TimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: 0), by: 1)) { context in

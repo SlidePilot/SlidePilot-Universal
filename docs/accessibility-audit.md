@@ -20,7 +20,7 @@ Audit for issue #72 before the 2.0 release: the finished app on macOS 26 and iPa
 | 1.4.3, 1.4.11 Contrast | Pass | System colors adapt to Increase Contrast. Timer colors on the window background (the timer is at least 27 pt, so 3:1 applies): orange 4.6:1 light / 10.2:1 dark (asset color with Increase Contrast variants, 6.2:1 / 11.8:1), purple 4.1:1 / 6.0:1, red 3.6:1 / 6.2:1. |
 | 1.4.4 Resize text | Pass | At AX5 all chrome text grows; the time display scales relative to Large Title and shrinks instead of truncating; the toolbar moves items into its overflow menu; settings rows wrap. Notes keep their stored size by design (NOTES-05): the presenter enlarges them with Format ▸ Font ▸ Bigger (⌘+, also in the iPad menu bar), up to 200 pt. Decision 2026-11-25: keep it that way. |
 | 1.4.10 Reflow, 1.4.12 Text spacing | Pass | Standard text views and forms; no fixed-height text containers. |
-| 2.1.1, 2.1.2 Keyboard, no trap | Pass | Every command is in the menu bar (Mac, iPad) with the old app's shortcuts; arrow keys change slides; Esc leaves draw mode, the navigator and notes editing. No custom focus handling that traps focus. |
+| 2.1.1, 2.1.2 Keyboard, no trap | Pass | Every command is in the menu bar (Mac, iPad) with a keyboard shortcut where it has one; arrow keys change slides; Esc leaves draw mode, the navigator and notes editing. No custom focus handling that traps focus. |
 | 2.2.1, 2.2.2 Timing | Pass | The timer never ends an action; nothing moves on its own except the clock and timer. |
 | 2.3.1 Flashes | Pass | No flashing content. |
 | 2.3.3 Animation (AAA, checked anyway) | Pass after fix | Slide crossfade and video fade-in are off with Reduce Motion (LAY-07, NAV-07). Fixed: the navigator no longer animates its scroll with Reduce Motion. |

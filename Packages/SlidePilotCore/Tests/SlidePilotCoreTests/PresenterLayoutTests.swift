@@ -53,7 +53,7 @@ struct PresenterLayoutTests {
         #expect(layout.slots == [.current, .next, .notes])
     }
 
-    // DEF-16: a layout without the current slide is valid; the view keeps updating the others.
+    // A layout without the current slide is valid; the view keeps updating the others.
     @Test func layoutWithoutCurrentSlide() {
         var layout = PresenterLayout.default
         layout.setVisible(.current, false)
@@ -73,7 +73,7 @@ struct PresenterLayoutTests {
         #expect(layout.visibleSlots == [.current])
     }
 
-    // Do not replicate: the old app turned double into triple when notes were "shown" again.
+    // Showing a slot that is already visible must not turn two slides into three.
     @Test func showingVisibleSlotDoesNothing() {
         var layout = PresenterLayout.default
         layout.setVisible(.current, true)

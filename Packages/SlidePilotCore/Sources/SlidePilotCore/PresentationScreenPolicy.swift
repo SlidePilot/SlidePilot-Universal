@@ -18,7 +18,7 @@ public enum PresentationScreenPolicy {
         screenCount >= 2
     }
 
-    /// The screen for a new presentation window. Like the old app this is the second screen,
+    /// The screen for a new presentation window. This is the second screen,
     /// unless the presenter window is on it; then it is the first other screen. With one
     /// screen the presentation shares it (full screen in its own Space).
     public static func screen<ScreenID: Hashable>(in screens: [ScreenID], presenterScreen: ScreenID?) -> ScreenID? {

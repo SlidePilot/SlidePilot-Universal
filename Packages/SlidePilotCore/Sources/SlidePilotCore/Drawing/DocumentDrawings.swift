@@ -35,7 +35,7 @@ public final class DocumentDrawings {
     /// Whether draw mode is on (DRAW-01).
     public private(set) var isDrawing = false
 
-    /// The color of new strokes; black when a document opens, like the old app.
+    /// The color of new strokes; black when a document opens.
     public private(set) var color: StrokeColor = .black
 
     /// The color used before the current one, for the Apple Pencil "switch to last used"
@@ -79,7 +79,7 @@ public final class DocumentDrawings {
         guard !isDrawing else { return }
         isDrawing = true
         if !keepsDrawings {
-            // Without "Save drawings" every session starts on a clean page, like the old app.
+            // Without "Save drawings" every session starts on a clean page.
             pages[page] = nil
         }
         histories.removeAll()
@@ -254,7 +254,7 @@ public final class DocumentDrawings {
     // MARK: - Private
 
     /// Applies `edit` to the drawing of `page` and records the old drawing for undo, unless
-    /// nothing changed (the old app recorded no-op clears too; undoing them did nothing).
+    /// nothing changed, so undo never steps through a no-op clear.
     @discardableResult
     private func change(_ page: Int, _ kind: DrawingChange, _ edit: (inout PageDrawing) -> Void) -> Bool {
         let old = drawing(onPage: page)

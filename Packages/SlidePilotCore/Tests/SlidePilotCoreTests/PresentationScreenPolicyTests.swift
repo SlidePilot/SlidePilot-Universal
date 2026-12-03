@@ -25,8 +25,8 @@ struct PresentationScreenPolicyTests {
         #expect(!Policy.presentationHidesPresenter(presentationScreen: Int?.none, presenterScreen: 1))
     }
 
-    // Old app: NSScreen.screens[1].
-    @Test func secondScreenLikeOldApp() {
+    // DOC-05: the second screen.
+    @Test func prefersTheSecondScreen() {
         #expect(Policy.screen(in: [1, 2], presenterScreen: 1) == 2)
         #expect(Policy.screen(in: [1, 2, 3], presenterScreen: nil) == 2)
     }

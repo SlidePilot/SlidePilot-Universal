@@ -66,7 +66,7 @@ struct RemoteSettingsPane: View {
     }
 }
 
-/// The trusted devices (REM-03): list and remove, each after a confirmation as in the old app.
+/// The trusted devices (REM-03): list and remove, each after a confirmation.
 struct TrustedDevicesList: View {
     @Environment(RemoteService.self) private var remote
     @State private var deviceToRemove: TrustedDevice?

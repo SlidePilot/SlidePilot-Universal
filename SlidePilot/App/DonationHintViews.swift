@@ -4,7 +4,7 @@ import SwiftUI
 /// What differs between the App Store build and the free Mac download (ADR 0011).
 enum ProductEdition {
     /// Only `Config/FreeDownload.xcconfig` sets the flag; the App Store build (Mac and iPad)
-    /// never shows the donation hint (DROP-03). The views below are compiled in every build,
+    /// never shows the donation hint (SET-08). The views below are compiled in every build,
     /// so they and their strings stay checked, but only the free download turns them on.
     #if SLIDEPILOT_FREE_DOWNLOAD
     static let showsDonationHint = true
@@ -13,7 +13,7 @@ enum ProductEdition {
     #endif
 }
 
-/// "Support SlidePilot" in the app menu, below About (DROP-03). Free download only.
+/// "Support SlidePilot" in the app menu, below About (SET-08). Free download only.
 struct DonationCommands: Commands {
     var body: some Commands {
         CommandGroup(after: .appInfo) {
@@ -35,7 +35,7 @@ private struct SupportSlidePilotButton: View {
 }
 
 extension View {
-    /// Asks once, after the fifth launch, for a donation (DROP-03). Does nothing without a
+    /// Asks once, after the fifth launch, for a donation (SET-08). Does nothing without a
     /// hint, that is in the App Store build.
     func donationHint(_ hint: DonationHint?) -> some View {
         modifier(DonationHintModifier(hint: hint))
@@ -51,7 +51,7 @@ private struct DonationHintModifier: ViewModifier {
         content
             .task {
                 guard let hint else { return }
-                // Like the old app: a moment after the presenter appears, not over the
+                // A moment after the presenter appears, not over the
                 // window while it opens.
                 try? await Task.sleep(for: .seconds(1.2))
                 guard !Task.isCancelled, hint.presentIfDue() else { return }

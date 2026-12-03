@@ -7,8 +7,8 @@ Sample LaTeX Beamer documents for prototypes, tests and manual checks. The `.tex
 | File | Pages | What it covers | Feature IDs |
 |---|---|---|---|
 | `plain-slides.pdf` | 6 | Plain slides: title, bullets, formula, table, TikZ figure | – |
-| `plain-slides-notes.rtf` | – | Legacy notes file for `plain-slides.pdf`, see below | NOTES-08, NOTES-09 |
-| `links_Notizen.rtf` | – | Legacy notes file for `links.pdf` with edge cases, see below | NOTES-08, NOTES-09 |
+| `plain-slides-notes.rtf` | – | SlidePilot 1 notes file for `plain-slides.pdf`, see below | NOTES-08, NOTES-09 |
+| `links_Notizen.rtf` | – | SlidePilot 1 notes file for `links.pdf` with edge cases, see below | NOTES-08, NOTES-09 |
 | `plain-slides.slidepilot` | – | `.slidepilot` file for `plain-slides.pdf`: text notes on slides 1, 2 and 4, a blue stroke on slide 1, an orange stroke on a white sheet on slide 2, navigator shown, text notes mode. Written by hand in the format of ADR 0019; import it into another PDF to see the mismatch warning | NOTES-11 |
 | `notes-right.pdf`, `notes-left.pdf`, `notes-top.pdf`, `notes-bottom.pdf` | 4 | `show notes on second screen=<position>`, **no** keyword. Slide 2 has an internal link (see [Links in split-notes decks](#links-in-split-notes-decks)); slide 3 has no notes | NOTES-01, NOTES-02 |
 | `rotated-notes-right.pdf` | 6 | Split notes on the right on rotated pages: pages 2–5 have `/Rotate` 0, 90, 180, 270, and the content is stored turned back by the same angle. Displayed, every page shows the slide on the left and the notes on the right. With Split ▸ Right, the audience must see the slide ("Audience half shows this slide.") on every page. Built from `notes-right.pdf`; it has no links | NOTES-02 |
@@ -44,14 +44,13 @@ Paths in `media.pdf`, `media-without-video.pdf` and `video-options.pdf` are rela
 pgfpages places the slide and the notes on one combined page, but pdfTeX does not move the link rectangles with them. Every link keeps the position it has on the plain slide, measured from the bottom-left corner of the combined page. This is how real Beamer output looks, so the fixtures keep it:
 
 - Notes **right** or **top**: the slide is in the bottom-left half, so its links line up with the slide.
-- Notes **left** or **bottom**: the links lie in the notes half, not on the slide. The old app does not correct this (it hit-tests with `PDFPage.annotation(at:)`).
-- In every split deck, the slide thumbnail in the notes template adds a second copy of the slide's links at the thumbnail's untransformed position.
+- Notes **left** or **bottom**: the links lie in the notes half, not on the slide.- In every split deck, the slide thumbnail in the notes template adds a second copy of the slide's links at the thumbnail's untransformed position.
 
 Use `notes-right.pdf` or `notes-top.pdf` to test link clicks in Split mode (NAV-05).
 
-### Legacy notes files
+### SlidePilot 1 notes files
 
-`plain-slides-notes.rtf` uses the format the old app wrote (`NotesDocument.swift`): every page starts with a line `#SLIDEPILOT-NOTES-PAGE-SEPARATOR#-Page-N`, followed by the page's notes and a newline. Its name matches the auto-load rule `<pdf base name>-notes.rtf`. It covers multi-line notes with an empty line (page 2), bold and italic (page 3), non-ASCII characters (page 4) and an empty page (page 5). `links_Notizen.rtf` covers the other auto-load name variant (`_` and `Notizen`) and the loader's edge cases: text before the first separator (dropped), a wrong page number (`Page-7`, ignored), a separator without a number, and fewer notes pages (3) than PDF pages (5).
+`plain-slides-notes.rtf` uses the SlidePilot 1 notes format (NOTES-09): every page starts with a line `#SLIDEPILOT-NOTES-PAGE-SEPARATOR#-Page-N`, followed by the page's notes and a newline. Its name matches the auto-load rule `<pdf base name>-notes.rtf`. It covers multi-line notes with an empty line (page 2), bold and italic (page 3), non-ASCII characters (page 4) and an empty page (page 5). `links_Notizen.rtf` covers the other auto-load name variant (`_` and `Notizen`) and the loader's edge cases: text before the first separator (dropped), a wrong page number (`Page-7`, ignored), a separator without a number, and fewer notes pages (3) than PDF pages (5).
 
 Both files are written by hand in the RTF dialect that macOS produces, so they can be edited with TextEdit.
 

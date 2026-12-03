@@ -183,7 +183,7 @@ final class NotesModel {
     }
 
     /// The size chosen with Bigger/Smaller while the notes had no text yet. Kept for the
-    /// open document only, like the old app's text view font (not a preference).
+    /// open document only (not a preference).
     private var emptyNotesFontSize: CGFloat?
 
     /// The size of new notes: the system's body text size.

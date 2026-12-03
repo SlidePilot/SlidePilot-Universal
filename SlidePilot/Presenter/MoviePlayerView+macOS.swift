@@ -6,7 +6,7 @@ import SwiftUI
 ///
 /// Wrapped instead of SwiftUI's `VideoPlayer`, which cannot hide its controls or keep the
 /// keyboard: the player never becomes first responder, so the arrow and Page keys keep
-/// changing slides while a video is shown (NAV-08, old bug SlidePilot-macOS#84).
+/// changing slides while a video is shown (NAV-08).
 struct MoviePlayerView: NSViewRepresentable {
     let player: AVPlayer
     let showsControls: Bool
@@ -14,7 +14,7 @@ struct MoviePlayerView: NSViewRepresentable {
     /// ready, so the slide keeps it hidden over the poster until then (#141).
     let readinessChanged: (Bool) -> Void
 
-    /// Like the old app, the presentation has controls too: it may be the only window the
+    /// The presentation has controls too: it may be the only window the
     /// presenter sees.
     static func showsControls(isPresenter: Bool) -> Bool { true }
 
@@ -25,7 +25,7 @@ struct MoviePlayerView: NSViewRepresentable {
         view.videoGravity = .resizeAspect
         view.allowsPictureInPicturePlayback = false
         // A slide video is part of the talk, not media playback: it must not show in Now
-        // Playing, take the media keys or claim the audio route (old bug SlidePilot-macOS#95).
+        // Playing, take the media keys or claim the audio route.
         view.updatesNowPlayingInfoCenter = false
         update(view, readiness: context.coordinator)
         // The slide gives every player its own view, so this reports that player's frame.

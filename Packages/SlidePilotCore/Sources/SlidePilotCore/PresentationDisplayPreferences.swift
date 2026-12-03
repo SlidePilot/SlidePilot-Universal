@@ -1,7 +1,7 @@
 import Foundation
 
 /// The display the presenter chose for the presentation, remembered per set of connected
-/// displays (DOC-12, product-owner decision 2026-12-03). With the same displays connected
+/// displays (DOC-12). With the same displays connected
 /// again, the presentation starts there; another set of displays uses the default rule.
 ///
 /// Displays are identified by stable strings (the Mac's display UUIDs), which stay the same

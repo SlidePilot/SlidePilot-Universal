@@ -8,7 +8,7 @@ import PDFKit
 enum PageGeometry {
     /// Size of the media box in points after applying the page's rotation.
     ///
-    /// Reads the page only; never changes its boxes (DEF-02).
+    /// Reads the page only; never changes its boxes, so pages can be shared safely.
     static func displayedSize(of page: PDFPage) -> CGSize {
         displayedSize(mediaBox: page.bounds(for: .mediaBox), rotation: page.rotation)
     }

@@ -24,7 +24,7 @@ struct MoviePlayerView: UIViewControllerRepresentable {
         controller.allowsPictureInPicturePlayback = false
         controller.canStartPictureInPictureAutomaticallyFromInline = false
         // A slide video is part of the talk, not media playback: it must not show in
-        // Control Center or on the Lock Screen (old bug SlidePilot-macOS#95).
+        // Control Center or on the Lock Screen.
         controller.updatesNowPlayingInfoCenter = false
         Self.configureAudioSession()
         update(controller, readiness: context.coordinator)

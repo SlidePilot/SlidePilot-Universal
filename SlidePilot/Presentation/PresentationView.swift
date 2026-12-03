@@ -7,7 +7,7 @@ typealias SessionRegistry = PresentationRegistry<PresentationSession>
 
 /// What the audience sees: the current slide on black (DOC-04). Shown by the Mac
 /// presentation window and the iPad external display. The drawing lies below the curtain;
-/// the pointer stays above it, like in the old app (PTR-01).
+/// the pointer stays above it (PTR-01).
 struct PresentationView: View {
     let session: PresentationSession
     /// Where the slide is, for the pointer above the curtain.

@@ -33,7 +33,7 @@ nonisolated struct PDFFileDocument: FileDocument {
     }
 }
 
-/// Shown by the system's open-error alert (DEF-17).
+/// Shown by the system's open-error alert (DOC-01).
 nonisolated struct DocumentOpenError: LocalizedError {
     let fileName: String?
     let reason: PDFOpenError
