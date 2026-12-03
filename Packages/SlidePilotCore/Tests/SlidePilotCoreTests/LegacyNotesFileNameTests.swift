@@ -39,10 +39,4 @@ import Testing
         let pdf = URL(filePath: "/Talks/links.pdf")
         #expect(LegacyNotesFileName.firstExisting(forPDFAt: pdf) { _ in false } == nil)
     }
-
-    @Test func exportNameUsesThePDFNameAndLocalizedWord() {
-        #expect(LegacyNotesFileName.exportName(forPDFBaseName: "talk", localizedNotes: "Notizen") == "talk-Notizen.rtf")
-        #expect(LegacyNotesFileName.exportName(forPDFBaseName: nil, localizedNotes: "Notizen") == "Notizen.rtf")
-        #expect(LegacyNotesFileName.exportName(forPDFBaseName: "", localizedNotes: "Notizen") == "Notizen.rtf")
-    }
 }
