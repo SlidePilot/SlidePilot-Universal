@@ -5,7 +5,9 @@ import TipKit
 import UIKit
 
 /// The double tap and hold gesture on the presenter's current slide (PTR-01): the held
-/// second touch of a double tap points, dragging moves the pointer, lifting hides it.
+/// second touch of a double tap points, dragging moves the pointer, lifting hides it. A
+/// plain double tap, whose second touch lifts at once, ends with `wasDoubleTap` (CUR-06):
+/// one recognizer decides both, so a double tap never points and toggles at the same time.
 ///
 /// A UIKit recognizer, because SwiftUI has no gesture that stays out of the way of swipes
 /// and link taps until a touch turns out to be the second touch of a double tap. The timing
@@ -14,7 +16,8 @@ struct TouchPointerGesture: UIGestureRecognizerRepresentable {
     let isEnabled: Bool
     let began: () -> Void
     let moved: (CGPoint) -> Void
-    let ended: () -> Void
+    /// The pointing ended; `true` if it was the second tap of a plain double tap.
+    let ended: (_ wasDoubleTap: Bool) -> Void
 
     func makeUIGestureRecognizer(context: Context) -> DoubleTapHoldRecognizer {
         DoubleTapHoldRecognizer()
@@ -31,8 +34,10 @@ struct TouchPointerGesture: UIGestureRecognizerRepresentable {
             moved(context.converter.localLocation)
         case .changed:
             moved(context.converter.localLocation)
-        case .ended, .cancelled, .failed:
-            ended()
+        case .ended:
+            ended(recognizer.endedWithDoubleTap)
+        case .cancelled, .failed:
+            ended(false)
         default:
             break
         }
@@ -45,6 +50,8 @@ struct TouchPointerGesture: UIGestureRecognizerRepresentable {
 final class DoubleTapHoldRecognizer: UIGestureRecognizer {
     private var gesture = DoubleTapHoldGesture()
     private var touch: UITouch?
+    /// Whether the touch that ended was the second tap of a plain double tap.
+    private(set) var endedWithDoubleTap = false
 
     init() {
         super.init(target: nil, action: nil)
@@ -63,6 +70,7 @@ final class DoubleTapHoldRecognizer: UIGestureRecognizer {
             return
         }
         touch = first
+        endedWithDoubleTap = false
         if gesture.began(at: first.location(in: nil), time: first.timestamp) {
             state = .began
         }
@@ -76,7 +84,7 @@ final class DoubleTapHoldRecognizer: UIGestureRecognizer {
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
         guard let touch, touches.contains(touch) else { return }
         let wasPointing = isPointing
-        gesture.ended(at: touch.location(in: nil), time: touch.timestamp)
+        endedWithDoubleTap = gesture.ended(at: touch.location(in: nil), time: touch.timestamp)
         state = wasPointing ? .ended : .failed
     }
 

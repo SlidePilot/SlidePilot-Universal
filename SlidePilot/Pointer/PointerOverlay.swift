@@ -115,19 +115,23 @@ private struct PresenterPointer: ViewModifier {
                 }
             }
             #if os(iOS)
-            // Double tap and hold points, whether or not the pointer is shown; a one-finger
-            // swipe always changes slides. Off in draw mode, where a finger draws.
+            // Double tap and hold points, whether or not the pointer is shown; a plain double
+            // tap toggles the curtain (CUR-06); a one-finger swipe always changes slides. Off
+            // in draw mode, where a finger draws.
             .gesture(
                 TouchPointerGesture(
                     isEnabled: !isDrawing,
-                    began: {
-                        linkTaps.pointingBegan()
-                        tip.invalidate(reason: .actionPerformed)
-                    },
+                    began: { linkTaps.pointingBegan() },
                     moved: { pointer.touchMoved(to: $0, inSlideOfSize: size) },
-                    ended: {
+                    ended: { wasDoubleTap in
                         linkTaps.pointingEnded()
                         pointer.touchEnded()
+                        if wasDoubleTap {
+                            session.toggleCurtainByDoubleTap()
+                        } else {
+                            // Pointing used the gesture; a double tap for the curtain did not.
+                            tip.invalidate(reason: .actionPerformed)
+                        }
                     }
                 )
             )

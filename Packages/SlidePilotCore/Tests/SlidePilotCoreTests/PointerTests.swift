@@ -131,13 +131,37 @@ struct PointerStateTests {
     }
 }
 
-@Suite("Double tap and hold (PTR-01, REM-07)")
+@Suite("Double tap and hold (PTR-01, REM-07, CUR-06)")
 struct DoubleTapHoldGestureTests {
     private let point = CGPoint(x: 100, y: 100)
 
     private func tap(_ gesture: inout DoubleTapHoldGesture, at point: CGPoint, time: Double) {
         gesture.began(at: point, time: time)
         gesture.ended(at: point, time: time + 0.1)
+    }
+
+    // A plain double tap toggles the curtain (CUR-06); a held or dragged one only points.
+    @Test func endReportsAPlainDoubleTap() {
+        var gesture = DoubleTapHoldGesture()
+        tap(&gesture, at: point, time: 0)
+        gesture.began(at: point, time: 0.3)
+        let result1 = gesture.ended(at: point, time: 0.4)
+        #expect(result1)
+
+        tap(&gesture, at: point, time: 2)
+        gesture.began(at: point, time: 2.3)
+        let result2 = gesture.ended(at: point, time: 3)
+        #expect(!result2)
+
+        tap(&gesture, at: point, time: 5)
+        gesture.began(at: point, time: 5.3)
+        let result3 = gesture.ended(at: CGPoint(x: 200, y: 100), time: 5.4)
+        #expect(!result3)
+
+        // A single tap is none.
+        gesture.began(at: point, time: 8)
+        let result4 = gesture.ended(at: point, time: 8.1)
+        #expect(!result4)
     }
 
     @Test func aSingleTouchDoesNotHold() {

@@ -5,18 +5,12 @@ import TipKit
 #endif
 
 extension View {
-    /// A double tap on the presenter's current slide does what the Curtain button does: it
-    /// turns the chosen curtain or the freeze on or off (CUR-06). iPad and iPhone only; off
-    /// in draw mode, where taps draw. Links keep their own single tap.
+    /// VoiceOver's action for the double tap on the presenter's current slide (CUR-06),
+    /// which `TouchPointerGesture` recognizes together with the touch pointer: VoiceOver's
+    /// own double tap activates instead. iPad and iPhone only.
     func curtainDoubleTap(_ session: PresentationSession) -> some View {
         #if os(iOS)
-        onTapGesture(count: 2) {
-            guard !session.drawing.isActive else { return }
-            session.curtainState.toggle()
-            CurtainDoubleTapTip().invalidate(reason: .actionPerformed)
-        }
-        // VoiceOver's double tap activates instead; the same action, named.
-        .accessibilityAction(named: Text("Curtain")) {
+        accessibilityAction(named: Text("Curtain")) {
             session.curtainState.toggle()
         }
         #else
@@ -40,6 +34,16 @@ extension View {
 }
 
 #if os(iOS)
+extension PresentationSession {
+    /// A double tap on the current slide does what the Curtain button does: it turns the
+    /// chosen curtain or the freeze on or off (CUR-06). The touch pointer's recognizer is off
+    /// in draw mode, where taps draw.
+    func toggleCurtainByDoubleTap() {
+        curtainState.toggle()
+        CurtainDoubleTapTip().invalidate(reason: .actionPerformed)
+    }
+}
+
 /// Shown once, after the curtain or the freeze was first turned on: the double tap does the
 /// same from the slide (CUR-06). Gone once the double tap was used.
 struct CurtainDoubleTapTip: Tip {
