@@ -140,10 +140,10 @@ struct DrawingToolbar: ToolbarContent {
         Toggle("Draw", systemImage: "pencil.tip.crop.circle", isOn: isDrawing)
             .help(model.isActive ? Text("Stop drawing") : Text("Draw on the current slide"))
             #if os(iOS)
-            // The Apple Pencil's palette (DRAW-11) needs an anchor: a menu cannot be opened
-            // from code. Draw is the last item to leave the bar; when it is in the overflow
-            // menu too (a break on iPad mini), the popover points at the overflow button.
-            .modifier(ColorPalettePopover(model: model, isEnabled: model.isActive))
+            // In a compact bar Color is a plain menu, which cannot be opened from code: the
+            // Apple Pencil's palette (DRAW-11) needs Draw as its anchor there. In the overflow
+            // menu the popover points at the overflow button.
+            .modifier(ColorPalettePopover(model: model, isEnabled: model.isActive && isCompact))
             #endif
     }
 
@@ -154,7 +154,7 @@ struct DrawingToolbar: ToolbarContent {
             // A menu in every size: iOS drops the swatch button from a full bar instead of
             // moving it into the overflow menu, and the regular iPad bar fills up in draw mode
             // too (curtain, break, frozen screen; #207, #322).
-            ColorMenu(model: model)
+            ColorMenu(model: model, opensList: !isCompact)
             #else
             ColorButton(model: model)
             #endif
@@ -249,33 +249,58 @@ private struct ColorPalettePopover: ViewModifier {
 /// moves there as a submenu (#207, #322).
 private struct ColorMenu: View {
     let model: DrawingModel
+    /// In a regular bar a tap opens the list popover, as on the Mac (product-owner decision
+    /// 2026-12-03, #322); the menu stays for a long press and the overflow menu, where the
+    /// tap action is gone. The Apple Pencil opens the same popover (DRAW-11).
+    let opensList: Bool
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
     /// About the size of a toolbar or menu symbol, growing with Dynamic Type.
     @ScaledMetric(relativeTo: .body) private var swatchSize = 20.0
 
     var body: some View {
-        Menu {
-            Picker("Color", selection: selection) {
-                ForEach(StrokeColor.presets, id: \.self) { color in
-                    Label {
-                        color.name
-                    } icon: {
-                        swatchImage(color)
-                    }
-                    .tag(color)
+        Group {
+            if opensList {
+                Menu {
+                    picker
+                } label: {
+                    label
+                } primaryAction: {
+                    model.isColorPaletteShown = true
                 }
-            }
-            .pickerStyle(.inline)
-        } label: {
-            Label {
-                Text("Color")
-            } icon: {
-                swatchImage(model.drawings.color)
+                .modifier(ColorPalettePopover(model: model))
+            } else {
+                Menu {
+                    picker
+                } label: {
+                    label
+                }
             }
         }
         .help(Text("Color"))
         .accessibilityValue(model.drawings.color.name)
+    }
+
+    private var picker: some View {
+        Picker("Color", selection: selection) {
+            ForEach(StrokeColor.presets, id: \.self) { color in
+                Label {
+                    color.name
+                } icon: {
+                    swatchImage(color)
+                }
+                .tag(color)
+            }
+        }
+        .pickerStyle(.inline)
+    }
+
+    private var label: some View {
+        Label {
+            Text("Color")
+        } icon: {
+            swatchImage(model.drawings.color)
+        }
     }
 
     private var selection: Binding<StrokeColor> {
