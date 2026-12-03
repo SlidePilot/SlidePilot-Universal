@@ -277,6 +277,33 @@ struct GestureInterpreterTests {
         #expect(interpreter.moved(start: origin, location: origin, time: 0.4, slidePosition: middle).isEmpty)
     }
 
+    // A plain double tap toggles the curtain, like on the presenter's slide (CUR-06).
+    @Test func plainDoubleTapIsReported() {
+        var interpreter = RemoteGestureInterpreter()
+        tap(&interpreter, at: origin, time: 0)
+        #expect(!interpreter.endedWithDoubleTap)
+        let second = Point(x: 104, y: 102)
+        _ = interpreter.moved(start: second, location: second, time: 0.3, slidePosition: middle)
+        #expect(interpreter.ended(start: second, location: second, time: 0.4) == [.pointerFinished])
+        #expect(interpreter.endedWithDoubleTap)
+        // The next single tap is none.
+        tap(&interpreter, at: origin, time: 2)
+        #expect(!interpreter.endedWithDoubleTap)
+    }
+
+    @Test func heldOrDraggedSecondTapIsNoDoubleTap() {
+        var interpreter = RemoteGestureInterpreter()
+        tap(&interpreter, at: origin, time: 0)
+        _ = interpreter.moved(start: origin, location: origin, time: 0.3, slidePosition: middle)
+        _ = interpreter.ended(start: origin, location: origin, time: 1.5)
+        #expect(!interpreter.endedWithDoubleTap)
+
+        tap(&interpreter, at: origin, time: 3)
+        _ = interpreter.moved(start: origin, location: Point(x: 200, y: 100), time: 3.3, slidePosition: middle)
+        _ = interpreter.ended(start: origin, location: Point(x: 200, y: 100), time: 3.4)
+        #expect(!interpreter.endedWithDoubleTap)
+    }
+
     @Test func pinchCancelsSwipeAndPointer() {
         var interpreter = RemoteGestureInterpreter()
         _ = interpreter.moved(start: origin, location: origin, time: 0, slidePosition: middle)

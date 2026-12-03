@@ -14,7 +14,7 @@ Press the same key again to show the slides.
 
 The **Curtain** button in the toolbar turns the curtain on or off. Its menu chooses what it shows: **Black Screen**, **White Screen** or **Freeze Screen** (black at first). The button keeps the choice, and a key such as W or F changes it too. While the curtain is on, the button shows closed curtains. Where the button sits in the **⋯** menu (iPhone, narrow iPad window), choose **Curtain** › **Turn On** or **Turn Off**.
 
-On iPad and iPhone, double-tap your current slide to do the same as the button. This does not work in draw mode.
+On iPad and iPhone, double-tap your current slide to do the same as the button. This does not work in draw mode. When you control another device, double-tap the current slide on any device, also on a Mac.
 
 While a curtain is shown, the toolbar says **Screen is hidden**. Click or tap it to show the slides again.
 

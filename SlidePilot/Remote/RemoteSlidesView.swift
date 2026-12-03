@@ -30,7 +30,10 @@ struct RemoteSlidesView: View {
 
     var body: some View {
         SlotArrangementView(layout: layout, padding: settings.layoutPadding.points) { kind in
-            RemoteSlot(control: control, kind: kind)
+            RemoteSlot(control: control, kind: kind) {
+                // The double tap does what the Curtain button does (CUR-06).
+                curtainBinding.wrappedValue.toggle()
+            }
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { slotSizes[kind] = $0 }
                 .presenterSlotTitle(title(of: kind))
         }
@@ -185,10 +188,11 @@ extension RemoteControl {
 private struct RemoteSlot: View {
     let control: RemoteControl
     let kind: PresenterSlot
+    let toggleCurtain: () -> Void
 
     var body: some View {
         switch kind {
-        case .current: RemoteCurrentSlide(control: control)
+        case .current: RemoteCurrentSlide(control: control, toggleCurtain: toggleCurtain)
         case .next: RemoteNextSlide(control: control)
         case .notes: RemoteNotesPane(control: control)
         }
@@ -196,10 +200,11 @@ private struct RemoteSlot: View {
 }
 
 /// The current slide: swipe to change slides, double tap and drag for the pointer (REM-07),
-/// and the presenter's zoom, which zooms the host's audience view (PRE-03). VoiceOver changes
-/// slides with the adjustable action.
+/// double tap for the curtain (CUR-06), and the presenter's zoom, which zooms the host's
+/// audience view (PRE-03). VoiceOver changes slides with the adjustable action.
 private struct RemoteCurrentSlide: View {
     let control: RemoteControl
+    let toggleCurtain: () -> Void
     @State private var imageSize = CGSize.zero
     /// Where the controller's pointer is, while it moves.
     @State private var pointer: CGPoint?
@@ -235,6 +240,7 @@ private struct RemoteCurrentSlide: View {
             }
             .accessibilityAction(named: Text("Next Slide")) { control.perform(.nextSlide) }
             .accessibilityAction(named: Text("Previous Slide")) { control.perform(.previousSlide) }
+            .accessibilityAction(named: Text("Curtain")) { toggleCurtain() }
         Group {
             // A host older than 2.1 cannot zoom.
             if control.canZoom {
@@ -281,7 +287,9 @@ private struct RemoteCurrentSlide: View {
                 pointer = control.isMovingPointer ? clamped(value.location) : nil
             }
             .onEnded { value in
-                control.touchEnded(start: value.startLocation, location: value.location, time: value.time)
+                if control.touchEnded(start: value.startLocation, location: value.location, time: value.time) {
+                    toggleCurtain()
+                }
                 pointer = nil
             }
     }

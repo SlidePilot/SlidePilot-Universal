@@ -396,12 +396,15 @@ final class RemoteControl {
         commands.forEach(perform)
     }
 
-    func touchEnded(start: CGPoint, location: CGPoint, time: Date) {
+    /// Returns whether the touch ended a plain double tap, which toggles the curtain (CUR-06).
+    @discardableResult
+    func touchEnded(start: CGPoint, location: CGPoint, time: Date) -> Bool {
         let commands = gestures.ended(start: .init(start), location: .init(location), time: time.timeIntervalSinceReferenceDate)
         // On a zoomed slide a drag moves the slide instead of changing it, like in the
         // presenter (PRE-03).
         let isZoomed = audienceZoom.isZoomed
         commands.filter { !isZoomed || ($0 != .nextSlide && $0 != .previousSlide) }.forEach(perform)
+        return gestures.endedWithDoubleTap
     }
 
     /// A pinch started; the touch is no swipe or pointer move.

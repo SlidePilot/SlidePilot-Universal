@@ -3,8 +3,9 @@ import Foundation
 import SlidePilotCore
 
 /// Turns single-finger touches (or mouse drags) on the controller's slide into commands
-/// (REM-07): a horizontal swipe changes the slide, and a double tap whose second touch is
-/// held and dragged moves the pointer on the host.
+/// (REM-07): a horizontal swipe changes the slide, a double tap whose second touch is held
+/// and dragged moves the pointer on the host, and a plain double tap is reported in
+/// `endedWithDoubleTap` for the Curtain button's toggle (CUR-06).
 ///
 /// Pinching is handled by the view; it calls `cancel()` so a pinch is never read as a swipe.
 public struct RemoteGestureInterpreter: Sendable {
@@ -36,6 +37,9 @@ public struct RemoteGestureInterpreter: Sendable {
     /// Whether the current touch moves the pointer.
     public var isMovingPointer: Bool { doubleTap.isHolding }
 
+    /// Whether the last touch that ended was the second tap of a plain double tap.
+    public private(set) var endedWithDoubleTap = false
+
     /// The touch started at `start` and is now at `location`. `slidePosition` is `location`
     /// relative to the slide (0…1, origin top left).
     public mutating func moved(
@@ -54,7 +58,8 @@ public struct RemoteGestureInterpreter: Sendable {
         // A cancelled touch already finished its pointer.
         let isTracking = doubleTap.isTracking && touchStart == start
         let wasHolding = doubleTap.isHolding
-        doubleTap.ended(at: location.cgPoint, time: time)
+        let isDoubleTap = doubleTap.ended(at: location.cgPoint, time: time)
+        endedWithDoubleTap = isTracking && isDoubleTap
         guard isTracking else { return [] }
         if wasHolding {
             return [.pointerFinished]
@@ -71,6 +76,7 @@ public struct RemoteGestureInterpreter: Sendable {
     /// A pinch started: the current touch is neither a swipe nor a tap. A pointer it moved
     /// is finished.
     public mutating func cancel() -> [ControllerCommand] {
-        doubleTap.cancel() ? [.pointerFinished] : []
+        endedWithDoubleTap = false
+        return doubleTap.cancel() ? [.pointerFinished] : []
     }
 }

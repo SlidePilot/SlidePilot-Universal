@@ -51,14 +51,23 @@ public struct DoubleTapHoldGesture: Sendable, Equatable {
 
     /// The finger lifted at `point`. A short touch that barely moved counts as the first tap
     /// of a double tap; the held touch does not, so a triple tap points only once.
-    public mutating func ended(at point: CGPoint, time: Double) {
+    ///
+    /// Returns whether the touch was the second tap of a plain double tap: held no longer than
+    /// a tap and barely moved, so it pointed at most for a moment (the remote's curtain, CUR-06).
+    @discardableResult
+    public mutating func ended(at point: CGPoint, time: Double) -> Bool {
         defer { touch = nil }
-        guard let touch, !touch.isCancelled, !touch.isHolding else {
+        guard let touch, !touch.isCancelled else {
             lastTap = nil
-            return
+            return false
         }
         let isTap = Self.distance(touch.start, point) < Self.tapMovement && time - touch.startTime <= Self.tapDuration
+        if touch.isHolding {
+            lastTap = nil
+            return isTap
+        }
         lastTap = isTap ? Tap(point: point, time: time) : nil
+        return false
     }
 
     /// The touch was taken over (a second finger, a pinch, the system): it is no tap, and a
