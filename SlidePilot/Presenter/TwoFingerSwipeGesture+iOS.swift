@@ -6,51 +6,92 @@ import UIKit
 /// A horizontal two-finger swipe on the presenter's current slide (NAV-01, NAV-10). The
 /// decision is `TwoFingerSwipe` (SlidePilotCore); this only feeds it the touches.
 ///
-/// A UIKit recognizer, because SwiftUI's gestures report one location, and this one must
-/// run next to the pinch (PRE-03) and the drawing canvas without taking their touches.
-struct TwoFingerSwipeGesture: UIGestureRecognizerRepresentable {
+/// Put it behind the slide. Its recognizer sits on the window, outside SwiftUI's gestures:
+/// real fingers never land together, so the first one starts a stroke on the drawing canvas
+/// or a pinch before the second lands, and SwiftUI then gives its gestures over the slide no
+/// more touches. On the window the recognizer sees every touch that starts on the slide and
+/// is never prevented, and it never prevents or delays anything itself.
+struct TwoFingerSwipeArea: UIViewRepresentable {
     let isEnabled: Bool
-    /// Asked when the second finger touches down: a zoomed slide moves instead of swiping.
+    /// Asked when the second finger lands and when the swipe ends: a zoomed slide moves
+    /// instead of swiping.
     let isZoomed: @MainActor () -> Bool
+    /// Two fingers are on the slide: the one-finger swipe leaves this movement alone.
+    let touchedWithTwoFingers: @MainActor () -> Void
     let swiped: @MainActor (TwoFingerSwipe.Direction) -> Void
 
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
-
-    func makeUIGestureRecognizer(context: Context) -> TwoFingerSwipeRecognizer {
-        let recognizer = TwoFingerSwipeRecognizer()
-        recognizer.delegate = context.coordinator
-        return recognizer
+    func makeUIView(context: Context) -> TwoFingerSwipeAnchorView {
+        let view = TwoFingerSwipeAnchorView()
+        update(view)
+        return view
     }
 
-    func updateUIGestureRecognizer(_ recognizer: TwoFingerSwipeRecognizer, context: Context) {
+    func updateUIView(_ view: TwoFingerSwipeAnchorView, context: Context) {
+        update(view)
+    }
+
+    private func update(_ view: TwoFingerSwipeAnchorView) {
+        let recognizer = view.recognizer
         recognizer.isZoomed = isZoomed
+        recognizer.touchedWithTwoFingers = touchedWithTwoFingers
+        recognizer.swiped = swiped
         if recognizer.isEnabled != isEnabled {
             recognizer.isEnabled = isEnabled
         }
     }
 
-    func handleUIGestureRecognizerAction(_ recognizer: TwoFingerSwipeRecognizer, context: Context) {
-        guard recognizer.state == .ended, let direction = recognizer.direction else { return }
-        swiped(direction)
-    }
-
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        /// Only watches: the pinch, the canvas and the one-finger swipe keep their touches.
-        func gestureRecognizer(
-            _ gestureRecognizer: UIGestureRecognizer,
-            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
-        ) -> Bool {
-            true
-        }
+    static func dismantleUIView(_ view: TwoFingerSwipeAnchorView, coordinator: ()) {
+        view.detach()
     }
 }
 
-/// Follows exactly two fingers and recognizes when the first of them lifts after a swipe.
-/// It never delays or cancels touches. A third finger anywhere (the system's undo and redo)
-/// makes it fail; Pencil touches are ignored.
+/// Marks the slide's area and keeps the recognizer on its window. It takes no touches itself.
+final class TwoFingerSwipeAnchorView: UIView, UIGestureRecognizerDelegate {
+    let recognizer = TwoFingerSwipeRecognizer()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        recognizer.delegate = self
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if recognizer.view !== window {
+            detach()
+            window?.addGestureRecognizer(recognizer)
+        }
+    }
+
+    func detach() {
+        recognizer.view?.removeGestureRecognizer(recognizer)
+    }
+
+    /// Only fingers that land on the slide count.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard window != nil, !isHidden else { return false }
+        return bounds.contains(touch.location(in: self))
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+    ) -> Bool {
+        true
+    }
+}
+
+/// Follows exactly two fingers and swipes when the first of them lifts. A third finger
+/// anywhere (the system's undo and redo) makes it fail; Pencil touches are ignored.
 final class TwoFingerSwipeRecognizer: UIGestureRecognizer {
     var isZoomed: @MainActor () -> Bool = { false }
-    private(set) var direction: TwoFingerSwipe.Direction?
+    var touchedWithTwoFingers: @MainActor () -> Void = {}
+    var swiped: @MainActor (TwoFingerSwipe.Direction) -> Void = { _ in }
     private var fingers: [UITouch] = []
     private var swipe: TwoFingerSwipe?
 
@@ -62,6 +103,11 @@ final class TwoFingerSwipeRecognizer: UIGestureRecognizer {
         delaysTouchesEnded = false
     }
 
+    // Only watches: the canvas, the pinch and the one-finger swipe keep working, and they
+    // cannot stop it either.
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         fingers.append(contentsOf: touches)
         guard fingers.count <= 2, !hasThirdFinger(event) else {
@@ -71,6 +117,7 @@ final class TwoFingerSwipeRecognizer: UIGestureRecognizer {
         if fingers.count == 2 {
             let (first, second) = locations()
             swipe = TwoFingerSwipe(first, second, slideIsZoomed: isZoomed())
+            touchedWithTwoFingers()
         }
     }
 
@@ -82,6 +129,7 @@ final class TwoFingerSwipeRecognizer: UIGestureRecognizer {
         }
         let (first, second) = locations()
         swipe?.moved(first, second)
+        touchedWithTwoFingers()
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -93,9 +141,11 @@ final class TwoFingerSwipeRecognizer: UIGestureRecognizer {
         // The lifting finger's last location counts, so a quick flick is not lost.
         let (first, second) = locations()
         swipe?.moved(first, second)
-        if let swiped = swipe?.direction {
-            direction = swiped
+        touchedWithTwoFingers()
+        // A pinch that zoomed on the way was no swipe.
+        if let direction = swipe?.direction, !isZoomed() {
             state = .ended
+            swiped(direction)
         } else {
             state = .failed
         }
@@ -109,11 +159,10 @@ final class TwoFingerSwipeRecognizer: UIGestureRecognizer {
         super.reset()
         fingers = []
         swipe = nil
-        direction = nil
     }
 
-    /// A finger outside this view counts too: the system's three-finger undo may start beside
-    /// the slide.
+    /// A finger outside the slide counts too: the system's three-finger undo may start beside
+    /// it.
     private func hasThirdFinger(_ event: UIEvent) -> Bool {
         let down = event.allTouches?.filter { $0.type == .direct && $0.phase != .ended && $0.phase != .cancelled }
         return (down?.count ?? 0) > 2
