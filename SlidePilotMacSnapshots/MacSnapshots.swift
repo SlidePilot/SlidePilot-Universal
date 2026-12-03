@@ -82,7 +82,7 @@ struct MacSnapshots {
         let session = PresentationSession(data: document.data, info: document.info, page: 1, layoutStore: InMemoryPresenterLayoutStore())
         session.curtain = .white
         let presenter = PresenterLayoutView(session: session)
-            .toolbar { PresenterToolbar(session: session, focus: .none, isSettingTimer: .constant(false)) }
+            .toolbar { PresenterToolbar(session: session, rules: ToolbarRules(platform: .mac, size: .regular, isDrawing: session.drawing.isActive), isSettingTimer: .constant(false)) }
         try await WindowSnapshot.record(presenter, name: "curtain-presenter", size: CGSize(width: 1200, height: 700), appearance: appearance)
         try await WindowSnapshot.record(PresentationView(session: session).environment(AppSettings(store: InMemorySettingsStore())), name: "curtain-presentation", size: CGSize(width: 960, height: 600), appearance: appearance)
     }
@@ -94,7 +94,7 @@ struct MacSnapshots {
         let session = PresentationSession(data: document.data, info: document.info, page: 1, layoutStore: InMemoryPresenterLayoutStore())
         session.startBreak(seconds: 300)
         let presenter = PresenterLayoutView(session: session)
-            .toolbar { PresenterToolbar(session: session, focus: .none, isSettingTimer: .constant(false)) }
+            .toolbar { PresenterToolbar(session: session, rules: ToolbarRules(platform: .mac, size: .regular, isDrawing: session.drawing.isActive), isSettingTimer: .constant(false)) }
         try await WindowSnapshot.record(presenter, name: "break-presenter", size: CGSize(width: 1200, height: 700), appearance: appearance)
         try await WindowSnapshot.record(PresentationView(session: session).environment(AppSettings(store: InMemorySettingsStore())), name: "break-presentation", size: CGSize(width: 960, height: 600), appearance: appearance)
     }

@@ -70,12 +70,20 @@ private struct ExternalDisplayHintModifier: ViewModifier {
 
 /// Explains how to connect an external display, so the hint can be found again after the
 /// tip is gone. `PresenterToolbar` hides it while a display is connected.
+///
+/// The explanation is a popover while the button is in the bar, also in compact height (a
+/// large iPhone in landscape), where the system would otherwise show a full-screen page.
+/// From the overflow menu it is a sheet as tall as its text: the menu is gone once the
+/// button is tapped, and a popover without its anchor crashes.
 struct ExternalDisplayStatusButton: View {
     /// The symbol Control Center uses for Screen Mirroring, so users recognize it.
     /// Nonisolated, because the tip's requirements are.
     nonisolated static let mirroringSymbol = "rectangle.on.rectangle"
 
+    /// Whether the button is in the bar rather than the overflow menu (`ToolbarRules`).
+    let isInBar: Bool
     @State private var showsExplanation = false
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     private let tip = ExternalDisplayTip()
 
     var body: some View {
@@ -84,15 +92,17 @@ struct ExternalDisplayStatusButton: View {
             showsExplanation = true
         }
         .popover(isPresented: $showsExplanation) {
-            ExternalDisplayExplanation()
+            // A sheet in compact height fills the screen and ignores its height, so it
+            // needs a close button (iPhone in landscape, from the overflow menu).
+            ExternalDisplayExplanation(showsCloseButton: !isInBar && verticalSizeClass == .compact)
+                .presentationCompactAdaptation(isInBar ? .popover : .sheet)
         }
     }
 }
 
-/// A popover in regular sizes, a sheet as tall as its text in compact ones. Never a forced
-/// compact popover: there the button sits in the overflow menu, which is gone once the
-/// button is tapped, and a popover without its anchor crashes.
 private struct ExternalDisplayExplanation: View {
+    let showsCloseButton: Bool
+    @Environment(\.dismiss) private var dismiss
     @ScaledMetric(relativeTo: .body) private var idealWidth = 320
     /// The text's height, so the compact sheet fits it.
     @State private var height: CGFloat = 0
@@ -105,6 +115,21 @@ private struct ExternalDisplayExplanation: View {
     @ScaledMetric(relativeTo: .body) private var bottomPadding = 24
 
     var body: some View {
+        if showsCloseButton {
+            NavigationStack {
+                explanation
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(role: .close) { dismiss() }
+                        }
+                    }
+            }
+        } else {
+            explanation
+        }
+    }
+
+    private var explanation: some View {
         // Scrolls when the text is taller than the sheet can get (large text, landscape).
         ScrollView {
             content
