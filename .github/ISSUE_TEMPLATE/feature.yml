@@ -1,0 +1,52 @@
+name: Feature
+description: Add a feature or change an existing one (see the feature catalog, docs/feature-parity.md).
+title: "[Feature] "
+body:
+  - type: input
+    id: feature-ids
+    attributes:
+      label: Feature IDs
+      description: IDs from the feature catalog (docs/feature-parity.md) that this issue changes, e.g. CUR-01, CUR-02. Leave empty for a new feature; its PR adds the ID and the row.
+      placeholder: CUR-01, CUR-02
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Behavior
+      description: What the app should do. Do not include personal data (names, paths, e-mail addresses).
+    validations:
+      required: true
+  - type: textarea
+    id: native-ui
+    attributes:
+      label: Native UI
+      description: System components to use (ADR 0010). Any custom UI must be justified.
+  - type: textarea
+    id: ipad
+    attributes:
+      label: iPad and iPhone notes
+      description: Differences or open questions for iPadOS and iOS.
+  - type: textarea
+    id: behavior-changes
+    attributes:
+      label: Changes of existing behavior
+      description: What changes for features that exist today, and where the product owner approved it (decision or ADR). Leave empty if none.
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Testable statements that apply to every feature.
+      value: |
+        - [ ]
+        - [ ] Works on macOS, iPadOS and iPhone (or the difference is documented)
+        - [ ] Feature catalog updated (ID and row)
+    validations:
+      required: true
+  - type: textarea
+    id: ui-acceptance
+    attributes:
+      label: UI acceptance criteria
+      description: For features with user-facing UI. Clear this field if the feature has no UI (e.g. pure logic or file formats).
+      value: |
+        - [ ] Native components only (ADR 0010); custom UI justified in the PR
+        - [ ] Light and dark mode, Dynamic Type (iPad, iPhone), VoiceOver labels, keyboard navigation
+        - [ ] Strings localized in en, de, fr

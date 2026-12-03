@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Fails if a `planned` item in docs/feature-parity.md names no issue.
+"""Fails if a `planned` row of the feature catalog names no issue.
 
-An item that is planned but carried by no issue is invisible on the project
+The catalog is docs/feature-parity.md (the file name is historical). A
+feature that is planned but carried by no issue is invisible on the project
 board and only shows up at release time (LAY-10 was added after the phase
 issues had been created and had no issue for a week). Every planned row must
 therefore name the issue that implements it as "Planned in #180". Other
@@ -14,14 +15,14 @@ import pathlib
 import re
 import sys
 
-PARITY_DOC = pathlib.Path(__file__).resolve().parent.parent / "docs" / "feature-parity.md"
+CATALOG = pathlib.Path(__file__).resolve().parent.parent / "docs" / "feature-parity.md"
 ROW = re.compile(r"^\| ([A-Z]+-\d+) \|")
 ISSUE = re.compile(r"Planned in #\d+")
 
 
 def main() -> int:
     missing = []
-    for number, line in enumerate(PARITY_DOC.read_text(encoding="utf-8").splitlines(), 1):
+    for number, line in enumerate(CATALOG.read_text(encoding="utf-8").splitlines(), 1):
         match = ROW.match(line)
         if not match:
             continue
@@ -33,11 +34,11 @@ def main() -> int:
             missing.append(f"docs/feature-parity.md:{number}: {match.group(1)}")
 
     if missing:
-        print("These planned parity items name no issue. Add \"Planned in #N\" with")
+        print("These planned features name no issue. Add \"Planned in #N\" with")
         print("the open issue that implements each one, or create that issue:")
         print("\n".join(missing))
         return 1
-    print("Every planned parity item names an issue.")
+    print("Every planned feature names an issue.")
     return 0
 
 

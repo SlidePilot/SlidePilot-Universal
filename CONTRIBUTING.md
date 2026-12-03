@@ -4,7 +4,7 @@ Thanks for your interest in SlidePilot.
 
 ## Before you start
 - Open an issue first, so we can agree on the scope.
-- The scope of the rewrite is defined in [docs/feature-parity.md](docs/feature-parity.md).
+- The app's features are listed in the feature catalog, [docs/feature-parity.md](docs/feature-parity.md). A new feature gets an ID and a row there.
 - Everything in this repository is written in English.
 
 ## Pull requests

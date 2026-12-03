@@ -9,7 +9,7 @@ This repository is a from-scratch rewrite of [SlidePilot for macOS](https://gith
 > Status: Phase 5 – Polish & Release. Version 2.0 is being prepared for the App Store.
 
 ## Documentation
-- [Feature parity inventory](docs/feature-parity.md): the scope of the rewrite
+- [Feature catalog](docs/feature-parity.md): the app's features and their IDs
 - [Architecture](docs/architecture.md)
 - [Decisions (ADRs)](docs/decisions/)
 - [User documentation](https://docs.slidepilotapp.com) (source in [site/](site/))

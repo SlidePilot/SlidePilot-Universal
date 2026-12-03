@@ -1,6 +1,6 @@
 ---
 name: implement-issue
-description: Implement a GitHub issue of SlidePilot Universal end to end - read the issue, study the old app's code and docs, plan, write tests, implement, build and test, run the parity, concurrency and design reviews, and open a PR with checklist, screenshots and "How to verify" steps for the reviewer. Use when asked to work on, implement or fix an issue (e.g. "implement #12").
+description: Implement a GitHub issue of SlidePilot Universal end to end - read the issue and its context, plan, write tests, implement, build and test, run the design and concurrency reviews, and open a PR with checklist, screenshots and "How to verify" steps for the reviewer. Use when asked to work on, implement or fix an issue (e.g. "implement #12").
 argument-hint: <issue number>
 ---
 
@@ -10,30 +10,29 @@ Follow these steps in order. Talk to the user in German; everything written to t
 
 ## 1. Read the issue
 - `gh issue view <N> --comments`
-- Note the parity IDs, acceptance criteria, milestone and labels. If acceptance criteria are missing or ambiguous, ask the user before planning.
+- Note the feature IDs, acceptance criteria, milestone and labels. If acceptance criteria are missing or ambiguous, ask the user before planning.
 - Check that no open PR already covers it: `gh pr list --search "<N>"`.
 - Check that it is not blocked (open "blocked by" issues or the label `needs-decision`, see "Dependencies and decisions"). If it is, tell the user and do not start.
 - Set the issue's status on the project board to **In Progress** (see "Project status" below).
 
-## 2. Study the original
-- Read the parity rows for every ID in `docs/feature-parity.md`, including "Native replacement", "Inconsistencies found" and "Known defects – do not replicate".
-- Read the old code at the referenced file:line locations and follow it until the full behavior is clear: `../../../../SlidePilot-macOS/SlidePilot/` (local worktree; `../SlidePilot-macOS/SlidePilot/` from the main checkout) or `/opt/reference/SlidePilot-macOS/SlidePilot/` (cloud).
-- If useful, read the matching old docs page from git history: `git show 34d7287:docs/legacy-user-docs/basic-features/<page>.md`. If the change alters what users see or do, update the matching page in `site/` (the current user documentation, ADR 0021) in the same PR.
+## 2. Read the context
+- Read the rows for every feature ID in the feature catalog (`docs/feature-parity.md`) and the code that implements them today. The catalog's columns about the old app are history, not a target.
+- If the change alters what users see or do, update the matching page in `site/` (the user documentation, ADR 0021) in the same PR.
 - Read the relevant ADRs in `docs/decisions/` and the affected sections of `docs/architecture.md`.
 
 ## 3. Plan
-- Write down: behaviors to reproduce (with old source), deviations (only those already approved), which module each piece belongs in (Core / Rendering / RemoteProtocol / app), the native components to use (ADR 0010), and the tests.
-- **Stop and ask the user** if the plan needs a new deviation from parity, a new dependency, an architectural decision (→ propose an ADR in chat), or custom UI beyond the slide surface, pointer overlay and drawing layer.
+- Write down: the behavior to build, changes of existing behavior (only those already approved), which module each piece belongs in (Core / Rendering / RemoteProtocol / app), the native components to use (ADR 0010), and the tests.
+- **Stop and ask the user** if the plan needs a change of existing behavior that is not approved yet, a new dependency, an architectural decision (→ propose an ADR in chat), or custom UI beyond the slide surface, pointer overlay and drawing layer.
 - Local session: work in the session's own worktree (see "Worktrees" in `CLAUDE.md`). If the session runs in the main checkout, call `EnterWorktree` first. Rename the worktree's branch with `git branch -m feat/<short-name>` (or `fix/…`); the "could not lock config file" message after the rename is harmless, `git push -u` sets the upstream later. Never switch branches in the main checkout.
 - Cloud session: `git checkout -b feat/<short-name>` from the default branch.
 
 ## 4. Tests first
-- Write Swift Testing tests (`import Testing`, `@Test`, `#expect`) for the logic in the package where it lives. Cover the old behavior's edge cases and the "do not replicate" defects (as regression tests that assert the correct behavior).
+- Write Swift Testing tests (`import Testing`, `@Test`, `#expect`) for the logic in the package where it lives. Cover the edge cases.
 - New test targets must be added to `SlidePilot.xctestplan`.
 
 ## 5. Implement
 - Follow `CLAUDE.md`: Swift 6 strict concurrency, `@Observable`, `@MainActor` UI state, actors for background work, no `DispatchQueue`, no third-party dependencies.
-- UI: native components only (see "Native replacement"). System colors and semantic fonts, SF Symbols, accessibility labels, keyboard shortcuts via `Commands`.
+- UI: native components only (ADR 0010). System colors and semantic fonts, SF Symbols, accessibility labels, keyboard shortcuts via `Commands`.
 - Strings in `SlidePilot/Resources/Localizable.xcstrings` with en, de and fr.
 - No personal data in code, comments, commits or screenshots (see "Privacy" in `CLAUDE.md`). Check `git config user.email` is the noreply address.
 
@@ -47,14 +46,13 @@ Follow these steps in order. Talk to the user in German; everything written to t
 
 ## 7. Reviews
 Run the review agents on the branch diff and fix what they find. Repeat until each one reports `PASS` or only notes you can explain.
-1. `parity-reviewer`: always. Give it the parity IDs.
-2. `design-reviewer`: whenever UI changed.
-3. `concurrency-reviewer`: whenever actors, async code, tasks, rendering, file observation, networking or shared state changed.
+1. `design-reviewer`: whenever UI changed.
+2. `concurrency-reviewer`: whenever actors, async code, tasks, rendering, file observation, networking or shared state changed.
 
-Then update `docs/feature-parity.md` (status `done` for fully matched items, notes for partial ones) and, if needed, `docs/architecture.md`.
-- Check every parity ID of the issue: after this PR, each one is `done`, `changed` or `dropped`, or it stays `planned` with "Planned in #N" naming an **open** issue that does the rest. If no such issue exists, create it (milestone, dependencies, see "Dependencies and decisions") and name it in the row. Closing the issue must not leave an item without an issue.
-- A parity row added in this PR (e.g. found while studying the old app) is `planned` with its own new issue, unless this PR implements it.
-- `python3 -I scripts/check-parity-issues.py` must pass (CI runs it).
+Then update the feature catalog (`docs/feature-parity.md`: a row with a new ID for each new feature, the rows of changed features, status `done` for finished items) and, if needed, `docs/architecture.md`.
+- Check every feature ID of the issue: after this PR, each one is `done`, `changed` or `dropped`, or it stays `planned` with "Planned in #N" naming an **open** issue that does the rest. If no such issue exists, create it (milestone, dependencies, see "Dependencies and decisions") and name it in the row. Closing the issue must not leave an item without an issue.
+- A row added in this PR for a feature that this PR does not build is `planned` with its own new issue.
+- `python3 -I scripts/check-planned-features.py` must pass (CI runs it).
 
 ## 8. Screenshots
 - iPad simulator: copy the fixtures with `scripts/sim-copy-fixtures.sh <UDID>` and open one from the document browser (see "iPad simulator testing" in `CLAUDE.md`), then `xcrun simctl io <device> screenshot ./.pr-screenshots/<file>.png`. Take light and dark (`xcrun simctl ui <device> appearance dark`).
@@ -67,8 +65,8 @@ Then update `docs/feature-parity.md` (status `done` for fully matched items, not
 ## 9. Open the PR
 - Commit with an imperative English subject and a body explaining why. End commit messages and PR descriptions with the attribution lines from the session instructions.
 - `gh pr create --attach …` (or mark the draft ready and `gh pr edit --attach …`) with `Closes #<N>`, the issue's milestone, and the body from `.github/pull_request_template.md`:
-  - Summary (2-4 sentences) and parity IDs
-  - What the reviewer should check (decisions, deviations, justified custom UI)
+  - Summary (2-4 sentences) and feature IDs
+  - What the reviewer should check (decisions, changes of existing behavior, justified custom UI)
   - **How to verify**: first one line "Checked by Claude: …" (what you verified yourself in the simulator and through the Mac test host), then numbered click-by-click steps with expected results **only for what you could not check yourself**. Never repeat steps you already checked. If nothing is left, the section is the single line "Nothing left to verify manually."
   - iPad and Mac screenshots (light/dark)
   - Review results (one line per agent)
@@ -88,7 +86,7 @@ Issues live on project number 4 of the SlidePilot organization (`gh project … 
 ## Dependencies and decisions
 The board is the live project overview, so blockers must be on the issues themselves. There is no extra status for waiting; views filter on these instead ("Ready to start", "Waiting for you", "Blocked", see `docs/project-board.md`).
 - **Blocked by another issue:** use GitHub's native issue dependency ("blocked by"), never a label or a sentence in the body. GitHub unblocks the issue when the blocker closes. Set it with the GraphQL mutation `addBlockedBy` (`gh api graphql -f query='mutation { … }'`; get node IDs with `issue(number: N) { id }`). Batch several mutations into one call.
-- **Waiting for a product-owner decision** (approval of a deviation or proposal, prototype acceptance): add the label `needs-decision` and say in a comment what has to be decided. Remove the label once the decision is made.
+- **Waiting for a product-owner decision** (approval of a behavior change or proposal, prototype acceptance): add the label `needs-decision` and say in a comment what has to be decided. Remove the label once the decision is made.
 - When you create an issue, set its dependencies right away. When an issue turns out to depend on another one, add the dependency then.
 - An issue that was already started and then becomes blocked stays **In Progress**; it shows up under "Blocked" through the dependency. Do not move it back to Backlog.
 - Never remove a dependency just to start work; if you think it is wrong, ask the user.

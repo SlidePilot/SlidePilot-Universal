@@ -4,7 +4,7 @@ Sample LaTeX Beamer documents for prototypes, tests and manual checks. The `.tex
 
 ## Files
 
-| File | Pages | What it covers | Parity IDs |
+| File | Pages | What it covers | Feature IDs |
 |---|---|---|---|
 | `plain-slides.pdf` | 6 | Plain slides: title, bullets, formula, table, TikZ figure | – |
 | `plain-slides-notes.rtf` | – | Legacy notes file for `plain-slides.pdf`, see below | NOTES-08, NOTES-09 |
