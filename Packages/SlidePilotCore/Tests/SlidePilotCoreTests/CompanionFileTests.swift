@@ -234,7 +234,7 @@ struct CompanionStoreTests {
         #expect(opening.entry.id == saved.id)
     }
 
-    // SET-03 and DEF-10: the expiry counts from the last open, not from the last save.
+    // SET-03: the expiry counts from the last open, not from the last save.
     @Test func expiryCountsFromLastOpen() async throws {
         let calendar = Calendar(identifier: .gregorian)
         let start = Date(timeIntervalSince1970: 1_800_000_000)

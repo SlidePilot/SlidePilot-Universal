@@ -30,7 +30,7 @@ struct PresentationTimerTests {
     }
 
     // TIME-07: the value comes from the elapsed wall-clock time, not from counted ticks,
-    // so a run of one hour shows exactly one hour (DEF-08).
+    // so a run of one hour shows exactly one hour (TIME-07).
     @Test func doesNotDrift() {
         var timer = PresentationTimer()
         timer.toggle(at: at(0))
@@ -181,8 +181,7 @@ struct PresentationTimerTests {
         #expect(timer.displayedSeconds(at: at(10)) == 10)
     }
 
-    // DEF-08: the old app cleared the set timer value when the mode changed. The set time
-    // is kept, so Set Timer offers it again.
+    // The set time is kept when the timer is turned off, so Set Timer offers it again.
     @Test func turningTimerOffKeepsDuration() {
         var timer = PresentationTimer()
         timer.setTimer(seconds: 300)
@@ -212,7 +211,7 @@ struct PresentationTimerTests {
         #expect(!timer.isRunning)
     }
 
-    // Like the old app, reset and mode changes do not turn the auto-start back on or off.
+    // Reset and mode changes do not turn the auto-start back on or off.
     @Test func resetAndModeChangeKeepAutoStart() {
         var timer = PresentationTimer()
         timer.reset()
@@ -227,7 +226,7 @@ struct PresentationTimerTests {
 
 @Suite
 struct TimerValueFormatTests {
-    @Test func formatsLikeTheOldApp() {
+    @Test func formatsHoursMinutesSeconds() {
         #expect(TimerValueFormat.string(seconds: 0) == "00:00:00")
         #expect(TimerValueFormat.string(seconds: 59) == "00:00:59")
         #expect(TimerValueFormat.string(seconds: 3_725) == "01:02:05")
@@ -257,8 +256,8 @@ struct TimerDurationComponentsTests {
 
 @Suite
 struct TimeDisplaySizeTests {
-    // TIME-06: same key and values as the old app; normal is the default.
-    @Test func matchesOldDefaults() {
+    // TIME-06: SlidePilot 1's key and values, so the setting carries over; normal is the default.
+    @Test func keepsTheStoredKeyAndValues() {
         #expect(TimeDisplaySize.defaultsKey == "timeSize")
         #expect(TimeDisplaySize(rawValue: 0) == .hidden)
         #expect(TimeDisplaySize(rawValue: 1) == .small)

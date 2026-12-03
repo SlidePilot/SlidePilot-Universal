@@ -113,7 +113,7 @@ private func isClose(_ first: CGRect, _ second: CGRect) -> Bool {
         #expect(isClose(movie.unitRect, CGRect(x: 0, y: 0, width: 0.5, height: 0.5)))
     }
 
-    /// The video turns with the page, like the links (DEF-19).
+    /// The video turns with the page, like the links (NAV-05).
     @Test(arguments: [
         (0, CGRect(x: 0, y: 0.5, width: 0.5, height: 0.5)),
         (90, CGRect(x: 0, y: 0, width: 0.5, height: 0.5)),

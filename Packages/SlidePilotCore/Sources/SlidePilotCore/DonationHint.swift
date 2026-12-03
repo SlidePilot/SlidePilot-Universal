@@ -1,20 +1,20 @@
 import Foundation
 
-/// The donation hint of the free Mac download (DROP-03, ADR 0011): the app asks once, after
+/// The donation hint of the free Mac download (SET-08, ADR 0011): the app asks once, after
 /// the fifth launch, whether the user would like to support SlidePilot. The App Store build
 /// never creates one; the app decides that with a compile-time flag.
 ///
-/// Like the old app, launches are counted up to six only, and the hint is marked as shown
+/// Launches are counted up to six only, and the hint is marked as shown
 /// as soon as it is presented, so it never appears twice.
 @MainActor
 public final class DonationHint {
-    /// The old app's `UserDefaults` keys.
+    /// SlidePilot 1's `UserDefaults` keys, so a hint already shown there is not shown again.
     public enum Key {
         public static let launchCount = "AppStartCount"
         public static let alreadyShown = "AlreadyDisplayedDonationAlert"
     }
 
-    /// The page the hint and the menu item open, the same as in the old app but without `.html`.
+    /// The page the hint and the menu item open.
     public static let donationURL = URL(string: "https://slidepilotapp.com/donate")!
 
     /// The launch from which on the hint is due.

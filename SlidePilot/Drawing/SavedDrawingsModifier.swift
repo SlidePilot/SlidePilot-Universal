@@ -48,7 +48,7 @@ private struct SavedDrawingsModifier: ViewModifier {
                     // Drawings made so far, e.g. on the slide in draw mode, are kept from now on.
                     loadStoredDrawings()
                 } else {
-                    // Turning it off deletes all drawings, like the old app. The settings
+                    // Turning it off deletes all drawings (DRAW-06). The settings
                     // view removes those of documents that are not open.
                     drawing.deleteAll()
                     companion.setDrawings(nil)

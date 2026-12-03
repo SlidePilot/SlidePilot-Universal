@@ -286,8 +286,8 @@ private struct NotesFileTransferModifier: ViewModifier {
         await importNotes(from: notesFile, accessing: folder, isAutoLoad: true)
     }
 
-    /// Reads a legacy notes file. Notes that are not empty are only replaced after the user
-    /// confirms; on failure the current notes stay (DEF-11).
+    /// Reads a SlidePilot 1 notes file. Notes that are not empty are only replaced after the
+    /// user confirms; on failure the current notes stay.
     /// A file that fails to load on open is not tried again for this PDF, so the error shows
     /// once and not on every open; Import Notes… stays available.
     private func importNotes(from file: URL, accessing scope: URL, isAutoLoad: Bool = false) async {
@@ -317,7 +317,7 @@ private struct NotesFileTransferModifier: ViewModifier {
         }
     }
 
-    /// Shows the imported notes, like the old app did after loading a notes file (NOTES-08).
+    /// Shows the imported notes (NOTES-06, NOTES-08).
     private func apply(_ notes: CompanionNotes) {
         guard session.notes.isAvailable else { return }
         session.notes.finishEditing()

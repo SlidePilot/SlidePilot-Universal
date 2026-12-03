@@ -11,14 +11,14 @@ public enum TimeMode: String, Sendable, CaseIterable {
 /// The stopwatch and timer of one presentation (TIME-02 to TIME-05, TIME-07).
 ///
 /// The time is measured from the start instants, not by counting ticks, so it does not
-/// drift (TIME-07; the old app counted 1-second ticks, DEF-08). Every method takes the
+/// drift (TIME-07). Every method takes the
 /// current time, so tests can drive it without waiting.
 public struct PresentationTimer: Sendable, Equatable {
     /// The app starts in stopwatch mode; the mode is not saved (TIME-04). Setting a timer
     /// switches to timer mode, turning it off goes back to the stopwatch.
     public private(set) var mode: TimeMode = .stopwatch
     /// The time the timer counts down from, in whole seconds (TIME-03). Kept while the timer
-    /// is off, so Set Timer offers it again (the old app cleared it, DEF-08).
+    /// is off, so Set Timer offers it again.
     public private(set) var timerDuration: Int = 0
     /// Whether the first "next slide" of the presenter (keyboard, menu, swipe, VoiceOver) still starts the time (TIME-05).
     public private(set) var startsOnNextSlide = true
@@ -54,8 +54,8 @@ public struct PresentationTimer: Sendable, Equatable {
     }
 
     /// The value to show in whole seconds: the stopwatch counts up, the timer counts down
-    /// from `timerDuration` and becomes negative in overtime. Like the old app, the value
-    /// changes once a full second has passed.
+    /// from `timerDuration` and becomes negative in overtime. The value changes once a full
+    /// second has passed.
     public func displayedSeconds(at now: Date) -> Int {
         // The tolerance absorbs floating-point error when a display tick lands exactly on
         // a whole second (see `tickAnchor`).
@@ -148,7 +148,7 @@ public struct PresentationTimer: Sendable, Equatable {
     }
 }
 
-/// Formats stopwatch and timer values like the old app: `HH:MM:SS`, overtime as
+/// Formats stopwatch and timer values as `HH:MM:SS`, overtime as
 /// `- HH:MM:SS` (TIME-03). Hours are not limited to two digits.
 public enum TimerValueFormat {
     public static func string(seconds: Int) -> String {
@@ -197,13 +197,13 @@ public struct TimerDurationComponents: Sendable, Equatable {
 }
 
 /// Size of the clock and stopwatch/timer in the presenter (TIME-06). Global, not per
-/// document (LAY-05). The raw values match the old app's `timeSize` user default.
+/// document (LAY-05). The raw values match SlidePilot 1's `timeSize` user default.
 public enum TimeDisplaySize: Int, Sendable, CaseIterable {
     case hidden = 0
     case small = 1
     case normal = 2
 
-    /// The user-defaults key, the same as in the old app.
+    /// The user-defaults key, kept from SlidePilot 1 so the setting carries over.
     public static let defaultsKey = "timeSize"
     public static let `default` = TimeDisplaySize.normal
 }

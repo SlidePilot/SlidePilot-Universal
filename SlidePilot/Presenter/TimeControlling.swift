@@ -83,8 +83,8 @@ private struct TimeDisplayModifier<Controller: TimeControlling>: ViewModifier {
                 // Drawing on iPhone and iPad gives the slide the room of the clock (#152).
                 if size != .hidden, !makesRoomForDrawing, let timer = controller.presentationTimer {
                     TimeDisplay(timer: timer, size: size, warnings: warnings)
-                        // Aligned with the slides' 30 pt padding; the old app's top margin,
-                        // the small one in compact height like the smaller display there.
+                        // Aligned with the slides' 30 pt padding; a smaller top margin for
+                        // the small display and in compact height.
                         .padding(.horizontal, 30)
                         .padding(.top, size == .small || isCompactHeight ? 5 : 20)
                 }

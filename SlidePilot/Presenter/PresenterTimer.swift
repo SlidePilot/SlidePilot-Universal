@@ -73,8 +73,7 @@ struct TimeToolbarItems: ToolbarContent {
     }
 }
 
-/// The Time controls in the presenter's toolbar (TIME-02 to TIME-04; product-owner decision
-/// 2026-11-25, #189): a click or tap starts or stops the time, a menu resets it and sets or
+/// The Time controls in the presenter's toolbar (TIME-02 to TIME-04): a click or tap starts or stops the time, a menu resets it and sets or
 /// turns off the timer. The clock above the slides shows whether the timer is on. The
 /// remote shows the same (TIME-09), without the break.
 ///

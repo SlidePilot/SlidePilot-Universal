@@ -121,7 +121,7 @@ struct TextNotesTests {
         #expect(notes.fontSize(onPage: 2, defaultSize: 13) == 30)
     }
 
-    // NOTES-05: ±1 pt applies to every page. DEF-13: bold and italic stay.
+    // NOTES-05: ±1 pt applies to every page; bold and italic stay.
     @Test func changesTheFontSizeOfAllPagesAndKeepsTraits() throws {
         var notes = try TextNotes(nil)
         let first = NSMutableAttributedString()

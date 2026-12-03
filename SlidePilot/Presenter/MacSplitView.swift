@@ -21,7 +21,7 @@ struct MacSplitView<Leading: View, Trailing: View>: NSViewRepresentable {
         splitView.isVertical = true
         splitView.dividerStyle = .thin
         splitView.delegate = context.coordinator
-        // Frame-based like the old app: with arranged subviews, Auto Layout would move the
+        // Frame-based: with arranged subviews, Auto Layout would move the
         // separator by holding priority and undo the stored position.
         splitView.addSubview(column(leading))
         splitView.addSubview(column(trailing))
