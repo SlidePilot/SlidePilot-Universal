@@ -97,7 +97,7 @@ private struct PresenterPointer: ViewModifier {
     @Environment(AppSettings.self) private var settings: AppSettings?
     @State private var size = CGSize.zero
     #if os(iOS)
-    @State private var linkTaps = LinkTapDelay()
+    @State private var linkTaps = LinkTaps()
     private let tip = TouchPointerTip()
     #endif
 
@@ -127,7 +127,10 @@ private struct PresenterPointer: ViewModifier {
                         linkTaps.pointingEnded()
                         pointer.touchEnded()
                         if wasDoubleTap {
-                            session.toggleCurtainByDoubleTap()
+                            // Its first tap followed a link: the link wins (CUR-06).
+                            if !linkTaps.followedLinkDuringDoubleTap {
+                                session.toggleCurtainByDoubleTap()
+                            }
                         } else {
                             // Pointing used the gesture; a double tap for the curtain did not.
                             tip.invalidate(reason: .actionPerformed)
@@ -135,12 +138,8 @@ private struct PresenterPointer: ViewModifier {
                     }
                 )
             )
-            .environment(\.linkTapDelay, linkTaps)
-            // A link tapped on the previous slide or before drawing must not follow later.
-            .onChange(of: session.currentPage) { linkTaps.cancel() }
-            .onChange(of: isDrawing) { linkTaps.cancel() }
+            .environment(\.linkTaps, linkTaps)
             .onDisappear {
-                linkTaps.cancel()
                 pointer.touchEnded()
             }
             // iPad has no cursor image to swap (PTR-06), so the presenter sees the pointer

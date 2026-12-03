@@ -272,10 +272,10 @@ private struct RemoteCurrentSlide: View {
         case .black:
             // What the audience sees: the slide surface shows the curtain's color.
             Color.black.opacity(0.85)
-                .overlay { Label("Black Screen", systemImage: "rectangle.fill").foregroundStyle(.white) }
+                .overlay { Label("Black Curtain", systemImage: "rectangle.fill").foregroundStyle(.white) }
         case .white:
             Color.white.opacity(0.85)
-                .overlay { Label("White Screen", systemImage: "rectangle").foregroundStyle(.black) }
+                .overlay { Label("White Curtain", systemImage: "rectangle").foregroundStyle(.black) }
         }
     }
 

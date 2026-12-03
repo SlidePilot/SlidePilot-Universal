@@ -100,30 +100,32 @@ final class DoubleTapHoldRecognizer: UIGestureRecognizer {
     }
 }
 
-/// Delays following a link on the current slide by the double tap interval, so a double
-/// tap and hold that starts on a link points instead (PTR-01). A single tap still follows
-/// the link, just slightly later.
+/// Keeps link taps on the current slide apart from the double tap gestures (PTR-01, CUR-06).
+/// A tap on a link follows it at once (changed 2026-12-03: links come first). The second
+/// touch of a double tap does not follow a link, and a double tap whose first tap followed
+/// a link does not toggle the curtain: a double tap on a link may point on the new slide,
+/// but never turns the curtain on by surprise.
 @MainActor
-final class LinkTapDelay {
-    private var pending: Task<Void, Never>?
+final class LinkTaps {
     private var isPointing = false
     private var lastPointingEnd: ContinuousClock.Instant?
+    private var lastFollow: ContinuousClock.Instant?
 
-    func follow(_ action: @escaping @MainActor () -> Void) {
-        // The held touch may end as a tap on the link; it pointed, so it does not follow.
+    func follow(_ action: @MainActor () -> Void) {
+        // The second touch of a double tap may end as a tap on the link; it does not follow.
         if isPointing { return }
         if let lastPointingEnd, ContinuousClock.now - lastPointingEnd < .milliseconds(100) { return }
-        pending?.cancel()
-        pending = Task {
-            // A margin over the recognizer's limit, so a late second touch still wins.
-            try? await Task.sleep(for: .seconds(DoubleTapHoldGesture.doubleTapInterval + 0.05))
-            guard !Task.isCancelled else { return }
-            action()
-        }
+        lastFollow = .now
+        action()
+    }
+
+    /// Whether a link was followed so recently that a double tap ending now started on it.
+    var followedLinkDuringDoubleTap: Bool {
+        guard let lastFollow else { return false }
+        return ContinuousClock.now - lastFollow < .seconds(DoubleTapHoldGesture.doubleTapInterval + 0.05)
     }
 
     func pointingBegan() {
-        cancel()
         isPointing = true
     }
 
@@ -131,17 +133,11 @@ final class LinkTapDelay {
         isPointing = false
         lastPointingEnd = .now
     }
-
-    /// Drops a pending follow, e.g. when the slide changes before it runs.
-    func cancel() {
-        pending?.cancel()
-        pending = nil
-    }
 }
 
 extension EnvironmentValues {
-    /// Set on the presenter's current slide on iPad; links elsewhere follow at once.
-    @Entry var linkTapDelay: LinkTapDelay?
+    /// Set on the presenter's current slide on iPad and iPhone.
+    @Entry var linkTaps: LinkTaps?
 }
 
 /// Explains the double tap and hold gesture, which cannot be guessed (PTR-01). Shown once

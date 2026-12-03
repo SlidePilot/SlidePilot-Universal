@@ -1,7 +1,7 @@
 import SlidePilotCore
 import SwiftUI
 
-/// Black Screen (B), White Screen (W) and Freeze Screen (F) in the Presentation menu (CUR-01,
+/// Black Curtain (B), White Curtain (W) and Freeze Screen (F) in the Presentation menu (CUR-01,
 /// CUR-05). The "." alternate for the black screen is a key press of the presenter and the
 /// presentation, see `blackCurtainKey(_:)`.
 struct CurtainMenuItems: View {
@@ -46,9 +46,9 @@ struct CurtainToggle: View {
         Toggle(isOn: Binding { isShown } set: { session?.curtain.set(curtain, shown: $0) }) {
             switch curtain {
             case .white:
-                Label("White Screen", systemImage: "rectangle")
+                Label("White Curtain", systemImage: "rectangle")
             default:
-                Label("Black Screen", systemImage: "rectangle.fill")
+                Label("Black Curtain", systemImage: "rectangle.fill")
             }
         }
         .disabled(session == nil)

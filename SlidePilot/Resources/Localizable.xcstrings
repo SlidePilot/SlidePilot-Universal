@@ -464,18 +464,18 @@
         }
       }
     },
-    "Black Screen" : {
+    "Black Curtain" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Schwarzer Bildschirm"
+            "value" : "Schwarzer Vorhang"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Écran noir"
+            "value" : "Rideau noir"
           }
         }
       }
@@ -6225,18 +6225,18 @@
         }
       }
     },
-    "White Screen" : {
+    "White Curtain" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Weißer Bildschirm"
+            "value" : "Weißer Vorhang"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Écran blanc"
+            "value" : "Rideau blanc"
           }
         }
       }

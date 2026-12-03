@@ -82,8 +82,8 @@ extension CurtainChoice {
     /// The same titles as the Presentation menu's items (CUR-01, CUR-05).
     var title: LocalizedStringKey {
         switch self {
-        case .black: "Black Screen"
-        case .white: "White Screen"
+        case .black: "Black Curtain"
+        case .white: "White Curtain"
         case .freeze: "Freeze Screen"
         }
     }
@@ -183,8 +183,8 @@ extension CurtainState {
         if isFrozen { return Text("Frozen") }
         return switch shown {
         case .none: Text("Off")
-        case .black: Text("Black Screen")
-        case .white: Text("White Screen")
+        case .black: Text("Black Curtain")
+        case .white: Text("White Curtain")
         }
     }
 }

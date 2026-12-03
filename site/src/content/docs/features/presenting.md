@@ -46,7 +46,7 @@ Links in the PDF work on the current slide, the next-slide preview and the prese
 - **Web links** open in your browser.
 - **Links to files** (`\href{run:…}` in LaTeX) open documents and videos in their app on the Mac and in Quick Look on iPad and iPhone. Programs and scripts are never opened. See [Beamer and LaTeX](/features/beamer/).
 
-On iPad and iPhone, tap a link to follow it. A tap on a link waits a moment, in case you start the double tap that shows the [pointer](/features/pointer/).
+On iPad and iPhone, tap a link to follow it.
 
 ## Zooming into a slide
 

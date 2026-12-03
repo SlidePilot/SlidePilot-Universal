@@ -23,8 +23,8 @@ The single-letter shortcuts and Space, ↩, Home and End work while you are not 
 
 | Shortcut | Action |
 |---|---|
-| B or . | Black screen |
-| W | White screen |
+| B or . | Black curtain |
+| W | White curtain |
 | F | Freeze the screen |
 | ⌥⌘B | Start or end a break |
 | Space, ↩ or Esc | End the break |
