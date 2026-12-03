@@ -5964,6 +5964,23 @@
         }
       }
     },
+    "Turn Off" : {
+      "comment" : "Curtain menu (iPad, iPhone): turns the curtain or the freeze off.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausschalten"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désactiver"
+          }
+        }
+      }
+    },
     "Turn Off Timer" : {
       "localizations" : {
         "de" : {
@@ -5976,6 +5993,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Désactiver le minuteur"
+          }
+        }
+      }
+    },
+    "Turn On" : {
+      "comment" : "Curtain menu (iPad, iPhone): shows the chosen curtain or freezes.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einschalten"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activer"
           }
         }
       }

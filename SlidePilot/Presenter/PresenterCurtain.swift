@@ -41,6 +41,15 @@ struct CurtainToolbarMenu: View {
 
     var body: some View {
         Menu {
+            #if os(iOS)
+            // In the iPhone's overflow menu the button becomes a submenu and loses its tap
+            // action: the first item does the button's job there (and on a long press).
+            Section {
+                Button(state.isOn ? "Turn Off" : "Turn On", systemImage: state.isOn ? "curtains.open" : "curtains.closed") {
+                    state.toggle()
+                }
+            }
+            #endif
             Picker("Curtain", selection: choiceBinding) {
                 ForEach(CurtainChoice.allCases, id: \.self) { choice in
                     Label(choice.title, systemImage: choice.symbol).tag(choice)
@@ -57,6 +66,11 @@ struct CurtainToolbarMenu: View {
         // VoiceOver on iOS does not read the help text: the hint says what a tap does.
         .accessibilityHint(state.helpText)
         .accessibilityValue(state.accessibilityValue)
+        #if os(macOS)
+        // The Mac toolbar keeps the menu it built until the item changes: a new choice
+        // would keep the old checkmark.
+        .id(state.choice)
+        #endif
     }
 
     private var choiceBinding: Binding<CurtainChoice> {

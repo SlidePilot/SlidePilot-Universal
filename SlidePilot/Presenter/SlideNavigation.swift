@@ -243,8 +243,8 @@ struct GoBackButton: View {
                 Label("Navigation", systemImage: Self.symbol)
             } else {
                 // A submenu of the overflow menu, where the frame commands under "Go Back"
-                // made no sense; the arrows stand for moving through the slides.
-                Label("Navigation", systemImage: "arrow.left.arrow.right")
+                // made no sense; the branch stands for jumping between slides and frames.
+                Label("Navigation", systemImage: "arrow.trianglehead.branch")
             }
         } primaryAction: {
             session.goBack()
