@@ -15,6 +15,7 @@ title: Changelog
 - **Choose the display** of the presentation on the Mac, or swap it with the presenter; SlidePilot remembers the choice.
 - **The break screen says when the break ends**, for example "Ends 14:30".
 - **Drawing**: drawings are kept by default, slides change while you draw, and the white canvas keeps the strokes of the slide and its own.
+- **Two-finger swipes** on iPad and iPhone: go to the next or previous frame, and change slides while you draw.
 
 ## SlidePilot 2.0
 

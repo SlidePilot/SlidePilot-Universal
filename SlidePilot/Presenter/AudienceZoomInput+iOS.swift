@@ -6,12 +6,14 @@ import UIKit
 
 extension View {
     /// Pinch, one-finger drag while zoomed, and trackpad or mouse scrolling (PRE-03).
-    /// `canPan` is asked when a drag begins.
+    /// `canPan` is asked when a drag begins; `waitsForSwipe` lets a pinch from the whole slide
+    /// start only beyond a two-finger swipe (NAV-10).
     func audienceZoomTouch(
-        _ zoom: AudienceZoom, size: CGSize, pansWithDrag: Bool, canPan: @escaping @MainActor () -> Bool
+        _ zoom: AudienceZoom, size: CGSize, pansWithDrag: Bool, waitsForSwipe: Bool,
+        canPan: @escaping @MainActor () -> Bool
     ) -> some View {
         self
-            .gesture(ZoomPinchGesture(zoom: zoom, size: size))
+            .gesture(ZoomPinchGesture(zoom: zoom, size: size, waitsForSwipe: waitsForSwipe))
             .gesture(ZoomDragGesture(zoom: zoom, size: size, isEnabled: pansWithDrag, canPan: canPan))
             .gesture(ZoomScrollGesture(zoom: zoom, size: size))
     }
@@ -28,6 +30,7 @@ private func relative(_ point: CGPoint, in size: CGSize) -> CGPoint? {
 private struct ZoomPinchGesture: UIGestureRecognizerRepresentable {
     let zoom: AudienceZoom
     let size: CGSize
+    let waitsForSwipe: Bool
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
 
@@ -49,7 +52,12 @@ private struct ZoomPinchGesture: UIGestureRecognizerRepresentable {
             if recognizer.numberOfTouches != coordinator.touchCount || zoom.current != coordinator.lastZoom {
                 coordinator.anchor(recognizer, at: point, zoom: zoom.current)
             }
-            zoom.pinched(to: coordinator.startScale * recognizer.scale, showing: coordinator.slidePoint, at: point)
+            // From the whole slide the zoom waits for a clear pinch, so a two-finger swipe
+            // never zooms on the way (NAV-10).
+            let scale = coordinator.startScale > 1 || !waitsForSwipe
+                ? coordinator.startScale * recognizer.scale
+                : TwoFingerSwipe.pinchScale(fromWholeSlide: recognizer.scale)
+            zoom.pinched(to: scale, showing: coordinator.slidePoint, at: point)
             coordinator.lastZoom = zoom.current
         default:
             break

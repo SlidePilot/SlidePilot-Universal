@@ -89,6 +89,41 @@ extension View {
     func presenterNavigation(_ session: PresentationSession) -> some View {
         modifier(PresenterNavigation(session: session))
     }
+
+    /// Two-finger swipes on the presenter's current slide (iPad and iPhone): the next or
+    /// previous frame (NAV-10), and in draw mode, where one finger draws, the next or
+    /// previous slide (NAV-01). A zoomed slide moves instead (PRE-03).
+    @ViewBuilder
+    func twoFingerSwipes(_ session: PresentationSession) -> some View {
+        #if os(iOS)
+        gesture(
+            TwoFingerSwipeGesture(
+                isEnabled: !session.notes.isEditing,
+                // Where a running zoom animation ends, so a swipe right after zooming out counts.
+                isZoomed: { session.zoom.target.isZoomed },
+                swiped: { session.twoFingerSwipe($0) }
+            )
+        )
+        #else
+        self
+        #endif
+    }
+}
+
+extension PresentationSession {
+    /// Goes the way of a two-finger swipe through the same commands as the menu and keys,
+    /// so Go Back and the timer's auto-start behave alike (NAV-03, TIME-05).
+    func twoFingerSwipe(_ direction: TwoFingerSwipe.Direction) {
+        switch (drawing.isActive, direction) {
+        case (false, .forward): nextFrameCommand()
+        case (false, .backward): showPreviousFrame()
+        case (true, .forward): nextSlideCommand()
+        case (true, .backward): showPreviousPage()
+        }
+        // The pinch that ran along may have nudged the zoom, e.g. on the last slide where
+        // nothing changes; the swipe started on the whole slide (PRE-03).
+        zoom.reset()
+    }
 }
 
 /// The keys of `SlideKey` (NAV-01): what presentation clickers and keyboards send. The
