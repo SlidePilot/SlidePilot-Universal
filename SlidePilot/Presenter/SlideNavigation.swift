@@ -101,7 +101,7 @@ extension View {
                 isEnabled: !session.notes.isEditing,
                 // Where a running zoom animation ends, so a swipe right after zooming out counts.
                 isZoomed: { session.zoom.target.isZoomed },
-                touchedWithTwoFingers: { session.lastTwoFingerTouch = .now },
+                touchesHadTwoFingers: { session.touchesHadTwoFingers = $0 },
                 swiped: { session.twoFingerSwipe($0) }
             )
         }
@@ -324,9 +324,7 @@ private struct PresenterNavigation: ViewModifier {
                 let distance = value.translation
                 guard abs(distance.width) > abs(distance.height) else { return }
                 // One of two fingers: the two-finger swipe decides (NAV-10).
-                if let touch = session.lastTwoFingerTouch, touch.duration(to: .now) < .milliseconds(300) {
-                    return
-                }
+                guard !session.touchesHadTwoFingers else { return }
                 if distance.width < 0 {
                     // Starts the time like the key: a phone usually has no keyboard (TIME-05).
                     session.nextSlideCommand()
