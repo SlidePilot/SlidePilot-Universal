@@ -16,17 +16,17 @@ public enum LegacyNotesRTFError: Error, Equatable, Sendable {
     case unwritable
 }
 
-/// Reads and writes the old app's RTF notes files (NOTES-06, NOTES-09).
+/// Reads and writes SlidePilot 1 RTF notes files (NOTES-06, NOTES-09).
 ///
 /// Lives here and not in SlidePilotCore because RTF needs the AppKit or UIKit
 /// attributed-string extensions. The page format itself is `LegacyNotesFormat` in Core.
 public enum LegacyNotesRTF {
     /// Reads the pages of a legacy notes file.
     ///
-    /// Text colors are removed: the old app wrote every file in black (DEF-12), which
-    /// would be unreadable in dark mode, so the notes use the system text color instead.
+    /// Text colors are removed: SlidePilot 1 wrote every file in black, which would be
+    /// unreadable in dark mode, so the notes use the system text color instead.
     /// Throws instead of returning partial notes, so the caller never keeps stale
-    /// notes by accident (DEF-11).
+    /// notes by accident.
     public static func pages(fromRTF data: Data) throws(LegacyNotesRTFError) -> [AttributedString] {
         let attributed: NSMutableAttributedString
         do {
@@ -46,10 +46,9 @@ public enum LegacyNotesRTF {
         return LegacyNotesFormat.pages(from: try platformAttributedString(attributed))
     }
 
-    /// Writes pages as a legacy notes file that the old app and TextEdit can read.
+    /// Writes pages as a notes file that SlidePilot 1 and TextEdit can read.
     ///
-    /// Unlike the old app, this keeps the notes' own attributes and does not force
-    /// black text, and it writes real RTF (DEF-12).
+    /// Keeps the notes' own attributes, forces no text color and writes real RTF.
     public static func rtf(fromPages pages: [AttributedString]) throws(LegacyNotesRTFError) -> Data {
         let text = LegacyNotesFormat.text(from: pages)
         let attributed: NSAttributedString

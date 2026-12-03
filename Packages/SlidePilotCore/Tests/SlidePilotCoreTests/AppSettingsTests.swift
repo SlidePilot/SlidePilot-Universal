@@ -5,7 +5,7 @@ import Testing
 @MainActor
 @Suite
 struct AppSettingsTests {
-    // SET-04, LAY-07: both settings are off without a stored value, like the old app.
+    // SET-04, LAY-07: both settings are off without a stored value.
     @Test func defaultsAreOff() {
         let settings = AppSettings(store: InMemorySettingsStore())
         #expect(!settings.keepsDisplayAwake)
@@ -17,8 +17,8 @@ struct AppSettingsTests {
         #expect(AppSettings(store: InMemorySettingsStore()).savesDrawings)
     }
 
-    // The old app's keys keep their meaning.
-    @Test func usesTheOldKeys() {
+    // SlidePilot 1's keys keep their meaning, so its settings carry over.
+    @Test func usesSlidePilot1Keys() {
         #expect(AppSettings.Key.keepsDisplayAwake == "isSleepDisabled")
         #expect(AppSettings.Key.crossfadesSlides == "crossfadeSlides")
         #expect(AppSettings.Key.savesDrawings == "saveDrawings")
@@ -54,7 +54,7 @@ struct AppSettingsTests {
         #expect(!AppSettings(store: store).keepsDisplayAwake)
     }
 
-    // REM-02: reachable by default, like the old app.
+    // REM-02: reachable by default.
     @Test func remoteControlIsAllowedByDefault() {
         let store = InMemorySettingsStore()
         let settings = AppSettings(store: store)
@@ -64,7 +64,7 @@ struct AppSettingsTests {
         #expect(!AppSettings(store: store).allowsRemoteControl)
     }
 
-    // LAY-04, TIME-06: padding 30 pt and normal time size by default, the old keys and values.
+    // LAY-04, TIME-06: padding 30 pt and normal time size by default, SlidePilot 1's keys and values.
     @Test func layoutDefaultsAndOldValues() {
         let store = InMemorySettingsStore()
         let settings = AppSettings(store: store)
@@ -83,7 +83,7 @@ struct AppSettingsTests {
         #expect(reloaded.timeDisplaySize == .hidden)
     }
 
-    // An unknown stored value (e.g. 20 pt) falls back to the default, like the old app.
+    // An unknown stored value (e.g. 20 pt) falls back to the default.
     @Test func unknownLayoutValuesFallBack() {
         let store = InMemorySettingsStore(values: ["layoutPadding": 20, "timeSize": 7])
         let settings = AppSettings(store: store)
@@ -212,7 +212,7 @@ struct IndividualPointerSettingTests {
         #expect(AppSettings(store: store).individualPointer == pointer)
     }
 
-    // The old app's value (colors as archived NSColor) or anything else unreadable falls
+    // SlidePilot 1's value (colors as archived NSColor) or anything else unreadable falls
     // back to the default.
     @Test func ignoresUnreadableValues() {
         let old = Data(#"{"shape":0,"size":44,"color":"YnBsaXN0"}"#.utf8)

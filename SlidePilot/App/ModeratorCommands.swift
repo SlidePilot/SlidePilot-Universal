@@ -1,8 +1,7 @@
 import SlidePilotCore
 import SwiftUI
 
-/// The Moderator menu, like the old app's. Later issues add layout, navigator and drawing
-/// commands as their own item views.
+/// The Moderator menu. Layout, navigator and drawing commands are their own item views.
 struct ModeratorCommands: Commands {
     let settings: AppSettings
 
@@ -18,7 +17,7 @@ struct ModeratorCommands: Commands {
     }
 }
 
-/// Set Timer, Turn Off Timer, Start/Stop Time and Reset Time with the old app's
+/// Set Timer, Turn Off Timer, Start/Stop Time and Reset Time with their
 /// plain-letter shortcuts (TIME-02 to TIME-04). Set Timer also changes a running timer.
 /// The timer warnings (TIME-08) are app-wide, so they work without a document too.
 private struct TimerMenuItems: View {

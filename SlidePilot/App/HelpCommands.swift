@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The online user guide, which the old app opened from Help ▸ SlidePilot Help (SET-06).
+/// The online user guide, opened from Help ▸ SlidePilot Help (SET-06).
 enum HelpWebsite {
     static let url = URL(string: "https://docs.slidepilotapp.com")!
 }

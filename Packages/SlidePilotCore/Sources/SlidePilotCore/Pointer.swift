@@ -27,7 +27,7 @@ public struct PointerColor: Codable, Sendable, Hashable {
 
     public static let black = PointerColor(red: 0, green: 0, blue: 0)
     public static let white = PointerColor(red: 1, green: 1, blue: 1)
-    /// The old app's `NSColor.systemRed` in its light appearance.
+    /// `NSColor.systemRed` in its light appearance, fixed so the pointer looks the same everywhere.
     public static let red = PointerColor(red: 1, green: 59.0 / 255, blue: 48.0 / 255)
 }
 
@@ -60,7 +60,7 @@ public struct PointerConfiguration: Codable, Sendable, Hashable {
         self.shadowWidth = shadowWidth
     }
 
-    // The old app's presets (PTR-03, `PointerView.swift:74-79`).
+    // The presets (PTR-03).
     public static let cursor = PointerConfiguration(shape: .cursor)
     public static let hand = PointerConfiguration(shape: .hand)
     public static let target = PointerConfiguration(
@@ -75,7 +75,7 @@ public struct PointerConfiguration: Codable, Sendable, Hashable {
     public static let defaultIndividual = target
 }
 
-/// The entries of Pointer Appearance (PTR-02), in the old menu's order (⌘1…⌘7).
+/// The entries of Pointer Appearance (PTR-02), in menu order (⌘1…⌘7).
 public enum PointerAppearance: String, Codable, Sendable, CaseIterable {
     case cursor, hand, dot, circle, targetBlack, targetRed, individual
 
@@ -105,7 +105,7 @@ public enum PointerAppearance: String, Codable, Sendable, CaseIterable {
 @MainActor
 @Observable
 public final class PointerState {
-    /// Hidden when a document opens (the old app's default). On touch devices it only
+    /// Hidden when a document opens. On touch devices it only
     /// controls hover pointing (trackpad, mouse, Apple Pencil hover); a finger points with
     /// the double tap and hold gesture either way (PTR-01).
     public var isShown: Bool {
@@ -116,7 +116,7 @@ public final class PointerState {
     /// Whether a finger holds the pointer with the double tap and hold gesture. The pointer
     /// is visible then, also while `isShown` is off.
     public private(set) var isTouchPointing = false
-    /// The old app starts with the system cursor.
+    /// A document starts with the system cursor.
     public var appearance: PointerAppearance
     /// Where the presenter points on the current slide, 0…1 with the origin top left;
     /// `nil` while the mouse or finger is not on the slide.
@@ -172,8 +172,8 @@ public final class PointerState {
 
     /// Where the audience sees the pointer: the presenter's, else a remote controller's.
     /// `remote` is where a controller holds the pointer; like a finger on this device it
-    /// points whether or not the pointer is shown (product-owner decision 2026-11-29,
-    /// REM-05). A finger holding the pointer here shows only its own location.
+    /// points whether or not the pointer is shown (REM-05). A finger holding the pointer
+    /// here shows only its own location.
     public func visibleLocation(remote: CGPoint?) -> CGPoint? {
         if isTouchPointing { return presenterLocation }
         // `presenterLocation` is only set while the pointer is shown or a finger holds it.
@@ -192,7 +192,7 @@ public final class PointerState {
     }
 }
 
-/// The parts of a drawn pointer, laid out like the old app (`PointerView.swift:145-417`).
+/// The parts of a drawn pointer (PTR-03, PTR-04).
 /// Coordinates are points in a square canvas of `side` points whose center is the hotspot.
 public struct PointerDrawing: Sendable, Equatable {
     public enum Part: Sendable, Equatable {
@@ -216,7 +216,7 @@ public struct PointerDrawing: Sendable, Equatable {
         let border = configuration.borderWidth
         let color = configuration.color
         let borderColor = configuration.borderColor
-        // Room for the shadow on both sides, like the old app.
+        // Room for the shadow on both sides.
         let shadowPadding = configuration.shadowWidth * 3.5
         let hasBorder = border != 0
         rotation = 0
@@ -294,7 +294,7 @@ public struct PointerEditorLimits: Sendable, Equatable {
 }
 
 extension PointerShape {
-    /// The shapes of the editor's picker, in the old app's order.
+    /// The shapes of the editor's picker, in display order.
     public static let editorShapes: [PointerShape] = [.target, .dot, .circle, .plus, .cross, .square]
 
     /// The editor's ranges for this shape; `nil` for the system images.
@@ -310,7 +310,7 @@ extension PointerShape {
 
 extension PointerConfiguration {
     /// This pointer with another shape. The values are kept and only moved into the new
-    /// shape's ranges; the old app reset them to the shape's defaults (DEF-14).
+    /// shape's ranges, so trying another shape loses no adjustments.
     public func withShape(_ shape: PointerShape) -> PointerConfiguration {
         var configuration = self
         configuration.shape = shape

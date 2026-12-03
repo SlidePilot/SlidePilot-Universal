@@ -34,7 +34,7 @@ public final class InMemorySettingsStore: SettingsStore {
 @MainActor
 @Observable
 public final class AppSettings {
-    /// The old app's `UserDefaults` keys, so the meaning stays the same.
+    /// `UserDefaults` keys. Most are the keys of SlidePilot 1, so its settings carry over.
     public enum Key {
         public static let keepsDisplayAwake = "isSleepDisabled"
         public static let crossfadesSlides = "crossfadeSlides"
@@ -76,8 +76,8 @@ public final class AppSettings {
         didSet { store.set(savesDrawings, forKey: Key.savesDrawings) }
     }
 
-    /// Other devices may find this one and control it once paired (REM-02). Default on, as
-    /// the old app was always reachable.
+    /// Other devices may find this one and control it once paired (REM-02). Default on, so
+    /// a remote works without a trip to Settings.
     public var allowsRemoteControl: Bool {
         didSet { store.set(allowsRemoteControl, forKey: Key.allowsRemoteControl) }
     }

@@ -39,7 +39,7 @@ struct SlideSurface: View {
     @Environment(LinkedFiles.self) private var linkedFiles: LinkedFiles?
     /// Counts crossfaded slide changes, so the new slide is a new view on top of the old one.
     @State private var generation = 0
-    /// The cache the shown image came from; a reloaded PDF fades in too, like the old app.
+    /// The cache the shown image came from; a reloaded PDF fades in too (LAY-07).
     @State private var slideCache: ObjectIdentifier?
     /// The visible part of the zoomed slide, rendered sharply; lies over the enlarged slide.
     @State private var sharpPart: SharpPart?
@@ -107,7 +107,7 @@ struct SlideSurface: View {
                             .id(generation)
                             .zIndex(Double(generation))
                             // The new slide fades in; the old one stays opaque below it
-                            // until the fade ends, like the old app's layer transition.
+                            // until the fade ends.
                             .transition(.asymmetric(
                                 insertion: .opacity,
                                 removal: .opacity.animation(.linear(duration: 0).delay(SlideCrossfade.duration))

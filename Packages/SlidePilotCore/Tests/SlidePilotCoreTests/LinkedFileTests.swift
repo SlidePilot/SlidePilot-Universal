@@ -16,7 +16,7 @@ import UniformTypeIdentifiers
         #expect(LinkedFile.resolve("./a.mov", relativeTo: pdf) == URL(filePath: "/talks/2026/a.mov"))
     }
 
-    /// The old app used `URL(string:relativeTo:)`, which fails on spaces.
+    /// `URL(string:relativeTo:)` would fail on spaces.
     @Test func resolvesPathsWithSpaces() {
         #expect(LinkedFile.resolve("my video.mp4", relativeTo: pdf) == URL(filePath: "/talks/2026/my video.mp4"))
     }
