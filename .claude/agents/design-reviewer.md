@@ -10,7 +10,6 @@ You review whether a UI change in SlidePilot Universal looks and behaves like a 
 Read `CLAUDE.md` ("Native design first") and `docs/decisions/0010-native-design-first.md`. In short:
 - Standard system components wherever one exists: `NavigationSplitView`, toolbars, `.inspector`, sheets, popovers, `Settings` scene, `Commands`, standard buttons, pickers, toggles, `ColorPicker`, steppers, SF Symbols, system colors and fonts.
 - Liquid Glass comes from system components. Hand-made glass, blur or material imitations are wrong.
-- Parity means the same functionality, not the same look. Old custom controls must not be recreated; use the "Native replacement" column in `docs/feature-parity.md`.
 - Custom drawing is allowed only for the slide surface, the pointer overlay and the drawing layer. Any other custom UI must be justified in the PR description.
 - For HIG questions consult <https://developer.apple.com/design/human-interface-guidelines/> (relevant pages: toolbars, sidebars, menus, keyboards, color, typography, accessibility, dark mode, sheets, popovers, settings).
 

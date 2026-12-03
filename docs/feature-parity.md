@@ -1,23 +1,23 @@
-# Feature parity inventory
+# Feature catalog
 
-This file is the binding scope for the rewrite. Every feature of SlidePilot for macOS 1.8.0 (build 1.8.0.1) is listed here. A feature may only deviate from the old behavior if the deviation is recorded here (status `changed` or `dropped`) and backed by an ADR or an explicit product-owner decision.
+This file lists the features of SlidePilot Universal. Every feature has a stable ID (e.g. `NAV-10`) that code comments, issues and PRs refer to. A new feature gets an ID and a row in the PR that builds it, and a PR that changes a feature updates its row. IDs are never renumbered or reused. A change of existing behavior needs the product owner's approval (see `CLAUDE.md`, "Feature catalog").
 
-**Sources**
-- Old code: `SlidePilot-macOS` at commit `8d38bc1`. Paths are relative to `SlidePilot-macOS/SlidePilot/`. Line numbers refer to that commit.
-- Old docs: the frozen copy of the GitBook pages, removed from the repository but kept in git history at commit `34d7287` (`docs/legacy-user-docs/`, ADR 0021). The *Docs* column names the page below `basic-features/` (e.g. `notes` = `basic-features/notes.md`).
-
-**When old code and docs disagree, the code is the reference for behavior.** Disagreements are listed in [Inconsistencies found](#inconsistencies-found).
+**History.** The file started as the parity inventory of the rewrite: it listed every feature of SlidePilot for macOS 1.8.0 (build 1.8.0.1), and the new app had to match the old behavior unless a row said otherwise. That comparison ended on 2026-12-03 (product-owner decision), when every row was implemented, changed or dropped. The old app is no longer a yardstick, and the file keeps its name only because code and documents link to it. What is left from that time is a record and no longer binding:
+- The columns **Old source** and **Docs**. Old code: `SlidePilot-macOS` at commit `8d38bc1`; paths are relative to `SlidePilot-macOS/SlidePilot/` and line numbers refer to that commit. Old docs: the frozen copy of the GitBook pages in git history at commit `34d7287` (`docs/legacy-user-docs/`, ADR 0021); the column names the page below `basic-features/` (e.g. `notes` = `basic-features/notes.md`).
+- Remarks in the rows about the old app ("the old app …", "Changed", "beyond parity") and the status `changed`.
+- The sections [Inconsistencies found](#inconsistencies-found) and [Known defects – do not replicate](#known-defects--do-not-replicate). The `DEF` IDs stay, because code comments and tests refer to them.
 
 **Columns**
-- **ID:** a stable identifier. Issues and PRs reference it.
+- **ID:** a stable identifier. Code comments, issues and PRs reference it.
+- **Feature:** what the app does.
 - **iPad notes:** also apply to the iPhone, including both displays of the iPhone Duo, unless the item says otherwise (ADR 0015).
-- **Native replacement:** the system component that replaces an old UI element (ADR 0010). Parity means the same functionality, not the same look. Custom drawing is allowed only for the slide surface, the pointer overlay and the drawing layer; any other custom UI must be justified in its PR. `–` = no UI element.
-- **Milestone:** P1 = Phase 1 – Risk Prototypes, P2 = Presenting, P3 = Notes, Pointer, Drawing, P4 = Remote Protocol, Settings, Localization, P5 = Polish & Release. Remote is implemented in P4 and ships with 2.0 (ADR 0015). The iPhone work is done together at the end of P4 (ADR 0015).
+- **Native replacement:** the system component the feature uses (ADR 0010). `–` = no UI element.
+- **Milestone:** the phase of the 2.0 rewrite that built the feature. P1 = Phase 1 – Risk Prototypes, P2 = Presenting, P3 = Notes, Pointer, Drawing, P4 = Remote Protocol, Settings, Localization, P5 = Polish & Release. Remote is implemented in P4 and ships with 2.0 (ADR 0015). The iPhone work is done together at the end of P4 (ADR 0015).
 - **Status:**
-  - `planned`: not yet implemented. The row names the open issue that implements it as "Planned in #N", so no item is missing from the project board; CI checks this (`scripts/check-parity-issues.py`). A row that is added later, or that a closed issue leaves `planned`, gets its issue in the same PR.
-  - `changed`: implemented, but deliberately different from the old app.
-  - `dropped`: will not be implemented.
-  - `done`: implemented and parity-reviewed.
+  - `planned`: not yet implemented. The row names the open issue that implements it as "Planned in #N", so no item is missing from the project board; CI checks this (`scripts/check-planned-features.py`). A row that is added later, or that a closed issue leaves `planned`, gets its issue in the same PR.
+  - `done`: implemented.
+  - `changed`: implemented; the behavior differs from the old app (history, equal to `done` today).
+  - `dropped`: not part of the app.
 
 ---
 

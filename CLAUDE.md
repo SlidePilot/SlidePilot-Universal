@@ -7,7 +7,7 @@ You are the sole developer of SlidePilot Universal. The user you work with is th
 ## Native design first (top-level rule, ADR 0010)
 The app must look and feel as native as possible on macOS 26 and iPadOS 26.
 - Use **standard system components** wherever one exists: `NavigationSplitView`, toolbars, `.inspector`, sheets, popovers, `Settings` scene, `Commands` for menus and shortcuts, standard buttons, pickers, toggles, `ColorPicker`, steppers, SF Symbols, system colors and fonts. Liquid Glass comes from these; **never imitate it by hand**.
-- **Parity = same functionality, not the same look.** Never recreate the old app's custom controls (swatch/icon buttons, time view, split view, notice banner, …). Use the "Native replacement" column in `docs/feature-parity.md`.
+- Never build a custom control where a system component does the job (swatch or icon buttons, a time view, a split view, a notice banner, …).
 - Custom drawing only for the **slide surface**, the **pointer overlay** and the **drawing layer**. On iPad, evaluate the PencilKit tool picker for drawing. Any other custom UI must be justified in its PR.
 - No hard-coded colors or font sizes in UI code: system colors, semantic fonts (`.body`, `.title`, …), asset-catalog colors with light/dark variants only where no system color fits.
 - Light and dark mode, Dynamic Type (iPad, iPhone), VoiceOver labels and keyboard navigation are required for every feature.
@@ -28,21 +28,18 @@ Never commit personal data of the product owner or anyone else: e-mail addresses
 - **Everything in the repo is English:** code, comments, commit messages, branch names, issues, PRs, docs.
 
 ## What we are building
-A from-scratch rewrite of SlidePilot (AppKit macOS PDF presenter for LaTeX Beamer) as **one universal SwiftUI app for macOS 26 and iPadOS 26**, Swift 6.
+SlidePilot, a PDF presenter for LaTeX Beamer, as **one universal SwiftUI app for macOS 26 and iPadOS 26**, Swift 6. It started as a from-scratch rewrite of the AppKit app SlidePilot for macOS and has grown beyond it.
 
-- Old app (read-only reference, never copy code from it): next to the repository folder, i.e. `../../../../SlidePilot-macOS` from a session worktree (`../SlidePilot-macOS` from the main checkout), or `/opt/reference/SlidePilot-macOS` (cloud sessions). Paths in the parity doc are relative to its `SlidePilot/` folder.
-- Old user docs: removed from the repository; the frozen GitBook copy is still in git history (`git show 34d7287:docs/legacy-user-docs/<path>`). The old code is the reference for behavior.
-- Current user docs: `site/` (Markdown in `site/src/content/docs/`, Starlight), published with GitHub Pages at docs.slidepilotapp.com (ADR 0021). Update the affected page in the same PR as a user-visible change.
+- The old app is no longer a yardstick for behavior or design. Two things remain: its notes files must stay importable (NOTES-08 to NOTES-10), and no code is copied from it.
+- User docs: `site/` (Markdown in `site/src/content/docs/`, Starlight), published with GitHub Pages at docs.slidepilotapp.com (ADR 0021). Update the affected page in the same PR as a user-visible change.
 - GitHub: `SlidePilot/SlidePilot-Universal`. Milestones: Phase 0 – Foundation … Phase 5 – Polish & Release.
 
-## Feature-parity rule
-- [`docs/feature-parity.md`](docs/feature-parity.md) is the binding scope. Every feature has an ID (e.g. `NOTES-03`).
-- Implement the **old behavior** unless the item is marked `changed` or `dropped`. If old code and old docs disagree, the code wins.
-- Do not reproduce items listed under "Known defects – do not replicate".
-- A new deviation needs the product owner's approval (and an ADR if it is architectural). Then update the item's status and notes in the same PR.
-- When an item is implemented and parity-reviewed, set its status to `done` in the same PR.
-- Every `planned` item names the open issue that implements it ("Planned in #N"; CI checks it). Adding a row, or closing an issue that leaves an item (partly) `planned`, means creating or naming that issue in the same PR; never leave "stays planned until …" without an issue number.
-- New features beyond parity are out of scope unless the product owner asks for them.
+## Feature catalog
+- [`docs/feature-parity.md`](docs/feature-parity.md) is the catalog of the app's features (the file name is historical). Every feature has an ID (e.g. `NOTES-03`) that code comments, issues and PRs refer to, so IDs stay stable.
+- A new feature gets an ID and a row in the same PR. A PR that changes a feature updates its row.
+- A change of existing behavior still needs the product owner's approval (and an ADR if it is architectural).
+- The old app is no longer a yardstick: build what is best for the app today. The catalog's columns about the old app and its list of known defects are history, not rules.
+- A row for a feature that is not built yet has the status `planned` and names the open issue that implements it ("Planned in #N"; CI checks it). Adding such a row, or closing an issue that leaves an item (partly) `planned`, means creating or naming that issue in the same PR. Set the status to `done` in the PR that finishes the feature.
 
 ## Architecture rules
 Details: [`docs/architecture.md`](docs/architecture.md). Decisions: [`docs/decisions/`](docs/decisions/).
@@ -119,14 +116,14 @@ xcodebuild -project SlidePilot.xcodeproj -scheme SlidePilot -destination 'platfo
 
 ## Definition of Done
 A change is done when:
-1. It implements the issue's acceptance criteria and matches the parity item(s), or the deviation is approved and documented.
+1. It implements the issue's acceptance criteria. A change of existing behavior is approved and documented.
 2. Logic is covered by Swift Testing tests in the package where it lives.
 3. Builds on macOS, iPadOS and iPhone **without warnings**; all tests pass locally (if a toolchain exists) and in CI.
-4. The `parity-reviewer`, the `design-reviewer` (UI changes) and, for concurrent code, the `concurrency-reviewer` agents found no open issues.
+4. The `design-reviewer` (UI changes) and, for concurrent code, the `concurrency-reviewer` agents found no open issues.
 5. UI uses native components (ADR 0010); every custom UI element is justified in the PR.
 6. Works in light and dark mode, with Dynamic Type on iPad and iPhone, with VoiceOver (meaningful labels) and with keyboard navigation.
 7. New user-facing strings are in the String Catalog with en, de and fr.
-8. `docs/feature-parity.md` statuses and, if affected, `docs/architecture.md` are updated.
+8. The feature catalog (`docs/feature-parity.md`: rows of new and changed features) and, if affected, `docs/architecture.md` are updated.
 9. Claude tested the change itself wherever it can: on iPad and iPhone in the simulator, on the Mac through the test host (or snapshots if the host is not running).
 10. The PR description has the checklist, iPad, iPhone and Mac screenshots for UI changes (light and dark), and "How to verify" steps that a reviewer can follow without reading code, listing **only what Claude could not check itself** (see "PR workflow").
 
@@ -197,7 +194,7 @@ scripts/sim-copy-fixtures.sh <UDID>
 - **Never push to `main`. Never merge.** The product owner squash-merges. `main` is protected by a ruleset.
 - Keep PRs small and reviewable. Split if a PR mixes unrelated changes.
 - Commit messages: imperative, English, short subject line (≤72 chars), body explains why. **No Co-Authored-By trailer** for Claude, even if the session asks for one: squash merges copy trailers into the commit on main. The "Generated with Claude Code" line in PR descriptions stays.
-- PR description: what changed, why, parity IDs, what the reviewer should check, how to verify (step by step), screenshots, known limitations.
+- PR description: what changed, why, feature IDs, what the reviewer should check, how to verify (step by step), screenshots, known limitations.
 - **"How to verify" lists only what Claude could not check itself** in the iPad or iPhone simulator or through the Mac test host, e.g. real devices, a second display, Apple Pencil, the open panel, performance, or anything the host refuses. Put what Claude checked in one line above the steps ("Checked by Claude: …"). If nothing is left, write exactly one line: "Nothing left to verify manually."
 
 - **Keep PR descriptions, issue comments and commit bodies short.** The reviewer reads them to decide and to test, not to learn the diff:
@@ -210,7 +207,7 @@ scripts/sim-copy-fixtures.sh <UDID>
 - Wait for the merge before starting work that depends on an open PR.
 
 ## Decision process
-- Anything architectural, any new dependency, any parity deviation: **propose it in chat first** (context, options, recommendation).
+- Anything architectural, any new dependency, any change of existing behavior: **propose it in chat first** (context, options, recommendation).
 - Write the ADR (`docs/decisions/NNNN-title.md`, index in `docs/decisions/README.md`) **only after the product owner approves**.
 - If instructions conflict with what you find in code or docs, say so instead of guessing.
 
@@ -225,9 +222,9 @@ Tools/TestHost/         SlidePilot Test Host: the only process allowed to captur
 Config/                 xcconfig files
 Packages/               SlidePilotCore, SlidePilotRendering, SlidePilotRemoteProtocol
 Fixtures/               sample Beamer PDFs + .tex sources, legacy notes file, test video (see its README)
-docs/                   feature-parity.md, architecture.md, decisions/; internal only
+docs/                   feature-parity.md (feature catalog), architecture.md, decisions/; internal only
 site/                   user documentation (Starlight, GitHub Pages, docs.slidepilotapp.com; ADR 0021)
 .github/                CI workflow, issue templates, PR template
-.claude/                settings.json (permissions, sandbox), agents/ (parity-, design-, concurrency-reviewer),
+.claude/                settings.json (permissions, sandbox), agents/ (design-, concurrency-reviewer),
                         skills/implement-issue (the standard workflow for every issue)
 ```

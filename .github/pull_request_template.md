@@ -7,10 +7,10 @@ Docs, config and CI PRs: Summary, What to check and, if useful, How to verify ar
 ## Summary
 <!-- What changed and why, in 2-4 sentences. Closes #N -->
 
-**Parity IDs:** 
+**Feature IDs:** 
 
 ## What to check
-<!-- Decisions, deviations from the old app, justified custom UI, open questions. -->
+<!-- Decisions, changes of existing behavior, justified custom UI, open questions. -->
 
 ## How to verify
 <!-- One line "Checked by Claude: …", then numbered click-by-click steps with expected results
@@ -24,7 +24,7 @@ Checked by Claude:
 <!-- UI changes only: iPad simulator and Mac test host, light and dark. No personal data visible. -->
 
 ## Reviews
-<!-- One line per agent that ran: parity-reviewer, design-reviewer, concurrency-reviewer. -->
+<!-- One line per agent that ran: design-reviewer, concurrency-reviewer. -->
 
 ## Checklist
 <!-- Feature PRs only. The license line applies to every PR. -->
@@ -33,7 +33,7 @@ Checked by Claude:
 - [ ] Native components only (ADR 0010); custom UI is justified above
 - [ ] Light and dark mode, Dynamic Type (iPad), VoiceOver labels, keyboard navigation checked
 - [ ] Strings localized (en, de, fr)
-- [ ] `docs/feature-parity.md` (and if needed `docs/architecture.md`) updated
+- [ ] Feature catalog (`docs/feature-parity.md`) has the rows of new and changed features; `docs/architecture.md` updated if needed
 - [ ] No personal data in code, commits or screenshots
 - [ ] I agree to the license terms in [CONTRIBUTING.md](https://github.com/SlidePilot/SlidePilot-Universal/blob/main/CONTRIBUTING.md#license-of-contributions) (GPLv3 + license grant for App Store distribution)
 
