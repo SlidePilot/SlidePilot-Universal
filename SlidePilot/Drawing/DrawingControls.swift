@@ -88,8 +88,8 @@ extension View {
 struct DrawingToolbar: ToolbarContent {
     let session: PresentationSession
     let placement: ToolbarItemPlacement
-    /// A compact bar (iPhone, a narrow iPad window) moves the tools that do not fit into its
-    /// overflow menu, so Color is a menu there (#207).
+    /// A compact bar (iPhone, a narrow iPad window) moves the tools into its overflow menu
+    /// as one section.
     var isCompact = false
 
     private var model: DrawingModel { session.drawing }
@@ -141,9 +141,9 @@ struct DrawingToolbar: ToolbarContent {
             .help(model.isActive ? Text("Stop drawing") : Text("Draw on the current slide"))
             #if os(iOS)
             // The Apple Pencil's palette (DRAW-11) needs an anchor that stays in the bar: the
-            // compact Color menu may sit in the overflow menu, and a menu cannot be opened from
-            // code.
-            .modifier(ColorPalettePopover(model: model, isEnabled: isCompact && model.isActive))
+            // Color menu may sit in the overflow menu, and a menu cannot be opened from code.
+            // Draw is an item of its own and stays in the bar while drawing.
+            .modifier(ColorPalettePopover(model: model, isEnabled: model.isActive))
             #endif
     }
 
@@ -151,11 +151,10 @@ struct DrawingToolbar: ToolbarContent {
     @ViewBuilder private var drawingTools: some View {
         if model.isActive {
             #if os(iOS)
-            if isCompact {
-                ColorMenu(model: model)
-            } else {
-                ColorButton(model: model)
-            }
+            // A menu in every size: iOS drops the swatch button from a full bar instead of
+            // moving it into the overflow menu, and the regular iPad bar fills up in draw mode
+            // too (curtain, break, frozen screen; #207, #322).
+            ColorMenu(model: model)
             #else
             ColorButton(model: model)
             #endif
@@ -202,6 +201,7 @@ struct DrawingToolbar: ToolbarContent {
     }
 }
 
+#if os(macOS)
 /// Shows the current color; a click opens the six preset colors (DRAW-03). The Apple Pencil
 /// opens the same popover (DRAW-11).
 private struct ColorButton: View {
@@ -224,6 +224,7 @@ private struct ColorButton: View {
         .modifier(ColorPalettePopover(model: model))
     }
 }
+#endif
 
 /// The six preset colors in a popover (DRAW-03, DRAW-11).
 private struct ColorPalettePopover: ViewModifier {
@@ -243,9 +244,9 @@ private struct ColorPalettePopover: ViewModifier {
 }
 
 #if os(iOS)
-/// Color in a compact bar (DRAW-03): a menu with the six preset colors. iOS drops a button
-/// with a custom view from a full bar instead of moving it into the overflow menu, so the
-/// color could not be changed on iPhone; a menu moves there as a submenu (#207).
+/// Color on iPad and iPhone (DRAW-03): a menu with the six preset colors. iOS drops a button
+/// with a custom view from a full bar instead of moving it into the overflow menu; a menu
+/// moves there as a submenu (#207, #322).
 private struct ColorMenu: View {
     let model: DrawingModel
     @Environment(\.colorScheme) private var colorScheme

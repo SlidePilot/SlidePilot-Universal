@@ -8,7 +8,7 @@ Draw on the current slide while the audience watches. Start with **D** or the **
 
 While you draw, the presenter view shows only the current slide, and the toolbar shows the drawing tools:
 
-- **Color**: black, white, blue, green, magenta or orange.
+- **Color**: black, white, blue, green, magenta or orange. When the toolbar is full on iPad or iPhone, the drawing tools, Color included, are in the **More** (…) menu.
 - **Clear Drawing**: removes the strokes you see (⌃C).
 - **White Canvas**: draws on a white sheet instead of the slide; turn it off to go back to the slide (⌃⇧K). The slide and the white sheet each keep their own strokes, so switching deletes nothing, and Clear Drawing only clears the one you see.
 - **Undo and Redo**: ⌘Z and ⇧⌘Z, the undo gestures, or the buttons on iPad and iPhone.
@@ -17,7 +17,7 @@ Draw with the mouse or trackpad on the Mac, and with a finger or Apple Pencil on
 
 You can change slides while drawing: with the arrow keys or a clicker, a swipe with two fingers on the slide (or one finger below it) on iPad and iPhone, the remote or a link on the slide. The navigator closes while you draw. Each slide keeps its own drawing.
 
-**Apple Pencil**: double-tap (or squeeze an Apple Pencil Pro) does what you chose in the system's Apple Pencil settings: switch to the previous color, or show the colors.
+**Apple Pencil**: double-tap (or squeeze an Apple Pencil Pro) does what you chose in the system's Apple Pencil settings: switch to the previous color, or show the colors next to the **Draw** button.
 
 ## Keeping drawings
 
