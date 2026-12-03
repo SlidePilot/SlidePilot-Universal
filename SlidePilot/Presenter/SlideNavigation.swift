@@ -226,6 +226,11 @@ private struct SlideChangeKeysModifier: ViewModifier {
 /// have no menu bar there (#302).
 struct GoBackButton: View {
     let session: PresentationSession
+    #if os(iOS)
+    /// In the bar the button's tap goes back, so it shows the back symbol; in the overflow
+    /// menu it is a submenu of its own and is named for the whole menu.
+    var isInBar = true
+    #endif
 
     var body: some View {
         #if os(iOS)
@@ -236,9 +241,13 @@ struct GoBackButton: View {
             FrameMenuItems(session: session)
             GroupBuildStepsToggle(session: session)
         } label: {
-            // Named for the whole menu: on iPhone it is a submenu of the overflow menu, where
-            // the frame commands under "Go Back" made no sense.
-            Label("Navigation", systemImage: Self.symbol)
+            if isInBar {
+                Label("Navigation", systemImage: Self.symbol)
+            } else {
+                // A submenu of the overflow menu, where the frame commands under "Go Back"
+                // made no sense; the arrows stand for moving through the slides.
+                Label("Navigation", systemImage: "arrow.left.arrow.right")
+            }
         } primaryAction: {
             session.goBack()
         }

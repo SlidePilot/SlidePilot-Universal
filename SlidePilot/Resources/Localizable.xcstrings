@@ -6995,6 +6995,23 @@
           }
         }
       }
+    },
+    "Double-tap and hold the current slide to point. With Show Pointer on, it also follows a trackpad, mouse or hovering Apple Pencil." : {
+      "comment" : "Header of the pointer menu in the toolbar on iPhone and iPad.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe zweimal auf die aktuelle Folie und halte, um zu zeigen. Mit „Zeiger anzeigen“ folgt er auch einem Trackpad, einer Maus oder einem schwebenden Apple Pencil."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez deux fois la diapositive actuelle et maintenez pour pointer. Avec « Afficher le pointeur », il suit aussi un trackpad, une souris ou un Apple Pencil en survol."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

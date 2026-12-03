@@ -77,7 +77,7 @@ struct PresenterToolbar: ToolbarContent {
         }
         #endif
         ToolbarItem(placement: focus.placement(Self.goBackPlacement, isLessImportant: true)) {
-            GoBackButton(session: session)
+            GoBackButton(session: session, isInBar: focus.isInBar(isLessImportant: true))
         }
     }
 
