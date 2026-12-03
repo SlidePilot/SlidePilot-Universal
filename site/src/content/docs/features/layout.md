@@ -47,4 +47,4 @@ The navigator is a sidebar with all slides. Open it with **O**, the **Show Navig
 - **Time display**: the size of the clock and timer above the slides (Hidden, Small, Normal).
 - **Timer**: when the timer [warns before the end](/features/timing/#warnings-before-the-end).
 
-**Settings ▸ Presenter ▸ Crossfade slides** lets the slides fade into each other on the presentation screen. It is off while Reduce Motion is on.
+**Settings ▸ Presenter ▸ Crossfade slides** lets each slide fade in over the previous one on the presentation screen, in 0.4 seconds, with its drawing. It is off while Reduce Motion is on.

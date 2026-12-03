@@ -54,8 +54,9 @@ struct PresentationView: View {
         // The frozen slide's videos show the PDF's still image: the presenter may play them
         // without the audience seeing it.
         let linkedFiles: LinkedFiles? = frozen == nil ? session.linkedFiles : nil
-        // Over a frozen slide only its own drawing, as it was when the freeze began.
-        let liveDrawings = frozen == nil ? session.drawing.drawings : Self.noDrawings
+        // Over a frozen slide only its own drawing, as it was when the freeze began. Otherwise
+        // read-only and live while it is drawn (DRAW-01).
+        let drawings: SlideSurface.Drawings = frozen.map { .frozen($0.drawing) } ?? .live(session.drawing.drawings)
         return SlideSurface(
             cache: session.cache,
             page: page,
@@ -64,23 +65,14 @@ struct PresentationView: View {
             pageLinkAction: linkAction,
             crossfades: SlideCrossfade.isActive(setting: settings.crossfadesSlides, reduceMotion: reduceMotion),
             zoom: frozen?.zoom ?? session.zoom.current,
-            numbers: session.slideNumbers
+            numbers: session.slideNumbers,
+            // With each slide image, so it changes and fades with its slide (LAY-07).
+            drawings: drawings
         )
-        .overlay {
-            if let frozen {
-                DrawingCanvas(drawing: frozen.drawing, section: frozen.region.drawingSection, zoom: frozen.zoom)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
-        // Read-only and live while it is drawn (DRAW-01).
-        .drawingOverlay(liveDrawings, page: session.currentPage, region: session.audienceRegion, zoom: session.zoom.current, isOutlined: false)
         .audienceZoomInput(session, in: .presentation)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { slideFrame = $0 }
         .environment(linkedFiles)
     }
 
     private nonisolated static let space = "presentation"
-    /// Nothing to draw over a frozen slide but its own drawing.
-    private static let noDrawings = DocumentDrawings()
 }
