@@ -19,14 +19,14 @@ extension View {
         if surface == .presentation {
             modifier(PresentationZoomInput(session: session))
         } else {
-            modifier(AudienceZoomInput(target: session, pansWithDrag: surface != .drawing))
+            modifier(AudienceZoomInput(target: session, pansWithDrag: surface != .drawing, swipesWithTwoFingers: true))
         }
     }
 
     /// The same input, button and keys on a slide that shows the zoom of `target`, such as
     /// a remote's current slide (REM-07). A drag pans while zoomed.
     func audienceZoomInput(_ target: some AudienceZoomTarget) -> some View {
-        modifier(AudienceZoomInput(target: target, pansWithDrag: true))
+        modifier(AudienceZoomInput(target: target, pansWithDrag: true, swipesWithTwoFingers: false))
     }
 }
 
@@ -35,10 +35,14 @@ extension View {
 private struct AudienceZoomInput<Target: AudienceZoomTarget>: ViewModifier {
     let target: Target
     let pansWithDrag: Bool
+    /// The presenter's slide also takes two-finger swipes (NAV-10), so a pinch waits for them.
+    let swipesWithTwoFingers: Bool
 
     func body(content: Content) -> some View {
         content
-            .modifier(AudienceZoomGestures(target: target, isEnabled: true, pansWithDrag: pansWithDrag))
+            .modifier(AudienceZoomGestures(
+                target: target, isEnabled: true, pansWithDrag: pansWithDrag, swipesWithTwoFingers: swipesWithTwoFingers
+            ))
             .audienceZoomAccessibility(target)
             .overlay(alignment: .topTrailing) {
                 AudienceZoomButton(target: target)
@@ -57,7 +61,10 @@ private struct PresentationZoomInput: ViewModifier {
         // A curtain covers the slide and a freeze holds it (CUR-05); zooming below them
         // would surprise the audience later.
         content
-            .modifier(AudienceZoomGestures(target: session, isEnabled: session.curtain == .none && !session.curtainState.isFrozen, pansWithDrag: true))
+            .modifier(AudienceZoomGestures(
+                target: session, isEnabled: session.curtain == .none && !session.curtainState.isFrozen,
+                pansWithDrag: true, swipesWithTwoFingers: false
+            ))
             .background { AudienceZoomKeys(target: session) }
         #else
         content
@@ -70,6 +77,7 @@ private struct AudienceZoomGestures<Target: AudienceZoomTarget>: ViewModifier {
     let target: Target
     let isEnabled: Bool
     let pansWithDrag: Bool
+    let swipesWithTwoFingers: Bool
     @State private var size = CGSize.zero
 
     private var zoom: AudienceZoom { target.audienceZoom }
@@ -89,7 +97,9 @@ private struct AudienceZoomGestures<Target: AudienceZoomTarget>: ViewModifier {
             #if os(macOS)
             .audienceZoomMouse(target, size: size, isEnabled: isEnabled, pansWithDrag: pansWithDrag)
             #else
-            .audienceZoomTouch(zoom, size: size, pansWithDrag: pansWithDrag) { [target] in target.pansZoomWithDrag }
+            .audienceZoomTouch(zoom, size: size, pansWithDrag: pansWithDrag, waitsForSwipe: swipesWithTwoFingers) { [target] in
+                target.pansZoomWithDrag
+            }
             #endif
     }
 }

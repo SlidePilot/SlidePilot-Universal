@@ -47,6 +47,8 @@ struct PresenterLayoutView: View {
             // The audience still sees where the presenter is about to draw (PTR-01).
             .presenterPointer(session)
             .audienceZoomInput(session, in: .drawing)
+            // Two fingers change slides here, where one finger draws (NAV-01).
+            .twoFingerSwipes(session)
             .presenterSlotTitle(.current, position: session.position, numbers: session.slideNumbers)
             .padding(padding)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -84,6 +86,8 @@ private struct PresenterSlotView: View {
                 // Before the zoom's button, which must not become adjustable.
                 .slideNavigationForVoiceOver(session)
                 .audienceZoomInput(session, in: .presenter)
+                // Two fingers go frame by frame (NAV-10).
+                .twoFingerSwipes(session)
                 .finishesNotesEditing(session)
                 .curtainDoubleTap(session)
         case .next:

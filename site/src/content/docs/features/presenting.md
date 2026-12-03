@@ -33,6 +33,7 @@ Without SlidePilot Pro, the presentation on a second screen can be tried for 3 m
 |---|---|
 | Next slide | → ↓ Page Down, a presentation clicker, or swipe left on the presenter view |
 | Previous slide | ← ↑ Page Up, or swipe right |
+| Next or previous frame | ⇧ and the arrow keys, or swipe left or right with two fingers on the current slide; on iPad and iPhone also in the menu of **Go Back** |
 | Previously viewed slide | **Go Back** in the toolbar or ⌃G; press it again to return |
 | Any slide | The [slide navigator](/features/layout/#slide-navigator) |
 
@@ -64,6 +65,7 @@ While the slide is zoomed, the corner of the current slide shows the magnificati
 - Going to another slide always shows it whole.
 - While zoomed, dragging on the current slide moves it. Swipe anywhere else, such as on the next slide or the notes, to change slides.
 - In draw mode a drag draws: move the slide with a pinch, by scrolling or with the keyboard.
+- On a zoomed slide a two-finger swipe moves the slide instead of changing frames (or slides while you draw).
 - While you type notes, ⌘+ and ⌘- change the size of the notes text.
 
 ## Keeping the display awake
