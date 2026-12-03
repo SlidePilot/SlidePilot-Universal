@@ -2,7 +2,6 @@ import SlidePilotCore
 import SwiftUI
 
 /// Notes Mode and Split Position in the View menu, below Show Notes (NOTES-01, NOTES-02).
-/// The old app had them in its Notes menu; Show Notes already moved to the View menu.
 /// Off in draw mode (DRAW-05), when the layout commands are off too.
 struct NotesModeMenuItems: View {
     @FocusedValue(\.slideNavigation) private var session
@@ -29,7 +28,7 @@ struct NotesModeMenus: View {
             ForEach(Array(NotesPosition.allCases.enumerated()), id: \.element) { index, position in
                 Label(position.title, systemImage: position.systemImage)
                     .tag(position)
-                    // ⌥⌘0 to ⌥⌘4, in the old menu's order (NOTES-02).
+                    // ⌥⌘0 to ⌥⌘4, in menu order (NOTES-02).
                     .keyboardShortcut(
                         assignsShortcuts ? KeyboardShortcut(KeyEquivalent(Character("\(index)")), modifiers: [.command, .option]) : nil
                     )
@@ -84,7 +83,7 @@ extension View {
 }
 
 extension NotesMode {
-    /// The old app's menu titles.
+    /// The menu titles.
     var title: LocalizedStringKey {
         switch self {
         case .text: "Text"
@@ -101,7 +100,7 @@ extension NotesMode {
 }
 
 extension NotesPosition {
-    /// The old app's menu titles: the half of the page with the notes.
+    /// The menu titles: the half of the page with the notes.
     var title: LocalizedStringKey {
         switch self {
         case .none: "None"

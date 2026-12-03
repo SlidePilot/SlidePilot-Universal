@@ -156,8 +156,8 @@ import Testing
 
     // MARK: - Regions
 
-    // The old app mapped clicks on a half page to the whole page, so links on split-notes
-    // slides were hit in the wrong place. Links are measured in the shown region here.
+    // Links on split-notes slides are measured in the shown region, so a click on the half
+    // page hits the right place.
     @Test func linkAreaIsRelativeToTheShownRegion() {
         let link = SlideLink(unitRect: CGRect(x: 0.1, y: 0.2, width: 0.2, height: 0.1), target: .page(1))
         expectClose(link.unitRect(in: .full), CGRect(x: 0.1, y: 0.2, width: 0.2, height: 0.1))

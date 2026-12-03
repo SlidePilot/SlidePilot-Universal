@@ -65,7 +65,7 @@ extension SlideCounter {
 }
 
 extension View {
-    /// Puts the slot's title centered above it, like the old app's label (LAY-10).
+    /// Puts the slot's title centered above it (LAY-10).
     func presenterSlotTitle(_ slot: PresenterSlot, position: DeckPosition, numbers: SlideNumbers?) -> some View {
         presenterSlotTitle(PresenterSlotTitle(slot: slot, position: position, numbers: numbers))
     }

@@ -224,7 +224,7 @@ public actor RemoteSession<Outgoing: RemoteWireMessage, Incoming: RemoteWireMess
                 eventContinuation.yield(.verified(peer))
             case .message(let message):
                 // Only a verified host can send this (it arrives encrypted), so a stranger
-                // cannot remove trust (DEF-04).
+                // cannot remove trust (REM-06).
                 if let hostMessage = message as? HostMessage, hostMessage == .trustRemoved, let peer {
                     try trustStore.removeTrust(for: peer.instanceID)
                     eventContinuation.yield(.trustRemovedByPeer(peer))

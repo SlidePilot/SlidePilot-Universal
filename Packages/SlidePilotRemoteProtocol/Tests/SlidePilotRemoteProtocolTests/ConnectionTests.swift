@@ -364,7 +364,7 @@ struct VerifiedConnectionTests {
     }
 }
 
-/// REM-06: unverified peers can neither control nor see a presentation (DEF-04 not replicated).
+/// REM-06: unverified peers can neither control nor see a presentation.
 struct VerificationGateTests {
     @Test func hostSendsNoContentBeforeVerification() throws {
         var link = newLink()

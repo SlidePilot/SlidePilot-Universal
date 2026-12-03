@@ -3,7 +3,7 @@
 // Everything else comes from Shared.xcconfig.
 #include "Shared.xcconfig"
 
-// Turns on the donation hint (DROP-03). Only this build sets the flag.
+// Turns on the donation hint (SET-08). Only this build sets the flag.
 SLIDEPILOT_EDITION_FLAGS = SLIDEPILOT_FREE_DOWNLOAD
 
 // Own bundle ID, so the download never shares settings or the sandbox container

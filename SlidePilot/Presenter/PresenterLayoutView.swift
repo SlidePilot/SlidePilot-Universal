@@ -64,7 +64,7 @@ private struct FinishesNotesEditingOnTap: ViewModifier {
 }
 
 /// One slot. It reads the session itself, so every visible slot follows slide changes,
-/// also when the current slide is hidden (DEF-16).
+/// also when the current slide is hidden.
 private struct PresenterSlotView: View {
     let session: PresentationSession
     let kind: PresenterSlot

@@ -6,7 +6,7 @@ import SlidePilotCore
 public enum DrawingRenderer {
     /// Draws the background and the strokes. `context` must have a top-left origin and the
     /// size of the mapping's canvas. Strokes that cannot be drawn are skipped; the others are
-    /// still drawn (the old app stopped at the first one, DEF-15).
+    /// still drawn.
     public static func draw(
         _ drawing: PageDrawing,
         liveStroke: DrawingStroke? = nil,

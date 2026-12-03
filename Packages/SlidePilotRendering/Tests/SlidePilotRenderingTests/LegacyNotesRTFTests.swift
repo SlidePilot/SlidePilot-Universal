@@ -91,7 +91,7 @@ private func hasTrait(_ page: AttributedString, text: String, bold: Bool) throws
         }
     }
 
-    // DEF-11: a file that cannot be read must fail, never yield stale or partial notes.
+    // A file that cannot be read must fail, never yield stale or partial notes.
     @Test func rejectsDataThatIsNotRTF() {
         #expect(throws: LegacyNotesRTFError.unreadable) {
             try LegacyNotesRTF.pages(fromRTF: Data([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]))
@@ -111,7 +111,7 @@ private func hasTrait(_ page: AttributedString, text: String, bold: Bool) throws
         #expect(text.contains("\(LegacyNotesFormat.separatorPrefix)2"))
     }
 
-    // DEF-12: the old app forced black text on export.
+    // NOTES-09: export forces no text color.
     @Test func exportDoesNotForceATextColor() throws {
         let data = try LegacyNotesRTF.rtf(fromPages: [AttributedString("Plain")])
         let ns = try NSAttributedString(
