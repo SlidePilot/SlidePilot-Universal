@@ -27,11 +27,12 @@ extension PresentationSession {
         )
     }
 
-    /// Applies a command of a verified controller (REM-05). Slide changes do not start the
-    /// timer (TIME-05); they show the whole slide like the host's own (PRE-03).
+    /// Applies a command of a verified controller (REM-05). "Next slide" starts the time on
+    /// its first use like the presenter's own (TIME-05); slide changes show the whole slide
+    /// like the host's own (PRE-03).
     func perform(_ command: HostCommand) {
         switch command {
-        case .nextSlide: showNextPage()
+        case .nextSlide: nextSlideCommand()
         case .previousSlide: showPreviousPage()
         case .setCurtain(let remote): curtain = Curtain(remote)
         case .pointerMoved(let position): remotePointerLocation = CGPoint(x: position.x, y: position.y)
