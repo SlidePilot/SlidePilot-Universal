@@ -38,6 +38,8 @@ private struct LayoutMenuItems: View {
             .plainKeyShortcut("p")
         SlotToggle(layout: layout, slot: .notes)
             .plainKeyShortcut("n")
+        // The notes commands form a section of their own, apart from the layout.
+        Divider()
         NotesModeMenuItems()
     }
 }
