@@ -29,6 +29,10 @@ struct SlideSurface: View {
     var zoom = SlideZoom()
     /// The slide numbers VoiceOver reads (NAV-10); `nil` counts pages.
     var numbers: SlideNumbers?
+    /// Drawn read-only over the shown slide image, keyed like it, so a drawing changes and
+    /// fades with its slide (DRAW-01, LAY-07). Only the presentation passes it; other
+    /// surfaces use `drawingOverlay`.
+    var drawings: DocumentDrawings?
 
     @Environment(\.displayScale) private var displayScale
     @Environment(\.openURL) private var openURL
@@ -102,16 +106,11 @@ struct SlideSurface: View {
                             slide: slide,
                             sharpPart: sharpPart?.cache == slideCache ? sharpPart?.part : nil,
                             scale: scale,
-                            zoom: showsCurrentSlide ? zoom : shownZoom
+                            zoom: imageZoom
                         )
                             .id(generation)
                             .zIndex(Double(generation))
-                            // The new slide fades in; the old one stays opaque below it
-                            // until the fade ends.
-                            .transition(.asymmetric(
-                                insertion: .opacity,
-                                removal: .opacity.animation(.linear(duration: 0).delay(SlideCrossfade.duration))
-                            ))
+                            .transition(SlideFadeTransition())
                     }
                 }
             }
@@ -164,6 +163,25 @@ struct SlideSurface: View {
                     isPresenter: role == .current
                 )
             }
+            // Above the videos, like `drawingOverlay` on the presenter. The drawing of the
+            // page the image shows, not of the current page, with the image's generation:
+            // it changes and fades with its slide (DRAW-01, LAY-07).
+            .overlay {
+                ZStack {
+                    if let slide, let drawings {
+                        ReadOnlyDrawingLayer(drawings: drawings, page: slide.pageIndex, region: slide.region, zoom: imageZoom)
+                            .id(generation)
+                            // Strokes are transparent around them, so the old drawing has
+                            // to fade out while the new one fades in.
+                            .transition(.opacity)
+                    }
+                }
+            }
+    }
+
+    /// The zoom of the shown image: the previous slide keeps its own until the new one is there.
+    private var imageZoom: SlideZoom {
+        showsCurrentSlide ? zoom : shownZoom
     }
 
     /// The links of the shown page and region, empty while links are off.
@@ -283,6 +301,24 @@ struct SlideSurface: View {
               !Task.isCancelled
         else { return }
         sharpPart = SharpPart(cache: ObjectIdentifier(cache), part: part)
+    }
+}
+
+/// The crossfade of LAY-07: the new slide fades in; the old one stays below it until the fade
+/// ends. A removal transition keeps a view only while it animates something, so the old
+/// slide goes to an opacity that cannot be seen to differ from 1 (an empty or zero-length
+/// removal animation drops it at once and the page base shows through).
+private struct SlideFadeTransition: Transition {
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        content.opacity(opacity(in: phase))
+    }
+
+    private func opacity(in phase: TransitionPhase) -> Double {
+        switch phase {
+        case .willAppear: 0
+        case .identity: 1
+        case .didDisappear: 0.999
+        }
     }
 }
 

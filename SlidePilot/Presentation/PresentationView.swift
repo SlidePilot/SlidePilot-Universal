@@ -25,10 +25,11 @@ struct PresentationView: View {
                 pageLinkAction: session.showPage,
                 crossfades: SlideCrossfade.isActive(setting: settings.crossfadesSlides, reduceMotion: reduceMotion),
                 zoom: session.zoom.current,
-                numbers: session.slideNumbers
+                numbers: session.slideNumbers,
+                // Read-only and live while it is drawn (DRAW-01); on each slide image, so it
+                // changes and fades with its slide (LAY-07).
+                drawings: session.drawing.drawings
             )
-            // Read-only and live while it is drawn (DRAW-01).
-            .drawingOverlay(session.drawing.drawings, page: session.currentPage, region: session.audienceRegion, zoom: session.zoom.current, isOutlined: false)
             .audienceZoomInput(session, in: .presentation)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { slideFrame = $0 }
             // Opaque, so it also hides the drawing (DRAW-09) and blocks clicks on the

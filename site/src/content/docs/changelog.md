@@ -10,6 +10,7 @@ title: Changelog
 - **Display stays awake** while the audience sees the presentation.
 - Settings: the new Presenter pane holds slide padding, time display, crossfade and saving drawings.
 - **Drawing**: drawings are kept by default, slides change while you draw, and the white canvas keeps the strokes of the slide and its own.
+- **Crossfade slides** now fades each slide in over the previous one, without a white flash, in 0.4 seconds, and drawings fade with their slide.
 
 ## SlidePilot 2.0
 
