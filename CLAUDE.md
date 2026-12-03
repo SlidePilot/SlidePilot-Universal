@@ -28,17 +28,16 @@ Never commit personal data of the product owner or anyone else: e-mail addresses
 - **Everything in the repo is English:** code, comments, commit messages, branch names, issues, PRs, docs.
 
 ## What we are building
-SlidePilot, a PDF presenter for LaTeX Beamer, as **one universal SwiftUI app for macOS 26 and iPadOS 26**, Swift 6. It started as a from-scratch rewrite of the AppKit app SlidePilot for macOS and has grown beyond it.
+SlidePilot, a PDF presenter for LaTeX Beamer, as **one universal SwiftUI app for macOS 26 and iPadOS 26**, Swift 6 (the iPhone runs the same app, ADR 0015).
 
-- The old app is no longer a yardstick for behavior or design. Two things remain: its notes files must stay importable (NOTES-08 to NOTES-10), and no code is copied from it.
+- Notes files of SlidePilot 1 stay importable (NOTES-06, NOTES-08, NOTES-09). Otherwise SlidePilot 1 is no reference for behavior or design (ADR 0022).
 - User docs: `site/` (Markdown in `site/src/content/docs/`, Starlight), published with GitHub Pages at docs.slidepilotapp.com (ADR 0021). Update the affected page in the same PR as a user-visible change.
 - GitHub: `SlidePilot/SlidePilot-Universal`. Milestones: Phase 0 – Foundation … Phase 5 – Polish & Release.
 
 ## Feature catalog
-- [`docs/feature-parity.md`](docs/feature-parity.md) is the catalog of the app's features (the file name is historical). Every feature has an ID (e.g. `NOTES-03`) that code comments, issues and PRs refer to, so IDs stay stable.
+- [`docs/features.md`](docs/features.md) is the catalog of the app's features. Every feature has an ID (e.g. `NOTES-03`) that code comments, issues and PRs refer to, so IDs stay stable.
 - A new feature gets an ID and a row in the same PR. A PR that changes a feature updates its row.
 - A change of existing behavior still needs the product owner's approval (and an ADR if it is architectural).
-- The old app is no longer a yardstick: build what is best for the app today. The catalog's columns about the old app and its list of known defects are history, not rules.
 - A row for a feature that is not built yet has the status `planned` and names the open issue that implements it ("Planned in #N"; CI checks it). Adding such a row, or closing an issue that leaves an item (partly) `planned`, means creating or naming that issue in the same PR. Set the status to `done` in the PR that finishes the feature.
 
 ## Architecture rules
@@ -97,12 +96,12 @@ xcodebuild -project SlidePilot.xcodeproj -scheme SlidePilot -destination 'platfo
 - Only the allow-listed `xcodebuild`, `xcrun simctl`, `git fetch/pull/push` and read/issue/PR `gh` commands (including `gh issue comment`) run outside the sandbox, because they need Xcode services, the keychain or the network.
 - These commands leave the sandbox **only when run on their own and when they start exactly like the rule** (e.g. `git pull origin main --ff-only`, not `git pull --ff-only origin main`). A pipe, `&&`, `;`, `$(…)`, an output redirect (`> file`) or backticks anywhere in the line (also inside quotes, e.g. in a PR body) put the whole line back into the sandbox, where it fails (no network, no simulator service). Run them as single commands; `2>&1` and `-quiet` are fine. Write PR bodies without backticks.
 - `swift test` / `swift build` do not work locally: SwiftPM's own sandbox cannot start inside the Claude Code sandbox, and with `--disable-sandbox` its build service still writes to the system temp folder, which stays blocked. Use `xcodebuild … -only-testing:` instead.
-- PR bodies and issue comments go inline with `--body '…'` (single quotes, no backticks). `--body-file`, `-F`, `--template` and `--recover` are denied for `gh`, because those commands run outside the sandbox and could read or send any file. `-R/--repo` (another repository, e.g. reading the old app's issues) stays on "ask": every call needs the product owner's click. Use it only to read; never comment on or change another repository. Screenshots for `--attach` go in the git-ignored `.pr-screenshots/` folder and are passed as relative paths (`./.pr-screenshots/ipad-dark.png`).
+- PR bodies and issue comments go inline with `--body '…'` (single quotes, no backticks). `--body-file`, `-F`, `--template` and `--recover` are denied for `gh`, because those commands run outside the sandbox and could read or send any file. `-R/--repo` (another repository) stays on "ask": every call needs the product owner's click. Use it only to read; never comment on or change another repository. Screenshots for `--attach` go in the git-ignored `.pr-screenshots/` folder and are passed as relative paths (`./.pr-screenshots/ipad-dark.png`).
 - Push with `git push -u origin <branch>` (first push) or `git push origin <branch>`. A bare `git push` matches no rule, so it stays in the sandbox and fails without network.
 - Never run `git pull` / `git fetch` without `origin`, and never add `--upload-pack`, `--receive-pack`, `--exec`, `--multiple` or `--repo` (denied).
 - Never work around the sandbox or a denied command (no `git -c`, no `gh api` without asking, no other tools to reach the network or personal files). If a needed command fails because of the sandbox, tell the user which command and why, and propose a settings change.
 - `sandbox.filesystem.allowWrite` lets sandboxed commands write into the iOS simulators' device data (`~/Library/Developer/CoreSimulator/Devices`), so `scripts/sim-copy-fixtures.sh` can put the fixtures into "On My iPad" or "On My iPhone" (see "iPad and iPhone simulator testing"). The rule names the whole folder because sandbox paths with `*` only match the path itself, not files below it.
-- `sandbox.filesystem.denyWrite` blocks sandboxed writes to `.git/config`, `.git/hooks` and the per-worktree `config.worktree` files, because the allow-listed `git fetch/pull/push` run outside the sandbox and would execute hooks or programs set in the config. Relative sandbox paths resolve against the session's own checkout, so each rule appears twice: once for the main checkout and once with `../../../` for a worktree under `.claude/worktrees/<name>` (same for `../SlidePilot-macOS`).
+- `sandbox.filesystem.denyWrite` blocks sandboxed writes to `.git/config`, `.git/hooks` and the per-worktree `config.worktree` files, because the allow-listed `git fetch/pull/push` run outside the sandbox and would execute hooks or programs set in the config. Relative sandbox paths resolve against the session's own checkout, so each rule appears twice: once for the main checkout and once with `../../../` for a worktree under `.claude/worktrees/<name>`.
 - `gh api graphql …` (issue dependencies, labels) and `gh api orgs/SlidePilot/projectsV2/4/views …` (project views) run outside the sandbox but stay on "ask": every call needs the product owner's click. Batch several mutations into one GraphQL call to keep the prompts few. Use them only for the project bookkeeping in the `implement-issue` skill ("Project status").
 - `gh pr close <N>` runs outside the sandbox so prototype PRs can be closed once their findings PR is open. Deleting the branch while closing is denied (long and short option), because findings docs reference prototype branches.
 - Changes to `.claude/settings.json` need the product owner's approval.
@@ -123,7 +122,7 @@ A change is done when:
 5. UI uses native components (ADR 0010); every custom UI element is justified in the PR.
 6. Works in light and dark mode, with Dynamic Type on iPad and iPhone, with VoiceOver (meaningful labels) and with keyboard navigation.
 7. New user-facing strings are in the String Catalog with en, de and fr.
-8. The feature catalog (`docs/feature-parity.md`: rows of new and changed features) and, if affected, `docs/architecture.md` are updated.
+8. The feature catalog (`docs/features.md`: rows of new and changed features) and, if affected, `docs/architecture.md` are updated.
 9. Claude tested the change itself wherever it can: on iPad and iPhone in the simulator, on the Mac through the test host (or snapshots if the host is not running).
 10. The PR description has the checklist, iPad, iPhone and Mac screenshots for UI changes (light and dark), and "How to verify" steps that a reviewer can follow without reading code, listing **only what Claude could not check itself** (see "PR workflow").
 
@@ -221,8 +220,8 @@ scripts/                snapshot export, screen capture guard, simulator fixture
 Tools/TestHost/         SlidePilot Test Host: the only process allowed to capture and drive the Mac test build (ADR 0018)
 Config/                 xcconfig files
 Packages/               SlidePilotCore, SlidePilotRendering, SlidePilotRemoteProtocol
-Fixtures/               sample Beamer PDFs + .tex sources, legacy notes file, test video (see its README)
-docs/                   feature-parity.md (feature catalog), architecture.md, decisions/; internal only
+Fixtures/               sample Beamer PDFs + .tex sources, SlidePilot 1 notes files, test video (see its README)
+docs/                   features.md (feature catalog), architecture.md, decisions/; internal only
 site/                   user documentation (Starlight, GitHub Pages, docs.slidepilotapp.com; ADR 0021)
 .github/                CI workflow, issue templates, PR template
 .claude/                settings.json (permissions, sandbox), agents/ (design-, concurrency-reviewer),
