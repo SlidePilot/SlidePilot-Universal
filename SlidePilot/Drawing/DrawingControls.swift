@@ -113,7 +113,16 @@ struct DrawingToolbar: ToolbarContent {
         // An item group: iOS drops a custom item from a full bar instead of moving it into
         // the overflow menu, so the tools stay separate items there.
         ToolbarItemGroup(placement: placement) {
-            tools
+            // In draw mode a section ends the tools with a separator where the compact bar
+            // moves them into its overflow menu, before the other presenter items. Outside
+            // it Draw stays with them.
+            if model.isActive {
+                Section {
+                    tools
+                }
+            } else {
+                tools
+            }
         }
         #endif
     }
