@@ -196,6 +196,53 @@ import Testing
         #expect(size == CGSize(width: 4, height: 4))
     }
 
+    @Test(arguments: [1.0, 2.5, 5.0])
+    func inkingToolIsMonolineAtHalfTheLineWidth(zoom: Double) {
+        let lineWidth = PageDrawing.lineWidth * zoom
+        let tool = PencilKitBridge.inkingTool(color: .black, lineWidth: lineWidth)
+        #expect(tool.ink.inkType == .monoline)
+        #expect(abs(tool.width - lineWidth / 2) < 0.0001)
+        #expect(PencilKitBridge.pointSize(forLineWidth: lineWidth) == lineWidth / 2 + 2)
+        #expect(PencilKitBridge.defaultPointSize == 3)
+    }
+
+    /// PencilKit draws the stroke in progress; it has to be as wide as `DrawingRenderer` draws
+    /// the finished stroke, at 100 % and zoomed (ADR 0016). Guards the measured PencilKit
+    /// relation (point size = tool width + 2, rendered width = 2 × tool width).
+    @Test(arguments: [1.0, 2.5, 5.0])
+    func pencilKitRendersTheLineWidth(zoom: Double) throws {
+        let lineWidth = PageDrawing.lineWidth * zoom
+        let size = PencilKitBridge.pointSize(forLineWidth: lineWidth)
+        let points = (0...80).map { i in
+            PKStrokePoint(
+                location: CGPoint(x: 10 + Double(i), y: 50), timeOffset: Double(i) / 120,
+                size: CGSize(width: size, height: size), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2
+            )
+        }
+        let stroke = PKStroke(ink: PKInk(.monoline, color: .black), path: PKStrokePath(controlPoints: points, creationDate: Date()))
+        let scale = 4.0
+        let image = PKDrawing(strokes: [stroke]).image(from: CGRect(x: 0, y: 0, width: 100, height: 100), scale: scale)
+        #if os(macOS)
+        let cgImage = try #require(image.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        #else
+        let cgImage = try #require(image.cgImage)
+        #endif
+        let width = cgImage.width, height = cgImage.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        try pixels.withUnsafeMutableBytes { buffer in
+            let context = try #require(CGContext(
+                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        // The coverage of one pixel column in the middle of the stroke is its width.
+        let column = width / 2
+        let coverage = (0..<height).reduce(0.0) { sum, row in sum + Double(pixels[(row * width + column) * 4 + 3]) / 255 }
+        #expect(abs(coverage / scale - lineWidth) < 0.25)
+    }
+
     @Test func invalidMappingGivesNothing() {
         let empty = CanvasMapping(canvasWidth: 0, canvasHeight: 0)
         #expect(PencilKitBridge.pkDrawing(from: drawing, mapping: empty, pointSize: 4).strokes.isEmpty)

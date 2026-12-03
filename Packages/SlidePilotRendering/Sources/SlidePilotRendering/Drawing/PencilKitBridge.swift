@@ -31,10 +31,26 @@ public enum PencilKitBridge {
         }
     }
 
+    /// The monoline tool that PencilKit draws as wide as `DrawingRenderer` draws a stroke of
+    /// `lineWidth`, so a stroke keeps its width when it ends (ADR 0016). PencilKit gives the
+    /// points of a monoline stroke the tool width plus 2 and renders twice the tool width.
+    public static func inkingTool(color: StrokeColor, lineWidth: Double) -> PKInkingTool {
+        PKInkingTool(.monoline, color: platformColor(color), width: inkingWidth(forLineWidth: lineWidth))
+    }
+
+    /// The monoline tool width that PencilKit renders `lineWidth` wide.
+    public static func inkingWidth(forLineWidth lineWidth: Double) -> Double {
+        lineWidth / 2
+    }
+
+    /// The point size PencilKit gives a monoline stroke drawn with the tool for `lineWidth`.
+    public static func pointSize(forLineWidth lineWidth: Double) -> Double {
+        inkingWidth(forLineWidth: lineWidth) + 2
+    }
+
     /// A `PKDrawing` of the strokes of `drawing` for a canvas with `mapping`. `pointSize` is
-    /// the size PencilKit gives the points of a monoline stroke of width
-    /// `PageDrawing.lineWidth` (4 pt when measured, not 2): rebuilt strokes with smaller
-    /// points look thinner than when they were drawn.
+    /// the size PencilKit gives the points of a stroke drawn with the tool for
+    /// `PageDrawing.lineWidth` (3 pt), so rebuilt strokes match the ones drawn on the canvas.
     public static func pkDrawing(from drawing: PageDrawing, mapping: CanvasMapping, pointSize: Double) -> PKDrawing {
         guard mapping.isValid else { return PKDrawing() }
         let date = Date()
@@ -54,8 +70,8 @@ public enum PencilKitBridge {
         return PKDrawing(strokes: strokes)
     }
 
-    /// The point size PencilKit uses for monoline width 2, before a stroke was measured.
-    public static let defaultPointSize = 4.0
+    /// The point size of a stroke drawn at `PageDrawing.lineWidth`, before one was measured.
+    public static let defaultPointSize = pointSize(forLineWidth: PageDrawing.lineWidth)
 
     #if os(macOS)
     public static func platformColor(_ c: StrokeColor) -> NSColor {

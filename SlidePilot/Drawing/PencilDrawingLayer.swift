@@ -45,6 +45,7 @@ private struct PencilCanvas: UIViewRepresentable {
     let page: Int
     let mapping: CanvasMapping
     let color: StrokeColor
+    /// The width the layer below draws strokes with; PencilKit's ink matches it.
     let lineWidth: Double
     /// Passed in so a change of the model updates the canvas.
     let drawing: PageDrawing
@@ -153,7 +154,7 @@ private struct PencilCanvas: UIViewRepresentable {
         func applyTool(to canvas: PKCanvasView) {
             guard !isUsingTool, let tool, tool != appliedTool else { return }
             appliedTool = tool
-            canvas.tool = PKInkingTool(.monoline, color: PencilKitBridge.platformColor(tool.color), width: tool.lineWidth)
+            canvas.tool = PencilKitBridge.inkingTool(color: tool.color, lineWidth: tool.lineWidth)
         }
 
         // MARK: PKCanvasViewDelegate
