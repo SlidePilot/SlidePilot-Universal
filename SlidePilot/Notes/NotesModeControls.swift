@@ -87,3 +87,36 @@ extension NotesSource {
         }
     }
 }
+
+#if os(iOS)
+/// The Notes menu in the presenter's toolbar on iPhone and iPad, next to Layout
+/// (product-owner decision 2026-12-03, #302): the Notes choice, Share Notes Between Build
+/// Steps and the notes' text size, which the menu bar has in View and Format. Hidden in draw
+/// mode like Layout (DRAW-05); `PresenterToolbar` places it.
+struct NotesToolbarMenu: View {
+    let session: PresentationSession
+
+    var body: some View {
+        Menu {
+            NotesSourcePicker(session: session)
+            FrameNotesMenuItems(session: session)
+            Section("Text Size") {
+                // All pages of the document, also while not editing (NOTES-05).
+                Button("Bigger", systemImage: "textformat.size.larger") { changeFontSize(by: 1) }
+                Button("Smaller", systemImage: "textformat.size.smaller") { changeFontSize(by: -1) }
+            }
+            // Only text notes have a text size.
+            .disabled(!session.notes.isAvailable || session.splitNotesRegion != nil)
+            // Several steps in a row without opening the menu again.
+            .menuActionDismissBehavior(.disabled)
+        } label: {
+            Label("Notes", systemImage: "note.text")
+        }
+        .help(Text("Notes"))
+    }
+
+    private func changeFontSize(by delta: CGFloat) {
+        session.notes.changeFontSize(by: delta, onPage: session.currentPage)
+    }
+}
+#endif

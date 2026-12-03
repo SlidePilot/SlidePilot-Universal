@@ -183,7 +183,8 @@ private struct SlideNavigationKeys: ViewModifier {
     /// navigator is open, so there only typed text counts, like for the break keys.
     private var isTypingText: Bool {
         #if os(macOS)
-        guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return false }
+        // The notes view stays first responder after editing, but is then read-only.
+        guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.isEditable else { return false }
         return !editor.string.isEmpty
         #else
         isEditingText == true

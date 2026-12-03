@@ -46,7 +46,7 @@ private struct LayoutMenuItems: View {
 /// the remote's Layout menu (LAY-01, LAY-04; product-owner decisions 2026-11-25, #189, and
 /// 2026-12-03, #302). The slot toggles stay in the View menu only, since next to this menu
 /// they made the toolbar confusing (product-owner decision 2026-11-19); the menu still
-/// reaches every layout. The notes commands have their own place (`NotesSlotMenu`).
+/// reaches every layout. On iPhone and iPad the notes commands have a menu of their own (`NotesToolbarMenu`).
 struct PresenterLayoutMenu: View {
     let session: PresentationSession
 

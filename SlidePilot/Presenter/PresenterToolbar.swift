@@ -7,13 +7,14 @@ import SwiftUI
 /// - Navigation: the sidebar button and Go Back.
 /// - Time: start or stop with a click, more in its menu (`TimeToolbarMenu`).
 /// - Live tools: Pointer, Curtain and Draw, with the drawing tools in draw mode.
-/// - Mac: the Layout menu (arrangement, slot contents, notes mode), then Start Presentation,
-///   always last.
-/// - iPhone, iPad: the external display hint (only while no display is connected), then Layout, Import and Export, and Settings
-///   in one group at the trailing end or, in compact sizes, as the last section of the
-///   overflow menu.
+/// - Mac: the Layout menu (arrangement, slot contents), then Start Presentation, always
+///   last.
+/// - iPhone, iPad: the external display hint (only while no display is connected), then
+///   Layout, Notes, Import and Export, and Settings in one group at the trailing end or, in
+///   compact sizes, as the last section of the overflow menu. Notes has the notes commands
+///   that the Mac has in its View and Format menus (#302).
 ///
-/// Layout is hidden in draw mode (DRAW-05).
+/// Layout and Notes are hidden in draw mode (DRAW-05).
 ///
 /// Fixed spacers separate the groups (the system draws the glass capsules). In compact sizes
 /// the less important items (Go Back, Layout, Pointer, the external display status) go to the
@@ -110,9 +111,9 @@ struct PresenterToolbar: ToolbarContent {
     }
 
     #if os(iOS)
-    /// Layout, Import and Export, then Settings (product-owner decision 2026-11-25, #189): one
-    /// group at the trailing edge, or the last section of the overflow menu. `.secondaryAction`
-    /// would put them in the middle of the iPad's bar.
+    /// Layout, Notes, Import and Export, then Settings (product-owner decisions 2026-11-25,
+    /// #189, and 2026-12-03, #302): one group at the trailing edge, or the last section of the
+    /// overflow menu. `.secondaryAction` would put them in the middle of the iPad's bar.
     @ToolbarContentBuilder private var documentItems: some ToolbarContent {
         if focus.isInBar(isLessImportant: true) {
             ToolbarSpacer(.fixed)
@@ -133,6 +134,7 @@ struct PresenterToolbar: ToolbarContent {
         // Layout changes are locked in draw mode (DRAW-05).
         if !session.drawing.isActive {
             PresenterLayoutMenu(session: session)
+            NotesToolbarMenu(session: session)
         }
         // Notes, drawings and .slidepilot import and export (NOTES-06, DRAW-10, NOTES-11).
         FileTransferMenu()

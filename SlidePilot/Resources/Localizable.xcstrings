@@ -4639,22 +4639,6 @@
         }
       }
     },
-    "SlidePilot found the notes file “%@” next to this PDF. To import it, allow SlidePilot to read the PDF’s folder. You only need to do this once per folder. Import Notes… stays available." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SlidePilot hat neben diesem PDF die Notizdatei „%@“ gefunden. Erlaube SlidePilot, den Ordner des PDFs zu lesen, um sie zu importieren. Das ist nur einmal pro Ordner nötig. „Notizen importieren …“ bleibt verfügbar."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SlidePilot a trouvé le fichier de notes « %@ » à côté de ce PDF. Pour l’importer, autorisez SlidePilot à lire le dossier du PDF. Cela n’est nécessaire qu’une fois par dossier. « Importer des notes… » reste disponible."
-          }
-        }
-      }
-    },
     "SlidePilot Help" : {
       "comment" : "Help menu item and settings link that open the online user guide",
       "localizations" : {
@@ -5797,38 +5781,6 @@
         }
       }
     },
-    "To use a notes file, choose File ▸ Import Notes." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Um eine Notizdatei zu verwenden, wähle Ablage ▸ Notizen importieren."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pour utiliser un fichier de notes, choisissez Fichier ▸ Importer des notes."
-          }
-        }
-      }
-    },
-    "To use a notes file, choose Import and Export ▸ Import Notes." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Um eine Notizdatei zu verwenden, wähle Importieren und Exportieren ▸ Notizen importieren."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pour utiliser un fichier de notes, choisissez Importer et exporter ▸ Importer des notes."
-          }
-        }
-      }
-    },
     "Top" : {
       "localizations" : {
         "de" : {
@@ -6895,6 +6847,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Affiché lorsque l’apparence du pointeur est « Personnalisé »."
+          }
+        }
+      }
+    },
+    "Text Size" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Textgröße"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taille du texte"
+          }
+        }
+      }
+    },
+    "SlidePilot found the notes file “%@” next to this PDF. To import it, allow SlidePilot to read the PDF’s folder. You only need to do this once per folder. You can also import the notes later." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot hat neben diesem PDF die Notizdatei „%@“ gefunden. Erlaube SlidePilot, den Ordner des PDFs zu lesen, um sie zu importieren. Das ist nur einmal pro Ordner nötig. Du kannst die Notizen auch später importieren."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot a trouvé le fichier de notes « %@ » à côté de ce PDF. Pour l’importer, autorisez SlidePilot à lire le dossier du PDF. Cela n’est nécessaire qu’une fois par dossier. Vous pouvez aussi importer les notes plus tard."
+          }
+        }
+      }
+    },
+    "To use a notes file, choose File ▸ Import ▸ Notes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um eine Notizdatei zu verwenden, wähle Ablage ▸ Importieren ▸ Notizen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour utiliser un fichier de notes, choisissez Fichier ▸ Importer ▸ Notes."
+          }
+        }
+      }
+    },
+    "To use a notes file, choose Import and Export, then Notes under Import." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um eine Notizdatei zu verwenden, wähle Importieren und Exportieren und dann unter Importieren Notizen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour utiliser un fichier de notes, choisissez Importer et exporter, puis Notes sous Importer."
           }
         }
       }
