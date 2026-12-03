@@ -30,7 +30,7 @@ With the setting off, the drawings of all slides disappear when you stop drawing
 
 ## Exporting drawings
 
-**Export Drawings…** (⌥⌘E) creates a copy of the PDF with your drawings on the slides, for example to share them after a lecture. A slide with strokes on its white canvas gets an extra page right after it, with the white sheet and those strokes. On the Mac it is in the **File** menu and opens a save dialog; on iPad and iPhone it is in the **Import and Export** menu and opens the share sheet (Save to Files, AirDrop, Mail).
+**Export ▸ PDF with Drawings…** (⌥⌘E) creates a copy of the PDF with your drawings on the slides, for example to share them after a lecture. A slide with strokes on its white canvas gets an extra page right after it, with the white sheet and those strokes. On the Mac it is in the **File** menu and opens a save dialog; on iPad and iPhone it is in the **Import and Export** menu and opens the share sheet (Save to Files, AirDrop, Mail).
 
 A device that [controls the presentation remotely](/features/remote/) shows the drawing too; it updates after each finished stroke, clear or undo.
 

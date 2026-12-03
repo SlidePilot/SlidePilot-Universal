@@ -27,7 +27,7 @@ extension PresentationSession {
     }
 }
 
-/// Draw, Clear Drawing and White Canvas in the menu bar, the same controls as the toolbar
+/// Draw, Clear Drawing and White Canvas in the Tools menu, the same controls as the toolbar
 /// (DRAW-01, DRAW-04, #297).
 struct DrawingMenuItems: View {
     @FocusedValue(\.slideNavigation) private var session

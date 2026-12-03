@@ -27,3 +27,8 @@ public final class ExternalDisplayStatus {
         scenes.remove(scene)
     }
 }
+
+/// An external display or AirPlay shows the presentation on iPad and iPhone (SET-04).
+extension ExternalDisplayStatus: AudienceShowing {
+    public var isShowing: Bool { isConnected }
+}

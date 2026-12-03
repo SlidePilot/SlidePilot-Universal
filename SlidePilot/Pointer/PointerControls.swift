@@ -1,8 +1,11 @@
 import SlidePilotCore
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
-/// Show Pointer (**C**) and Pointer Appearance (**⌘1…⌘7**) in the Presentation menu
-/// (PTR-01, PTR-02). The custom pointer's editor is in Settings ▸ Pointer (PTR-04).
+/// Show Pointer (**C**) and Pointer Appearance (**⌘1…⌘7**) in the Tools menu (PTR-01,
+/// PTR-02). The custom pointer's editor is in Settings ▸ Pointer (PTR-04).
 struct PointerMenuItems: View {
     @FocusedValue(\.slideNavigation) private var session
     // `nil` while the Set Timer sheet is open, so typing C there does not toggle the
@@ -14,23 +17,65 @@ struct PointerMenuItems: View {
         ShowPointerToggle(pointer: session?.pointer)
             .plainKeyShortcut("c")
         PointerAppearancePicker(pointer: session?.pointer, hasShortcuts: true)
+            .pickerStyle(.menu)
     }
 }
 
-/// The pointer's toolbar menu in the presenter: the same two controls as the menu bar.
+/// The pointer's toolbar item in the presenter, like the Curtain item (#302): a click or tap
+/// shows or hides the pointer, the menu chooses its appearance. On iPad the menu also has
+/// Show Pointer, because in the overflow menu it is a submenu and a tap only opens it. An
+/// iPhone has no hover pointing (no trackpad, mouse or Pencil), so there Show Pointer would do
+/// nothing: a tap opens the menu. The touch gesture is explained by `TouchPointerTip` (PTR-01).
 struct PointerToolbarMenu: View {
     let pointer: PointerState
 
     var body: some View {
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            Menu {
+                appearancePicker
+            } label: {
+                Label("Pointer", systemImage: "cursorarrow")
+            }
+            .help(Text("Choose the pointer’s appearance"))
+        } else {
+            showingMenu
+        }
+        #else
+        showingMenu
+        #endif
+    }
+
+    private var showingMenu: some View {
         Menu {
-            ShowPointerToggle(pointer: pointer)
-            PointerAppearancePicker(pointer: pointer, hasShortcuts: false)
+            #if os(iOS)
+            Section {
+                ShowPointerToggle(pointer: pointer)
+            }
+            #endif
+            appearancePicker
         } label: {
             Label("Pointer", systemImage: pointer.isShown ? "cursorarrow.rays" : "cursorarrow")
+        } primaryAction: {
+            pointer.isShown.toggle()
         }
-        .help(Text("Show the pointer on the presentation and choose its appearance"))
+        .help(helpText)
+        // VoiceOver on iOS does not read the help text: the hint says what a tap does.
+        .accessibilityHint(helpText)
         // The icon alone tells sighted users whether the pointer is shown.
         .accessibilityValue(pointer.isShown ? Text("On") : Text("Off"))
+    }
+
+    private var appearancePicker: some View {
+        PointerAppearancePicker(pointer: pointer, hasShortcuts: false)
+            .pickerStyle(.inline)
+            .labelsHidden()
+    }
+
+    private var helpText: Text {
+        pointer.isShown
+            ? Text("Hide the pointer on the presentation. The menu chooses its appearance.")
+            : Text("Show the pointer on the presentation. The menu chooses its appearance.")
     }
 }
 
@@ -63,7 +108,6 @@ private struct PointerAppearancePicker: View {
         } label: {
             Label("Pointer Appearance", systemImage: "paintbrush.pointed")
         }
-        .pickerStyle(.menu)
         .disabled(pointer == nil)
     }
 }
@@ -81,7 +125,8 @@ private struct DigitShortcut: ViewModifier {
 }
 
 extension PointerAppearance {
-    /// The menu titles.
+    /// The menu titles. The stored value of Custom stays `individual` (companion files,
+    /// remote messages), only the title changed (#302).
     var title: LocalizedStringKey {
         switch self {
         case .cursor: "Cursor"
@@ -90,7 +135,7 @@ extension PointerAppearance {
         case .circle: "Circle"
         case .targetBlack: "Target Black"
         case .targetRed: "Target Red"
-        case .individual: "Individual"
+        case .individual: "Pointer.Custom"
         }
     }
 

@@ -18,22 +18,21 @@ extension EnvironmentValues {
     @Entry var startPresentation: StartPresentationAction?
 }
 
-/// The Presentation menu.
+/// The Presentation menu: Start Presentation first, then the slides, the curtain and the
+/// zoom (product-owner decision 2026-12-03, #302). The pointer, drawing, time and break are
+/// in the Tools menu.
 struct PresentationCommands: Commands {
     var body: some Commands {
         CommandMenu("Presentation") {
+            #if os(macOS)
+            StartPresentationButton()
+            Divider()
+            #endif
             SlideNavigationMenuItems()
             Divider()
             CurtainMenuItems()
-            BreakMenuItems()
-            Divider()
-            PointerMenuItems()
             Divider()
             ZoomMenuItems()
-            #if os(macOS)
-            Divider()
-            StartPresentationButton()
-            #endif
         }
     }
 }

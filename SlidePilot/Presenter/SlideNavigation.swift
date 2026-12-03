@@ -1,3 +1,4 @@
+import SlidePilotCore
 import SwiftUI
 
 extension FocusedValues {
@@ -5,7 +6,8 @@ extension FocusedValues {
     @Entry var slideNavigation: PresentationSession?
 }
 
-/// Previous Slide, Next Slide and Go Back in the Presentation menu (NAV-02, NAV-03).
+/// Previous Slide, Next Slide, the frame commands and Go Back in the Presentation menu
+/// (NAV-02, NAV-03, NAV-10).
 /// The ⌃⌘←/→ items are visible, since SwiftUI cannot hide a menu item and keep its
 /// shortcut. Plain arrows stay out of the menu: as key equivalents
 /// they would win over text fields such as the notes editor.
@@ -26,11 +28,10 @@ struct SlideNavigationMenuItems: View {
         }
             .keyboardShortcut(.rightArrow, modifiers: [.control, .command])
             .disabled(!allowsSlideChange)
+        FrameMenuItems(session: session, assignsShortcuts: true)
         Button("Go Back") { session?.goBack() }
             .keyboardShortcut("g", modifiers: .control)
             .disabled(session?.canGoBack != true)
-        Divider()
-        FrameMenuItems(session: session, assignsShortcuts: true)
     }
 
     private var allowsSlideChange: Bool {
@@ -40,10 +41,10 @@ struct SlideNavigationMenuItems: View {
 }
 
 extension PresentationSession {
-    /// The presenter's own "next slide": keyboard, menu, swipe and VoiceOver's adjustable
-    /// action. Only this and `nextFrameCommand()` may start the timer on the first use
-    /// (NAV-09, TIME-05). Links, the navigator and the remote call `showNextPage()` or `show(page:)`
-    /// directly.
+    /// "Next slide" of the presenter (keyboard, menu, swipe, VoiceOver's adjustable action)
+    /// and of a remote controller (REM-05). Only this and `nextFrameCommand()` may start the
+    /// timer on the first use (NAV-09, TIME-05). Links and the navigator call `showNextPage()`
+    /// or `show(page:)` directly.
     func nextSlideCommand() {
         guard !endFinishedBreak() else { return }
         // A blocked slide change does not start the timer either (NAV-04).
@@ -58,6 +59,22 @@ extension PresentationSession {
         guard allowsPageSwitching else { return }
         showNextFrame()
         timer.nextSlideCommandWasUsed()
+    }
+
+    /// A slide key of the presenter, the presentation or the navigator sheet (NAV-01).
+    /// Space and Return end a break first, at any time (CUR-04).
+    func slideKeyWasPressed(_ key: SlideKey, shift: Bool) -> Bool {
+        guard let command = SlideKeyCommand(key: key, shift: shift) else { return false }
+        if key.endsBreak, endBreak() { return true }
+        switch command {
+        case .previous: showPreviousPage()
+        case .next: nextSlideCommand()
+        case .previousFrame: showPreviousFrame()
+        case .nextFrame: nextFrameCommand()
+        case .first: showFirstPage()
+        case .last: showLastPage()
+        }
+        return true
     }
 }
 
@@ -74,18 +91,48 @@ extension View {
     }
 }
 
-/// Next: → ↓ PageDown. Previous: ← ↑ PageUp. Presentation clickers send these keys.
-/// With ⇧ they change the frame instead (NAV-10).
-/// Space and Return are deliberately not handled (NAV-01).
+/// The keys of `SlideKey` (NAV-01): what presentation clickers and keyboards send. The
+/// commands are in `SlideKeyCommand`.
 enum SlideChangeKeys {
+    static let all: Set<KeyEquivalent> = [
+        .leftArrow, .rightArrow, .upArrow, .downArrow, .pageUp, .pageDown, .space, .return, .home, .end,
+    ]
+
+    /// The clicker keys alone, for the remote window (REM-07).
     static let previous: Set<KeyEquivalent> = [.leftArrow, .upArrow, .pageUp]
     static let next: Set<KeyEquivalent> = [.rightArrow, .downArrow, .pageDown]
+
+    static func slideKey(_ key: KeyEquivalent) -> SlideKey? {
+        switch key {
+        case .leftArrow: .left
+        case .rightArrow: .right
+        case .upArrow: .up
+        case .downArrow: .down
+        case .pageUp: .pageUp
+        case .pageDown: .pageDown
+        case .space: .space
+        case .return: .return
+        case .home: .home
+        case .end: .end
+        default: nil
+        }
+    }
+
+    /// ⌘, ⌃ and ⌥ combinations belong to menus and text; Shift changes the command.
+    static func command(for press: KeyPress) -> (key: SlideKey, shift: Bool)? {
+        guard let key = slideKey(press.key) else { return nil }
+        // The arrows took ⌥ before (word-wise in text, page-wise elsewhere); the new keys do not.
+        let blocked: EventModifiers = key.isTextKey ? [.command, .control, .option] : [.command, .control]
+        guard press.modifiers.isDisjoint(with: blocked) else { return nil }
+        return (key, press.modifiers.contains(.shift))
+    }
 }
 
 /// Takes the keyboard for the presenter and changes slides with `SlideChangeKeys`.
 private struct SlideNavigationKeys: ViewModifier {
     let session: PresentationSession
     @FocusState private var hasKeyboardFocus: Bool
+    @FocusedValue(\.isEditingText) private var isEditingText
 
     func body(content: Content) -> some View {
         content
@@ -102,10 +149,7 @@ private struct SlideNavigationKeys: ViewModifier {
             .background(WindowKeyboardAnchor { key in
                 guard !session.notes.isEditing else { return false }
                 switch key {
-                case .previous: session.showPreviousPage()
-                case .next: session.nextSlideCommand()
-                case .previousFrame: session.showPreviousFrame()
-                case .nextFrame: session.nextFrameCommand()
+                case let .slide(key, shift): return session.slideKeyWasPressed(key, shift: shift)
                 case .period: session.curtain.toggle(.black)
                 case .endBreak: return session.endBreak()
                 }
@@ -126,26 +170,25 @@ private struct SlideNavigationKeys: ViewModifier {
             }
             // SwiftUI offers key presses to this view before an AppKit/UIKit text view
             // inside it, so they are passed on while the notes are edited (NOTES-04).
-            .onKeyPress(keys: SlideChangeKeys.previous) { press in
-                guard !session.notes.isEditing else { return .ignored }
-                session.previousKeyWasPressed(press)
-                return .handled
-            }
-            .onKeyPress(keys: SlideChangeKeys.next) { press in
-                guard !session.notes.isEditing else { return .ignored }
-                session.nextKeyWasPressed(press)
-                return .handled
+            .onKeyPress(keys: SlideChangeKeys.all) { press in
+                guard !session.notes.isEditing, let (key, shift) = SlideChangeKeys.command(for: press),
+                      !(key.isTextKey && isTypingText)
+                else { return .ignored }
+                return session.slideKeyWasPressed(key, shift: shift) ? .handled : .ignored
             }
     }
-}
 
-private extension PresentationSession {
-    func previousKeyWasPressed(_ press: KeyPress) {
-        if press.modifiers.contains(.shift) { showPreviousFrame() } else { showPreviousPage() }
-    }
-
-    func nextKeyWasPressed(_ press: KeyPress) {
-        if press.modifiers.contains(.shift) { nextFrameCommand() } else { nextSlideCommand() }
+    /// Text is typed in a field of the window (the navigator's page field): Space, Return,
+    /// Home and End stay with it. On the Mac that field has the keyboard whenever the
+    /// navigator is open, so there only typed text counts, like for the break keys.
+    private var isTypingText: Bool {
+        #if os(macOS)
+        // The notes view stays first responder after editing, but is then read-only.
+        guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.isEditable else { return false }
+        return !editor.string.isEmpty
+        #else
+        isEditingText == true
+        #endif
     }
 }
 
@@ -163,35 +206,64 @@ private struct SlideChangeKeysModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onKeyPress(keys: SlideChangeKeys.previous) { press in
-                guard !selectsText(press) else { return .ignored }
-                session.previousKeyWasPressed(press)
-                return .handled
-            }
-            .onKeyPress(keys: SlideChangeKeys.next) { press in
-                guard !selectsText(press) else { return .ignored }
-                session.nextKeyWasPressed(press)
-                return .handled
+            .onKeyPress(keys: SlideChangeKeys.all) { press in
+                guard let (key, shift) = SlideChangeKeys.command(for: press),
+                      !usesText(key, shift: shift)
+                else { return .ignored }
+                return session.slideKeyWasPressed(key, shift: shift) ? .handled : .ignored
             }
     }
 
-    /// Shift and the arrows select text in the page field.
-    private func selectsText(_ press: KeyPress) -> Bool {
-        press.modifiers.contains(.shift) && isEditingText == true
+    /// Shift and the arrows select text in the page field; Space, Return, Home and End type
+    /// or move in it.
+    private func usesText(_ key: SlideKey, shift: Bool) -> Bool {
+        isEditingText == true && (shift || key.isTextKey)
     }
 }
 
-/// The toolbar's back button (NAV-03), in `PresenterToolbar`.
+/// The toolbar's back button (NAV-03), in `PresenterToolbar`. On iPhone and iPad it is a
+/// Navigation menu whose tap goes back and that also holds the frame commands (NAV-10), which
+/// have no menu bar there (#302).
 struct GoBackButton: View {
     let session: PresentationSession
+    /// In the bar the button's tap goes back, so it shows the back symbol; in the overflow
+    /// menu (iPhone, iPad) it is a submenu of its own and is named for the whole menu.
+    var isInBar = true
 
     var body: some View {
-        Button("Go Back", systemImage: "arrow.uturn.backward.circle") {
+        #if os(iOS)
+        Menu {
+            Button("Go Back", systemImage: Self.symbol) { session.goBack() }
+                .disabled(!session.canGoBack)
+            Divider()
+            FrameMenuItems(session: session)
+            GroupBuildStepsToggle(session: session)
+        } label: {
+            if isInBar {
+                Label("Navigation", systemImage: Self.symbol)
+            } else {
+                // A submenu of the overflow menu, where the frame commands under "Go Back"
+                // made no sense; the arrows stand for moving through the slides.
+                Label("Navigation", systemImage: "arrow.left.arrow.right")
+            }
+        } primaryAction: {
+            session.goBack()
+        }
+        .help(Text("Go back to the previously viewed slide"))
+        // The menu stays available when there is nothing to go back to.
+        .accessibilityHint(Text("Goes back to the previously viewed slide. The menu has the frame commands."))
+        // A menu cannot look disabled, so VoiceOver says when there is nothing to go back to.
+        .accessibilityValue(session.canGoBack ? Text(verbatim: "") : Text("Nothing to go back to"))
+        #else
+        Button("Go Back", systemImage: Self.symbol) {
             session.goBack()
         }
         .help(Text("Go back to the previously viewed slide"))
         .disabled(!session.canGoBack)
+        #endif
     }
+
+    private static let symbol = "arrow.uturn.backward.circle"
 }
 
 private struct PresenterNavigation: ViewModifier {

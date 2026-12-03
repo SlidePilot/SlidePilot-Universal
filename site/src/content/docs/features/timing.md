@@ -8,7 +8,7 @@ Above the slides, the presenter view shows the **time** of your talk on the left
 
 By default the time is a stopwatch that counts up from 00:00:00.
 
-- **It starts by itself** the first time you go to the next slide with the keyboard, a clicker, the menu or a swipe. The navigator, links and remote devices don't start it.
+- **It starts by itself** the first time you go to the next slide with the keyboard, a clicker, the menu, a swipe or a [remote](/features/remote/). The navigator and links don't start it.
 - **Start/Stop** with **S** or the **Time** button in the toolbar. Once you start or stop it yourself, it no longer starts by itself.
 - **Reset** with **R** or **Time ▸ Reset Time**.
 
@@ -23,10 +23,14 @@ To count down instead, choose **Set Timer…** (**T**, or in the **Time** menu) 
 
 ### Warnings before the end
 
-The timer changes color as the end comes closer: **orange** from the first warning, **purple** from the second, **red** in overtime. Choose when in **Time ▸ First Warning** and **Second Warning**: Off or 1 to 30 minutes before the end (default: 5 and 1 minute). With **Differentiate Without Color** turned on in the Accessibility settings, the timer also shows one or two exclamation marks.
+The timer changes color as the end comes closer: **orange** from the first warning, **purple** from the second, **red** in overtime. Choose when in **Settings ▸ Presenter ▸ Timer**: **First warning** and **Second warning**, each Off or 1 to 30 minutes before the end (default: 5 and 1 minute). With **Differentiate Without Color** turned on in the Accessibility settings, the timer also shows one or two exclamation marks.
+
+On iPhone you also **feel** each warning and the end of the time as a burst of strong vibrations, so you notice them without looking: 3 at the first warning, 5 at the second, 8 at the end. Each one comes once; stopping and starting the time doesn't repeat it. There is no sound. To turn the vibrations off, turn off **System Haptics** in the iPhone's Settings ▸ Sounds & Haptics, or set a warning to Off.
+
+When you control a presentation with the [remote](/features/remote/), the remote shows the warnings of the presenting device, so both change color and vibrate at the same moments.
 
 To show the audience a countdown during a break, see [Break](/features/curtain/#break).
 
 Every PDF window has its own stopwatch or timer.
 
-The size of the time display, or hiding it, is set in **Settings ▸ Layout ▸ Time display**. On iPad and iPhone, the time is hidden while you draw, so the slide gets more room.
+The size of the time display, or hiding it, is set in **Settings ▸ Presenter ▸ Time display**. On iPad and iPhone, the time is hidden while you draw, so the slide gets more room.
