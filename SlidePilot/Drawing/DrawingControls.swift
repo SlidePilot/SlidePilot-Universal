@@ -112,22 +112,31 @@ struct DrawingToolbar: ToolbarContent {
         #else
         // An item group: iOS drops a custom item from a full bar instead of moving it into
         // the overflow menu, so the tools stay separate items there.
+        // Draw is an item of its own: a compact bar moves a whole group into its overflow
+        // menu, and Draw must stay in the bar to end draw mode.
+        ToolbarItem(placement: placement) {
+            drawToggle
+        }
         ToolbarItemGroup(placement: placement) {
-            // In draw mode a section ends the tools with a separator where the compact bar
-            // moves them into its overflow menu, before the other presenter items. Outside
-            // it Draw stays with them.
-            if model.isActive {
+            // A compact bar moves the tools into its overflow menu; a section ends them there
+            // with a separator. A section moves as a whole, so the regular bar has none.
+            if isCompact {
                 Section {
-                    tools
+                    drawingTools
                 }
             } else {
-                tools
+                drawingTools
             }
         }
         #endif
     }
 
     @ViewBuilder private var tools: some View {
+        drawToggle
+        drawingTools
+    }
+
+    private var drawToggle: some View {
         Toggle("Draw", systemImage: "pencil.tip.crop.circle", isOn: isDrawing)
             .help(model.isActive ? Text("Stop drawing") : Text("Draw on the current slide"))
             #if os(iOS)
@@ -136,6 +145,10 @@ struct DrawingToolbar: ToolbarContent {
             // code.
             .modifier(ColorPalettePopover(model: model, isEnabled: isCompact && model.isActive))
             #endif
+    }
+
+    /// Color, Undo and Redo (iOS), Clear Drawing and White Canvas, only in draw mode.
+    @ViewBuilder private var drawingTools: some View {
         if model.isActive {
             #if os(iOS)
             if isCompact {
