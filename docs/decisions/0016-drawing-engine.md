@@ -38,3 +38,8 @@ The Phase 1 prototype (#11, [findings](../prototypes/drawing.md)) compared a cus
 - PencilKit's own undo stack is not used; the canvas is rebuilt from the model after undo and redo.
 - Strokes are stored compactly in the companion file (#25), not as JSON `Double`s.
 - Parity items DRAW-01 and DRAW-03 note the decision; their status stays `planned` until implemented in Phase 3.
+
+## Amendment (2026-12-03, #297)
+- The model has two canvases per page, the slide and the white canvas, each with its own strokes; switching between them deletes nothing, and clearing removes only the visible strokes (DRAW-04). The input layers and renderers keep drawing the visible strokes only.
+- The PDF export keeps everything that was drawn: the slide's strokes go onto its page, and a white canvas with strokes becomes an extra page right after it (a copy of the slide under a white square annotation with the canvas strokes), whichever canvas was visible (DRAW-10). Exporting only the visible canvas, or only the slide's strokes, was rejected because it loses strokes.
+- Slides can change in draw mode whether or not drawings are saved (NAV-04); without "Save drawings" every drawing is deleted when draw mode ends (DRAW-06).

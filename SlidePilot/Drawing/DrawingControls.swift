@@ -3,18 +3,19 @@ import SlidePilotRendering
 import SwiftUI
 
 extension PresentationSession {
-    /// Turns draw mode on (DRAW-01). The notes editor finishes and the navigator closes:
-    /// layout changes are locked and slides cannot change while drawing (DRAW-05, NAV-04).
+    /// Turns draw mode on (DRAW-01). The notes editor finishes and the navigator closes, since
+    /// layout and notes are locked (DRAW-05). Slides still change by keys, clicker, swipe,
+    /// links and the remote (NAV-04).
     func startDrawing() {
         guard !drawing.isActive else { return }
         notes.finishEditing()
         isNavigatorDisplayed = false
-        drawing.start(onPage: currentPage)
+        drawing.start()
     }
 
     /// Leaves draw mode (DRAW-01): Esc, Done or **D**.
     func stopDrawing() {
-        drawing.stop(onPage: currentPage)
+        drawing.stop()
     }
 
     func toggleDrawing() {
@@ -26,8 +27,8 @@ extension PresentationSession {
     }
 }
 
-/// Draw, Clear Drawings, Clear Canvas and White Canvas in the Tools menu, with their
-/// shortcuts (DRAW-01, DRAW-04).
+/// Draw, Clear Drawing and White Canvas in the Tools menu, the same controls as the toolbar
+/// (DRAW-01, DRAW-04, #297).
 struct DrawingMenuItems: View {
     @FocusedValue(\.slideNavigation) private var session
 
@@ -35,24 +36,15 @@ struct DrawingMenuItems: View {
         Toggle("Draw", isOn: isDrawing)
             .plainKeyShortcut("d")
             .disabled(session == nil)
-        Button("Clear Drawings") {
+        Button("Clear Drawing") {
             guard let session else { return }
             session.drawing.clear(page: session.currentPage)
         }
         .keyboardShortcut("c", modifiers: .control)
         .disabled(!isActive)
-        // Clear Canvas sets the transparent background and, like
-        // every background change, removes the strokes (DRAW-04).
-        Button("Clear Canvas") {
-            setBackground(.transparent)
-        }
-        .keyboardShortcut("k", modifiers: .control)
-        .disabled(!isActive)
-        Button("White Canvas") {
-            setBackground(.white)
-        }
-        .keyboardShortcut("k", modifiers: [.control, .shift])
-        .disabled(!isActive)
+        Toggle("White Canvas", isOn: isWhiteCanvas)
+            .keyboardShortcut("k", modifiers: [.control, .shift])
+            .disabled(!isActive)
     }
 
     private var isActive: Bool { session?.drawing.isActive == true }
@@ -66,9 +58,14 @@ struct DrawingMenuItems: View {
         }
     }
 
-    private func setBackground(_ background: CanvasBackground) {
-        guard let session else { return }
-        session.drawing.setBackground(background, onPage: session.currentPage)
+    private var isWhiteCanvas: Binding<Bool> {
+        Binding {
+            guard let session, isActive else { return false }
+            return session.drawing.drawings.drawing(onPage: session.currentPage).background == .white
+        } set: { isOn in
+            guard let session else { return }
+            session.drawing.setBackground(isOn ? .white : .transparent, onPage: session.currentPage)
+        }
     }
 }
 
@@ -115,13 +112,31 @@ struct DrawingToolbar: ToolbarContent {
         #else
         // An item group: iOS drops a custom item from a full bar instead of moving it into
         // the overflow menu, so the tools stay separate items there.
+        // Draw is an item of its own: a compact bar moves a whole group into its overflow
+        // menu, and Draw must stay in the bar to end draw mode.
+        ToolbarItem(placement: placement) {
+            drawToggle
+        }
         ToolbarItemGroup(placement: placement) {
-            tools
+            // A compact bar moves the tools into its overflow menu; a section ends them there
+            // with a separator. A section moves as a whole, so the regular bar has none.
+            if isCompact {
+                Section {
+                    drawingTools
+                }
+            } else {
+                drawingTools
+            }
         }
         #endif
     }
 
     @ViewBuilder private var tools: some View {
+        drawToggle
+        drawingTools
+    }
+
+    private var drawToggle: some View {
         Toggle("Draw", systemImage: "pencil.tip.crop.circle", isOn: isDrawing)
             .help(model.isActive ? Text("Stop drawing") : Text("Draw on the current slide"))
             #if os(iOS)
@@ -130,6 +145,10 @@ struct DrawingToolbar: ToolbarContent {
             // code.
             .modifier(ColorPalettePopover(model: model, isEnabled: isCompact && model.isActive))
             #endif
+    }
+
+    /// Color, Undo and Redo (iOS), Clear Drawing and White Canvas, only in draw mode.
+    @ViewBuilder private var drawingTools: some View {
         if model.isActive {
             #if os(iOS)
             if isCompact {
@@ -154,10 +173,10 @@ struct DrawingToolbar: ToolbarContent {
             .disabled(!model.canRedo(onPage: session.currentPage))
             .help(Text("Redo"))
             #endif
-            Button("Clear Drawings", systemImage: "eraser") {
+            Button("Clear Drawing", systemImage: "eraser") {
                 model.clear(page: session.currentPage)
             }
-            .help(Text("Remove all strokes from the slide"))
+            .help(Text("Remove the visible strokes"))
             // One toggle instead of a segmented picker: on iPad a segmented control
             // looks like a second toolbar inside the toolbar.
             Toggle("White Canvas", systemImage: "square.dashed", isOn: isWhiteCanvas)

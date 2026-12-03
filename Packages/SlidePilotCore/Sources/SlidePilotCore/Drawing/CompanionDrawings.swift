@@ -9,8 +9,15 @@ import Foundation
 /// ```json
 /// {"format": "relative-strokes",
 ///  "pages": [{"page": 0, "background": "white",
-///             "strokes": [{"color": [r, g, b, a], "points": [x0, y0, x1, y1, …]}]}]}
+///             "strokes": [{"color": [r, g, b, a], "points": [x0, y0, x1, y1, …]}],
+///             "hiddenStrokes": […]}]}
 /// ```
+///
+/// `background` is the visible canvas and `strokes` its strokes, as in version 2.0.
+/// `hiddenStrokes` (2.1, #297) are the strokes of the other canvas; the field is written
+/// only when there are some. Version 2.0 ignores it and shows the visible canvas as before;
+/// if it saves the file, only the hidden strokes are lost, which 2.0 would have deleted
+/// anyway (ADR 0012, amendment 2026-12-03).
 ///
 /// Points are relative to the displayed page (DRAW-02) and rounded to 1/100 000 of the
 /// page, which keeps the file small and is far below a pixel. Pages are in ascending order;
@@ -25,8 +32,8 @@ public struct CompanionDrawings: Sendable, Equatable {
             self.rawValue = rawValue
         }
 
-        /// Strokes as interleaved relative points with an sRGB color, one canvas background
-        /// per page.
+        /// Strokes as interleaved relative points with an sRGB color, one visible canvas per
+        /// page and optionally the strokes of the hidden one.
         public static let relativeStrokes = Format(rawValue: "relative-strokes")
     }
 
@@ -61,6 +68,8 @@ extension CompanionDrawings: Codable {
         var page: Int
         var background: CanvasBackground
         var strokes: [StoredStroke]
+        /// Missing in files of version 2.0 and when the hidden canvas has no strokes.
+        var hiddenStrokes: [StoredStroke]?
     }
 
     private struct StoredStroke: Codable {
@@ -83,16 +92,11 @@ extension CompanionDrawings: Codable {
             guard stored.page >= 0, pages[stored.page] == nil else {
                 throw DecodingError.invalidPage(stored.page)
             }
-            let strokes = try stored.strokes.map { stroke in
-                guard stroke.points.count.isMultiple(of: 2) else { throw DecodingError.oddPointCount }
-                guard stroke.color.count == 4 else { throw DecodingError.invalidColor }
-                let color = StrokeColor(red: stroke.color[0], green: stroke.color[1], blue: stroke.color[2], alpha: stroke.color[3])
-                let points = stride(from: 0, to: stroke.points.count, by: 2).map {
-                    RelativePoint(x: stroke.points[$0], y: stroke.points[$0 + 1])
-                }
-                return DrawingStroke(color: color, points: points)
-            }
-            pages[stored.page] = PageDrawing(strokes: strokes, background: stored.background)
+            pages[stored.page] = PageDrawing(
+                strokes: try stored.strokes.map(Self.stroke),
+                background: stored.background,
+                hiddenStrokes: try (stored.hiddenStrokes ?? []).map(Self.stroke)
+            )
         }
         self.init(pages: pages)
     }
@@ -105,16 +109,29 @@ extension CompanionDrawings: Codable {
             return StoredPage(
                 page: index,
                 background: drawing.background,
-                strokes: drawing.strokes.map { stroke in
-                    let color = stroke.color
-                    return StoredStroke(
-                        color: [color.red, color.green, color.blue, color.alpha].map { Self.rounded($0, Self.colorScale) },
-                        points: stroke.points.flatMap { [Self.rounded($0.x, Self.pointScale), Self.rounded($0.y, Self.pointScale)] }
-                    )
-                }
+                strokes: drawing.strokes.map(Self.stored),
+                hiddenStrokes: drawing.hiddenStrokes.isEmpty ? nil : drawing.hiddenStrokes.map(Self.stored)
             )
         }
         try container.encode(stored, forKey: .pages)
+    }
+
+    private static func stroke(_ stored: StoredStroke) throws -> DrawingStroke {
+        guard stored.points.count.isMultiple(of: 2) else { throw DecodingError.oddPointCount }
+        guard stored.color.count == 4 else { throw DecodingError.invalidColor }
+        let color = StrokeColor(red: stored.color[0], green: stored.color[1], blue: stored.color[2], alpha: stored.color[3])
+        let points = stride(from: 0, to: stored.points.count, by: 2).map {
+            RelativePoint(x: stored.points[$0], y: stored.points[$0 + 1])
+        }
+        return DrawingStroke(color: color, points: points)
+    }
+
+    private static func stored(_ stroke: DrawingStroke) -> StoredStroke {
+        let color = stroke.color
+        return StoredStroke(
+            color: [color.red, color.green, color.blue, color.alpha].map { rounded($0, colorScale) },
+            points: stroke.points.flatMap { [rounded($0.x, pointScale), rounded($0.y, pointScale)] }
+        )
     }
 
     private static func rounded(_ value: Double, _ scale: Double) -> Double {

@@ -69,8 +69,9 @@ public final class AppSettings {
         didSet { store.set(crossfadesSlides, forKey: Key.crossfadesSlides) }
     }
 
-    /// Keep drawings across slide changes and store them with the document (DRAW-06,
-    /// DRAW-07). Default off. Turning it off deletes all drawings; the app does that.
+    /// Keep drawings after draw mode ends and store them with the document (DRAW-06,
+    /// DRAW-07). Default on since 2.1 (#297); a choice that is already stored stays.
+    /// Turning it off deletes all drawings; the app does that.
     public var savesDrawings: Bool {
         didSet { store.set(savesDrawings, forKey: Key.savesDrawings) }
     }
@@ -133,7 +134,7 @@ public final class AppSettings {
         crossfadesSlides = store.object(forKey: Key.crossfadesSlides) as? Bool ?? false
         appearance = (store.object(forKey: Key.appearance) as? String)
             .flatMap(AppAppearance.init(rawValue:)) ?? .default
-        savesDrawings = store.object(forKey: Key.savesDrawings) as? Bool ?? false
+        savesDrawings = store.object(forKey: Key.savesDrawings) as? Bool ?? true
         allowsRemoteControl = store.object(forKey: Key.allowsRemoteControl) as? Bool ?? true
         layoutPadding = (store.object(forKey: Key.layoutPadding) as? Int)
             .flatMap(LayoutPadding.init(rawValue:)) ?? .default

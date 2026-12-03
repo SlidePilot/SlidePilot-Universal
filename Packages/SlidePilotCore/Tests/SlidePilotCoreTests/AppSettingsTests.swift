@@ -10,7 +10,11 @@ struct AppSettingsTests {
         let settings = AppSettings(store: InMemorySettingsStore())
         #expect(!settings.keepsDisplayAwake)
         #expect(!settings.crossfadesSlides)
-        #expect(!settings.savesDrawings)
+    }
+
+    // DRAW-06 (#297): a new installation keeps drawings without changing a setting.
+    @Test func savesDrawingsByDefault() {
+        #expect(AppSettings(store: InMemorySettingsStore()).savesDrawings)
     }
 
     // SlidePilot 1's keys keep their meaning, so its settings carry over.
@@ -177,6 +181,12 @@ struct AppSettingsTests {
         #expect(settings.savesDrawings)
         settings.savesDrawings = false
         #expect(store.values["saveDrawings"] as? Bool == false)
+    }
+
+    // DRAW-06 (#297): a choice stored before the default changed stays.
+    @Test func storedSaveDrawingsOffStaysOff() {
+        let settings = AppSettings(store: InMemorySettingsStore(values: ["saveDrawings": false]))
+        #expect(!settings.savesDrawings)
     }
 }
 

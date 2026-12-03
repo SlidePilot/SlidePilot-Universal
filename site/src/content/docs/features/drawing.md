@@ -9,27 +9,28 @@ Draw on the current slide while the audience watches. Start with **D** or the **
 While you draw, the presenter view shows only the current slide, and the toolbar shows the drawing tools:
 
 - **Color**: black, white, blue, green, magenta or orange.
-- **Clear**: removes all strokes from the slide (⌃C).
-- **White Canvas**: draws on a white sheet instead of the slide (⌃⇧K); ⌃K goes back to the slide. Switching clears the strokes.
+- **Clear Drawing**: removes the strokes you see (⌃C).
+- **White Canvas**: draws on a white sheet instead of the slide; turn it off to go back to the slide (⌃⇧K). The slide and the white sheet each keep their own strokes, so switching deletes nothing, and Clear Drawing only clears the one you see.
 - **Undo and Redo**: ⌘Z and ⇧⌘Z, the undo gestures, or the buttons on iPad and iPhone.
 
 Draw with the mouse or trackpad on the Mac, and with a finger or Apple Pencil on iPad and iPhone.
+
+You can change slides while drawing: with the arrow keys or a clicker, a swipe below the slide on iPad and iPhone, the remote or a link on the slide. The navigator closes while you draw. Each slide keeps its own drawing.
 
 **Apple Pencil**: double-tap (or squeeze an Apple Pencil Pro) does what you chose in the system's Apple Pencil settings: switch to the previous color, or show the colors.
 
 ## Keeping drawings
 
-By default, drawings disappear when you stop drawing, and you cannot change slides while drawing. Turn on **Settings ▸ General ▸ Save drawings** to:
+**Settings ▸ General ▸ Save drawings** is on unless you turned it off. Then SlidePilot:
 
-- keep each slide's drawing when you change slides or stop drawing,
-- change slides while drawing,
-- store the drawings with the PDF, so they are still there after reopening it.
+- keeps each slide's drawing when you stop drawing,
+- stores the drawings with the PDF, so they are still there after reopening it.
 
-Turning the setting off again deletes the saved drawings of all PDFs, after asking.
+With the setting off, the drawings of all slides disappear when you stop drawing. Turning the setting off deletes the saved drawings of all PDFs, after asking.
 
 ## Exporting drawings
 
-**Export ▸ PDF with Drawings…** (⌥⌘E) creates a copy of the PDF with your drawings on the slides, for example to share them after a lecture. On the Mac it is in the **File** menu and opens a save dialog; on iPad and iPhone it is in the **Import and Export** menu and opens the share sheet (Save to Files, AirDrop, Mail).
+**Export ▸ PDF with Drawings…** (⌥⌘E) creates a copy of the PDF with your drawings on the slides, for example to share them after a lecture. A slide with strokes on its white canvas gets an extra page right after it, with the white sheet and those strokes. On the Mac it is in the **File** menu and opens a save dialog; on iPad and iPhone it is in the **Import and Export** menu and opens the share sheet (Save to Files, AirDrop, Mail).
 
 A device that [controls the presentation remotely](/features/remote/) shows the drawing too; it updates after each finished stroke, clear or undo.
 

@@ -12,9 +12,9 @@ title: Troubleshooting
 
 SlidePilot needs access to the folder that contains the PDF and its files. Choose **Allow Access…** when SlidePilot asks, and select the folder of the PDF. Check that the path in the LaTeX source is relative to the PDF. See [Beamer and LaTeX](/features/beamer/).
 
-## I can't change slides while drawing
+## My drawings are gone after I stop drawing
 
-Turn on **Settings ▸ General ▸ Save drawings**, or stop drawing first. See [Drawing](/features/drawing/#keeping-drawings).
+Turn on **Settings ▸ General ▸ Save drawings**. See [Drawing](/features/drawing/#keeping-drawings).
 
 ## The other device does not appear in the remote list
 

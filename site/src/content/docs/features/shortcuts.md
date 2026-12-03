@@ -58,9 +58,8 @@ The single-letter shortcuts and Space, ↩, Home and End work while you are not 
 | Shortcut | Action |
 |---|---|
 | D | Draw on the current slide (Esc ends) |
-| ⌃C | Clear the drawing |
-| ⌃⇧K | White canvas |
-| ⌃K | Back to the slide (transparent canvas) |
+| ⌃C | Clear the strokes you see |
+| ⌃⇧K | White canvas on or off |
 | ⌘Z / ⇧⌘Z | Undo / redo |
 | ⌥⌘E | Export ▸ PDF with Drawings… |
 

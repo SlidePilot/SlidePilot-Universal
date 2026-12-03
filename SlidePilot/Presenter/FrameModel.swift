@@ -118,7 +118,7 @@ struct FrameMenuItems: View {
             Button { session?.nextFrameCommand() } label: { label("Next Frame", "forward.end") }
                 .frameShortcut(assignsShortcuts ? .rightArrow : nil)
         }
-        // Off while draw mode blocks slide changes (NAV-04).
+        // Off while slide changes are blocked.
         .disabled(session?.allowsPageSwitching != true)
         #if os(iOS)
         // Several frames in a row without opening the toolbar menu again.

@@ -24,11 +24,15 @@ public enum DrawingsPDFExportError: Error, Sendable, Equatable {
 ///
 /// Every stroke becomes one ink annotation, so the drawings stay editable
 /// in other PDF apps, and the crop box of every page is reset to its media box (the app shows
-/// the media box). A white canvas is exported as a white square
-/// annotation below the strokes, and strokes keep the line width they have on screen.
+/// the media box). Strokes keep the line width they have on screen (DEF-05).
+///
+/// Every slide has two canvases (DRAW-04, #297). The strokes on the slide go onto its page.
+/// A white canvas with strokes becomes an extra page right after it: a copy of the slide
+/// covered by a white square annotation, with the canvas strokes on top. So nothing drawn
+/// is lost, whichever canvas was visible at the export.
 public enum DrawingsPDFExporter {
-    /// The copy of `pdf` with `drawings` (by page index) on its pages. Pages without a
-    /// drawing and drawings of pages the PDF does not have are left out.
+    /// The copy of `pdf` with `drawings` (by page index) on its pages, plus a page for each
+    /// white canvas with strokes. Drawings of pages the PDF does not have are left out.
     ///
     /// `section` is the part of each page the canvas covered (split notes, DRAW-02); a white
     /// canvas covers only that part.
@@ -38,20 +42,31 @@ public enum DrawingsPDFExporter {
         section: RelativeRect = .fullPage
     ) throws(DrawingsPDFExportError) -> Data {
         guard let document = PDFDocument(data: pdf), !document.isLocked else { throw .unreadablePDF }
+        // Canvas pages come from a second copy: `PDFPage.copy()` shares its annotations with
+        // the original page.
+        var canvasSource: PDFDocument?
+        // Where slide `index` is in the copy: after the canvas pages inserted before it.
+        var target = -1
         for index in 0..<document.pageCount {
-            guard let page = document.page(at: index) else { continue }
+            target += 1
+            guard let page = document.page(at: target) else { continue }
             let mediaBox = page.bounds(for: .mediaBox)
             page.setBounds(mediaBox, for: .cropBox)
             guard let drawing = drawings[index], !drawing.isEmpty else { continue }
             let mapping = ExportMapping(mediaBox: mediaBox, rotation: page.rotation)
-            if drawing.background == .white {
-                page.addAnnotation(whiteCanvas(covering: mapping.pageRect(section)))
-            }
-            for stroke in drawing.strokes {
-                if let annotation = ink(stroke, mapping: mapping) {
-                    page.addAnnotation(annotation)
+            let canvasStrokes = drawing.strokes(on: .white)
+            if !canvasStrokes.isEmpty {
+                if canvasSource == nil {
+                    canvasSource = PDFDocument(data: pdf)
                 }
+                guard let canvasPage = canvasSource?.page(at: index) else { throw .writeFailed }
+                canvasPage.setBounds(mediaBox, for: .cropBox)
+                canvasPage.addAnnotation(whiteCanvas(covering: mapping.pageRect(section)))
+                add(canvasStrokes, to: canvasPage, mapping: mapping)
+                target += 1
+                document.insert(canvasPage, at: target)
             }
+            add(drawing.strokes(on: .transparent), to: page, mapping: mapping)
         }
         guard let data = document.dataRepresentation() else { throw .writeFailed }
         return data
@@ -72,6 +87,14 @@ public enum DrawingsPDFExporter {
     public static func exportName(forPDFBaseName baseName: String?, localizedDrawings: String) -> String {
         guard let baseName, !baseName.isEmpty else { return localizedDrawings + ".pdf" }
         return baseName + "-" + localizedDrawings + ".pdf"
+    }
+
+    private static func add(_ strokes: [DrawingStroke], to page: PDFPage, mapping: ExportMapping) {
+        for stroke in strokes {
+            if let annotation = ink(stroke, mapping: mapping) {
+                page.addAnnotation(annotation)
+            }
+        }
     }
 
     private static func whiteCanvas(covering rect: CGRect) -> PDFAnnotation {
