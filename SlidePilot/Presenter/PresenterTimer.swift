@@ -132,9 +132,9 @@ struct TimeToolbarMenu: View {
                 }
             }
         }
-        // The Mac builds the toolbar menu once and keeps the items' state; a new identity
-        // rebuilds it when the timer is set or turned off or a break starts or ends.
-        .id([hasTimer ? 1 : 0, hasBreak ? 1 : 0, breakSeconds])
+        // Rebuilt when the timer is set or turned off, a break starts or ends, or the break
+        // length changes.
+        .toolbarMenuIdentity([hasTimer ? 1 : 0, hasBreak ? 1 : 0, breakSeconds])
     }
 
     @ViewBuilder private func items(isRunning: Bool, hasTimer: Bool, hasBreak: Bool) -> some View {

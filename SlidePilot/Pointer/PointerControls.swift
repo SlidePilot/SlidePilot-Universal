@@ -64,6 +64,7 @@ struct PointerToolbarMenu: View {
         .accessibilityHint(helpText)
         // The icon alone tells sighted users whether the pointer is shown.
         .accessibilityValue(pointer.isShown ? Text("On") : Text("Off"))
+        .toolbarMenuIdentity(pointer.appearance)
     }
 
     private var appearancePicker: some View {
