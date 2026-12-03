@@ -10,7 +10,7 @@ Turn the pointer on with **C**, **Tools ▸ Show Pointer**, or by clicking **Poi
 
 ## On iPad and iPhone
 
-**Double-tap and hold** on the current slide: the pointer appears where your finger is. Drag to move it, and lift your finger to hide it. This works whether the pointer is turned on or not, and also with Apple Pencil.
+**Double-tap and hold** on the current slide: the pointer appears where your finger is as soon as you hold it for a moment or start dragging. Drag to move it, and lift your finger to hide it. A plain double tap never shows the pointer; it turns the [curtain](/features/curtain/) on or off. This works whether the pointer is turned on or not, and also with Apple Pencil.
 
 On iPad, when the pointer is turned on (**C**, tap **Pointer** in the toolbar, or **Show Pointer** in its menu), it also follows a trackpad, a mouse or a hovering Apple Pencil. An iPhone points only with your finger, so there the **Pointer** button just opens the appearance menu.
 

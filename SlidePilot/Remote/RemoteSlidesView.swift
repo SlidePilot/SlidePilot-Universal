@@ -206,8 +206,7 @@ private struct RemoteCurrentSlide: View {
     let control: RemoteControl
     let toggleCurtain: () -> Void
     @State private var imageSize = CGSize.zero
-    /// Where the controller's pointer is, while it moves.
-    @State private var pointer: CGPoint?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         let slide = RemoteSlideImage(
@@ -216,7 +215,7 @@ private struct RemoteCurrentSlide: View {
         )
             .overlay { curtainOverlay }
             .overlay(alignment: .topLeading) {
-                if let pointer {
+                if let pointer = control.touchPointer.map(clamped) {
                     // Shows where the pointer is on the host.
                     Circle()
                         .fill(.red)
@@ -252,6 +251,11 @@ private struct RemoteCurrentSlide: View {
         // Around the zoom input and simultaneous with it: a gesture inside would win over
         // the input's drag, which moves a zoomed slide.
         .simultaneousGesture(drag)
+        // The system cancels a drag without `onEnded` (Control Center, background): a held
+        // second touch must not start the pointer, and a moving pointer must finish.
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { control.touchInterrupted() }
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -284,13 +288,11 @@ private struct RemoteCurrentSlide: View {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
                 control.touchMoved(start: value.startLocation, location: value.location, time: value.time, slideSize: imageSize)
-                pointer = control.isMovingPointer ? clamped(value.location) : nil
             }
             .onEnded { value in
                 if control.touchEnded(start: value.startLocation, location: value.location, time: value.time) {
                     toggleCurtain()
                 }
-                pointer = nil
             }
     }
 

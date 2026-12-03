@@ -76,6 +76,10 @@ final class RemoteControl {
     @ObservationIgnored private var outgoing: AsyncStream<ControllerMessage>.Continuation?
     @ObservationIgnored private var outgoingOwner: UUID?
     @ObservationIgnored private var gestures = RemoteGestureInterpreter()
+    /// Starts the pointer of a second touch that stays still, which sends no drag events.
+    @ObservationIgnored private var holdCheck: Task<Void, Never>?
+    /// Where this device shows the pointer it moves on the host, in the slide's points.
+    private(set) var touchPointer: CGPoint?
     /// Tells the newest decoded images from older ones that finish later.
     @ObservationIgnored private var imageSequence = 0
 
@@ -98,6 +102,7 @@ final class RemoteControl {
 
     isolated deinit {
         decodeTask?.cancel()
+        holdCheck?.cancel()
         zoomRecheck?.cancel()
         outgoing?.finish()
     }
@@ -153,6 +158,9 @@ final class RemoteControl {
         slides = nil
         notes = nil
         gestures = RemoteGestureInterpreter()
+        holdCheck?.cancel()
+        holdCheck = nil
+        touchPointer = nil
         zoomRecheck?.cancel()
         zoomRecheck = nil
         zoomRecheckDeadline = nil
@@ -394,11 +402,34 @@ final class RemoteControl {
         let position = PointerPosition(x: slidePoint.x, y: slidePoint.y)
         let commands = gestures.moved(start: .init(start), location: .init(location), time: time.timeIntervalSinceReferenceDate, slidePosition: position)
         commands.forEach(perform)
+        touchPointer = gestures.isMovingPointer ? location : nil
+        scheduleHoldCheck(at: location)
+    }
+
+    /// A double tap whose second touch stays still points once it is held (PTR-01, REM-07).
+    private func scheduleHoldCheck(at location: CGPoint) {
+        guard let deadline = gestures.pointingDeadline else {
+            holdCheck?.cancel()
+            holdCheck = nil
+            return
+        }
+        holdCheck?.cancel()
+        holdCheck = Task { [weak self] in
+            let wait = deadline - Date.now.timeIntervalSinceReferenceDate + 0.01
+            try? await Task.sleep(for: .seconds(max(wait, 0)))
+            guard !Task.isCancelled, let self else { return }
+            let commands = self.gestures.held(time: Date.now.timeIntervalSinceReferenceDate)
+            commands.forEach(self.perform)
+            if self.gestures.isMovingPointer { self.touchPointer = location }
+        }
     }
 
     /// Returns whether the touch ended a plain double tap, which toggles the curtain (CUR-06).
     @discardableResult
     func touchEnded(start: CGPoint, location: CGPoint, time: Date) -> Bool {
+        holdCheck?.cancel()
+        holdCheck = nil
+        touchPointer = nil
         let commands = gestures.ended(start: .init(start), location: .init(location), time: time.timeIntervalSinceReferenceDate)
         // On a zoomed slide a drag moves the slide instead of changing it, like in the
         // presenter (PRE-03).
@@ -409,7 +440,16 @@ final class RemoteControl {
 
     /// A pinch started; the touch is no swipe or pointer move.
     func cancelTouch() {
+        holdCheck?.cancel()
+        holdCheck = nil
+        touchPointer = nil
         gestures.cancel().forEach(perform)
+    }
+
+    /// The system took the touch away without ending it; ends it like a pinch.
+    func touchInterrupted() {
+        guard gestures.isTouching else { return }
+        cancelTouch()
     }
 
     var isMovingPointer: Bool { gestures.isMovingPointer }

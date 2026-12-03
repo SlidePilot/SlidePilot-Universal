@@ -164,24 +164,65 @@ struct DoubleTapHoldGestureTests {
         #expect(!result4)
     }
 
-    @Test func aSingleTouchDoesNotHold() {
+    @Test func aSingleTouchDoesNotPoint() {
         var gesture = DoubleTapHoldGesture()
         let result1 = gesture.began(at: point, time: 0)
         #expect(!result1)
-        #expect(!gesture.isHolding)
+        #expect(!gesture.isSecondTouch)
         #expect(gesture.isTracking)
-        gesture.ended(at: point, time: 0.1)
+        // Neither moving nor holding makes a first touch point.
+        gesture.moved(to: CGPoint(x: 300, y: 100), time: 0.1)
+        gesture.held(until: 1)
+        #expect(!gesture.isPointing)
+        #expect(gesture.pointingDeadline == nil)
+        gesture.ended(at: point, time: 1.1)
         #expect(!gesture.isTracking)
     }
 
-    @Test func secondTouchAfterATapHolds() {
+    // The second touch points only once it is no tap (changed 2026-12-03): a plain double
+    // tap never shows the pointer.
+    @Test func secondTouchPointsOnceItMoves() {
         var gesture = DoubleTapHoldGesture()
         tap(&gesture, at: point, time: 0)
         let result2 = gesture.began(at: CGPoint(x: 110, y: 95), time: 0.4)
         #expect(result2)
-        #expect(gesture.isHolding)
-        gesture.ended(at: CGPoint(x: 400, y: 300), time: 3)
-        #expect(!gesture.isHolding)
+        #expect(gesture.isSecondTouch)
+        #expect(!gesture.isPointing)
+        let small = gesture.moved(to: CGPoint(x: 110 + DoubleTapHoldGesture.tapMovement - 1, y: 95), time: 0.45)
+        #expect(!small)
+        let far = gesture.moved(to: CGPoint(x: 110 + DoubleTapHoldGesture.tapMovement, y: 95), time: 0.5)
+        #expect(far)
+        // Back near the start, it keeps pointing and ends as no double tap.
+        gesture.moved(to: CGPoint(x: 110, y: 95), time: 0.55)
+        #expect(gesture.isPointing)
+        let wasDoubleTap = gesture.ended(at: CGPoint(x: 110, y: 95), time: 0.6)
+        #expect(!wasDoubleTap)
+        #expect(!gesture.isPointing)
+    }
+
+    @Test func secondTouchPointsOnceItIsHeld() {
+        var gesture = DoubleTapHoldGesture()
+        tap(&gesture, at: point, time: 0)
+        gesture.began(at: point, time: 0.3)
+        #expect(gesture.pointingDeadline == 0.3 + DoubleTapHoldGesture.tapDuration)
+        let early = gesture.held(until: 0.5)
+        #expect(!early)
+        let late = gesture.held(until: 0.3 + DoubleTapHoldGesture.tapDuration + 0.01)
+        #expect(late)
+        #expect(gesture.pointingDeadline == nil)
+        let wasDoubleTap = gesture.ended(at: point, time: 1)
+        #expect(!wasDoubleTap)
+    }
+
+    @Test func aPlainDoubleTapNeverPoints() {
+        var gesture = DoubleTapHoldGesture()
+        tap(&gesture, at: point, time: 0)
+        gesture.began(at: point, time: 0.3)
+        gesture.moved(to: CGPoint(x: 105, y: 100), time: 0.35)
+        gesture.held(until: 0.4)
+        #expect(!gesture.isPointing)
+        let wasDoubleTap = gesture.ended(at: CGPoint(x: 105, y: 100), time: 0.45)
+        #expect(wasDoubleTap)
     }
 
     @Test func doubleTapTimingLimits() {
@@ -214,14 +255,14 @@ struct DoubleTapHoldGestureTests {
         #expect(!result6)
     }
 
-    @Test func aDistantSecondTouchDoesNotHold() {
+    @Test func aDistantTouchIsNoSecondTouch() {
         var gesture = DoubleTapHoldGesture()
         tap(&gesture, at: point, time: 0)
         let result7 = gesture.began(at: CGPoint(x: 100, y: 100 + DoubleTapHoldGesture.doubleTapDistance + 1), time: 0.2)
         #expect(!result7)
     }
 
-    @Test func aTripleTapHoldsOnlyOnce() {
+    @Test func aTripleTapIsOnlyOneDoubleTap() {
         var gesture = DoubleTapHoldGesture()
         tap(&gesture, at: point, time: 0)
         tap(&gesture, at: point, time: 0.2)
@@ -229,13 +270,14 @@ struct DoubleTapHoldGestureTests {
         #expect(!result8)
     }
 
-    @Test func cancelEndsTheHoldAndForgetsTheTap() {
+    @Test func cancelEndsThePointerAndForgetsTheTap() {
         var gesture = DoubleTapHoldGesture()
         tap(&gesture, at: point, time: 0)
         gesture.began(at: point, time: 0.2)
+        gesture.held(until: 0.6)
         let result9 = gesture.cancel()
         #expect(result9)
-        #expect(!gesture.isHolding)
+        #expect(!gesture.isPointing)
         #expect(!gesture.isTracking)
         let result10 = gesture.cancel()
         #expect(!result10)
