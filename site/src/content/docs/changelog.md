@@ -16,6 +16,7 @@ title: Changelog
 - **The break screen says when the break ends**, for example "Ends 14:30".
 - **Drawing**: drawings are kept by default, slides change while you draw, and the white canvas keeps the strokes of the slide and its own.
 - **Two-finger swipes** on iPad and iPhone: go to the next or previous frame, and change slides while you draw.
+- **Crossfade slides** now fades each slide in over the previous one, without a white flash, in 0.4 seconds, and drawings fade with their slide.
 
 ## SlidePilot 2.0
 

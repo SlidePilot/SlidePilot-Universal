@@ -20,8 +20,9 @@ extension View {
 }
 
 /// Shows the stored drawing and the stroke in progress, so the audience sees a line while it
-/// is drawn. Never takes clicks or touches, so links below keep working.
-private struct ReadOnlyDrawingLayer: View {
+/// is drawn. Never takes clicks or touches, so links below keep working. The presentation's
+/// `SlideSurface` draws it on each slide image, so it fades with its slide (LAY-07).
+struct ReadOnlyDrawingLayer: View {
     let drawings: DocumentDrawings
     let page: Int
     let region: PageRegion
