@@ -2,7 +2,7 @@ import SlidePilotCore
 import SwiftUI
 
 /// The timer of the focused presenter window, for the break, curtain and pointer commands.
-/// The Moderator menu's time commands use `FocusedTimeControls`.
+/// The Tools menu's time commands use `FocusedTimeControls`.
 struct FocusedPresenterTimer {
     let session: PresentationSession
     /// `nil` in the Mac presentation window: the Set Timer sheet belongs to the presenter.
@@ -97,8 +97,6 @@ struct TimeToolbarMenu: View {
     let style: Style
     /// The length of the next break (CUR-04), read here for the menu's identity.
     @AppStorage(BreakCountdown.durationKey) private var breakSeconds = BreakCountdown.defaultSeconds
-    /// Optional, so snapshots and previews without settings leave out the timer warnings.
-    @Environment(AppSettings.self) private var settings: AppSettings?
 
     var body: some View {
         let timer = controller.presentationTimer
@@ -106,7 +104,6 @@ struct TimeToolbarMenu: View {
         // Read here, not in the menu's content: the system builds the content outside the
         // body's observation, so a timer set later left Turn Off Timer disabled (iOS).
         let hasTimer = timer?.mode == .timer
-        let warnings = settings?.timerWarnings ?? .default
         let hasBreak = controller.breakSession?.breakCountdown != nil
         Group {
             switch style {
@@ -136,9 +133,8 @@ struct TimeToolbarMenu: View {
             }
         }
         // The Mac builds the toolbar menu once and keeps the items' state; a new identity
-        // rebuilds it when the timer is set or turned off, a warning changes or a break starts
-        // or ends.
-        .id([hasTimer ? 1 : 0, warnings.firstMinutes, warnings.secondMinutes, hasBreak ? 1 : 0, breakSeconds])
+        // rebuilds it when the timer is set or turned off or a break starts or ends.
+        .id([hasTimer ? 1 : 0, hasBreak ? 1 : 0, breakSeconds])
     }
 
     @ViewBuilder private func items(isRunning: Bool, hasTimer: Bool, hasBreak: Bool) -> some View {
@@ -162,9 +158,6 @@ struct TimeToolbarMenu: View {
             controller.turnOffTimer()
         }
         .disabled(!hasTimer)
-        if controller.offersTimerWarnings, let settings {
-            TimerWarningPickers(settings: settings)
-        }
         if let session = controller.breakSession {
             Divider()
             BreakMenu(session: session, hasBreak: hasBreak, allowsCustom: true, showsSymbols: true)
@@ -198,7 +191,7 @@ struct TimeStartStopButton: View {
     }
 }
 
-/// Back to the stopwatch (TIME-04, changed), in the Moderator menu.
+/// Back to the stopwatch (TIME-04, changed), in the Tools menu.
 struct TurnOffTimerButton: View {
     let controller: any TimeControlling
 

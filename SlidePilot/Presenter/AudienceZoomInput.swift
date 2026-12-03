@@ -126,9 +126,9 @@ private struct AudienceZoomButton<Target: AudienceZoomTarget>: View {
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .accessibilityShowsLargeContentViewer()
             .help(Text("Show the whole slide"))
-            .accessibilityLabel(Text("Actual Size"))
+            .accessibilityLabel(Text("Show Whole Slide"))
             // Voice Control also answers to the visible text.
-            .accessibilityInputLabels([Text("Actual Size"), Text(zoom.target.percentText)])
+            .accessibilityInputLabels([Text("Show Whole Slide"), Text(zoom.target.percentText)])
             .accessibilityValue(Text("Zoom \(zoom.target.percentText)"))
         }
     }
@@ -175,7 +175,7 @@ private extension View {
                 Button("Zoom In") { target.zoomIn() }
                 if target.audienceZoom.isZoomed {
                     Button("Zoom Out") { target.zoomOut() }
-                    Button("Actual Size") { target.showWholeSlide() }
+                    Button("Show Whole Slide") { target.showWholeSlide() }
                     ForEach(AudienceZoom.Direction.allCases, id: \.self) { direction in
                         Button(direction.title) { target.moveZoom(direction) }
                     }

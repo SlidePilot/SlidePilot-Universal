@@ -2,17 +2,18 @@
 title: Keyboard Shortcuts
 ---
 
-The single-letter shortcuts work while you are not typing notes. On iPad and iPhone they work with a hardware keyboard; hold ⌘ to see the list.
+The single-letter shortcuts and Space, ↩, Home and End work while you are not typing. On iPad and iPhone they work with a hardware keyboard; hold ⌘ to see the list.
 
 ## Slides
 
 | Shortcut | Action |
 |---|---|
-| → ↓ Page Down | Next slide |
-| ← ↑ Page Up | Previous slide |
+| → ↓ Page Down Space ↩ | Next slide (Space and ↩ end a break first) |
+| ← ↑ Page Up ⇧Space | Previous slide |
+| Home / End | First / last slide |
 | ⌃⌘→ / ⌃⌘← | Next / previous slide, also while typing notes |
 | ⌃G | Go back to the previously viewed slide |
-| ⇧→ / ⇧← | Next / previous [frame](/features/beamer/#frames-and-build-steps) (also ⇧ with the other slide keys) |
+| ⇧→ / ⇧← | Next / previous [frame](/features/beamer/#frames-and-build-steps) (also ⇧ with ↓ ↑ Page Down Page Up) |
 | O | Show the slide navigator (Esc closes it) |
 | ⌘F | [Search the slides](/features/layout/#slide-navigator): opens the navigator and puts the cursor in its search field |
 | ⌘G / ⇧⌘G | Next / previous [search match](/features/layout/#slide-navigator) in the navigator (also ↓ / ↑ in its field) |
@@ -28,9 +29,9 @@ The single-letter shortcuts work while you are not typing notes. On iPad and iPh
 | ⌥⌘B | Start or end a break |
 | Space, ↩ or Esc | End the break |
 | C | Show or hide the pointer |
-| ⌘1 … ⌘7 | Pointer appearance: Cursor, Hand, Dot, Circle, Target Black, Target Red, Individual |
+| ⌘1 … ⌘7 | Pointer appearance: Cursor, Hand, Dot, Circle, Target Black, Target Red, Custom |
 | ⌘+ (or ⌘=) / ⌘- | [Zoom](/features/presenting/#zooming-into-a-slide) into the current slide / out again, while not typing notes |
-| ⌘0 | Actual size: show the whole slide |
+| ⌘0 | Show Whole Slide |
 | ⌥⌘← ⌥⌘→ ⌥⌘↑ ⌥⌘↓ | Move the visible part of a zoomed slide |
 
 ## Layout and notes
@@ -40,9 +41,9 @@ The single-letter shortcuts work while you are not typing notes. On iPad and iPh
 | A | Show or hide the current slide |
 | P | Show or hide the next slide |
 | N | Show or hide the notes |
-| ⌥⌘0 … ⌥⌘4 | Split position: None, Right, Left, Bottom, Top |
-| ⇧⌘O | Import Notes… |
-| ⇧⌘E | Export Notes… |
+| ⌥⌘0 … ⌥⌘4 | Notes: Text Notes, Right, Left, Bottom or Top Half |
+| ⇧⌘O | Import ▸ Notes… |
+| ⇧⌘E | Export ▸ Notes… |
 | ⌘↩ or Esc | Finish editing the notes |
 
 ## Time
@@ -62,7 +63,7 @@ The single-letter shortcuts work while you are not typing notes. On iPad and iPh
 | ⌃⇧K | White canvas |
 | ⌃K | Back to the slide (transparent canvas) |
 | ⌘Z / ⇧⌘Z | Undo / redo |
-| ⌥⌘E | Export Drawings… |
+| ⌥⌘E | Export ▸ PDF with Drawings… |
 
 ## Notes text
 

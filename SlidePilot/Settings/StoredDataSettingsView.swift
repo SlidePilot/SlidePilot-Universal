@@ -216,7 +216,7 @@ struct StoredDataList: View {
     private func exportButton(for item: StoredDataItem) -> some View {
         let name = SlidePilotFile.exportName(forPDFNamed: item.fileName)
         #if os(macOS)
-        Button("Export…", systemImage: SlidePilotFileCommands.exportSymbol) {
+        Button("Export…", systemImage: FileTransferSymbols.exportSlidePilotFile) {
             Task {
                 guard let file = await overview?.exportFile(for: item.id) else { return }
                 export = (SlidePilotFileDocument(file: file), name)
@@ -225,7 +225,7 @@ struct StoredDataList: View {
         #else
         // A button, not a `ShareLink`: the context menu is gone when the share sheet would
         // open, so the link showed nothing (#255).
-        Button("Export…", systemImage: SlidePilotFileCommands.exportSymbol) {
+        Button("Export…", systemImage: FileTransferSymbols.exportSlidePilotFile) {
             Task {
                 guard let file = await overview?.exportFile(for: item.id) else { return }
                 do {

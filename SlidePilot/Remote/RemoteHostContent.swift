@@ -4,8 +4,9 @@ import SlidePilotRemoteProtocol
 import SlidePilotRendering
 
 extension PresentationSession {
-    /// What a remote controller sees of this document (REM-04).
-    var hostedPresentation: HostedPresentation {
+    /// What a remote controller sees of this document (REM-04), with the app-wide timer
+    /// warnings (TIME-08).
+    func hostedPresentation(timerWarnings: TimerWarningThresholds) -> HostedPresentation {
         HostedPresentation(
             id: PresentationID(rawValue: id),
             title: title,
@@ -21,15 +22,17 @@ extension PresentationSession {
             counter: slideNumbers?.counter(ofPage: currentPage),
             timer: timer,
             // Where a running animation ends, so the controller gets it once.
-            zoom: zoom.target
+            zoom: zoom.target,
+            timerWarnings: timerWarnings
         )
     }
 
-    /// Applies a command of a verified controller (REM-05). Slide changes do not start the
-    /// timer (TIME-05); they show the whole slide like the host's own (PRE-03).
+    /// Applies a command of a verified controller (REM-05). "Next slide" starts the time on
+    /// its first use like the presenter's own (TIME-05); slide changes show the whole slide
+    /// like the host's own (PRE-03).
     func perform(_ command: HostCommand) {
         switch command {
-        case .nextSlide: showNextPage()
+        case .nextSlide: nextSlideCommand()
         case .previousSlide: showPreviousPage()
         case .setCurtain(let remote): curtainState.apply(remote)
         case .pointerMoved(let position): remotePointerLocation = CGPoint(x: position.x, y: position.y)

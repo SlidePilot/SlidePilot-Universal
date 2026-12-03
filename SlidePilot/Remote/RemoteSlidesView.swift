@@ -62,7 +62,7 @@ struct RemoteSlidesView: View {
         .toolbar {
             RemoteToolbar(control: control, layout: layout, curtain: curtainBinding, focus: toolbarFocus, isSettingTimer: $isSettingTimer)
         }
-        // Set Timer and the Moderator menu's S, R and T, like in the presenter (TIME-02, TIME-03);
+        // Set Timer and the Tools menu's S, R and T, like in the presenter (TIME-02, TIME-03);
         // off while reconnecting, like the slide commands.
         .timeControls(control, isSettingTimer: $isSettingTimer, isBlocked: control.connection != .connected)
         .disabled(control.connection != .connected)

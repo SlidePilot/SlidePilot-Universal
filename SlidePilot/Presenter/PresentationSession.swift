@@ -146,6 +146,20 @@ final class PresentationSession: Identifiable {
         position.showPrevious()
     }
 
+    /// Home: the first slide; a jump that counts for Go Back (NAV-01, NAV-03).
+    func showFirstPage() {
+        guard !endFinishedBreak() else { return }
+        guard allowsPageSwitching else { return }
+        position.showFirst()
+    }
+
+    /// End: the last slide (NAV-01, NAV-03).
+    func showLastPage() {
+        guard !endFinishedBreak() else { return }
+        guard allowsPageSwitching else { return }
+        position.showLast()
+    }
+
     /// Jumps to `index`, clamped to the deck (navigator LAY-06, internal links NAV-05).
     /// Counts for Go Back; never starts the timer.
     func showPage(_ index: Int) {
@@ -213,6 +227,12 @@ final class PresentationSession: Identifiable {
     /// Notes ▸ Notes Mode (NOTES-01).
     func setNotesMode(_ mode: NotesMode) {
         notesDisplay.setMode(mode, notesShown: areNotesShown)
+        if notesDisplay.showsSplitNotes { notes.finishEditing() }
+    }
+
+    /// View ▸ Notes: text notes or a half of the PDF (NOTES-01, NOTES-02).
+    func setNotesSource(_ source: NotesSource) {
+        notesDisplay.setSource(source)
         if notesDisplay.showsSplitNotes { notes.finishEditing() }
     }
 

@@ -284,6 +284,13 @@ extension MacSnapshots {
         try await WindowSnapshot.record(view, name: "settings-general", size: CGSize(width: 500, height: 160), appearance: appearance)
     }
 
+    // LAY-04, TIME-08: the Presenter pane with the timer warnings in their Timer section.
+    @Test(arguments: WindowSnapshot.Appearance.allCases)
+    func settingsPresenter(appearance: WindowSnapshot.Appearance) async throws {
+        let view = SettingsPane { PresenterSettingsView() }.environment(AppSettings(store: InMemorySettingsStore()))
+        try await WindowSnapshot.record(view, name: "settings-presenter", size: CGSize(width: 500, height: 420), appearance: appearance)
+    }
+
     // PRO-05: the trial hint above the presenter while Pro is missing.
     @Test(arguments: WindowSnapshot.Appearance.allCases)
     func trialHint(appearance: WindowSnapshot.Appearance) async throws {

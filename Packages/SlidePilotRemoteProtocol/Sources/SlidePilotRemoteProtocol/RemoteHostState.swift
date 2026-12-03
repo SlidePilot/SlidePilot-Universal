@@ -26,11 +26,15 @@ public struct HostedPresentation: Sendable, Equatable {
     public var timer: PresentationTimer
     /// What the audience sees of the current slide (PRE-03).
     public var zoom: SlideZoom
+    /// The host's timer warnings (TIME-08), sent with the time so the controller warns at the
+    /// same moments (#299).
+    public var timerWarnings: TimerWarningThresholds
 
     public init(
         id: PresentationID, title: String, slideIndex: Int, slideCount: Int, curtain: RemoteCurtain, notesRTF: Data?,
         contentVersion: Int, currentDrawing: PageDrawing? = nil, nextDrawing: PageDrawing? = nil, counter: SlideCounter? = nil,
-        timer: PresentationTimer = PresentationTimer(), zoom: SlideZoom = SlideZoom()
+        timer: PresentationTimer = PresentationTimer(), zoom: SlideZoom = SlideZoom(),
+        timerWarnings: TimerWarningThresholds = .default
     ) {
         self.id = id
         self.title = title
@@ -44,6 +48,7 @@ public struct HostedPresentation: Sendable, Equatable {
         self.counter = counter
         self.timer = timer
         self.zoom = zoom
+        self.timerWarnings = timerWarnings
     }
 
     var summary: PresentationSummary {
@@ -107,8 +112,9 @@ public enum HostAction<Controller: Hashable & Sendable>: Sendable, Equatable {
     /// Renders slide images and sends them to a verified controller.
     case sendImages(SlideImageRequest, to: Controller)
     /// Sends `HostMessage.time` with the time measured when it is sent, not when it was
-    /// queued, so a message waiting behind slide images is still exact (TIME-07).
-    case sendTime(PresentationTimer, of: PresentationID, to: Controller)
+    /// queued, so a message waiting behind slide images is still exact (TIME-07). The
+    /// warnings go with it (TIME-08).
+    case sendTime(PresentationTimer, warnings: TimerWarningThresholds = .default, of: PresentationID, to: Controller)
     /// Applies a controller's command to a presentation.
     case perform(HostCommand, on: PresentationID)
 }
@@ -128,6 +134,7 @@ public struct RemoteHostState<Controller: Hashable & Sendable>: Sendable {
         var sentStatus: PresentationStatus?
         var sentImages: SlideImageRequest?
         var sentTimer: PresentationTimer?
+        var sentTimerWarnings: TimerWarningThresholds?
         var sentZoom: SlideZoom?
     }
 
@@ -249,9 +256,10 @@ public struct RemoteHostState<Controller: Hashable & Sendable>: Sendable {
             actions.append(.send(.status(status), to: controller))
         }
         // Before the images, so they do not wait while the images render.
-        if presentation.timer != state.sentTimer {
+        if presentation.timer != state.sentTimer || presentation.timerWarnings != state.sentTimerWarnings {
             state.sentTimer = presentation.timer
-            actions.append(.sendTime(presentation.timer, of: selection, to: controller))
+            state.sentTimerWarnings = presentation.timerWarnings
+            actions.append(.sendTime(presentation.timer, warnings: presentation.timerWarnings, of: selection, to: controller))
         }
         if presentation.zoom != state.sentZoom {
             state.sentZoom = presentation.zoom

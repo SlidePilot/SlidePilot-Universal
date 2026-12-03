@@ -12,9 +12,10 @@ protocol TimeControlling: AnyObject {
     /// The presentation whose break the Time menu also offers (CUR-04); `nil` where there
     /// is no break countdown, like the remote.
     var breakSession: PresentationSession? { get }
-    /// Whether the Time menu offers the timer warnings (TIME-08). The remote leaves them
-    /// out: they would only color its own display.
-    var offersTimerWarnings: Bool { get }
+    /// The warnings of the host in remote mode (TIME-08, TIME-09, #299), so the remote warns
+    /// at the same moments; `nil` uses this device's settings (the presenter, or a host that
+    /// sends none).
+    var hostTimerWarnings: TimerWarningThresholds? { get }
     func toggleTime()
     func resetTime()
     /// Sets or changes the timer, also a running one (TIME-03, TIME-04).
@@ -25,14 +26,14 @@ protocol TimeControlling: AnyObject {
 extension PresentationSession: TimeControlling {
     var presentationTimer: PresentationTimer? { timer }
     var breakSession: PresentationSession? { self }
-    var offersTimerWarnings: Bool { true }
+    var hostTimerWarnings: TimerWarningThresholds? { nil }
     func toggleTime() { timer.toggle() }
     func resetTime() { timer.reset() }
     func setTimer(seconds: Int) { timer.setTimer(seconds: seconds) }
     func turnOffTimer() { timer.turnOffTimer() }
 }
 
-/// The time controls of the focused window, for the Moderator menu's Start/Stop, Reset and
+/// The time controls of the focused window, for the Tools menu's Start/Stop, Reset and
 /// timer commands (TIME-02 to TIME-04).
 struct FocusedTimeControls {
     let controller: any TimeControlling
@@ -72,19 +73,23 @@ private struct TimeDisplayModifier<Controller: TimeControlling>: ViewModifier {
     @Environment(\.presenterMakesRoomForDrawing) private var makesRoomForDrawing
 
     private var size: TimeDisplaySize { settings?.timeDisplaySize ?? .default }
+    private var warnings: TimerWarningThresholds {
+        controller.hostTimerWarnings ?? settings?.timerWarnings ?? .default
+    }
 
     func body(content: Content) -> some View {
         content
             .safeAreaInset(edge: .top, spacing: 0) {
                 // Drawing on iPhone and iPad gives the slide the room of the clock (#152).
                 if size != .hidden, !makesRoomForDrawing, let timer = controller.presentationTimer {
-                    TimeDisplay(timer: timer, size: size, warnings: settings?.timerWarnings ?? .default)
+                    TimeDisplay(timer: timer, size: size, warnings: warnings)
                         // Aligned with the slides' 30 pt padding; a smaller top margin for
                         // the small display and in compact height.
                         .padding(.horizontal, 30)
                         .padding(.top, size == .small || isCompactHeight ? 5 : 20)
                 }
             }
+            .timerWarningHaptics(timer: controller.presentationTimer, warnings: warnings)
     }
 }
 

@@ -45,9 +45,9 @@ extension NotesModel {
         let add = String(localized: "Add notes for this slide")
         guard isEmpty else { return [add] }
         #if os(macOS)
-        return [add, String(localized: "To use a notes file, choose File ▸ Import Notes.")]
+        return [add, String(localized: "To use a notes file, choose File ▸ Import ▸ Notes.")]
         #else
-        return [add, String(localized: "To use a notes file, choose Import and Export ▸ Import Notes.")]
+        return [add, String(localized: "To use a notes file, choose Import and Export, then Notes under Import.")]
         #endif
     }
 }
@@ -90,9 +90,12 @@ extension View {
         }
     }
 
-    /// The Done button while the notes are edited; ⌘↩ finishes editing too (NOTES-04).
+    /// The Done button while the notes are edited on iPhone and iPad; ⌘↩ finishes editing
+    /// too (NOTES-04). The Mac needs no button: Esc, ⌘↩ (handled by the text view) and a
+    /// click outside finish editing there.
     func notesEditingControls(_ notes: NotesModel) -> some View {
         toolbar {
+            #if os(iOS)
             if notes.isEditing {
                 // Its own trailing group, apart from the curtain buttons.
                 ToolbarItem(placement: .confirmationAction) {
@@ -103,6 +106,7 @@ extension View {
                     .help(Text("Finish editing the notes"))
                 }
             }
+            #endif
         }
     }
 }
