@@ -13,7 +13,7 @@ struct SlideLinkLayer: View {
     var zoom = SlideZoom()
     let follow: (SlideLink) -> Void
     #if os(iOS)
-    @Environment(\.linkTapDelay) private var delay
+    @Environment(\.linkTaps) private var linkTaps
     #endif
 
     var body: some View {
@@ -44,9 +44,9 @@ struct SlideLinkLayer: View {
 
     private func tapped(_ link: SlideLink) {
         #if os(iOS)
-        // On the current slide a double tap and hold points instead (PTR-01).
-        if let delay {
-            delay.follow { follow(link) }
+        // On the current slide the second touch of a double tap does not follow (PTR-01).
+        if let linkTaps {
+            linkTaps.follow { follow(link) }
             return
         }
         #endif
