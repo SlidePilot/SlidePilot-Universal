@@ -86,8 +86,8 @@ struct NotesTextView: NSViewRepresentable {
     }
 }
 
-/// Reports when the text view gets or loses the keyboard, for the Done button and the
-/// plain-letter shortcuts (NOTES-04), and adds the automatic lists (NOTES-13).
+/// Reports when the text view gets or loses the keyboard, for the plain-letter shortcuts
+/// (NOTES-04), and adds the automatic lists (NOTES-13).
 private final class FocusReportingTextView: NSTextView {
     var onFocusChange: ((Bool) -> Void)?
 
@@ -212,13 +212,24 @@ final class NotesTextCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDel
         undoManager
     }
 
-    /// Escape finishes editing, like ⌘↩ and clicking outside (NOTES-04, changed). Handling
-    /// it here keeps NSTextView's completion list from opening and stops the key, so no
-    /// other Escape action runs. Escape while composing stays with the input method.
+    /// Escape and ⌘↩ finish editing, like clicking outside (NOTES-04, changed). Handling
+    /// Escape here keeps NSTextView's completion list from opening and stops the key, so
+    /// no other Escape action runs. ⌘↩ has no key binding, so it arrives as `noop:`; the
+    /// Mac has no Done button that would carry it as a shortcut. Keys while composing stay
+    /// with the input method.
     func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        guard commandSelector == #selector(NSResponder.cancelOperation(_:)), !textView.hasMarkedText() else { return false }
+        guard !textView.hasMarkedText(),
+              commandSelector == #selector(NSResponder.cancelOperation(_:))
+              || commandSelector == Selector(("noop:")) && Self.isCommandReturn(NSApp.currentEvent)
+        else { return false }
         model.finishEditing()
         return true
+    }
+
+    private static func isCommandReturn(_ event: NSEvent?) -> Bool {
+        guard let event, event.type == .keyDown else { return false }
+        let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        return modifiers == .command && (event.charactersIgnoringModifiers == "\r" || event.charactersIgnoringModifiers == "\u{3}")
     }
 
     func textDidChange(_ notification: Notification) {

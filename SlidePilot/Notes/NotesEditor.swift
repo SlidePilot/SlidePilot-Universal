@@ -90,9 +90,12 @@ extension View {
         }
     }
 
-    /// The Done button while the notes are edited; ⌘↩ finishes editing too (NOTES-04).
+    /// The Done button while the notes are edited on iPhone and iPad; ⌘↩ finishes editing
+    /// too (NOTES-04). The Mac needs no button: Esc, ⌘↩ (handled by the text view) and a
+    /// click outside finish editing there.
     func notesEditingControls(_ notes: NotesModel) -> some View {
         toolbar {
+            #if os(iOS)
             if notes.isEditing {
                 // Its own trailing group, apart from the curtain buttons.
                 ToolbarItem(placement: .confirmationAction) {
@@ -103,6 +106,7 @@ extension View {
                     .help(Text("Finish editing the notes"))
                 }
             }
+            #endif
         }
     }
 }
