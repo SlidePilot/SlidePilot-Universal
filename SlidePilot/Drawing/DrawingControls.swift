@@ -3,11 +3,13 @@ import SlidePilotRendering
 import SwiftUI
 
 extension PresentationSession {
-    /// Turns draw mode on (DRAW-01). The notes editor finishes, since layout and notes are
-    /// locked (DRAW-05). An open navigator stays: slides can change while drawing (NAV-04).
+    /// Turns draw mode on (DRAW-01). The notes editor finishes and the navigator closes, since
+    /// layout and notes are locked (DRAW-05). Slides still change by keys, clicker, swipe,
+    /// links and the remote (NAV-04).
     func startDrawing() {
         guard !drawing.isActive else { return }
         notes.finishEditing()
+        isNavigatorDisplayed = false
         drawing.start()
     }
 
