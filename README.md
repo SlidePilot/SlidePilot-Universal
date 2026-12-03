@@ -2,14 +2,10 @@
 
 [![CI](https://github.com/SlidePilot/SlidePilot-Universal/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SlidePilot/SlidePilot-Universal/actions/workflows/ci.yml)
 
-PDF presenter for macOS and iPadOS, made for LaTeX Beamer slides: presenter and presentation views, notes, timer, pointer, drawing and curtain.
-
-This repository is a from-scratch rewrite of [SlidePilot for macOS](https://github.com/SlidePilot/SlidePilot-macOS) as one SwiftUI app for **macOS 26**, **iPadOS 26** and **iOS 26** (iPhone), with the original feature set preserved.
-
-> Status: Phase 5 – Polish & Release. Version 2.0 is being prepared for the App Store.
+PDF presenter made for LaTeX Beamer slides: presenter and presentation views, notes, timer, pointer, drawing, curtain and remote control. One SwiftUI app for **macOS 26**, **iPadOS 26** and **iOS 26** (iPhone).
 
 ## Documentation
-- [Feature catalog](docs/feature-parity.md): the app's features and their IDs
+- [Feature catalog](docs/features.md): the app's features and their IDs
 - [Architecture](docs/architecture.md)
 - [Decisions (ADRs)](docs/decisions/)
 - [User documentation](https://docs.slidepilotapp.com) (source in [site/](site/))

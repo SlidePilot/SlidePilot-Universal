@@ -33,7 +33,7 @@ Checked by Claude:
 - [ ] Native components only (ADR 0010); custom UI is justified above
 - [ ] Light and dark mode, Dynamic Type (iPad), VoiceOver labels, keyboard navigation checked
 - [ ] Strings localized (en, de, fr)
-- [ ] Feature catalog (`docs/feature-parity.md`) has the rows of new and changed features; `docs/architecture.md` updated if needed
+- [ ] Feature catalog (`docs/features.md`) has the rows of new and changed features; `docs/architecture.md` updated if needed
 - [ ] No personal data in code, commits or screenshots
 - [ ] I agree to the license terms in [CONTRIBUTING.md](https://github.com/SlidePilot/SlidePilot-Universal/blob/main/CONTRIBUTING.md#license-of-contributions) (GPLv3 + license grant for App Store distribution)
 

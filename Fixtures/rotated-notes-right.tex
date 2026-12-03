@@ -2,8 +2,8 @@
 % Built from notes-right.pdf, so build.sh compiles this file last.
 % Each page stores the combined page turned counter-clockwise by the same
 % angle as its /Rotate entry. Displayed, every page therefore still shows
-% the slide on the left and the notes on the right, which is the case the
-% old app's rotation handling (PDFPageView.swift getBounds) is written for.
+% the slide on the left and the notes on the right, so the halves must be
+% measured on the displayed page, not on the stored one.
 %   Page 1: notes-right page 1, no rotation
 %   Page 2-5: notes-right page 2 with /Rotate 0, 90, 180, 270
 %   Page 6: notes-right page 4, no rotation

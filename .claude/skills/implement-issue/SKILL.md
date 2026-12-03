@@ -16,7 +16,7 @@ Follow these steps in order. Talk to the user in German; everything written to t
 - Set the issue's status on the project board to **In Progress** (see "Project status" below).
 
 ## 2. Read the context
-- Read the rows for every feature ID in the feature catalog (`docs/feature-parity.md`) and the code that implements them today. The catalog's columns about the old app are history, not a target.
+- Read the rows for every feature ID in the feature catalog (`docs/features.md`) and the code that implements them today.
 - If the change alters what users see or do, update the matching page in `site/` (the user documentation, ADR 0021) in the same PR.
 - Read the relevant ADRs in `docs/decisions/` and the affected sections of `docs/architecture.md`.
 
@@ -49,8 +49,8 @@ Run the review agents on the branch diff and fix what they find. Repeat until ea
 1. `design-reviewer`: whenever UI changed.
 2. `concurrency-reviewer`: whenever actors, async code, tasks, rendering, file observation, networking or shared state changed.
 
-Then update the feature catalog (`docs/feature-parity.md`: a row with a new ID for each new feature, the rows of changed features, status `done` for finished items) and, if needed, `docs/architecture.md`.
-- Check every feature ID of the issue: after this PR, each one is `done`, `changed` or `dropped`, or it stays `planned` with "Planned in #N" naming an **open** issue that does the rest. If no such issue exists, create it (milestone, dependencies, see "Dependencies and decisions") and name it in the row. Closing the issue must not leave an item without an issue.
+Then update the feature catalog (`docs/features.md`: a row with a new ID for each new feature, the rows of changed features, status `done` for finished items) and, if needed, `docs/architecture.md`.
+- Check every feature ID of the issue: after this PR, each one is `done`, or it stays `planned` with "Planned in #N" naming an **open** issue that does the rest. If no such issue exists, create it (milestone, dependencies, see "Dependencies and decisions") and name it in the row. Closing the issue must not leave an item without an issue.
 - A row added in this PR for a feature that this PR does not build is `planned` with its own new issue.
 - `python3 -I scripts/check-planned-features.py` must pass (CI runs it).
 

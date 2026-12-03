@@ -212,9 +212,7 @@
         "~/Music"
       ],
       "allowRead": [
-        ".",
-        "../SlidePilot-macOS",
-        "../../../../SlidePilot-macOS"
+        "."
       ],
       "allowWrite": [
         "~/Library/Developer/CoreSimulator/Devices"

@@ -24,7 +24,7 @@ The diff: `git diff main...HEAD` (or what the caller names). Read the full files
 - **Actor reentrancy:** state assumptions across `await` inside actors (check-then-act after a suspension point); duplicated work in caches.
 - **Task lifetime:** unstructured `Task {}` without cancellation or owner; tasks capturing `self` strongly in long-lived loops; `AsyncStream` continuations never finished; missing `Task.checkCancellation()` / `Task.isCancelled` in long work.
 - **Main-actor hops:** unnecessary hops in hot paths (per frame, per page) and blocking calls (`semaphore.wait`, synchronous I/O) on the main actor.
-- **Framework thread-safety:** PDFKit objects (`PDFDocument`, `PDFPage`) shared across actors or mutated concurrently (old app defect DEF-02); AppKit/UIKit used off the main actor; `CGContext` shared.
+- **Framework thread-safety:** PDFKit objects (`PDFDocument`, `PDFPage`) shared across actors or mutated concurrently (e.g. a render cache changing a shared page's crop box); AppKit/UIKit used off the main actor; `CGContext` shared.
 - **Legacy patterns:** `DispatchQueue`, locks, `NotificationCenter` for state, `@objc` KVO, global mutable state.
 - **Tests:** async code tested with Swift Testing (`async` tests, confirmations), no sleeps for synchronization.
 
