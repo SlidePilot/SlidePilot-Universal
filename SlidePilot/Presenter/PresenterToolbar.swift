@@ -53,7 +53,7 @@ struct PresenterToolbar: ToolbarContent {
         }
         ToolbarItem(placement: focus.placement()) {
             CurtainToolbarMenu(state: Bindable(session).curtainState)
-                .curtainDoubleTapTip(session)
+                .curtainDoubleTapTip(session, isInBar: focus.isInBar())
         }
         // The drawing tools are the focused task's own items while drawing; while the notes
         // are edited in a compact bar, Draw makes room for Done (#152).

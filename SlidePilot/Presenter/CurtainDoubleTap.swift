@@ -15,16 +15,21 @@ extension View {
             session.curtainState.toggle()
             CurtainDoubleTapTip().invalidate(reason: .actionPerformed)
         }
+        // VoiceOver's double tap activates instead; the same action, named.
+        .accessibilityAction(named: Text("Curtain")) {
+            session.curtainState.toggle()
+        }
         #else
         self
         #endif
     }
 
     /// The tip that tells about the double tap, at the Curtain button (CUR-06). It shows
-    /// once the curtain or the freeze was first turned on, in any way.
-    func curtainDoubleTapTip(_ session: PresentationSession) -> some View {
+    /// once the curtain or the freeze was first turned on, in any way, and only while the
+    /// button is in the bar: in the overflow menu the popover has nothing to point at.
+    func curtainDoubleTapTip(_ session: PresentationSession, isInBar: Bool) -> some View {
         #if os(iOS)
-        popoverTip(CurtainDoubleTapTip())
+        popoverTip(isInBar ? CurtainDoubleTapTip() : nil)
             .onChange(of: session.curtainState.isOn) { _, isOn in
                 if isOn { CurtainDoubleTapTip.curtainTurnedOn.sendDonation() }
             }
@@ -46,7 +51,7 @@ struct CurtainDoubleTapTip: Tip {
     }
 
     var message: Text? {
-        Text("Double-tap your current slide to turn the curtain on or off. This menu chooses black, white or freeze.")
+        Text("Double-tap your current slide to turn the curtain on or off. Touch and hold the Curtain button to choose black, white or freeze.")
     }
 
     var image: Image? {

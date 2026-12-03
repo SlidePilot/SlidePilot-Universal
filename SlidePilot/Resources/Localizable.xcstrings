@@ -1680,19 +1680,19 @@
         }
       }
     },
-    "Double-tap your current slide to turn the curtain on or off. This menu chooses black, white or freeze." : {
+    "Double-tap your current slide to turn the curtain on or off. Touch and hold the Curtain button to choose black, white or freeze." : {
       "comment" : "Tip at the Curtain button (iPad, iPhone).",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tippe zweimal auf deine aktuelle Folie, um den Vorhang ein- oder auszuschalten. In diesem Menü wählst du Schwarz, Weiß oder Einfrieren."
+            "value" : "Tippe zweimal auf deine aktuelle Folie, um den Vorhang ein- oder auszuschalten. Halte den Vorhang-Button gedrückt, um Schwarz, Weiß oder Einfrieren zu wählen."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Touchez deux fois votre diapositive actuelle pour activer ou désactiver le rideau. Ce menu choisit noir, blanc ou figer."
+            "value" : "Touchez deux fois votre diapositive actuelle pour activer ou désactiver le rideau. Maintenez le bouton Rideau pour choisir noir, blanc ou figer."
           }
         }
       }
