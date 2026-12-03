@@ -13,6 +13,8 @@ struct NotesModeMenuItems: View {
         NotesSourcePicker(session: notesSession, assignsShortcuts: true)
             .disabled(notesSession == nil)
         FrameNotesMenuItems(session: notesSession)
+        // Build steps concern the slides too, not only the notes.
+        Divider()
         GroupBuildStepsToggle(session: session, showsSymbol: false)
     }
 }
