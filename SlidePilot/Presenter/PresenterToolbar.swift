@@ -17,8 +17,12 @@ import SwiftUI
 /// Layout and Notes are hidden in draw mode (DRAW-05).
 ///
 /// Fixed spacers separate the groups (the system draws the glass capsules). In compact sizes
-/// the less important items (Go Back, Layout, Pointer, the external display status) go to the
-/// overflow menu first, so Time, Curtain and Draw stay in the bar (`PresenterToolbarFocus`).
+/// Go Back, Pointer, Curtain, the external display status and the document items always live
+/// in the overflow menu, so besides navigation and the title the bar keeps only the curtain or
+/// break status, Time and Draw (`PresenterToolbarFocus`). Time and Draw show where there is
+/// room; the system moves them into the overflow menu otherwise (a long title, portrait
+/// iPhone). The curtain stays one tap away: the warning turns it off, a double tap on the
+/// current slide toggles it.
 struct PresenterToolbar: ToolbarContent {
     let session: PresentationSession
     let focus: PresenterToolbarFocus
@@ -51,12 +55,14 @@ struct PresenterToolbar: ToolbarContent {
         ToolbarItem(placement: focus.placement(isLessImportant: true)) {
             PointerToolbarMenu(pointer: session.pointer)
         }
-        ToolbarItem(placement: focus.placement()) {
+        // In the overflow menu in compact sizes: had it stayed, a long title or the warning that
+        // appears with it would push it there anyway, and the bar would change with the state.
+        ToolbarItem(placement: focus.placement(isLessImportant: true)) {
             CurtainToolbarMenu(state: Bindable(session).curtainState)
         }
         #if os(iOS)
         // In draw mode Draw and its tools form a group of their own; Draw goes back next to
-        // Curtain when drawing ends (DRAW-03).
+        // Curtain (regular sizes) when drawing ends (DRAW-03).
         if session.drawing.isActive && focus.isInBar() {
             ToolbarSpacer(.fixed)
         }
