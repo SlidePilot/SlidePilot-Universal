@@ -121,9 +121,10 @@ final class PresentationSession: Identifiable {
 
     var currentPage: Int { position.page }
 
-    /// Every slide change goes through the methods below; none of them changes the slide
-    /// while draw mode blocks it (NAV-04), also for links, swipes and the remote.
-    var allowsPageSwitching: Bool { drawing.drawings.allowsPageSwitching }
+    /// Every slide change goes through the methods below, also for links, swipes and the
+    /// remote. Nothing blocks them at the moment: since #297 slides change in draw mode too
+    /// (NAV-04). Kept as the one place a future rule would block slide changes.
+    var allowsPageSwitching: Bool { true }
 
     func showNextPage() {
         guard !endFinishedBreak() else { return }

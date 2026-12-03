@@ -11,6 +11,10 @@ import Testing
         points: [RelativePoint(x: 0.1, y: 0.5), RelativePoint(x: 0.5, y: 0.5), RelativePoint(x: 0.9, y: 0.6)]
     )
 
+    /// A dot in the corner, away from every probe: a white canvas is exported only with strokes.
+    private let dot = DrawingStroke(color: .black, points: [RelativePoint(x: 0.97, y: 0.03)])
+    private var whiteCanvas: PageDrawing { PageDrawing(strokes: [dot], background: .white) }
+
     private func reopen(_ data: Data) throws -> PDFDocument {
         try #require(PDFDocument(data: data))
     }
@@ -92,16 +96,45 @@ import Testing
         }
     }
 
-    // MARK: - White canvas
+    // MARK: - White canvas (DEF-05, #297)
+
+    // The white canvas follows its slide as an extra page, whichever canvas is visible.
+    @Test(arguments: [CanvasBackground.white, .transparent])
+    func whiteCanvasIsAnExtraPageAfterItsSlide(visible: CanvasBackground) throws {
+        let pdf = try TestPDF.rotating(TestPDF.make(pages: 3), by: [0, 90, 180])
+        var drawing = PageDrawing(strokes: [line], background: .white)
+        drawing.setBackground(.transparent)
+        drawing.strokes = [dot, dot]
+        drawing.setBackground(visible)
+        let drawings = [0: whiteCanvas, 1: drawing, 2: PageDrawing(strokes: [dot])]
+        let document = try reopen(try DrawingsPDFExporter.export(pdf: pdf, drawings: drawings))
+
+        #expect(document.pageCount == 5)
+        #expect(document.page(at: 0)?.annotations.isEmpty == true)
+        #expect(document.page(at: 1)?.annotations.map(\.type) == ["Square", "Ink"])
+        #expect(document.page(at: 2)?.annotations.map(\.type) == ["Ink", "Ink"])
+        #expect(document.page(at: 3)?.annotations.map(\.type) == ["Square", "Ink"])
+        #expect(document.page(at: 4)?.annotations.map(\.type) == ["Ink"])
+        // Each canvas page is a copy of its own slide (told apart by their rotations).
+        #expect((0..<5).map { document.page(at: $0)?.rotation } == [0, 0, 90, 90, 180])
+    }
+
+    // An empty white canvas adds no page.
+    @Test func emptyWhiteCanvasAddsNoPage() throws {
+        let pdf = TestPDF.make(pages: 1)
+        let document = try reopen(try DrawingsPDFExporter.export(pdf: pdf, drawings: [0: PageDrawing(background: .white, hiddenStrokes: [line])]))
+        #expect(document.pageCount == 1)
+        #expect(document.page(at: 0)?.annotations.map(\.type) == ["Ink"])
+    }
 
     @Test func whiteCanvasIsExportedBelowTheStrokes() async throws {
         let pdf = TestPDF.make(pages: 1)
         let drawing = PageDrawing(strokes: [line], background: .white)
         let data = try DrawingsPDFExporter.export(pdf: pdf, drawings: [0: drawing])
-        let annotations = try #require(try reopen(data).page(at: 0)?.annotations)
+        let annotations = try #require(try reopen(data).page(at: 1)?.annotations)
         #expect(annotations.map(\.type) == ["Square", "Ink"])
 
-        let image = try await render(data)
+        let image = try await render(data, page: 1)
         // The red left half and the blue right half are covered.
         #expect(PixelProbe.color(of: image, atUnit: CGPoint(x: 0.25, y: 0.2)) == .white)
         #expect(PixelProbe.color(of: image, atUnit: CGPoint(x: 0.75, y: 0.8)) == .white)
@@ -111,10 +144,10 @@ import Testing
         let pdf = TestPDF.make(pages: 1)
         let data = try DrawingsPDFExporter.export(
             pdf: pdf,
-            drawings: [0: PageDrawing(background: .white)],
+            drawings: [0: whiteCanvas],
             section: RelativeRect(x: 0.5, y: 0, width: 0.5, height: 1)
         )
-        let image = try await render(data)
+        let image = try await render(data, page: 1)
         #expect(PixelProbe.color(of: image, atUnit: CGPoint(x: 0.25, y: 0.5)) == .red)
         #expect(PixelProbe.color(of: image, atUnit: CGPoint(x: 0.75, y: 0.5)) == .white)
     }
@@ -131,10 +164,10 @@ import Testing
         let pdf = TestPDF.make(pages: 1)
         let data = try DrawingsPDFExporter.export(
             pdf: pdf,
-            drawings: [0: PageDrawing(background: .white)],
+            drawings: [0: whiteCanvas],
             region: region
         )
-        let image = try await render(data)
+        let image = try await render(data, page: 1)
         #expect(PixelProbe.color(of: image, atUnit: inside) == .white)
         #expect(PixelProbe.color(of: image, atUnit: outside) != .white)
     }
@@ -142,9 +175,9 @@ import Testing
     @Test func fullRegionCoversThePage() async throws {
         let pdf = TestPDF.make(pages: 1)
         let data = try DrawingsPDFExporter.export(
-            pdf: pdf, drawings: [0: PageDrawing(background: .white)], region: .full
+            pdf: pdf, drawings: [0: whiteCanvas], region: .full
         )
-        let image = try await render(data)
+        let image = try await render(data, page: 1)
         #expect(PixelProbe.color(of: image, atUnit: CGPoint(x: 0.25, y: 0.2)) == .white)
         #expect(PixelProbe.color(of: image, atUnit: CGPoint(x: 0.75, y: 0.8)) == .white)
     }
@@ -155,10 +188,10 @@ import Testing
         let pdf = try TestPDF.rotating(TestPDF.make(pages: 1), by: [rotation])
         let data = try DrawingsPDFExporter.export(
             pdf: pdf,
-            drawings: [0: PageDrawing(background: .white)],
+            drawings: [0: whiteCanvas],
             section: RelativeRect(x: 0, y: 0, width: 0.5, height: 0.5)
         )
-        let image = try await render(data)
+        let image = try await render(data, page: 1)
         #expect(PixelProbe.color(of: image, atUnit: CGPoint(x: 0.2, y: 0.2)) == .white)
         #expect(PixelProbe.color(of: image, atUnit: CGPoint(x: 0.8, y: 0.8)) != .white)
         #expect(PixelProbe.color(of: image, atUnit: CGPoint(x: 0.8, y: 0.2)) != .white)
@@ -177,7 +210,7 @@ import Testing
             drawings: [0: PageDrawing(strokes: [line], background: .white)],
             section: RelativeRect(x: 0, y: 0, width: 0.5, height: 0.5)
         )
-        let image = try await render(data)
+        let image = try await render(data, page: 1)
         #expect(PixelProbe.color(of: image, atUnit: CGPoint(x: 0.2, y: 0.2)) == .white)
         #expect(PixelProbe.color(of: image, atUnit: CGPoint(x: 0.8, y: 0.8)) != .white)
     }
@@ -197,7 +230,7 @@ import Testing
 
         let data = try DrawingsPDFExporter.export(pdf: pdf, drawings: [0: PageDrawing(strokes: [stroke], background: .white)])
         let image = try await SlideRasterizer(data: data)
-            .render(page: 0, region: .full, fitting: PixelSize(width: 1600, height: 1600)).image
+            .render(page: 1, region: .full, fitting: PixelSize(width: 1600, height: 1600)).image
         // A stroke shifted by the media box origin (12 % of the page) would miss these points.
         #expect(PixelProbe.color(of: image, atUnit: CGPoint(x: 0.5, y: 0.5)) == .other)
         #expect(PixelProbe.color(of: image, atUnit: CGPoint(x: 0.85, y: 0.5)) == .other)

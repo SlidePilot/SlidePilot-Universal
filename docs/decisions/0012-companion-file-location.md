@@ -32,3 +32,8 @@ ADR 0007 introduced one companion file per PDF (notes, drawings, per-document se
 ## Amendment (2026-12-01, #168)
 - Build steps of a frame share one text note (NOTES-14). Notes stay **one RTF document per page**: an edited shared note is written to every page of its frame, so versions before 2.1 and a changed frame detection still show it. A note that is not edited is not copied, only shown on the other steps.
 - `notes` gains the optional field `separatePages` (page indices whose frame does not share one note). It is written only when used and read leniently, because the notes are complete without it. The format versions of the companion file and the `.slidepilot` file stay 1; an older version that saves the file drops the field, and the pages keep their notes.
+
+## Amendment (2026-12-03, #297)
+- Each slide has two canvases, the slide and the white canvas, each with its own strokes (DRAW-04). The drawings keep the format tag `relative-strokes` and the format versions of the companion file and the `.slidepilot` file stay 1.
+- Per page, `background` stays the visible canvas and `strokes` its strokes, as in 2.0. The new optional field `hiddenStrokes` holds the strokes of the other canvas and is written only when there are some.
+- Version 2.0 reads such a file as before and shows the visible canvas. If it saves the file, it drops the hidden strokes, which 2.0 would have deleted on switching the canvas anyway. A new format tag was rejected: 2.0 would fail the whole entry and hide its notes too.

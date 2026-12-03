@@ -83,30 +83,73 @@ public enum CanvasBackground: String, Sendable, Hashable, Codable, CaseIterable 
 }
 
 /// The drawing of one page (DRAW-02). A value type, so undo keeps snapshots.
-public struct PageDrawing: Sendable, Hashable, Codable {
+///
+/// Each page has two canvases, the slide and the white canvas, each with its own strokes
+/// (DRAW-04, #297). `background` names the visible one; `strokes` are its strokes and
+/// `hiddenStrokes` those of the other canvas, kept until it is shown again.
+public struct PageDrawing: Sendable, Hashable {
+    /// The strokes of the visible canvas.
     public var strokes: [DrawingStroke]
+    /// The visible canvas.
     public var background: CanvasBackground
+    /// The strokes of the canvas that is not visible.
+    public var hiddenStrokes: [DrawingStroke]
 
     /// Line width in points of the view that shows the drawing (DRAW-02), on every surface.
     public static let lineWidth = 2.0
 
-    public init(strokes: [DrawingStroke] = [], background: CanvasBackground = .transparent) {
+    public init(
+        strokes: [DrawingStroke] = [], background: CanvasBackground = .transparent, hiddenStrokes: [DrawingStroke] = []
+    ) {
         self.strokes = strokes
         self.background = background
+        self.hiddenStrokes = hiddenStrokes
     }
 
-    /// Nothing to show: no strokes on a transparent canvas.
-    public var isEmpty: Bool { strokes.isEmpty && background == .transparent }
+    /// Nothing to show or keep: no strokes on either canvas, and the slide is visible.
+    public var isEmpty: Bool { strokes.isEmpty && hiddenStrokes.isEmpty && background == .transparent }
 
-    /// Removes all strokes; the background stays (DRAW-04, there is no stroke eraser).
+    /// The strokes of `canvas`, visible or not.
+    public func strokes(on canvas: CanvasBackground) -> [DrawingStroke] {
+        canvas == background ? strokes : hiddenStrokes
+    }
+
+    /// Removes the strokes of the visible canvas; the other canvas keeps its strokes
+    /// (DRAW-04, there is no stroke eraser).
     public mutating func clear() {
         strokes.removeAll()
     }
 
-    /// Switching the background also clears the strokes (DRAW-04).
+    /// Shows the other canvas with its own strokes; the strokes of the canvas that was
+    /// visible are kept for when it comes back (DRAW-04, #297).
     public mutating func setBackground(_ newBackground: CanvasBackground) {
-        strokes.removeAll()
+        guard newBackground != background else { return }
+        swap(&strokes, &hiddenStrokes)
         background = newBackground
+    }
+}
+
+extension PageDrawing: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case strokes, background, hiddenStrokes
+    }
+
+    /// `hiddenStrokes` is optional, so drawings from versions before 2.1 (for example sent by
+    /// a remote host) still decode.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        strokes = try container.decode([DrawingStroke].self, forKey: .strokes)
+        background = try container.decode(CanvasBackground.self, forKey: .background)
+        hiddenStrokes = try container.decodeIfPresent([DrawingStroke].self, forKey: .hiddenStrokes) ?? []
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(strokes, forKey: .strokes)
+        try container.encode(background, forKey: .background)
+        if !hiddenStrokes.isEmpty {
+            try container.encode(hiddenStrokes, forKey: .hiddenStrokes)
+        }
     }
 }
 

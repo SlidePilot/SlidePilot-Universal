@@ -46,6 +46,36 @@ struct CompanionDrawingsTests {
         #expect(strokes[0]["color"] as? [Double] == [0, 0, 0, 1])
     }
 
+    // DRAW-04, DRAW-07 (#297): the strokes of the hidden canvas are stored in an optional
+    // field, written only when there are some; the version stays 1.
+    @Test func storesHiddenStrokes() throws {
+        let drawings = CompanionDrawings(pages: [
+            0: PageDrawing(strokes: [stroke(.black)], background: .white, hiddenStrokes: [stroke(.orange)]),
+            1: PageDrawing(hiddenStrokes: [stroke(.green)]),
+            2: PageDrawing(strokes: [stroke(.blue)]),
+        ])
+        let data = try CompanionFileFormat.encode(entry(drawings: drawings))
+        let decoded = try CompanionFileFormat.decode(data)
+        #expect(decoded.entry.drawings == drawings)
+        #expect(decoded.formatVersion == 1)
+
+        let json = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(drawings)) as? [String: Any])
+        let pages = try #require(json["pages"] as? [[String: Any]])
+        #expect(pages.count == 3)
+        #expect((pages[0]["strokes"] as? [Any])?.count == 1)
+        #expect((pages[0]["hiddenStrokes"] as? [Any])?.count == 1)
+        #expect((pages[1]["strokes"] as? [Any])?.isEmpty == true)
+        #expect(pages[2]["hiddenStrokes"] == nil)
+    }
+
+    // Files of version 2.0 open unchanged: no hidden strokes, the stored strokes on the
+    // stored canvas.
+    @Test func readsDrawingsOfVersion2_0() throws {
+        let json = #"{"format":"relative-strokes","pages":[{"page":1,"background":"white","strokes":[{"color":[0,0,0,1],"points":[0.1,0.2,0.3,0.4]}]}]}"#
+        let drawings = try JSONDecoder().decode(CompanionDrawings.self, from: Data(json.utf8))
+        #expect(drawings.pages == [1: PageDrawing(strokes: [stroke(.black)], background: .white)])
+    }
+
     // Points are rounded to 1/100 000 of the page, which keeps the file small.
     @Test func roundsPoints() throws {
         let drawings = CompanionDrawings(pages: [0: PageDrawing(strokes: [stroke(.black, [RelativePoint(x: 0.123456789, y: 1 / 3)])])])
@@ -67,6 +97,7 @@ struct CompanionDrawingsTests {
         #"{"format":"relative-strokes","pages":[{"page":0,"background":"white","strokes":[{"color":[0,0,0,1],"points":[0.1]}]}]}"#,
         #"{"format":"relative-strokes","pages":[{"page":0,"background":"white","strokes":[{"color":[0,0,0],"points":[]}]}]}"#,
         #"{"format":"relative-strokes","pages":[{"page":0,"background":"pink","strokes":[]}]}"#,
+        #"{"format":"relative-strokes","pages":[{"page":0,"background":"white","strokes":[],"hiddenStrokes":[{"color":[0,0,0,1],"points":[0.1]}]}]}"#,
     ])
     func rejectsInvalidDrawings(_ json: String) {
         #expect(throws: (any Error).self) {
@@ -178,7 +209,7 @@ struct StoredDrawingsModelTests {
     @Test func loadingMergesStoredPages() {
         let drawings = DocumentDrawings()
         drawings.keepsDrawings = true
-        drawings.startDrawing(onPage: 0)
+        drawings.startDrawing()
         drawings.replaceStrokes([stroke(.green)], onPage: 0)
         drawings.replaceStrokes([stroke(.green)], onPage: 2)
 
@@ -198,7 +229,7 @@ struct StoredDrawingsModelTests {
         drawings.keepsDrawings = true
         var reported: [[Int: PageDrawing]] = []
         drawings.onPagesChange = { reported.append($0) }
-        drawings.startDrawing(onPage: 1)
+        drawings.startDrawing()
         drawings.replaceStrokes([stroke()], onPage: 1)
         drawings.undo(onPage: 1)
         drawings.loadStoredPages([:])
@@ -209,7 +240,7 @@ struct StoredDrawingsModelTests {
     @Test func deleteAllRemovesEverything() {
         let drawings = DocumentDrawings()
         drawings.keepsDrawings = true
-        drawings.startDrawing(onPage: 0)
+        drawings.startDrawing()
         drawings.replaceStrokes([stroke()], onPage: 0)
         drawings.setBackground(.white, onPage: 3)
         drawings.beginLiveStroke(onPage: 0, at: [a])

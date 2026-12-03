@@ -9,6 +9,7 @@ title: Changelog
 - **Pointer button**: click to show or hide the pointer; its menu chooses the appearance.
 - **Display stays awake** while the audience sees the presentation.
 - Settings: the new Presenter pane holds slide padding, time display, crossfade and saving drawings.
+- **Drawing**: drawings are kept by default, slides change while you draw, and the white canvas keeps the strokes of the slide and its own.
 
 ## SlidePilot 2.0
 
