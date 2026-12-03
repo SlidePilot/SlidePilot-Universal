@@ -6899,22 +6899,6 @@
         }
       }
     },
-    "Unavailable" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nicht verfügbar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Indisponible"
-          }
-        }
-      }
-    },
     "Right Half" : {
       "localizations" : {
         "de" : {
@@ -6975,6 +6959,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Moitié supérieure"
+          }
+        }
+      }
+    },
+    "Navigation" : {
+      "comment" : "Toolbar menu on iPhone and iPad: Go Back, the frame commands and Group Build Steps.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navigation"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navigation"
+          }
+        }
+      }
+    },
+    "Nothing to go back to" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine vorherige Folie"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune diapositive précédente"
           }
         }
       }

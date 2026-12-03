@@ -221,8 +221,9 @@ private struct SlideChangeKeysModifier: ViewModifier {
     }
 }
 
-/// The toolbar's back button (NAV-03), in `PresenterToolbar`. On iPhone and iPad its menu
-/// also holds the frame commands (NAV-10), which have no menu bar there (#302).
+/// The toolbar's back button (NAV-03), in `PresenterToolbar`. On iPhone and iPad it is a
+/// Navigation menu whose tap goes back and that also holds the frame commands (NAV-10), which
+/// have no menu bar there (#302).
 struct GoBackButton: View {
     let session: PresentationSession
 
@@ -235,7 +236,9 @@ struct GoBackButton: View {
             FrameMenuItems(session: session)
             GroupBuildStepsToggle(session: session)
         } label: {
-            Label("Go Back", systemImage: Self.symbol)
+            // Named for the whole menu: on iPhone it is a submenu of the overflow menu, where
+            // the frame commands under "Go Back" made no sense.
+            Label("Navigation", systemImage: Self.symbol)
         } primaryAction: {
             session.goBack()
         }
@@ -243,7 +246,7 @@ struct GoBackButton: View {
         // The menu stays available when there is nothing to go back to.
         .accessibilityHint(Text("Goes back to the previously viewed slide. The menu has the frame commands."))
         // A menu cannot look disabled, so VoiceOver says when there is nothing to go back to.
-        .accessibilityValue(session.canGoBack ? Text(verbatim: "") : Text("Unavailable"))
+        .accessibilityValue(session.canGoBack ? Text(verbatim: "") : Text("Nothing to go back to"))
         #else
         Button("Go Back", systemImage: Self.symbol) {
             session.goBack()
