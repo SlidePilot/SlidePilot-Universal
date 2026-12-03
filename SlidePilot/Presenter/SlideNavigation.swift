@@ -226,11 +226,9 @@ private struct SlideChangeKeysModifier: ViewModifier {
 /// have no menu bar there (#302).
 struct GoBackButton: View {
     let session: PresentationSession
-    #if os(iOS)
     /// In the bar the button's tap goes back, so it shows the back symbol; in the overflow
-    /// menu it is a submenu of its own and is named for the whole menu.
+    /// menu (iPhone, iPad) it is a submenu of its own and is named for the whole menu.
     var isInBar = true
-    #endif
 
     var body: some View {
         #if os(iOS)
