@@ -18,8 +18,7 @@ extension EnvironmentValues {
     @Entry var drawingsExport: FocusedDrawingsExport?
 }
 
-/// File ▸ Export Drawings… (⌥⌘E), next to Export Notes… (⇧⌘E). The old app used ⇧⌘S,
-/// which is easily mistaken for a save (DRAW-10). On iPad and iPhone the menu item and the
+/// File ▸ Export Drawings… (⌥⌘E), next to Export Notes… (⇧⌘E) (DRAW-10). On iPad and iPhone the menu item and the
 /// shortcut open the share sheet.
 struct DrawingsExportCommands: Commands {
     /// Shows that the drawings are exported, not the plain PDF.
@@ -110,7 +109,7 @@ private struct DrawingsExportModifier: ViewModifier {
                 contentType: .pdf,
                 defaultFilename: drawingsPDF.fileName
             ) { result in
-                // Cancelling the save panel is not a failure (DEF-05).
+                // Cancelling the save panel is not a failure.
                 if case .failure(let error) = result, (error as? CocoaError)?.code != .userCancelled {
                     failureMessage = error.localizedDescription
                 }

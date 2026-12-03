@@ -13,8 +13,7 @@ public protocol PresenterLayoutStore: AnyObject {
 
 /// Keeps the last-used layout as JSON in `UserDefaults`.
 public final class UserDefaultsPresenterLayoutStore: PresenterLayoutStore {
-    /// A new key: the old app's `layoutConfiguration` has another format and lives in the
-    /// old app's container.
+    /// Not SlidePilot 1's `layoutConfiguration`, which has another format.
     public static let key = "presenterLayout"
 
     private let defaults: UserDefaults

@@ -2,8 +2,7 @@
 import AppKit
 import SwiftUI
 
-/// The slide keys for a window in which nothing has the keyboard, like the old app's
-/// window-level key handling (NAV-01, CUR-01, #120).
+/// The slide keys for a window in which nothing has the keyboard (NAV-01, CUR-01).
 ///
 /// SwiftUI's key handlers only receive presses while a SwiftUI view is AppKit's first
 /// responder. Right after a window opens (also a restored or second one), or once a

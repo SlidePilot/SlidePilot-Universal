@@ -57,8 +57,8 @@ public struct SlideMovie: Sendable, Hashable {
 /// Reads annotations that PDFKit does not describe completely, straight from the page
 /// dictionary with Core Graphics.
 ///
-/// Since macOS 27 PDFKit no longer reports the `/Movie` dictionary of a movie annotation
-/// (SlidePilot-macOS#89), and it has no public type for `/Launch` actions (`run:` links).
+/// Since macOS 27 PDFKit no longer reports the `/Movie` dictionary of a movie annotation,
+/// and it has no public type for `/Launch` actions (`run:` links).
 enum RawAnnotationReader {
     struct Entry {
         enum Kind: Equatable {

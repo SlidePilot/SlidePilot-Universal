@@ -399,7 +399,7 @@ final class RemoteControl {
     func touchEnded(start: CGPoint, location: CGPoint, time: Date) {
         let commands = gestures.ended(start: .init(start), location: .init(location), time: time.timeIntervalSinceReferenceDate)
         // On a zoomed slide a drag moves the slide instead of changing it, like in the
-        // presenter (PRE-03; product-owner decision 2026-12-02, #291).
+        // presenter (PRE-03).
         let isZoomed = audienceZoom.isZoomed
         commands.filter { !isZoomed || ($0 != .nextSlide && $0 != .previousSlide) }.forEach(perform)
     }

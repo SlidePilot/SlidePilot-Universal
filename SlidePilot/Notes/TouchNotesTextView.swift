@@ -58,7 +58,7 @@ struct NotesTextView: UIViewRepresentable {
         }
     }
 
-    /// Hiding the notes while editing ends editing and clears undo, like the old app (NOTES-04).
+    /// Hiding the notes while editing ends editing and clears undo (NOTES-04).
     static func dismantleUIView(_ textView: UITextView, coordinator: NotesTextCoordinator) {
         textView.undoManager?.removeAllActions()
         coordinator.dismantle()

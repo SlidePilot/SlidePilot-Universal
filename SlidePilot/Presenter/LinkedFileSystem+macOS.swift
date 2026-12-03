@@ -8,7 +8,7 @@ enum LinkedFileSystem {
         FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
     }
 
-    /// Opens a `run:` target in its default app (NAV-06), like the old app (`NSWorkspace`).
+    /// Opens a `run:` target in its default app (NAV-06).
     static func open(_ url: URL, in files: LinkedFiles) {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.addsToRecentItems = true

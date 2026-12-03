@@ -41,8 +41,7 @@ public struct SlideLink: Sendable, Hashable {
 /// Reads the link annotations of a page.
 enum LinkExtractor {
     /// The internal, URL and `run:` links of `page`. Other annotations, links without a
-    /// usable target and links whose target page is not in `document` are skipped, like the
-    /// old app did on click (`PDFPageView.mouseDown`).
+    /// usable target and links whose target page is not in `document` are skipped.
     static func links(on page: PDFPage, in document: PDFDocument) -> [SlideLink] {
         let mediaBox = page.bounds(for: .mediaBox)
         guard mediaBox.width > 0, mediaBox.height > 0 else { return [] }

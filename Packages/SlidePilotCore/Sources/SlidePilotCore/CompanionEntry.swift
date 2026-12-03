@@ -158,8 +158,7 @@ public struct CompanionNotes: Codable, Sendable, Equatable {
 public struct CompanionEntry: Codable, Sendable, Equatable, Identifiable {
     public let id: UUID
     public var pdf: PDFReference
-    /// Updated on every open; the expiry counts from here (SET-03, not from the last save
-    /// like the old app, DEF-10).
+    /// Updated on every open; the expiry counts from here, not from the last save (SET-03).
     public var lastOpened: Date
     public var settings: DocumentSettings
     /// Text notes (NOTES-10); `nil` until notes were written.

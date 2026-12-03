@@ -97,7 +97,7 @@ import Testing
         }
     }
 
-    /// DEF-02: the old cache changed the shared page's crop box while rendering.
+    /// Rendering must never change a shared page's crop box.
     @Test func renderingNeverChangesThePDF() async throws {
         let data = TestPDF.make(pages: 1)
         let cache = try makeCache(pages: 1, data: data)

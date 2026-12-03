@@ -17,7 +17,7 @@ struct DeckPositionTests {
         #expect(position.page == 0)
     }
 
-    // DEF-18: the old app kept an index past the end of a shorter deck.
+    // DOC-08: a shorter deck never leaves the page past its end.
     @Test func shorterDeckClampsToLastPage() {
         var position = DeckPosition(page: 5, pageCount: 6)
         position.changePageCount(to: 4)

@@ -70,7 +70,7 @@ import Testing
         #expect(text == NotesDisplay(mode: .split, position: .left))
     }
 
-    // The old app coupled mode and position only while the notes were displayed.
+    // Mode and position are coupled only while the notes are displayed.
     @Test func hiddenNotesDoNotCouple() {
         var display = NotesDisplay(mode: .split, position: .left)
         display.setMode(.text, notesShown: false)

@@ -6,8 +6,8 @@ extension FocusedValues {
     @Entry var presenterLayout: PresenterLayoutModel?
 }
 
-/// Arrangement, slot contents and slot toggles in the View menu (LAY-01, LAY-02, LAY-04). The old app had them in
-/// the Moderator and Notes menus; the plain-key shortcuts A, P and N are the same.
+/// Arrangement, slot contents and slot toggles in the View menu (LAY-01, LAY-02, LAY-04),
+/// with the plain-key shortcuts A, P and N.
 struct LayoutCommands: Commands {
     var body: some Commands {
         CommandGroup(before: .toolbar) {
@@ -38,9 +38,8 @@ private struct LayoutMenuItems: View {
 }
 
 /// The Layout menu in the presenter's toolbar: arrangement, slot contents and notes mode in
-/// one menu (LAY-01, LAY-04, NOTES-01; product-owner decision 2026-11-25, #189). The slot
-/// toggles stay in the View menu only, since next to this menu they made the toolbar
-/// confusing (product-owner decision 2026-11-19); the menu still reaches every layout.
+/// one menu (LAY-01, LAY-04, NOTES-01). The slot toggles stay in the View menu only, since
+/// next to this menu they made the toolbar confusing; the menu still reaches every layout.
 struct PresenterLayoutMenu: View {
     let session: PresentationSession
 
@@ -63,9 +62,7 @@ struct PresenterLayoutMenu: View {
 }
 
 /// The arrangement and, for each visible slot, which slide it shows (LAY-01, LAY-04): in
-/// View ▸ Arrangement and in the Layout menus of the presenter and the remote (REM-07). The
-/// slot pickers replace the old layout editor's drag and drop (product-owner decision
-/// 2026-11-18).
+/// View ▸ Arrangement and in the Layout menus of the presenter and the remote (REM-07).
 struct ArrangementMenuContent: View {
     let layout: PresenterLayoutModel?
 
@@ -185,7 +182,7 @@ extension PresenterArrangement {
 }
 
 extension PresenterSlot {
-    /// The old app's menu titles.
+    /// The menu titles.
     var title: LocalizedStringKey {
         switch self {
         case .current: "Show Current Slide"

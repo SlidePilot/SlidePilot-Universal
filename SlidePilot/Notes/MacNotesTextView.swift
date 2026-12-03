@@ -79,8 +79,8 @@ struct NotesTextView: NSViewRepresentable {
         }
     }
 
-    /// Hiding the notes while editing gives the keys back to the slides and clears undo,
-    /// like the old app (NOTES-04).
+    /// Hiding the notes while editing gives the keys back to the slides and clears undo
+    /// (NOTES-04).
     static func dismantleNSView(_ scrollView: NSScrollView, coordinator: NotesTextCoordinator) {
         coordinator.dismantle(scrollView.documentView as? NSTextView)
     }

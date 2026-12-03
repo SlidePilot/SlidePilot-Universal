@@ -341,7 +341,7 @@ struct PresentationWindowContent: View {
                 .focusedSceneValue(\.startPresentation, StartPresentationAction {
                     _ = windows.showRunningPresentation(id)
                 })
-                // Like the old app, A, P and N also work while the presentation is key
+                // A, P and N also work while the presentation is key
                 // (LAY-02), except in draw mode, which locks the layout (DRAW-05).
                 .focusedSceneValue(\.presenterLayout, session.drawing.isActive ? nil : session.layout)
                 // Start/Stop and Reset also work after a click into the presentation; Set Timer… needs

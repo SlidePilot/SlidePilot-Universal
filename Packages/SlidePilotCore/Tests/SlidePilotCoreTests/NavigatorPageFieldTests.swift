@@ -9,7 +9,7 @@ struct NavigatorPageFieldTests {
         #expect(NavigatorPageField.page(for: " 3 ", pageCount: 10) == 2)
     }
 
-    // The old app clamped the highlight to the first and last page.
+    // The highlight is clamped to the first and last page.
     @Test func numberOutsideTheDeckIsClamped() {
         #expect(NavigatorPageField.page(for: "0", pageCount: 10) == 0)
         #expect(NavigatorPageField.page(for: "-4", pageCount: 10) == 0)

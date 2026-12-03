@@ -33,7 +33,7 @@ import Testing
         #expect(annotations.count == 2)
         for annotation in annotations {
             #expect(annotation.type == "Ink")
-            // DEF-05: the old app exported 1 pt instead of the 2 pt shown on screen.
+            // The line width shown on screen, 2 pt.
             #expect(annotation.border?.lineWidth == 2)
         }
     }
@@ -92,7 +92,7 @@ import Testing
         }
     }
 
-    // MARK: - White canvas (DEF-05)
+    // MARK: - White canvas
 
     @Test func whiteCanvasIsExportedBelowTheStrokes() async throws {
         let pdf = TestPDF.make(pages: 1)

@@ -50,9 +50,8 @@ public struct DeckPosition: Sendable, Equatable {
     }
 
     /// A reloaded deck keeps the page; if it got shorter, the last page is shown (DOC-08).
-    /// The old app kept the invalid index (DEF-18). A reload is not a page change for
-    /// "Go Back": the previous page stays unless it no longer exists or is now current.
-    /// (The old app overwrote it with the current page, so Go Back did nothing after a reload.)
+    /// A reload is not a page change for "Go Back": the previous page stays unless it no
+    /// longer exists or is now current.
     public mutating func changePageCount(to newCount: Int) {
         let oldPage = page
         pageCount = max(newCount, 1)

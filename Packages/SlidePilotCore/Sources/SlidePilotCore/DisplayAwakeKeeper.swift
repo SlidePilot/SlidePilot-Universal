@@ -11,7 +11,7 @@ public protocol DisplaySleepBlocking: AnyObject {
 
 /// Follows the Keep display awake setting (SET-04) for as long as it lives.
 ///
-/// The app owns one for its whole run, like the old app's `AwakeManager`. Releasing the
+/// The app owns one for its whole run. Releasing the
 /// keeper stops following the setting and lets the display sleep again.
 @MainActor
 public final class DisplayAwakeKeeper {

@@ -23,7 +23,7 @@ public struct PDFDocumentInfo: Sendable, Equatable {
     }
 }
 
-/// Why a file cannot be presented (DEF-17: the old app failed silently).
+/// Why a file cannot be presented, shown in the open-error alert (DOC-01).
 public enum PDFOpenError: Error, Sendable, Equatable {
     /// The data cannot be parsed as a PDF (damaged, truncated or another format).
     case notAPDF
@@ -53,7 +53,7 @@ public enum PDFInspector {
         )
     }
 
-    /// PDFKit returns the Keywords as an array of strings, like the old app read them.
+    /// PDFKit returns the Keywords as an array of strings.
     private static func keywords(of document: PDFDocument) -> [String] {
         let keywords = document.documentAttributes?[PDFDocumentAttribute.keywordsAttribute] as? [Any]
         return keywords?.compactMap { $0 as? String } ?? []

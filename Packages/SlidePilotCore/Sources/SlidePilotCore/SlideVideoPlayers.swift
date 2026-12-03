@@ -32,8 +32,8 @@ public struct SlideVideo: Sendable, Hashable {
 
 /// The video players of the shown slide (NAV-07).
 ///
-/// The presenter and the presentation share a player per file, so playback is mirrored like
-/// in the old app. The bookkeeping decides which players live on when what is shown changes;
+/// The presenter and the presentation share a player per file, so playback is mirrored.
+/// The bookkeeping decides which players live on when what is shown changes;
 /// the caller creates players, pauses the ones handed back as dropped and plays the ones
 /// handed back to start. `Player` is generic so Core stays free of AVFoundation.
 ///
@@ -91,8 +91,7 @@ public struct SlideVideoPlayers<Player> {
     }
 
     /// Shows `page` and returns the players to stop. A step to the page next to the shown
-    /// one keeps the players as candidates for `settle`; any other change drops them all,
-    /// like the old app when the slide changed.
+    /// one keeps the players as candidates for `settle`; any other change drops them all.
     public mutating func show(page: Int, change: PageChange) -> [Player] {
         guard page != self.page else { return [] }
         // Candidates of an earlier step that no video claimed are not on this page.

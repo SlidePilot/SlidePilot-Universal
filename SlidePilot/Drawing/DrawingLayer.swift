@@ -91,7 +91,7 @@ struct EditableDrawingLayer: View {
 
 #if os(macOS)
 /// Mouse and trackpad drawing on the Mac (ADR 0016). Each drag is one stroke; the stroke is
-/// shown live on the presentation while it is drawn, like in the old app.
+/// shown live on the presentation while it is drawn.
 private struct MacDrawingLayer: View {
     let model: DrawingModel
     let page: Int

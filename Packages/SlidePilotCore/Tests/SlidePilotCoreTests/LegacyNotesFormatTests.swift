@@ -45,7 +45,7 @@ import Testing
         #expect(strings(LegacyNotesFormat.pages(from: text)) == ["A\n\n", "B"])
     }
 
-    // DEF-12: adjacent separators produced a negative range in the old app.
+    // Adjacent separators give empty pages, never a negative range.
     @Test func adjacentSeparatorsGiveEmptyPages() {
         let text = AttributedString("\(sep)1\n\(sep)2\n\(sep)3\n")
         #expect(strings(LegacyNotesFormat.pages(from: text)) == ["", "", ""])

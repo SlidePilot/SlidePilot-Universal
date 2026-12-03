@@ -2,8 +2,7 @@ import SlidePilotCore
 import SwiftUI
 
 /// One pointer as the audience sees it (PTR-03). Part of the pointer overlay, one of the
-/// places where ADR 0010 allows custom drawing: the shapes are the old app's, drawn from
-/// `PointerDrawing`; cursor and hand are system pointer images (`SystemPointerImage`).
+/// places where ADR 0010 allows custom drawing: the shapes are drawn from `PointerDrawing`; cursor and hand are system pointer images (`SystemPointerImage`).
 struct PointerImage: View {
     let configuration: PointerConfiguration
 
@@ -28,7 +27,7 @@ struct PointerImage: View {
         if drawing.shadowRadius > 0 {
             context.addFilter(.shadow(color: .black, radius: drawing.shadowRadius))
         }
-        // One layer, so the shadow falls around the whole pointer like the old app's.
+        // One layer, so the shadow falls around the whole pointer.
         context.drawLayer { layer in
             let center = drawing.side / 2
             layer.translateBy(x: center, y: center)

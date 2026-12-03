@@ -12,7 +12,7 @@ nonisolated let linkedFilesLog = Logger(subsystem: "SlidePilot", category: "Link
 /// folder access they need (ADR 0012).
 ///
 /// Owned by the session. The presenter and the presentation get the same player for a
-/// video, so playback is mirrored like in the old app (`ConnectedPlayer.sharedPlayers`).
+/// video, so playback is mirrored.
 @Observable
 final class LinkedFiles {
     /// A problem with a `run:` link, shown in an alert.
@@ -138,7 +138,7 @@ final class LinkedFiles {
     // MARK: - Players
 
     /// The shared player for `movie` on `page`. A jump stops and drops the players of the
-    /// previous page, like the old app did when the slide changed; a step keeps a video that
+    /// previous page; a step keeps a video that
     /// the new page shows again at the same place (overlay build steps, #140).
     ///
     /// The player is set up here, not in a view, so a video that autostarts plays once

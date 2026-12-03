@@ -54,7 +54,7 @@ struct PointerStateTests {
         #expect(pointer.visibleLocation(remote: nil) == nil)
     }
 
-    // REM-05 (product-owner decision 2026-11-29): a controller holding the pointer points
+    // REM-05: a controller holding the pointer points
     // whether or not the pointer is shown, like a finger on the device itself.
     @Test(arguments: [false, true])
     func remotePointsWhetherOrNotThePointerIsShown(isShown: Bool) {
@@ -83,7 +83,7 @@ struct PointerStateTests {
         #expect(pointer.visibleLocation(remote: CGPoint(x: 0.1, y: 0.1)) == CGPoint(x: 0.5, y: 0.5))
     }
 
-    // PTR-01 (product-owner decision 2026-11-25): a finger points with double tap and
+    // PTR-01: a finger points with double tap and
     // hold whether or not the pointer is shown; lifting it hides the pointer again.
     @Test func touchPointsWhileTheToggleIsOff() {
         let pointer = PointerState()
@@ -232,13 +232,13 @@ struct DoubleTapHoldGestureTests {
 
 @Suite
 struct PointerAppearanceTests {
-    // PTR-02: the old menu's order defines ⌘1…⌘7.
+    // PTR-02: the menu order defines ⌘1…⌘7.
     @Test func menuOrderAndShortcuts() {
         #expect(PointerAppearance.allCases == [.cursor, .hand, .dot, .circle, .targetBlack, .targetRed, .individual])
         #expect(PointerAppearance.allCases.map(\.shortcutDigit) == Array(1...7))
     }
 
-    @Test func presetsMatchTheOldApp() {
+    @Test func presetValues() {
         let individual = PointerConfiguration(shape: .square, size: 30, color: .white)
         #expect(PointerAppearance.cursor.configuration(individual: individual).shape == .cursor)
         #expect(PointerAppearance.hand.configuration(individual: individual).shape == .hand)
@@ -393,7 +393,7 @@ struct PointerEditorTests {
         }
     }
 
-    // DEF-14: changing the shape keeps the values instead of resetting them.
+    // PTR-04: changing the shape keeps the values instead of resetting them.
     @Test func changingTheShapeKeepsTheValues() {
         let pointer = PointerConfiguration(
             shape: .target, size: 60, thickness: 8, color: .red, borderWidth: 4, borderColor: .white, shadowWidth: 12

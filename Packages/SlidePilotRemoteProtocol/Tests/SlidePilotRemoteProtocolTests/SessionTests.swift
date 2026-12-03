@@ -265,7 +265,7 @@ struct SessionTests {
         #expect(pair.controllerStore.devices().isEmpty)
     }
 
-    @Test("Trust is removed on the controller only through a verified session (DEF-04)")
+    @Test("Trust is removed on the controller only through a verified session (REM-06)")
     func unverifiedTrustRemoval() async {
         let pair = await pairedStores()
         let (host, controller) = await pair.run(

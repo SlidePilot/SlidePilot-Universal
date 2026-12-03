@@ -1,8 +1,8 @@
 import SlidePilotCore
 import SwiftUI
 
-/// Asks for the timer's hours, minutes and seconds (TIME-03). Cancel keeps the old time
-/// (the old app applied it anyway, DEF-01). Also asks for the length of a break (CUR-04).
+/// Asks for the timer's hours, minutes and seconds (TIME-03); Cancel keeps the time set
+/// before. Also asks for the length of a break (CUR-04).
 struct SetTimerSheet: View {
     private let title: LocalizedStringKey
     private let confirmTitle: LocalizedStringKey
@@ -52,7 +52,7 @@ struct SetTimerSheet: View {
 }
 
 #if os(macOS)
-/// Text fields with steppers, like the old app's hour/minute/second picker.
+/// Text fields with steppers for hours, minutes and seconds.
 private struct DurationFields: View {
     @Binding var components: TimerDurationComponents
 

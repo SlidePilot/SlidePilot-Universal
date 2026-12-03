@@ -28,7 +28,7 @@ struct PointerSettingsView: View {
 
         Section {
             PointerSlider("Size", value: value(\.size), in: limits.size)
-            // Dot and square have no thickness; the old app disabled the slider too.
+            // Dot and square have no thickness, so the slider is disabled for them.
             PointerSlider("Thickness", value: value(\.thickness), in: limits.thickness ?? 2...50)
                 .disabled(limits.thickness == nil)
             ColorPicker("Color", selection: color(\.color), supportsOpacity: true)
@@ -44,7 +44,7 @@ struct PointerSettingsView: View {
         }
     }
 
-    /// A new shape keeps the other values (DEF-14).
+    /// A new shape keeps the other values (PTR-04).
     private var shape: Binding<PointerShape> {
         Binding {
             settings.individualPointer.shape

@@ -7,7 +7,7 @@ struct NextSlidePreview: View {
     let cache: RenderCache
     let currentPage: Int
     var region: PageRegion = .full
-    /// Links on the next slide work like on the current one, as in the old app (NAV-05).
+    /// Links on the next slide work like on the current one (NAV-05).
     var pageLinkAction: ((Int) -> Void)?
     /// The next slide's drawing, read-only (DRAW-01).
     var drawings: DocumentDrawings?
@@ -27,7 +27,7 @@ struct NextSlidePreview: View {
         }
     }
 
-    /// The old app sized the black page like the first page (`PDFPageView.displayBlank`).
+    /// The size of the black end page.
     private var endPageSize: CGSize {
         guard let size = cache.info.pageSizes.first else { return CGSize(width: 4, height: 3) }
         return region.size(onPageOfSize: size)
@@ -36,8 +36,7 @@ struct NextSlidePreview: View {
 
 /// A black page with a short note, shown in place of the next slide after the last one.
 ///
-/// Part of the slide surface: the old app showed a plain black page here. The note tells
-/// it apart from a black slide in the deck (approved deviation, LAY-09).
+/// Part of the slide surface. The note tells it apart from a black slide in the deck (LAY-09).
 struct EndOfDeckView: View {
     let aspectRatio: CGSize
 

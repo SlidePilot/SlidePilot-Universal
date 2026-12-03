@@ -1,7 +1,7 @@
 import Foundation
 import SlidePilotCore
 
-/// Moves text notes between the companion file (NOTES-10) and the old app's RTF notes files
+/// Moves text notes between the companion file (NOTES-10) and SlidePilot 1 RTF notes files
 /// (NOTES-06, NOTES-08, NOTES-09).
 ///
 /// Synchronous and nonisolated: callers run it off the main actor, because large notes
@@ -11,8 +11,8 @@ public enum LegacyNotesTransfer {
     ///
     /// Missing pages are filled with empty ones and extra pages are kept, like the old
     /// loader. A file without any page separator is rejected instead of replacing the notes
-    /// with empty ones (the old app loaded it as empty notes). Throws instead of returning
-    /// partial notes, so the caller keeps the current notes (DEF-11).
+    /// with empty ones. Throws instead of returning partial notes, so the caller keeps the
+    /// current notes.
     public static func notes(fromLegacyRTF data: Data, pageCount: Int) throws(LegacyNotesRTFError) -> CompanionNotes {
         let pages = try LegacyNotesRTF.pages(fromRTF: data)
         guard !pages.isEmpty else { throw .noPages }

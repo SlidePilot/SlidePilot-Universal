@@ -22,9 +22,9 @@ public enum DrawingsPDFExportError: Error, Sendable, Equatable {
 
 /// Writes a copy of a PDF with the drawings as annotations (DRAW-10).
 ///
-/// Like the old app, every stroke becomes one ink annotation, so the drawings stay editable
+/// Every stroke becomes one ink annotation, so the drawings stay editable
 /// in other PDF apps, and the crop box of every page is reset to its media box (the app shows
-/// the media box). Unlike the old app (DEF-05), a white canvas is exported as a white square
+/// the media box). A white canvas is exported as a white square
 /// annotation below the strokes, and strokes keep the line width they have on screen.
 public enum DrawingsPDFExporter {
     /// The copy of `pdf` with `drawings` (by page index) on its pages. Pages without a
@@ -68,7 +68,7 @@ public enum DrawingsPDFExporter {
     }
 
     /// The file name the export suggests: `<pdf>-<localized "Drawings">.pdf`, or
-    /// `<localized "Drawings">.pdf` without a PDF name, like the old app.
+    /// `<localized "Drawings">.pdf` without a PDF name.
     public static func exportName(forPDFBaseName baseName: String?, localizedDrawings: String) -> String {
         guard let baseName, !baseName.isEmpty else { return localizedDrawings + ".pdf" }
         return baseName + "-" + localizedDrawings + ".pdf"

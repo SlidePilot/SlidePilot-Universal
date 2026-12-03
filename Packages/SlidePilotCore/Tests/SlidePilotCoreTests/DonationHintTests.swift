@@ -5,7 +5,7 @@ import Testing
 @MainActor
 @Suite
 struct DonationHintTests {
-    // DROP-03: the hint is due from the fifth launch on, not earlier.
+    // SET-08: the hint is due from the fifth launch on, not earlier.
     @Test func isDueFromTheFifthLaunch() {
         let hint = DonationHint(store: InMemorySettingsStore())
         for _ in 1...4 {
@@ -30,7 +30,7 @@ struct DonationHintTests {
         #expect(!nextLaunch.presentIfDue())
     }
 
-    // Like the old app, counting stops at six.
+    // Counting stops at six.
     @Test func countingStopsAtSix() {
         let store = InMemorySettingsStore()
         let hint = DonationHint(store: store)
@@ -46,7 +46,7 @@ struct DonationHintTests {
         #expect(hint.presentIfDue())
     }
 
-    @Test func usesTheOldKeysAndPage() {
+    @Test func usesSlidePilot1KeysAndPage() {
         #expect(DonationHint.Key.launchCount == "AppStartCount")
         #expect(DonationHint.Key.alreadyShown == "AlreadyDisplayedDonationAlert")
         #expect(DonationHint.donationURL.absoluteString == "https://slidepilotapp.com/donate")

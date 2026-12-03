@@ -150,14 +150,14 @@ private struct PresenterPointer: ViewModifier {
                 .accessibilityHidden(true)
             }
             #else
-            // Hover stops while a mouse button is held; the old app kept following then too.
+            // Hover stops while a mouse button is held, so a drag keeps the pointer moving.
             // Simultaneous, so clicks still reach links and videos.
             .simultaneousGesture(
                 DragGesture(minimumDistance: 1)
                     .onChanged { pointer.presenterMoved(to: $0.location, inSlideOfSize: size) },
                 isEnabled: pointer.isShown
             )
-            // Like the old app, the mouse pointer over the current slide looks like the
+            // The mouse pointer over the current slide looks like the
             // pointer the audience sees; in draw mode the canvas keeps its own.
             .pointerStyle(pointer.isShown && !isDrawing ? PointerCursor.style(for: configuration) : nil)
             #endif

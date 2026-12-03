@@ -22,7 +22,7 @@ import Testing
         #expect(info.pageCount == 1)
     }
 
-    // DEF-17: the old app failed silently on unreadable files; the new app reports a reason.
+    // DOC-01: an unreadable file reports a reason.
     @Test func rejectsEmptyData() {
         #expect(throws: PDFOpenError.notAPDF) {
             try PDFInspector.inspect(Data())

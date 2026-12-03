@@ -73,7 +73,7 @@ public enum PresenterArrangement: String, Codable, Sendable, CaseIterable {
     }
 
     /// The share of the width the leading column gets before the separator is moved.
-    /// The large slot gets 60 %, like the old app's double layout.
+    /// The large slot gets 60 %.
     var defaultLeadingFraction: Double {
         switch self {
         case .single, .double, .tripleLeft: 0.6
@@ -98,15 +98,14 @@ public enum PresenterSlotPlace: Sendable, CaseIterable {
 /// The presenter layout: arrangement, slot order and separator positions (LAY-01 to LAY-03).
 ///
 /// `slots` always holds every `PresenterSlot` once; the first `arrangement.slotCount` are
-/// visible, the rest are hidden. Hiding and showing a slot follows the old app's
-/// `LayoutConfiguration.hideSlide` / `showSlide`, including the remembered triple arrangement
-/// and slot position (LAY-02).
+/// visible, the rest are hidden. Hiding and showing a slot keeps the remembered triple
+/// arrangement and slot position (LAY-02).
 public struct PresenterLayout: Sendable, Equatable {
     public private(set) var arrangement: PresenterArrangement
     public private(set) var slots: [PresenterSlot]
     /// The triple arrangement before a slot was hidden from it.
     private var previousTriple: PresenterArrangement?
-    /// The slot index of the most recently hidden slot. Like the old app, only one is kept.
+    /// The slot index of the most recently hidden slot. Only one is kept.
     private var previousPosition: [PresenterSlot: Int]
     /// The leading column's share of the width per arrangement (LAY-03).
     private var leadingFractions: [PresenterArrangement: Double]
@@ -115,7 +114,7 @@ public struct PresenterLayout: Sendable, Equatable {
     /// moving the separator in portrait leaves the side-by-side columns as they are.
     private var stackedLeadingFractions: [PresenterArrangement: Double]
 
-    /// The old app's default: current slide and next slide side by side, notes hidden.
+    /// The default: current slide and next slide side by side, notes hidden.
     public static let `default` = PresenterLayout(arrangement: .double)
 
     public init(arrangement: PresenterArrangement, slots: [PresenterSlot] = [.current, .next, .notes]) {
@@ -141,8 +140,7 @@ public struct PresenterLayout: Sendable, Equatable {
         arrangement = newArrangement
     }
 
-    /// Shows or hides `slot`. Showing a visible slot or hiding a hidden one does nothing;
-    /// the old app could add a slot twice this way when notes were opened (AppDelegate:347).
+    /// Shows or hides `slot`. Showing a visible slot or hiding a hidden one does nothing.
     public mutating func setVisible(_ slot: PresenterSlot, _ isVisible: Bool) {
         guard isVisible != self.isVisible(slot) else { return }
         if isVisible {
@@ -302,7 +300,7 @@ extension PresenterLayout: Codable {
 
 /// Separator limits of the presenter layout (LAY-03).
 public enum PresenterSplit {
-    /// Each column is at least this wide, like the old app's containers.
+    /// Each column is at least this wide.
     public static let minimumColumnWidth: Double = 300
 
     /// Each row of the stacked columns is at least this tall, or a quarter of a window too
@@ -356,7 +354,7 @@ public enum PresenterSplit {
 }
 
 /// Space around each slot of the presenter (LAY-04). Global, not per document (LAY-05). The
-/// raw values are the old app's `layoutPadding` user default in points.
+/// raw values are the `layoutPadding` user default in points (kept from SlidePilot 1).
 public enum LayoutPadding: Int, Sendable, CaseIterable {
     case none = 0
     case small = 15

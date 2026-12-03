@@ -60,7 +60,7 @@ struct DisplayAwakeKeeperTests {
         #expect(!blocker.isBlocking)
     }
 
-    // LAY-07: only with the setting on and Reduce Motion off; 0.6 s like the old app.
+    // LAY-07: only with the setting on and Reduce Motion off; 0.6 s.
     @Test(arguments: [(true, false, true), (true, true, false), (false, false, false), (false, true, false)])
     func crossfadeRespectsReduceMotion(setting: Bool, reduceMotion: Bool, expected: Bool) {
         #expect(SlideCrossfade.isActive(setting: setting, reduceMotion: reduceMotion) == expected)

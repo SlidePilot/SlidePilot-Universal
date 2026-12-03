@@ -18,7 +18,7 @@ public final class DocumentCompanion {
     /// offers to take it over; `nil` once accepted or declined.
     public private(set) var orphan: CompanionEntry?
     /// Whether user content (notes) changed and is not saved yet (DOC-09). Settings
-    /// changes do not count, like in the old app.
+    /// changes do not count.
     public private(set) var isEdited = false
     /// `true` while the orphaned entry's data is taken over (NOTES-12); notes must not be
     /// edited meanwhile, because the takeover replaces them.
@@ -118,8 +118,8 @@ public final class DocumentCompanion {
     public var drawings: CompanionDrawings? { entry?.drawings }
 
     /// Stores the drawings and saves them shortly afterwards (DRAW-07); `nil` or empty
-    /// drawings remove them. Drawing does not mark the document edited, like in the old app
-    /// (DRAW-08). Before the entry is loaded there is nothing to change.
+    /// drawings remove them. Drawing does not mark the document edited. Before the entry is
+    /// loaded there is nothing to change.
     public func setDrawings(_ drawings: CompanionDrawings?) {
         let drawings = drawings?.isEmpty == false ? drawings : nil
         guard entry != nil, entry?.drawings != drawings else { return }

@@ -3,8 +3,7 @@ import AppKit
 import SlidePilotCore
 import SwiftUI
 
-/// The Cursor and Hand pointers are the system's arrow and pointing-hand cursors, like in
-/// the old app (PTR-03).
+/// The Cursor and Hand pointers are the system's arrow and pointing-hand cursors (PTR-03).
 struct SystemPointerImage: View {
     let shape: PointerShape
 

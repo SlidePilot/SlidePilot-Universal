@@ -1,14 +1,12 @@
 /// The one-line title above a presenter slot (LAY-10).
 ///
-/// Changed against the old app ("Current Slide n / count", "Next Slide", "Notes Slide
-/// n / count"; product-owner decision 2026-11-25): shorter titles, and only the current
-/// slot shows the counter.
+/// Short titles; only the current slot shows the counter.
 public enum PresenterSlotTitle: Sendable, Equatable {
     /// The current slide with its number and the slide count.
     case current(SlideCounter)
     /// The next slide preview.
     case next
-    /// The next slot after the last slide (old app: "Finished Presentation").
+    /// The next slot after the last slide.
     case endOfPresentation
     /// The notes slot, split notes or text notes.
     case notes

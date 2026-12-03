@@ -17,8 +17,7 @@ public typealias NotesFont = UIFont
 /// page. Text colors are never stored: the editor shows the system text color in light
 /// and dark mode (NOTES-04, NOTES-09).
 public struct TextNotes: Sendable, Equatable {
-    /// The smallest and largest notes font size (NOTES-05). The old app had no limits, and
-    /// a size of 0 or less turned into the default size.
+    /// The smallest and largest notes font size (NOTES-05).
     public static let fontSizes: ClosedRange<CGFloat> = 6...200
 
     public private(set) var notes: CompanionNotes
@@ -49,7 +48,7 @@ public struct TextNotes: Sendable, Equatable {
     }
 
     /// The notes font size: the size of the first text on `page`, else of the first text on
-    /// any page, else `defaultSize`. The old app took the size of the text view's font.
+    /// any page, else `defaultSize`.
     public func fontSize(onPage page: Int, defaultSize: CGFloat) -> CGFloat {
         let order = [page] + notes.pages.indices.filter { $0 != page }
         for index in order {
@@ -62,9 +61,8 @@ public struct TextNotes: Sendable, Equatable {
     }
 
     /// Changes the font size of all pages by `delta` points, based on `fontSize(onPage:)`
-    /// (NOTES-05). Every text gets the new size; bold, italic and the font family are kept
-    /// (the old app replaced every font with the plain system font, DEF-13). Returns the
-    /// new size.
+    /// (NOTES-05). Every text gets the new size; bold, italic and the font family are kept.
+    /// Returns the new size.
     @discardableResult
     public mutating func changeFontSize(
         by delta: CGFloat, onPage page: Int, defaultSize: CGFloat

@@ -81,7 +81,7 @@ private struct DigitShortcut: ViewModifier {
 }
 
 extension PointerAppearance {
-    /// The old app's menu titles.
+    /// The menu titles.
     var title: LocalizedStringKey {
         switch self {
         case .cursor: "Cursor"
