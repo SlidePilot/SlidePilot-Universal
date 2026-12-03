@@ -24,7 +24,12 @@ Never commit personal data of the product owner or anyone else: e-mail addresses
 
 ## Language
 - **Chat with the user: German.**
-- Every longer chat answer (e.g. after finishing a task) ends with a short, clearly marked section **"Was du tun musst"** that lists exactly what the product owner still has to do (review, merge, approve, change a setting, test on a device). If nothing is needed, say so in one line ("Für dich: nichts zu tun.").
+- Keep chat answers short and easy to scan. The product owner may skip the details and read only the summary and the last two sections. Every longer chat answer (e.g. after finishing a task) has this structure:
+  1. **Summary**: one or two sentences on the result (no heading).
+  2. **"Details"**: what else was checked or changed behind the scenes, so the product owner can confirm nothing else broke. Each point starts with a short **bold sentence** that says what happened, followed by at most one or two sentences of explanation. Leave out what is trivial; no file-by-file lists.
+  3. **"Was du wissen musst"**: only what the product owner needs to know, by your judgment: decisions you made, deviations, risks, side effects on other features, anything that could have broken something else, open questions. If there is nothing, say so in one line ("Nichts Besonderes.").
+  4. **"Was du tun musst"** (last): exactly what the product owner still has to do (review, merge, approve, change a setting, test on a device). If nothing is needed, say so in one line ("Für dich: nichts zu tun.").
+- Short answers (a question, a quick read) need no sections.
 - **Everything in the repo is English:** code, comments, commit messages, branch names, issues, PRs, docs.
 
 ## What we are building
