@@ -88,3 +88,66 @@ struct TwoFingerSwipeTests {
         #expect(abs(TwoFingerSwipe.pinchScale(fromWholeSlide: slop * 2) - 2) < 1e-9)
     }
 }
+
+/// Real fingers, unlike a simulator: they land and lift one after the other, one leads, and
+/// the contact points wobble.
+@Suite("Two-finger swipe with real fingers (NAV-01, NAV-10)")
+struct TwoFingerSwipeRealFingerTests {
+    /// Index and middle finger side by side, about 60 points apart.
+    private let first = CGPoint(x: 400, y: 500)
+    private let second = CGPoint(x: 460, y: 510)
+
+    /// Moves both fingers left by `distance` in `steps`, the second trailing by up to `lag`
+    /// points in the middle of the movement, with a wobble of `wobble` points.
+    private func swipe(left distance: Double, steps: Int = 8, lag: Double, wobble: Double) -> TwoFingerSwipe {
+        var swipe = TwoFingerSwipe(first, second, slideIsZoomed: false)
+        for step in 1...steps {
+            let fraction = Double(step) / Double(steps)
+            let trailing = lag * sin(fraction * .pi)
+            let jitter = step.isMultiple(of: 2) ? wobble : -wobble
+            swipe.moved(
+                CGPoint(x: first.x - distance * fraction + jitter, y: first.y - jitter),
+                CGPoint(x: second.x - distance * fraction + trailing - jitter, y: second.y + jitter)
+            )
+        }
+        return swipe
+    }
+
+    @Test func aLeadingFingerAndWobbleStillSwipe() {
+        let swipe = swipe(left: 120, lag: 12, wobble: 3)
+        #expect(!swipe.isRejected)
+        #expect(swipe.direction == .forward)
+    }
+
+    @Test func aQuickFlickWithFewSamplesSwipes() {
+        // Two touch updates, the lifting finger's last location ending it.
+        let swipe = swipe(left: 90, steps: 2, lag: 0, wobble: 4)
+        #expect(swipe.direction == .forward)
+    }
+
+    @Test func theSecondFingerLandingLaterStartsTheSwipeThere() {
+        // The first finger already moved 30 points alone (in draw mode a stroke began); the
+        // swipe counts from where the second finger landed.
+        var swipe = TwoFingerSwipe(CGPoint(x: 370, y: 500), CGPoint(x: 460, y: 505), slideIsZoomed: false)
+        swipe.moved(CGPoint(x: 330, y: 502), CGPoint(x: 410, y: 507))
+        swipe.moved(CGPoint(x: 290, y: 503), CGPoint(x: 365, y: 506))
+        #expect(swipe.direction == .forward)
+    }
+
+    @Test func aRealPinchIsStillNoSwipe() {
+        // The fingers spread by a third while the hand drifts left.
+        var swipe = TwoFingerSwipe(first, second, slideIsZoomed: false)
+        swipe.moved(CGPoint(x: 350, y: 500), CGPoint(x: 430, y: 512))
+        swipe.moved(CGPoint(x: 300, y: 495), CGPoint(x: 400, y: 515))
+        #expect(swipe.isRejected)
+        #expect(swipe.direction == nil)
+    }
+
+    @Test func aSwipeRightWithALeadingFingerGoesBack() {
+        var swipe = TwoFingerSwipe(first, second, slideIsZoomed: false)
+        // The right finger leads by 14 points, then the left one catches up.
+        swipe.moved(CGPoint(x: 420, y: 501), CGPoint(x: 494, y: 509))
+        swipe.moved(CGPoint(x: 470, y: 503), CGPoint(x: 535, y: 508))
+        #expect(swipe.direction == .backward)
+    }
+}
