@@ -18,7 +18,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private lazy var displayAwakeKeeper = DisplayAwakeKeeper(
         settings: settings,
         blocker: DisplaySleepBlocker(),
-        isAudienceShown: { [externalDisplays] in externalDisplays.isConnected }
+        audience: externalDisplays
     )
     /// Advertises this instance and keeps pairing state (REM-02); one per app.
     private(set) lazy var remote = RemoteService.live(settings: settings, registry: registry, pro: pro)

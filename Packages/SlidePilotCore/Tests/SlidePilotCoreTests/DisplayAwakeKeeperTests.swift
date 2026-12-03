@@ -91,7 +91,7 @@ struct DisplayAwakeDuringPresentationTests {
         let keeper = DisplayAwakeKeeper(
             settings: AppSettings(store: InMemorySettingsStore()),
             blocker: blocker,
-            isAudienceShown: { screens.isShowing }
+            audience: screens
         )
         #expect(!blocker.isBlocking)
 
@@ -117,7 +117,7 @@ struct DisplayAwakeDuringPresentationTests {
         let blocker = FakeAudienceBlocker()
         let screens = AudienceScreens()
         let settings = AppSettings(store: InMemorySettingsStore(values: ["isSleepDisabled": true]))
-        let keeper = DisplayAwakeKeeper(settings: settings, blocker: blocker, isAudienceShown: { screens.isShowing })
+        let keeper = DisplayAwakeKeeper(settings: settings, blocker: blocker, audience: screens)
         #expect(blocker.isBlocking)
 
         // Turning the setting off while a screen shows keeps the display awake.
@@ -144,7 +144,7 @@ struct DisplayAwakeDuringPresentationTests {
         let keeper = DisplayAwakeKeeper(
             settings: AppSettings(store: InMemorySettingsStore()),
             blocker: blocker,
-            isAudienceShown: { screens.isShowing }
+            audience: screens
         )
         #expect(blocker.isBlocking)
         withExtendedLifetime(keeper) {}

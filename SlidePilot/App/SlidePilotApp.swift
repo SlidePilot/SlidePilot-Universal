@@ -37,7 +37,7 @@ struct SlidePilotApp: App {
         _displayAwakeKeeper = State(initialValue: DisplayAwakeKeeper(
             settings: settings,
             blocker: DisplaySleepBlocker(),
-            isAudienceShown: { audienceScreens.isShowing }
+            audience: audienceScreens
         ))
         _appearanceKeeper = State(initialValue: AppearanceKeeper(settings: settings, applier: AppearanceApplier()))
         // Listens for transactions from launch on, so none is missed (PRO-02).
