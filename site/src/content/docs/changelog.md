@@ -15,6 +15,7 @@ title: Changelog
 - **Choose the display** of the presentation on the Mac, or swap it with the presenter; SlidePilot remembers the choice.
 - **The break screen says when the break ends**, for example "Ends 14:30".
 - **Drawing**: drawings are kept by default, slides change while you draw, and the white canvas keeps the strokes of the slide and its own.
+- **Crossfade slides** now fades each slide in over the previous one, without a white flash, in 0.4 seconds, and drawings fade with their slide.
 
 ## SlidePilot 2.0
 
