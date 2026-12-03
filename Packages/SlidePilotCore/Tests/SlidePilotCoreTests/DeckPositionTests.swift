@@ -137,3 +137,26 @@ struct DeckPositionTests {
         #expect(position.lastChange == .jump)
     }
 }
+
+@Suite struct DeckPositionFirstLastTests {
+    // NAV-01: Home and End jump to the first and last slide and count for Go Back (NAV-03).
+    @Test func homeAndEndCountForGoBack() {
+        var position = DeckPosition(page: 3, pageCount: 10)
+        position.showLast()
+        #expect(position.page == 9)
+        #expect(position.lastChange == .jump)
+        position.showFirst()
+        #expect(position.page == 0)
+        position.goBack()
+        #expect(position.page == 9)
+    }
+
+    @Test func homeOnTheFirstSlideKeepsThePreviousPage() {
+        var position = DeckPosition(page: 0, pageCount: 5)
+        position.showFirst()
+        #expect(!position.canGoBack)
+        position.showLast()
+        position.showLast()
+        #expect(position.previousPage == 0)
+    }
+}

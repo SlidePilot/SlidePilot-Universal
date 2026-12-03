@@ -163,7 +163,7 @@ extension View {
     }
 }
 
-/// Show Navigator in the Moderator menu with the plain **O** (LAY-06).
+/// Show Navigator in the View menu with the plain **O** (LAY-06).
 struct NavigatorMenuItems: View {
     @FocusedValue(\.slideNavigator) private var session
 

@@ -67,7 +67,7 @@ While the slide is zoomed, the corner of the current slide shows the magnificati
 
 ## Keeping the display awake
 
-Turn on **Settings ▸ General ▸ Keep display awake** so the display neither dims nor sleeps while SlidePilot is open. On iPad and iPhone this applies while SlidePilot is in the foreground.
+While a presentation is shown to the audience (the presentation window on the Mac, an external display or AirPlay on iPad and iPhone), the display never dims or sleeps, also during a break. Turn on **Settings ▸ General ▸ Keep display awake** to keep it awake the rest of the time too, while SlidePilot is open. On iPad and iPhone this applies while SlidePilot is in the foreground.
 
 ## When the PDF changes
 

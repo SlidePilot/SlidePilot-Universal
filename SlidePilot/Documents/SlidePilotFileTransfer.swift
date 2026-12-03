@@ -57,31 +57,6 @@ extension EnvironmentValues {
     @Entry var slidePilotFile: FocusedSlidePilotFile?
 }
 
-/// File ▸ Import SlidePilot File… and Export SlidePilot File…, after the notes and drawings
-/// commands. No shortcuts: ⇧⌘O and ⇧⌘E are the notes', ⌥⌘E the drawings' (ADR 0019).
-struct SlidePilotFileCommands: Commands {
-    static let importSymbol = "arrow.down.doc"
-    static let exportSymbol = "doc.badge.arrow.up"
-
-    var body: some Commands {
-        CommandGroup(after: .importExport) {
-            SlidePilotFileMenuItems()
-        }
-    }
-}
-
-private struct SlidePilotFileMenuItems: View {
-    @FocusedValue(\.slidePilotFile) private var slidePilotFile
-
-    var body: some View {
-        Divider()
-        Button("Import SlidePilot File…") { slidePilotFile?.importFile() }
-            .disabled(slidePilotFile == nil)
-        Button("Export SlidePilot File…") { slidePilotFile?.exportFile() }
-            .disabled(slidePilotFile == nil)
-    }
-}
-
 extension View {
     /// Exports the document's notes, drawings and settings as a `.slidepilot` file and
     /// imports one (NOTES-11).

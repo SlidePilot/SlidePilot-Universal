@@ -138,11 +138,19 @@ extension EnvironmentValues {
 
 /// Explains the double tap and hold gesture, which cannot be guessed (PTR-01). Shown once
 /// above the slides after the external display tip (`externalDisplayHint()`); invalidated
-/// when it is dismissed or once the gesture has been used.
+/// when it is dismissed or once the gesture has been used. On iPad it also names Show
+/// Pointer, which only hover pointing needs; the Pointer menu has no hint of its own (#302).
 struct TouchPointerTip: Tip {
+    /// Whether the device can point by hovering (trackpad, mouse, Apple Pencil): iPad.
+    var mentionsShowPointer = false
+
     var title: Text { Text("Point with your finger") }
     var message: Text? {
-        Text("Double-tap and hold the current slide to show the pointer to the audience. Drag to move it, lift your finger to hide it.")
+        if mentionsShowPointer {
+            Text("Double-tap and hold the current slide to show the pointer to the audience. Drag to move it, lift your finger to hide it. With a trackpad, mouse or Apple Pencil, turn on Show Pointer.")
+        } else {
+            Text("Double-tap and hold the current slide to show the pointer to the audience. Drag to move it, lift your finger to hide it.")
+        }
     }
     var image: Image? { Image(systemName: "hand.point.up.left") }
 }

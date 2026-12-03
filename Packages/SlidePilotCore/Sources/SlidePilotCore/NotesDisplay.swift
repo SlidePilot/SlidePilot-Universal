@@ -28,6 +28,35 @@ public enum NotesPosition: String, Codable, Sendable, CaseIterable {
     }
 }
 
+/// What the notes slot shows, as one choice in the menus (NOTES-01, NOTES-02): the text
+/// notes, or the notes half of each PDF page. It replaces the separate Notes Mode and Split
+/// Position menus; the stored mode and position stay as they are (SET-02, REM-07).
+public enum NotesSource: Sendable, Hashable, CaseIterable {
+    case text, right, left, bottom, top
+
+    /// The half of the page with the notes; `none` for text notes.
+    public var position: NotesPosition {
+        switch self {
+        case .text: .none
+        case .right: .right
+        case .left: .left
+        case .bottom: .bottom
+        case .top: .top
+        }
+    }
+
+    /// ⌥⌘0 to ⌥⌘4, in the old Split Position menu's order (NOTES-02).
+    public var shortcutDigit: Int {
+        switch self {
+        case .text: 0
+        case .right: 1
+        case .left: 2
+        case .bottom: 3
+        case .top: 4
+        }
+    }
+}
+
 /// The notes mode and split position of a document (NOTES-01 to NOTES-03).
 ///
 /// The two depend on each other only while the notes slot is shown:
@@ -60,6 +89,25 @@ public struct NotesDisplay: Sendable, Equatable {
     /// Whether the notes slot shows half of the page (NOTES-01, NOTES-02).
     public var showsSplitNotes: Bool {
         mode == .split && position != .none
+    }
+
+    /// The choice the menus show: a half only while Split has one, text notes otherwise.
+    public var source: NotesSource {
+        guard mode == .split else { return .text }
+        return switch position {
+        case .none: .text
+        case .right: .right
+        case .left: .left
+        case .bottom: .bottom
+        case .top: .top
+        }
+    }
+
+    /// Text notes on whole pages, or Split at the chosen half, whether or not the notes slot
+    /// is shown: one choice sets both, so they never disagree.
+    public mutating func setSource(_ source: NotesSource) {
+        mode = source == .text ? .text : .split
+        position = source.position
     }
 
     public mutating func setMode(_ newMode: NotesMode, notesShown: Bool) {

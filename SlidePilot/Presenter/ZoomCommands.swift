@@ -105,7 +105,7 @@ extension AudienceZoom.Direction {
     }
 }
 
-/// Zoom In, Zoom Out, Actual Size and Zoomed Area in the Presentation menu (PRE-03).
+/// Zoom In, Zoom Out, Show Whole Slide and Zoomed Area in the Presentation menu (PRE-03).
 /// In a remote window they zoom the host's audience view (REM-07).
 struct ZoomMenuItems: View {
     @FocusedValue(\.slideNavigation) private var session
@@ -134,7 +134,7 @@ struct ZoomCommandButtons: View {
         Button("Zoom Out", systemImage: "minus.magnifyingglass") { target?.zoomOut() }
             .keyboardShortcut(hasSizeShortcuts ? KeyboardShortcut("-") : nil)
             .disabled(target == nil)
-        Button("Actual Size", systemImage: "1.magnifyingglass") { target?.showWholeSlide() }
+        Button("Show Whole Slide", systemImage: "1.magnifyingglass") { target?.showWholeSlide() }
             .keyboardShortcut(hasShortcuts ? KeyboardShortcut("0") : nil)
             .disabled(!isZoomed)
         Menu {

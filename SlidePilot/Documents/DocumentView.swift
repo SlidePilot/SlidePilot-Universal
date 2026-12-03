@@ -9,7 +9,7 @@ struct DocumentView: View {
     let fileURL: URL?
     @State private var session: PresentationSession
     @Environment(SessionRegistry.self) private var registry
-    /// Shared by the toolbar's Time menu and the Moderator menu's Set Timer….
+    /// Shared by the toolbar's Time menu and the Tools menu's Set Timer….
     @State private var isSettingTimer = false
     /// The purchase offer opened from the trial hint (PRO-05).
     @State private var showsTrialOffer = false

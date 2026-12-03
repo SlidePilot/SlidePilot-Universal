@@ -2,7 +2,7 @@ import CoreGraphics
 import SlidePilotCore
 import SwiftUI
 
-/// The Pointer pane (PTR-04): edits the custom pointer of the Individual appearance, which
+/// The Pointer pane (PTR-04): edits the custom pointer of the Custom appearance, which
 /// is global (PTR-05). Replaces the old preference pane with standard form controls
 /// (ADR 0010); only the live preview is drawn, by the pointer overlay's own `PointerImage`.
 ///
@@ -23,7 +23,7 @@ struct PointerSettingsView: View {
                 }
             }
         } footer: {
-            Text("Shown when the pointer appearance is Individual.")
+            Text("Shown when the pointer appearance is Custom.")
         }
 
         Section {

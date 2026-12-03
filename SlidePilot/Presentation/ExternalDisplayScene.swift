@@ -13,8 +13,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     let companions = OpenCompanions()
     /// The app-wide settings (SET-01), here so the external display can read them too.
     let settings = AppSettings(store: UserDefaults.standard)
-    /// Keeps the display awake while the app runs, if the setting is on (SET-04).
-    private lazy var displayAwakeKeeper = DisplayAwakeKeeper(settings: settings, blocker: DisplaySleepBlocker())
+    /// Keeps the display awake while an external display or AirPlay shows the slides and, if
+    /// the setting is on, the rest of the time (SET-04).
+    private lazy var displayAwakeKeeper = DisplayAwakeKeeper(
+        settings: settings,
+        blocker: DisplaySleepBlocker(),
+        audience: externalDisplays
+    )
     /// Advertises this instance and keeps pairing state (REM-02); one per app.
     private(set) lazy var remote = RemoteService.live(settings: settings, registry: registry, pro: pro)
     /// The Pro status and purchase (PRO-02); one per app, also read by the external display.

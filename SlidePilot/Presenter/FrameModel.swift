@@ -104,8 +104,8 @@ private struct FrameShortcut: ViewModifier {
     }
 }
 
-/// Previous Frame, Next Frame and Group Build Steps (NAV-10): in the Presentation menu, and
-/// on iPhone and iPad also in the toolbar's Layout menu.
+/// Previous Frame and Next Frame (NAV-10): in the Presentation menu, and on iPhone and iPad
+/// in the menu of the toolbar's Go Back button (`GoBackButton`).
 struct FrameMenuItems: View {
     let session: PresentationSession?
     /// Only the menu bar declares the shortcuts, so they exist once.
@@ -124,13 +124,30 @@ struct FrameMenuItems: View {
         // Several frames in a row without opening the toolbar menu again.
         .menuActionDismissBehavior(assignsShortcuts ? .automatic : .disabled)
         #endif
-        Toggle(isOn: groupsBuildSteps) { label("Group Build Steps", "square.stack") }
-            .disabled(session == nil)
     }
 
     /// No symbols in the menu bar, where the slide items have none either.
     @ViewBuilder private func label(_ title: LocalizedStringKey, _ systemImage: String) -> some View {
         if assignsShortcuts { Text(title) } else { Label(title, systemImage: systemImage) }
+    }
+}
+
+/// Group Build Steps (NAV-10): in the View menu next to Share Notes Between Build Steps, and
+/// on iPhone and iPad in the menu of the toolbar's Go Back button.
+struct GroupBuildStepsToggle: View {
+    let session: PresentationSession?
+    /// The menu bar's items have no symbols.
+    var showsSymbol = true
+
+    var body: some View {
+        Toggle(isOn: groupsBuildSteps) {
+            if showsSymbol {
+                Label("Group Build Steps", systemImage: "square.stack")
+            } else {
+                Text("Group Build Steps")
+            }
+        }
+        .disabled(session == nil)
     }
 
     private var groupsBuildSteps: Binding<Bool> {

@@ -43,6 +43,16 @@ public struct DeckPosition: Sendable, Equatable {
         move(to: page - 1, change: .step)
     }
 
+    /// The first page (Home, NAV-01); a jump that counts for Go Back.
+    public mutating func showFirst() {
+        move(to: 0, change: .jump)
+    }
+
+    /// The last page (End, NAV-01); a jump that counts for Go Back.
+    public mutating func showLast() {
+        move(to: pageCount - 1, change: .jump)
+    }
+
     /// Shows the previously viewed page (NAV-03).
     public mutating func goBack() {
         guard let previousPage else { return }

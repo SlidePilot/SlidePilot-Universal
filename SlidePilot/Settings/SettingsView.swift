@@ -23,8 +23,8 @@ struct SettingsView: View {
                     StoredDataSection()
                 }
             }
-            Tab("Layout", systemImage: "rectangle.split.2x1", value: .layout) {
-                SettingsPane { LayoutSettingsView() }
+            Tab("Presenter", systemImage: "rectangle.split.2x1", value: .presenter) {
+                SettingsPane { PresenterSettingsView() }
             }
             Tab("Pointer", systemImage: "scope", value: .pointer) {
                 SettingsPane { PointerSettingsView() }
@@ -40,8 +40,8 @@ struct SettingsView: View {
                 ProSettingsSection()
                 GeneralSettingsView()
                 Section {
-                    NavigationLink(value: SettingsTab.layout) {
-                        Label("Layout", systemImage: "rectangle.split.2x1")
+                    NavigationLink(value: SettingsTab.presenter) {
+                        Label("Presenter", systemImage: "rectangle.split.2x1")
                     }
                     NavigationLink(value: SettingsTab.pointer) {
                         Label("Pointer", systemImage: "scope")
@@ -56,9 +56,9 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationDestination(for: SettingsTab.self) { tab in
                 switch tab {
-                case .layout:
-                    Form { LayoutSettingsView() }
-                        .navigationTitle("Layout")
+                case .presenter:
+                    Form { PresenterSettingsView() }
+                        .navigationTitle("Presenter")
                 case .pointer:
                     Form { PointerSettingsView() }
                         .navigationTitle("Pointer")

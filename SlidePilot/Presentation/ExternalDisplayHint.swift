@@ -2,6 +2,7 @@
 import SlidePilotCore
 import SwiftUI
 import TipKit
+import UIKit
 
 /// Tells first-time users how to present on a second screen (#82): apps cannot start
 /// Screen Mirroring, users start it in Control Center. Invalidated when it is dismissed,
@@ -35,7 +36,7 @@ private struct ExternalDisplayHintModifier: ViewModifier {
                 if !makesRoomForDrawing {
                     Group {
                         if displayTipIsDone {
-                            TipView(TouchPointerTip())
+                            TipView(TouchPointerTip(mentionsShowPointer: UIDevice.current.userInterfaceIdiom == .pad))
                         } else {
                             TipView(ExternalDisplayTip())
                         }

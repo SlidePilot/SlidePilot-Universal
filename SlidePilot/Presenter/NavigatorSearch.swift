@@ -111,7 +111,7 @@ final class NavigatorSearch {
     }
 }
 
-/// Search Slides, Next Match and Previous Match in the Moderator menu, with the system's Find,
+/// Search Slides, Next Match and Previous Match in the View menu, with the system's Find,
 /// Find Next and Find Previous shortcuts (#169); the app's Edit menu has no Find items.
 /// Search Slides opens the navigator and puts the keyboard into its field. The other two
 /// move the highlight; Return in the field shows the slide.

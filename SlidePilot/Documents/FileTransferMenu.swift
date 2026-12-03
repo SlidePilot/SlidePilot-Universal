@@ -1,10 +1,10 @@
 #if os(iOS)
 import SwiftUI
 
-/// Import Notes…, Export Notes…, Export Drawings… and the `.slidepilot` file (NOTES-11) in
-/// one toolbar menu on iPad and iPhone: the iPad hides its menu bar until it is pulled down,
-/// the iPhone has none (NOTES-06, DRAW-10). One menu keeps the toolbar short and names each
-/// command next to its symbol.
+/// The File menu's Import and Export (`FileTransferCommands`) in one toolbar menu on iPad
+/// and iPhone: the iPad hides its menu bar until it is pulled down, the iPhone has none
+/// (NOTES-06, DRAW-10, NOTES-11). One menu keeps the toolbar short; its two sections have
+/// the same items as the submenus.
 ///
 /// The exports are plain buttons: the share sheet is presented from the presenter
 /// (`exportShareSheet`), because a `ShareLink` in here loses its anchor when the menu sits in
@@ -17,22 +17,11 @@ struct FileTransferMenu: View {
 
     var body: some View {
         Menu {
-            Button("Import Notes…", systemImage: "square.and.arrow.down") { notesFile?.importNotes() }
-                .disabled(notesFile == nil)
-            Button("Export Notes…", systemImage: "square.and.arrow.up") { notesFile?.exportNotes() }
-                .disabled(notesFile == nil)
-            Button("Export Drawings…", systemImage: DrawingsExportCommands.symbol) { drawingsExport?.export() }
-                .disabled(drawingsExport == nil)
-            // Notes, drawings and settings in one file (NOTES-11).
-            Section {
-                Button("Import SlidePilot File…", systemImage: SlidePilotFileCommands.importSymbol) {
-                    slidePilotFile?.importFile()
-                }
-                .disabled(slidePilotFile == nil)
-                Button("Export SlidePilot File…", systemImage: SlidePilotFileCommands.exportSymbol) {
-                    slidePilotFile?.exportFile()
-                }
-                .disabled(slidePilotFile == nil)
+            Section("Import") {
+                FileImportItems(notesFile: notesFile, slidePilotFile: slidePilotFile)
+            }
+            Section("Export") {
+                FileExportItems(notesFile: notesFile, drawingsExport: drawingsExport, slidePilotFile: slidePilotFile)
             }
         } label: {
             Label("Import and Export", systemImage: "tray.2")

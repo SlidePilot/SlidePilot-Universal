@@ -2,6 +2,14 @@
 title: Changelog
 ---
 
+## SlidePilot 2.1
+
+- **Clearer menus**: a new Tools menu for the pointer, drawing, time and break; one Import and one Export submenu in the File menu; the notes source is one choice: Text Notes or a half of the PDF.
+- **More slide keys**: Space and Return show the next slide, Shift-Space the previous one, Home and End the first and last.
+- **Pointer button**: click to show or hide the pointer; its menu chooses the appearance.
+- **Display stays awake** while the audience sees the presentation.
+- Settings: the new Presenter pane holds slide padding, time display, crossfade and saving drawings.
+
 ## SlidePilot 2.0
 
 A new SlidePilot, written from scratch for macOS 26, iPadOS 26 and iOS 26.
