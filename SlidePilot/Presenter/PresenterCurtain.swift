@@ -17,6 +17,19 @@ extension View {
     }
 }
 
+extension View {
+    /// Plain F freezes the audience screen or ends the freeze in the Mac presentation window
+    /// (CUR-05), where the Presentation menu's items are off; the presenter uses the menu's
+    /// shortcut.
+    func freezeKey(_ session: PresentationSession) -> some View {
+        onKeyPress(keys: ["f"]) { press in
+            guard press.modifiers.isEmpty else { return .ignored }
+            session.toggleFreeze()
+            return .handled
+        }
+    }
+}
+
 /// The Curtain button in the presenter's and the remote's toolbar (CUR-01, REM-07;
 /// product-owner decision 2026-11-25, #189): a click or tap shows the curtain in the color
 /// shown last, black until white is chosen, or hides it.

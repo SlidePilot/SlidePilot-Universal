@@ -38,6 +38,7 @@ struct PresentationView: View {
         // A click makes the presentation window key; the keys keep working there (NAV-01).
         .slideNavigationKeys(session)
         .blackCurtainKey(session)
+        .freezeKey(session)
         .breakEndKeys(session)
         #endif
     }

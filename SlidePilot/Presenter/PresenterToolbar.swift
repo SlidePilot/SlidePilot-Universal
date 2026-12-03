@@ -170,14 +170,15 @@ private struct SidebarButton: View {
 }
 
 /// Starts the presentation in full screen or ends it (DOC-05). A toggle, so the bar shows
-/// whether the presentation runs.
+/// whether the presentation runs; its label stays the same, so VoiceOver reads the state
+/// once ("Presentation, selected"). The menu item's title changes instead.
 private struct StartPresentationButton: View {
     @Environment(\.startPresentation) private var startPresentation
 
     var body: some View {
         let isPresenting = startPresentation?.isPresenting == true
         Toggle(isOn: Binding { isPresenting } set: { _ in startPresentation?() }) {
-            Label(isPresenting ? "End Presentation" : "Start Presentation", systemImage: "play.rectangle")
+            Label("Presentation", systemImage: "play.rectangle")
         }
         .toggleStyle(.button)
         .help(isPresenting ? Text("End the presentation") : Text("Show the presentation in full screen"))

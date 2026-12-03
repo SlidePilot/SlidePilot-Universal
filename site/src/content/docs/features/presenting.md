@@ -9,9 +9,9 @@ SlidePilot shows two things: the **presenter view** for you and the **presentati
 The presenter view is the document window. The presentation is a second window that runs in full screen.
 
 - **With a second screen** (a display, projector or AirPlay with "Use as Separate Display"), opening a PDF starts the presentation on that screen right away.
-- **With one screen**, only the presenter window opens. Click **Start Presentation** in the toolbar or choose **Presentation ▸ Start Presentation** (⌥⌘P) to show the presentation in full screen in its own Space. Switch Spaces with Mission Control or a swipe.
+- **With one screen**, only the presenter window opens. Click the **Presentation** button in the toolbar or choose **Presentation ▸ Start Presentation** (⌥⌘P) to show the presentation in full screen in its own Space. Switch Spaces with Mission Control or a swipe.
 - **Screens that come and go** are handled for you: connect a screen while presenting and the presentation moves there; disconnect it and the presentation moves to a remaining screen.
-- While the presentation runs, the same button and menu item say **End Presentation** (also ⌥⌘P) and close it, also when it runs in its own Space. Closing the presentation window keeps the presenter; **Start Presentation** opens it again. Closing the presenter window closes both.
+- While the presentation runs, the toolbar button is highlighted and the menu item says **End Presentation**. Both (and ⌥⌘P) close the presentation, also when it runs in its own Space. Closing the presentation window keeps the presenter; **Start Presentation** opens it again. Closing the presenter window closes both.
 - **Choosing the display:** with two or more screens, choose one in **Presentation ▸ Presentation Display**. The presentation moves there right away. If your presenter window is on that screen, the two swap. SlidePilot remembers your choice for the same set of screens and starts there next time.
 
 Each open PDF has its own presenter and presentation window.
