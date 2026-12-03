@@ -1,7 +1,8 @@
 import SlidePilotCore
 import SwiftUI
 
-/// Black Screen (B) and White Screen (W) in the Presentation menu (CUR-01). The old app's
+/// Black Screen (B), White Screen (W) and Freeze Screen (F) in the Presentation menu (CUR-01,
+/// CUR-05). The old app's
 /// hidden "." alternate for the black screen is a key press of the presenter and the
 /// presentation, see `blackCurtainKey(_:)`.
 struct CurtainMenuItems: View {
@@ -16,6 +17,22 @@ struct CurtainMenuItems: View {
             .plainKeyShortcut("b")
         CurtainToggle(curtain: .white, session: session)
             .plainKeyShortcut("w")
+        // Plain F; ⌘F stays Search Slides (CUR-05).
+        FreezeToggle(session: session)
+            .plainKeyShortcut("f")
+    }
+}
+
+/// Freeze Screen: the audience keeps seeing the slide shown now (CUR-05).
+struct FreezeToggle: View {
+    let session: PresentationSession?
+
+    var body: some View {
+        let isFrozen = session?.curtainState.isFrozen == true
+        Toggle(isOn: Binding { isFrozen } set: { session?.curtainState.isFrozen = $0 }) {
+            Label("Freeze Screen", systemImage: HiddenScreenWarning.freezeSymbol)
+        }
+        .disabled(session == nil)
     }
 }
 

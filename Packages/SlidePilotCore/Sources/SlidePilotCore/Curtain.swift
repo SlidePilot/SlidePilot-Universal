@@ -30,8 +30,8 @@ public enum Curtain: String, Sendable, Equatable, CaseIterable {
 /// shows and hides the curtain in the color shown last, black until white is chosen. Only
 /// choosing the other color changes it; hiding the curtain keeps it.
 ///
-/// Also holds the break countdown (CUR-04): the audience sees either a curtain or a break,
-/// so showing one ends the other.
+/// Also holds the break countdown (CUR-04) and the freeze (CUR-05): the audience sees a
+/// curtain, a break or a frozen slide, so showing one ends the others.
 public struct CurtainState: Sendable, Equatable {
     /// What covers the presentation now.
     public var shown: Curtain {
@@ -39,6 +39,7 @@ public struct CurtainState: Sendable, Equatable {
             if shown.isShown {
                 color = shown
                 breakCountdown = nil
+                isFrozen = false
             }
         }
     }
@@ -46,8 +47,34 @@ public struct CurtainState: Sendable, Equatable {
     /// The break shown instead of the slide; `nil` without one (CUR-04).
     public var breakCountdown: BreakCountdown? {
         didSet {
-            if breakCountdown != nil { shown = .none }
+            if breakCountdown != nil {
+                shown = .none
+                isFrozen = false
+            }
         }
+    }
+
+    /// Whether the audience keeps seeing the slide as it was when the freeze began, while
+    /// the presenter goes on (CUR-05). Which slide that is, is the app's: it knows the page,
+    /// the zoom and the drawing.
+    public var isFrozen = false {
+        didSet {
+            if isFrozen {
+                shown = .none
+                breakCountdown = nil
+            }
+        }
+    }
+
+    /// Whether the audience sees something other than the presenter's current slide: a
+    /// curtain, a break or a frozen slide.
+    public var holdsAudience: Bool {
+        shown.isShown || breakCountdown != nil || isFrozen
+    }
+
+    /// Freezes the audience screen or ends the freeze (the F key, CUR-05).
+    public mutating func toggleFreeze() {
+        isFrozen.toggle()
     }
 
     /// The color the button shows next: `.black` or `.white`, never `.none`.

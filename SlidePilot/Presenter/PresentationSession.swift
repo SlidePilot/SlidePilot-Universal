@@ -45,7 +45,16 @@ final class PresentationSession: Identifiable {
     var remotePointerLocation: CGPoint?
     /// Black or white cover on the presentation and the color the curtain button shows next
     /// (CUR-01); never persisted (CUR-03).
-    var curtainState = CurtainState()
+    var curtainState = CurtainState() {
+        didSet {
+            // Every way to freeze goes through here: keys, menus, the toolbar and the remote.
+            if curtainState.isFrozen != oldValue.isFrozen {
+                frozenSlide = curtainState.isFrozen ? liveAudienceSlide : nil
+            }
+        }
+    }
+    /// The slide the audience keeps seeing while the screen is frozen (CUR-05).
+    private(set) var frozenSlide: FrozenSlide?
 
     /// What covers the presentation now (CUR-01).
     var curtain: Curtain {

@@ -2,6 +2,13 @@
 title: Changelog
 ---
 
+## SlidePilot 2.1
+
+- **Freeze the screen** (F): the audience keeps seeing the current slide while you look ahead, also from a remote device.
+- **End Presentation** on the Mac with the same button and shortcut as Start Presentation (⌥⌘P).
+- **Choose the display** of the presentation on the Mac, or swap it with the presenter; SlidePilot remembers the choice.
+- **The break screen says when the break ends**, for example "Back at 14:30".
+
 ## SlidePilot 2.0
 
 A new SlidePilot, written from scratch for macOS 26, iPadOS 26 and iOS 26.

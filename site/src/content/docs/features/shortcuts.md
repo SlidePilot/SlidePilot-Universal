@@ -16,7 +16,7 @@ The single-letter shortcuts work while you are not typing notes. On iPad and iPh
 | O | Show the slide navigator (Esc closes it) |
 | ⌘F | [Search the slides](/features/layout/#slide-navigator): opens the navigator and puts the cursor in its search field |
 | ⌘G / ⇧⌘G | Next / previous [search match](/features/layout/#slide-navigator) in the navigator (also ↓ / ↑ in its field) |
-| ⌥⌘P | Start Presentation (Mac) |
+| ⌥⌘P | Start or end the presentation (Mac) |
 
 ## Curtain and pointer
 
@@ -24,6 +24,7 @@ The single-letter shortcuts work while you are not typing notes. On iPad and iPh
 |---|---|
 | B or . | Black screen |
 | W | White screen |
+| F | Freeze the screen |
 | ⌥⌘B | Start or end a break |
 | Space, ↩ or Esc | End the break |
 | C | Show or hide the pointer |

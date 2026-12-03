@@ -71,7 +71,7 @@ struct RemoteSlidesView: View {
             if connection != .connected { isSettingTimer = false }
         }
         .onChange(of: curtain, initial: true) { _, newCurtain in
-            curtainState.shown = Curtain(newCurtain)
+            curtainState.apply(newCurtain)
         }
         .onChange(of: settings.remoteLayout, initial: true) { _, stored in
             if layout.layout != stored {
@@ -87,8 +87,8 @@ struct RemoteSlidesView: View {
         .focusedSceneValue(\.remoteSlideNavigation, control.connection == .connected ? control : nil)
         // The zoom follows the host's and zooms it (PRE-03).
         .remoteZoomSync(control)
-        // Clickers and keyboards: the presenter's keys (NAV-01) and B, W and "." for the
-        // curtain (CUR-01).
+        // Clickers and keyboards: the presenter's keys (NAV-01), B, W and "." for the
+        // curtain (CUR-01) and F for the freeze (CUR-05).
         .focusable()
         .focusEffectDisabled()
         .focused($hasKeyboardFocus)
@@ -106,9 +106,13 @@ struct RemoteSlidesView: View {
             control.perform(.nextSlide)
             return .handled
         }
-        .onKeyPress(characters: CharacterSet(charactersIn: "bw."), phases: .down) { press in
+        .onKeyPress(characters: CharacterSet(charactersIn: "bwf."), phases: .down) { press in
             guard press.modifiers.isEmpty else { return .ignored }
-            toggleCurtain(press.characters == "w" ? .white : .black)
+            switch press.characters {
+            case "w": toggleCurtain(.white)
+            case "f": toggleCurtain(.frozen)
+            default: toggleCurtain(.black)
+            }
             return .handled
         }
     }
@@ -123,8 +127,9 @@ struct RemoteSlidesView: View {
         Binding {
             curtainState
         } set: { newState in
-            if newState.shown != curtainState.shown {
-                control.perform(.setCurtain(RemoteCurtain(newState.shown)))
+            // A curtain or the freeze (CUR-05); a host older than 2.1 skips the freeze.
+            if RemoteCurtain(newState) != RemoteCurtain(curtainState) {
+                control.perform(.setCurtain(RemoteCurtain(newState)))
             }
             if !curtainState.shown.isShown {
                 curtainState.setColor(newState.color)
@@ -255,7 +260,8 @@ private struct RemoteCurrentSlide: View {
 
     @ViewBuilder private var curtainOverlay: some View {
         switch control.state.status?.curtain ?? .none {
-        case .none:
+        case .none, .frozen:
+            // While frozen the remote shows the presenter's slide, like the host's presenter.
             EmptyView()
         case .black:
             // What the audience sees: the slide surface shows the curtain's color.

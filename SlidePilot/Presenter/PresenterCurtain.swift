@@ -42,6 +42,13 @@ struct CurtainToolbarMenu: View {
             toggle(.black, title: "Black Screen")
             toggle(.white, title: "White Screen")
             #endif
+            // The third way to hold the audience screen (CUR-05); not a color, so its own
+            // section on the Mac too.
+            Section {
+                Toggle(isOn: $state.isFrozen) {
+                    Label("Freeze Screen", systemImage: HiddenScreenWarning.freezeSymbol)
+                }
+            }
         } label: {
             Label("Curtain", systemImage: state.color.curtainSymbol)
         } primaryAction: {
@@ -68,33 +75,47 @@ struct CurtainToolbarMenu: View {
     #endif
 }
 
-/// Tells the presenter that the audience sees a curtain instead of the slide (CUR-02), in
-/// the presenter and the remote (REM-07). Replaces the old app's custom warning banner.
-/// A click or tap hides the curtain (product-owner decision 2026-11-25, #189).
+/// Tells the presenter that the audience sees a curtain instead of the slide (CUR-02) or a
+/// frozen slide (CUR-05), in the presenter and the remote (REM-07). Replaces the old app's
+/// custom warning banner. A click or tap hides the curtain or ends the freeze (product-owner
+/// decisions 2026-11-25, #189, and 2026-12-03, #298).
 struct HiddenScreenWarning: View {
-    let hideCurtain: () -> Void
+    /// Whether the screen is frozen rather than covered.
+    var isFrozen = false
+    let showSlides: () -> Void
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
 
     var body: some View {
-        Button(action: hideCurtain) {
+        Button(action: showSlides) {
             // Toolbars show labels icon-only on iPad (also with .titleAndIcon); the warning
             // needs its text. Only the icon is orange: orange text is too faint in light mode.
             HStack {
-                Image(systemName: "eye.slash")
+                Image(systemName: isFrozen ? Self.freezeSymbol : "eye.slash")
                     .foregroundStyle(.orange)
                 if showsText {
-                    Text("Screen is hidden")
+                    title
                 }
             }
             .fixedSize()
         }
         // A status that can be clicked, not a toolbar button: no bezel around it.
         .buttonStyle(.plain)
-        .accessibilityLabel(Text("Screen is hidden"))
-        .accessibilityHint(Text("Hide the curtain and show the slides"))
-        .help(Text("Hide the curtain and show the slides"))
+        .accessibilityLabel(title)
+        .accessibilityHint(hint)
+        .help(hint)
+    }
+
+    /// The symbol of Freeze Screen in the menus and of this warning (CUR-05).
+    static let freezeSymbol = "snowflake"
+
+    private var title: Text {
+        isFrozen ? Text("Screen is frozen") : Text("Screen is hidden")
+    }
+
+    private var hint: Text {
+        isFrozen ? Text("End the freeze and show the current slide") : Text("Hide the curtain and show the slides")
     }
 
     /// A compact bar (iPhone, narrow iPad window) has no room for the text: the crossed-out
@@ -137,7 +158,8 @@ extension CurtainState {
     }
 
     var accessibilityValue: Text {
-        switch shown {
+        if isFrozen { return Text("Frozen") }
+        return switch shown {
         case .none: Text("Off")
         case .black: Text("Black Screen")
         case .white: Text("White Screen")

@@ -128,3 +128,75 @@ struct CurtainStateTests {
         #expect(CurtainState(shown: .white).toggled == .none)
     }
 }
+
+// Freeze, curtain and break exclude each other (CUR-05).
+@Suite
+struct FreezeTests {
+    @Test func startsUnfrozen() {
+        let state = CurtainState()
+        #expect(!state.isFrozen)
+        #expect(!state.holdsAudience)
+    }
+
+    @Test func toggleFreezes() {
+        var state = CurtainState()
+        state.toggleFreeze()
+        #expect(state.isFrozen)
+        #expect(state.holdsAudience)
+        state.toggleFreeze()
+        #expect(!state.isFrozen)
+    }
+
+    @Test func freezingHidesTheCurtainAndKeepsItsColor() {
+        var state = CurtainState(shown: .white)
+        state.isFrozen = true
+        #expect(state.shown == .none)
+        #expect(state.color == .white)
+        // The curtain button shows the curtain and ends the freeze.
+        state.toggle()
+        #expect(state.shown == .white)
+        #expect(!state.isFrozen)
+    }
+
+    @Test func curtainEndsTheFreeze() {
+        var state = CurtainState()
+        state.isFrozen = true
+        state.shown = .black
+        #expect(!state.isFrozen)
+        #expect(state.shown == .black)
+    }
+
+    @Test func breakEndsTheFreeze() {
+        var state = CurtainState()
+        state.isFrozen = true
+        state.breakCountdown = BreakCountdown(seconds: 60)
+        #expect(!state.isFrozen)
+        #expect(state.breakCountdown != nil)
+    }
+
+    @Test func freezingEndsTheBreak() {
+        var state = CurtainState()
+        state.breakCountdown = BreakCountdown(seconds: 60)
+        state.toggleFreeze()
+        #expect(state.isFrozen)
+        #expect(state.breakCountdown == nil)
+        let ended = state.endBreak()
+        #expect(!ended)
+        #expect(state.isFrozen)
+    }
+
+    @Test func hidingTheCurtainKeepsTheFreeze() {
+        var state = CurtainState()
+        state.isFrozen = true
+        // Hiding a color that is not shown, e.g. from the menu, changes nothing.
+        state.shown.set(.black, shown: false)
+        #expect(state.isFrozen)
+    }
+
+    @Test func holdsAudienceForEachCover() {
+        #expect(CurtainState(shown: .black).holdsAudience)
+        var state = CurtainState()
+        state.breakCountdown = BreakCountdown(seconds: 1)
+        #expect(state.holdsAudience)
+    }
+}

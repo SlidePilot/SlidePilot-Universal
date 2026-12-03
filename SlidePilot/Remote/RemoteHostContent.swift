@@ -11,7 +11,7 @@ extension PresentationSession {
             title: title,
             slideIndex: currentPage,
             slideCount: position.pageCount,
-            curtain: RemoteCurtain(curtain),
+            curtain: RemoteCurtain(curtainState),
             notesRTF: notes.rtf(forPage: currentPage),
             contentVersion: contentVersion,
             // Only committed strokes: a stroke in progress is not streamed, the images are
@@ -31,7 +31,7 @@ extension PresentationSession {
         switch command {
         case .nextSlide: showNextPage()
         case .previousSlide: showPreviousPage()
-        case .setCurtain(let remote): curtain = Curtain(remote)
+        case .setCurtain(let remote): curtainState.apply(remote)
         case .pointerMoved(let position): remotePointerLocation = CGPoint(x: position.x, y: position.y)
         case .pointerFinished: remotePointerLocation = nil
         case .setTimeRunning(let running): timer.setRunning(running)

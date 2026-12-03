@@ -145,3 +145,51 @@ struct BreakAndCurtainTests {
         #expect(!endedTwice)
     }
 }
+
+// The break screen says when the break ends (CUR-04, "Back at 14:30").
+@Suite
+struct BreakEndTimeTests {
+    /// The start of a minute.
+    private let minute = Date(timeIntervalSinceReferenceDate: 800_000_000 - 800_000_000.truncatingRemainder(dividingBy: 60))
+    private let utc = TimeZone(identifier: "UTC")!
+
+    @Test func endIsStartPlusDuration() {
+        let countdown = BreakCountdown(seconds: 300, at: minute)
+        #expect(countdown.end == minute.addingTimeInterval(300))
+        #expect(countdown.endTime(at: minute) == minute.addingTimeInterval(300))
+    }
+
+    // Without seconds on screen, the time is the minute by which the break is surely over.
+    @Test func endTimeRoundsUpToTheMinute() {
+        let countdown = BreakCountdown(seconds: 300, at: minute.addingTimeInterval(40))
+        #expect(countdown.endTime(at: minute) == minute.addingTimeInterval(360))
+    }
+
+    @Test func endTimeFollowsAddOneMinute() {
+        var countdown = BreakCountdown(seconds: 300, at: minute)
+        countdown.addMinute(at: minute.addingTimeInterval(10))
+        #expect(countdown.endTime(at: minute.addingTimeInterval(10)) == minute.addingTimeInterval(360))
+    }
+
+    @Test func endTimeIsGoneAtZero() {
+        var countdown = BreakCountdown(seconds: 60, at: minute)
+        #expect(countdown.endTime(at: minute.addingTimeInterval(59.5)) != nil)
+        #expect(countdown.endTime(at: minute.addingTimeInterval(60)) == nil)
+        countdown.update(at: minute.addingTimeInterval(60))
+        // Also when the clock is set back afterwards.
+        #expect(countdown.endTime(at: minute) == nil)
+        // A minute added at 0:00 shows a new end.
+        countdown.addMinute(at: minute.addingTimeInterval(70))
+        #expect(countdown.endTime(at: minute.addingTimeInterval(70)) == minute.addingTimeInterval(180))
+    }
+
+    @Test(arguments: [("en_US", "2:30 PM"), ("de_DE", "14:30"), ("fr_FR", "14:30")])
+    func endTextUsesTheSystemTimeFormat(locale: String, expected: String) throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = utc
+        let end = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 14, minute: 30)))
+        let text = BreakCountdown.endText(end, locale: Locale(identifier: locale), timeZone: utc)
+        // The 12-hour format puts a narrow no-break space before PM.
+        #expect(text.replacing("\u{202F}", with: " ") == expected)
+    }
+}
