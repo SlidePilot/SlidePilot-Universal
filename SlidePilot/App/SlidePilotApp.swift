@@ -15,7 +15,10 @@ struct SlidePilotApp: App {
     @State private var presentationWindows = MacPresentationWindows()
     /// The app-wide settings (SET-01), shared by all windows.
     @State private var settings: AppSettings
-    /// Keeps the display awake while the app runs, if the setting is on (SET-04).
+    /// The open presentation windows, which keep the display awake (SET-04).
+    @State private var audienceScreens: AudienceScreens
+    /// Keeps the display awake while a presentation window is open and, if the setting is
+    /// on, the rest of the time (SET-04).
     @State private var displayAwakeKeeper: DisplayAwakeKeeper
     /// Applies the Appearance setting to all windows while the app runs (SET-05).
     @State private var appearanceKeeper: AppearanceKeeper
@@ -29,7 +32,13 @@ struct SlidePilotApp: App {
         let registry = SessionRegistry()
         _registry = State(initialValue: registry)
         _settings = State(initialValue: settings)
-        _displayAwakeKeeper = State(initialValue: DisplayAwakeKeeper(settings: settings, blocker: DisplaySleepBlocker()))
+        let audienceScreens = AudienceScreens()
+        _audienceScreens = State(initialValue: audienceScreens)
+        _displayAwakeKeeper = State(initialValue: DisplayAwakeKeeper(
+            settings: settings,
+            blocker: DisplaySleepBlocker(),
+            isAudienceShown: { audienceScreens.isShowing }
+        ))
         _appearanceKeeper = State(initialValue: AppearanceKeeper(settings: settings, applier: AppearanceApplier()))
         // Listens for transactions from launch on, so none is missed (PRO-02).
         let pro = ProStore()
@@ -66,11 +75,9 @@ struct SlidePilotApp: App {
         .commands {
             PresentationCommands()
             LayoutCommands()
-            ModeratorCommands(settings: settings)
+            ToolsCommands(settings: settings)
             NotesFormatCommands()
-            NotesFileCommands()
-            DrawingsExportCommands()
-            SlidePilotFileCommands()
+            FileTransferCommands()
             RemoteControlCommands()
             HelpCommands()
             DonationCommands()
@@ -105,6 +112,8 @@ struct SlidePilotApp: App {
         // presenter, never restored at launch and has no File ▸ New command.
         WindowGroup(Text("Presentation"), id: PresentationScene.id, for: PresentationSession.ID.self) { $id in
             PresentationWindowContent(id: id)
+                // The display stays awake while the window is open, also during a break (SET-04).
+                .keepsDisplayAwake(audienceScreens)
                 .environment(registry)
                 .environment(presentationWindows)
                 .environment(settings)
@@ -142,16 +151,14 @@ struct SlidePilotApp: App {
         }
         .commands {
             PresentationCommands()
-            ModeratorCommands(settings: settings)
+            ToolsCommands(settings: settings)
             SettingsCommands()
             HelpCommands()
         }
         .commands {
             LayoutCommands()
             NotesFormatCommands()
-            NotesFileCommands()
-            DrawingsExportCommands()
-            SlidePilotFileCommands()
+            FileTransferCommands()
         }
 
         // A .slidepilot file opened on its own, imported into a PDF (NOTES-11).

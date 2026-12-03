@@ -8,7 +8,8 @@ extension FolderAccessStore {
     static let app = FolderAccessStore(settings: UserDefaults.standard)
 }
 
-/// Import Notes… and Export Notes… of the focused presenter window (NOTES-06).
+/// Import ▸ Notes… and Export ▸ Notes… of the focused presenter window (NOTES-06), in
+/// `FileTransferCommands`. They replace the old Open and Save Notes; ⌘S is not used.
 struct FocusedNotesFile {
     let importNotes: () -> Void
     let exportNotes: () -> Void
@@ -21,31 +22,6 @@ extension FocusedValues {
 extension EnvironmentValues {
     /// The same commands for the iPad toolbar menu, which focused values do not reach.
     @Entry var notesFile: FocusedNotesFile?
-}
-
-/// File ▸ Import Notes… (⇧⌘O) and Export Notes… (⇧⌘E), the old Open and Save Notes
-/// (NOTES-06). Notes are saved automatically, so Save became an RTF export; ⌘S is not
-/// used, so a habitual save does not open a save panel. The export opens a save panel on
-/// the Mac and the share sheet on iPad and iPhone, also with ⇧⌘E on a hardware keyboard.
-struct NotesFileCommands: Commands {
-    var body: some Commands {
-        CommandGroup(after: .importExport) {
-            NotesFileMenuItems()
-        }
-    }
-}
-
-private struct NotesFileMenuItems: View {
-    @FocusedValue(\.notesFile) private var notesFile
-
-    var body: some View {
-        Button("Import Notes…") { notesFile?.importNotes() }
-            .keyboardShortcut("o", modifiers: [.command, .shift])
-            .disabled(notesFile == nil)
-        Button("Export Notes…") { notesFile?.exportNotes() }
-            .keyboardShortcut("e", modifiers: [.command, .shift])
-            .disabled(notesFile == nil)
-    }
 }
 
 extension View {

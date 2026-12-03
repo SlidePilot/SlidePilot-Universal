@@ -1,81 +1,64 @@
 import SlidePilotCore
 import SwiftUI
 
-/// Notes Mode and Split Position in the View menu, below Show Notes (NOTES-01, NOTES-02).
-/// The old app had them in its Notes menu; Show Notes already moved to the View menu.
-/// Off in draw mode (DRAW-05), when the layout commands are off too.
+/// The Notes choice, Share Notes Between Build Steps and Group Build Steps in the View
+/// menu, below Show Notes (NOTES-01, NOTES-02, NOTES-14, NAV-10). Off in draw mode
+/// (DRAW-05), when the layout commands are off too.
 struct NotesModeMenuItems: View {
     @FocusedValue(\.slideNavigation) private var session
     @FocusedValue(\.presenterLayout) private var layout
 
     var body: some View {
-        let session = layout == nil ? nil : session
-        NotesModeMenus(session: session, assignsShortcuts: true)
-            .disabled(session == nil)
+        let notesSession = layout == nil ? nil : session
+        NotesSourcePicker(session: notesSession, assignsShortcuts: true)
+            .disabled(notesSession == nil)
+        FrameNotesMenuItems(session: notesSession)
+        GroupBuildStepsToggle(session: session, showsSymbol: false)
     }
 }
 
-/// The Notes Mode and Split Position submenus, shared by the View menu and the toolbar's
-/// Layout menu.
-struct NotesModeMenus: View {
+/// What the notes slot shows, as one choice named Notes (NOTES-01, NOTES-02; product-owner
+/// decision 2026-12-03, #302): Text Notes, or the notes half of each PDF page. It replaces
+/// the separate Notes Mode and Split Position menus.
+struct NotesSourcePicker: View {
     let session: PresentationSession?
     /// Only the menu bar declares ⌥⌘0…4, so the shortcuts exist once.
     var assignsShortcuts = false
 
     var body: some View {
-        modePicker
-            .pickerStyle(.menu)
-        Picker(selection: position) {
-            ForEach(Array(NotesPosition.allCases.enumerated()), id: \.element) { index, position in
-                Label(position.title, systemImage: position.systemImage)
-                    .tag(position)
-                    // ⌥⌘0 to ⌥⌘4, in the old menu's order (NOTES-02).
+        Picker(selection: source) {
+            ForEach(NotesSource.allCases, id: \.self) { source in
+                if source == .right {
+                    Divider()
+                }
+                Label(source.title, systemImage: source.systemImage)
+                    .tag(source)
                     .keyboardShortcut(
-                        assignsShortcuts ? KeyboardShortcut(KeyEquivalent(Character("\(index)")), modifiers: [.command, .option]) : nil
+                        assignsShortcuts
+                            ? KeyboardShortcut(KeyEquivalent(Character("\(source.shortcutDigit)")), modifiers: [.command, .option])
+                            : nil
                     )
             }
         } label: {
-            Text("Split Position")
-            Text(position.wrappedValue.title)
+            // The subtitle shows the choice without opening the submenu, like the slot pickers.
+            Label("Notes", systemImage: "note.text")
+            Text(source.wrappedValue.title)
         }
         .pickerStyle(.menu)
-        Divider()
-        FrameNotesMenuItems(session: session)
     }
 
-    private var modePicker: some View {
-        Picker(selection: mode) {
-            ForEach(NotesMode.allCases, id: \.self) { mode in
-                Label(mode.title, systemImage: mode.systemImage)
-                    .tag(mode)
-            }
-        } label: {
-            // The subtitle shows the choice without opening the submenu, like the slot pickers.
-            Text("Notes Mode")
-            Text(mode.wrappedValue.title)
-        }
-    }
-
-    private var mode: Binding<NotesMode> {
+    private var source: Binding<NotesSource> {
         Binding {
-            session?.notesDisplay.mode ?? .text
+            session?.notesDisplay.source ?? .text
         } set: {
-            session?.setNotesMode($0)
-        }
-    }
-
-    private var position: Binding<NotesPosition> {
-        Binding {
-            session?.notesDisplay.position ?? .none
-        } set: {
-            session?.setNotesPosition($0)
+            session?.setNotesSource($0)
         }
     }
 }
 
 extension View {
     /// Shows the right half when the notes slot appears in Split mode without a position
-    /// (NOTES-02). The Notes Mode menu is part of the toolbar's Layout menu.
+    /// (NOTES-02).
     func notesModeControls(_ session: PresentationSession) -> some View {
         onChange(of: session.layout.isVisible(.notes)) { _, isVisible in
             if isVisible { session.notesSlotDidShow() }
@@ -83,38 +66,20 @@ extension View {
     }
 }
 
-extension NotesMode {
-    /// The old app's menu titles.
+extension NotesSource {
     var title: LocalizedStringKey {
         switch self {
-        case .text: "Text"
-        case .split: "Split"
+        case .text: "Text Notes"
+        case .right: "Right Half of the PDF"
+        case .left: "Left Half of the PDF"
+        case .bottom: "Bottom Half of the PDF"
+        case .top: "Top Half of the PDF"
         }
     }
 
     var systemImage: String {
         switch self {
         case .text: "text.alignleft"
-        case .split: "rectangle.split.2x1"
-        }
-    }
-}
-
-extension NotesPosition {
-    /// The old app's menu titles: the half of the page with the notes.
-    var title: LocalizedStringKey {
-        switch self {
-        case .none: "None"
-        case .right: "Right"
-        case .left: "Left"
-        case .bottom: "Bottom"
-        case .top: "Top"
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .none: "rectangle"
         case .right: "rectangle.righthalf.inset.filled"
         case .left: "rectangle.lefthalf.inset.filled"
         case .bottom: "rectangle.bottomhalf.inset.filled"

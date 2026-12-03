@@ -18,30 +18,6 @@ extension EnvironmentValues {
     @Entry var drawingsExport: FocusedDrawingsExport?
 }
 
-/// File ▸ Export Drawings… (⌥⌘E), next to Export Notes… (⇧⌘E). The old app used ⇧⌘S,
-/// which is easily mistaken for a save (DRAW-10). On iPad and iPhone the menu item and the
-/// shortcut open the share sheet.
-struct DrawingsExportCommands: Commands {
-    /// Shows that the drawings are exported, not the plain PDF.
-    static let symbol = "pencil.and.scribble"
-
-    var body: some Commands {
-        CommandGroup(after: .importExport) {
-            DrawingsExportMenuItem()
-        }
-    }
-}
-
-private struct DrawingsExportMenuItem: View {
-    @FocusedValue(\.drawingsExport) private var drawingsExport
-
-    var body: some View {
-        Button("Export Drawings…") { drawingsExport?.export() }
-            .keyboardShortcut("e", modifiers: [.command, .option])
-            .disabled(drawingsExport == nil)
-    }
-}
-
 extension View {
     /// Exports a copy of the PDF with the drawings as annotations (DRAW-10).
     func drawingsExport(_ session: PresentationSession, fileURL: URL?) -> some View {

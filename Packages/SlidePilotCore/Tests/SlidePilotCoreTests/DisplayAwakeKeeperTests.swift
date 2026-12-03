@@ -67,3 +67,80 @@ struct DisplayAwakeKeeperTests {
         #expect(SlideCrossfade.duration == 0.6)
     }
 }
+
+@MainActor
+@Suite
+struct DisplayAwakeDuringPresentationTests {
+    private func settle(until condition: () -> Bool) async {
+        for _ in 0..<200 where !condition() {
+            await Task.yield()
+        }
+    }
+
+    // SET-04: an audience screen keeps the display awake with the setting off.
+    @Test func blocksWhileAnAudienceScreenShows() async {
+        let blocker = FakeAudienceBlocker()
+        let screens = AudienceScreens()
+        let keeper = DisplayAwakeKeeper(
+            settings: AppSettings(store: InMemorySettingsStore()),
+            blocker: blocker,
+            isAudienceShown: { screens.isShowing }
+        )
+        #expect(!blocker.isBlocking)
+
+        screens.show("a")
+        await settle { blocker.isBlocking }
+        #expect(blocker.isBlocking)
+
+        screens.show("b")
+        screens.hide("a")
+        await Task.yield()
+        #expect(blocker.isBlocking)
+
+        screens.hide("b")
+        await settle { !blocker.isBlocking }
+        #expect(!blocker.isBlocking)
+        withExtendedLifetime(keeper) {}
+    }
+
+    // The setting still decides the rest of the time, also while a screen shows.
+    @Test func settingAndAudienceTogether() async {
+        let blocker = FakeAudienceBlocker()
+        let screens = AudienceScreens()
+        let settings = AppSettings(store: InMemorySettingsStore(values: ["isSleepDisabled": true]))
+        let keeper = DisplayAwakeKeeper(settings: settings, blocker: blocker, isAudienceShown: { screens.isShowing })
+        #expect(blocker.isBlocking)
+
+        screens.show("a")
+        settings.keepsDisplayAwake = false
+        await Task.yield()
+        #expect(blocker.isBlocking)
+
+        screens.hide("a")
+        await settle { !blocker.isBlocking }
+        #expect(!blocker.isBlocking)
+
+        settings.keepsDisplayAwake = true
+        await settle { blocker.isBlocking }
+        #expect(blocker.isBlocking)
+        withExtendedLifetime(keeper) {}
+    }
+
+    @Test func blocksAtLaunchWhileShown() {
+        let blocker = FakeAudienceBlocker()
+        let screens = AudienceScreens()
+        screens.show("a")
+        let keeper = DisplayAwakeKeeper(
+            settings: AppSettings(store: InMemorySettingsStore()),
+            blocker: blocker,
+            isAudienceShown: { screens.isShowing }
+        )
+        #expect(blocker.isBlocking)
+        withExtendedLifetime(keeper) {}
+    }
+}
+
+@MainActor
+private final class FakeAudienceBlocker: DisplaySleepBlocking {
+    var isBlocking = false
+}

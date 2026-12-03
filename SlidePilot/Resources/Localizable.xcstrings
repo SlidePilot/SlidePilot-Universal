@@ -172,22 +172,6 @@
         }
       }
     },
-    "Actual Size" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Originalgröße"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Taille réelle"
-          }
-        }
-      }
-    },
     "Add 1 Minute" : {
       "localizations" : {
         "de" : {
@@ -1864,54 +1848,6 @@
         }
       }
     },
-    "Export Drawings…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zeichnungen exportieren …"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exporter les dessins…"
-          }
-        }
-      }
-    },
-    "Export Notes…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Notizen exportieren …"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exporter les notes…"
-          }
-        }
-      }
-    },
-    "Export SlidePilot File…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SlidePilot-Datei exportieren …"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exporter un fichier SlidePilot…"
-          }
-        }
-      }
-    },
     "Exported" : {
       "localizations" : {
         "de" : {
@@ -2266,38 +2202,6 @@
         }
       }
     },
-    "Import Notes…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Notizen importieren …"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Importer des notes…"
-          }
-        }
-      }
-    },
-    "Import SlidePilot File…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SlidePilot-Datei importieren …"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Importer un fichier SlidePilot…"
-          }
-        }
-      }
-    },
     "Import and Export" : {
       "comment" : "iPad toolbar menu with Import Notes, Export Notes and Export Drawings",
       "localizations" : {
@@ -2343,22 +2247,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inclus dans SlidePilot Pro"
-          }
-        }
-      }
-    },
-    "Individual" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Individuell"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Individuel"
           }
         }
       }
@@ -2520,22 +2408,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Minutes"
-          }
-        }
-      }
-    },
-    "Moderator" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Moderator"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Modérateur"
           }
         }
       }
@@ -2954,22 +2826,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Impossible d’afficher les notes"
-          }
-        }
-      }
-    },
-    "Notes Mode" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Notizmodus"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mode des notes"
           }
         }
       }
@@ -4362,22 +4218,6 @@
         }
       }
     },
-    "Show the pointer on the presentation and choose its appearance" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zeiger auf der Präsentation anzeigen und sein Aussehen wählen"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Afficher le pointeur sur la présentation et choisir son apparence"
-          }
-        }
-      }
-    },
     "Show the presentation in full screen" : {
       "localizations" : {
         "de" : {
@@ -4438,22 +4278,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher la diapositive entière"
-          }
-        }
-      }
-    },
-    "Shown when the pointer appearance is Individual." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wird verwendet, wenn das Aussehen des Zeigers „Individuell“ ist."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Utilisé lorsque l’apparence du pointeur est « Individuel »."
           }
         }
       }
@@ -5026,38 +4850,6 @@
         }
       }
     },
-    "Split" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PDF spalten"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scinder le PDF"
-          }
-        }
-      }
-    },
-    "Split Position" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trennposition"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Position de séparation"
-          }
-        }
-      }
-    },
     "Square" : {
       "localizations" : {
         "de" : {
@@ -5519,22 +5311,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les appareils n’ont pas pu se vérifier mutuellement. Réessayez."
-          }
-        }
-      }
-    },
-    "The display does not dim or sleep while SlidePilot is open." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Bildschirm wird nicht abgedunkelt und schläft nicht ein, solange SlidePilot geöffnet ist."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L’écran ne s’assombrit pas et ne se met pas en veille tant que SlidePilot est ouvert."
           }
         }
       }
@@ -6824,6 +6600,301 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Masquer le rideau et afficher les diapositives"
+          }
+        }
+      }
+    },
+    "Tools" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Werkzeuge"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outils"
+          }
+        }
+      }
+    },
+    "Export" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportieren"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exporter"
+          }
+        }
+      }
+    },
+    "Notes…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notizen …"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes…"
+          }
+        }
+      }
+    },
+    "SlidePilot File…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot-Datei …"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fichier SlidePilot…"
+          }
+        }
+      }
+    },
+    "PDF with Drawings…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF mit Zeichnungen …"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF avec dessins…"
+          }
+        }
+      }
+    },
+    "Text Notes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Textnotizen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes textuelles"
+          }
+        }
+      }
+    },
+    "Right Half of the PDF" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechte Hälfte des PDFs"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moitié droite du PDF"
+          }
+        }
+      }
+    },
+    "Left Half of the PDF" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linke Hälfte des PDFs"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moitié gauche du PDF"
+          }
+        }
+      }
+    },
+    "Bottom Half of the PDF" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untere Hälfte des PDFs"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moitié inférieure du PDF"
+          }
+        }
+      }
+    },
+    "Top Half of the PDF" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obere Hälfte des PDFs"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moitié supérieure du PDF"
+          }
+        }
+      }
+    },
+    "Pointer.Custom" : {
+      "comment" : "Pointer appearance whose pointer is edited in Settings ▸ Pointer.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigener"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personnalisé"
+          }
+        }
+      }
+    },
+    "Presenter" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moderatoransicht"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vue présentateur"
+          }
+        }
+      }
+    },
+    "Show Whole Slide" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ganze Folie zeigen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher la diapositive entière"
+          }
+        }
+      }
+    },
+    "Hide the pointer on the presentation. The menu chooses its appearance." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeiger auf der Präsentation ausblenden. Im Menü wählst du sein Aussehen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer le pointeur sur la présentation. Le menu permet de choisir son apparence."
+          }
+        }
+      }
+    },
+    "Show the pointer on the presentation. The menu chooses its appearance." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeiger auf der Präsentation einblenden. Im Menü wählst du sein Aussehen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher le pointeur sur la présentation. Le menu permet de choisir son apparence."
+          }
+        }
+      }
+    },
+    "While a presentation is shown, the display always stays awake. This keeps it awake the rest of the time too." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Während eine Präsentation gezeigt wird, bleibt der Bildschirm immer wach. Diese Option hält ihn auch den Rest der Zeit wach."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pendant qu’une présentation est affichée, l’écran reste toujours allumé. Cette option le garde aussi allumé le reste du temps."
+          }
+        }
+      }
+    },
+    "Goes back to the previously viewed slide. The menu has the frame commands." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geht zur zuletzt angezeigten Folie zurück. Das Menü enthält die Frame-Befehle."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revient à la diapositive affichée précédemment. Le menu contient les commandes de frame."
+          }
+        }
+      }
+    },
+    "Shown when the pointer appearance is Custom." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird gezeigt, wenn das Zeigeraussehen „Eigener“ ist."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affiché lorsque l’apparence du pointeur est « Personnalisé »."
           }
         }
       }

@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import SlidePilotCore
 import SwiftUI
 
 /// The slide keys for a window in which nothing has the keyboard, like the old app's
@@ -16,8 +17,10 @@ struct WindowKeyboardAnchor: NSViewRepresentable {
     let handle: (WindowKey) -> Bool
 
     enum WindowKey {
-        case previous, next, previousFrame, nextFrame, period
-        /// Space, Return or Escape: ends a break (CUR-04).
+        /// A slide key (NAV-01); Space and Return end a break first (CUR-04).
+        case slide(SlideKey, shift: Bool)
+        case period
+        /// Escape: ends a break (CUR-04).
         case endBreak
     }
 
@@ -73,16 +76,32 @@ struct WindowKeyboardAnchor: NSViewRepresentable {
         }
 
         /// Arrows with ⌥ count too and with ⇧ change the frame, like the SwiftUI key
-        /// handlers; "." only plain, like `blackCurtainKey(_:)`.
+        /// handlers (`SlideChangeKeys`); "." only plain, like `blackCurtainKey(_:)`.
         private static func key(for event: NSEvent) -> WindowKey? {
             let isShifted = event.modifierFlags.contains(.shift)
-            return switch event.specialKey {
-            case .leftArrow?, .upArrow?, .pageUp?: isShifted ? .previousFrame : .previous
-            case .rightArrow?, .downArrow?, .pageDown?: isShifted ? .nextFrame : .next
-            case _ where BreakEndKeys.matches(event): .endBreak
-            default:
-                event.charactersIgnoringModifiers == "."
-                    && event.modifierFlags.isDisjoint(with: [.shift, .option]) ? .period : nil
+            if let key = slideKey(for: event) {
+                // Space, Return, Home and End without ⌥, like the SwiftUI handlers.
+                guard !key.isTextKey || !event.modifierFlags.contains(.option),
+                      SlideKeyCommand(key: key, shift: isShifted) != nil else { return nil }
+                return .slide(key, shift: isShifted)
+            }
+            if BreakEndKeys.matches(event) { return .endBreak }
+            return event.charactersIgnoringModifiers == "."
+                && event.modifierFlags.isDisjoint(with: [.shift, .option]) ? .period : nil
+        }
+
+        private static func slideKey(for event: NSEvent) -> SlideKey? {
+            switch event.specialKey {
+            case .leftArrow?: return .left
+            case .rightArrow?: return .right
+            case .upArrow?: return .up
+            case .downArrow?: return .down
+            case .pageUp?: return .pageUp
+            case .pageDown?: return .pageDown
+            case .home?: return .home
+            case .end?: return .end
+            case .carriageReturn?, .enter?: return .return
+            default: return event.charactersIgnoringModifiers == " " ? .space : nil
             }
         }
     }
