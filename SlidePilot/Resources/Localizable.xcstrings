@@ -7011,6 +7011,38 @@
           }
         }
       }
+    },
+    "Tap the slide twice, then hold and drag to point. Show Pointer is for a trackpad, mouse or Apple Pencil." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe zweimal auf die Folie, halte dann und ziehe, um zu zeigen. „Zeiger anzeigen“ ist für Trackpad, Maus oder Apple Pencil."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez deux fois la diapositive, puis maintenez et faites glisser pour pointer. « Afficher le pointeur » sert au trackpad, à la souris ou à l’Apple Pencil."
+          }
+        }
+      }
+    },
+    "Choose the pointer’s appearance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Darstellung des Zeigers wählen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir l’apparence du pointeur"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

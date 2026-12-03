@@ -12,7 +12,7 @@ Turn the pointer on with **C**, **Tools ▸ Show Pointer**, or by clicking **Poi
 
 **Double-tap and hold** on the current slide: the pointer appears where your finger is. Drag to move it, and lift your finger to hide it. This works whether the pointer is turned on or not, and also with Apple Pencil.
 
-When the pointer is turned on (**C**, tap **Pointer** in the toolbar, or on iPhone **Show Pointer** in the toolbar's **Pointer** menu), it also follows a trackpad, a mouse or a hovering Apple Pencil.
+On iPad, when the pointer is turned on (**C**, tap **Pointer** in the toolbar, or **Show Pointer** in its menu), it also follows a trackpad, a mouse or a hovering Apple Pencil. An iPhone points only with your finger, so there the **Pointer** button just opens the appearance menu.
 
 A single swipe always changes the slide, so the pointer never gets in the way of your slides. Only while the slide is [zoomed](/features/presenting/#zooming-into-a-slide), a drag on it moves the visible part.
 
@@ -20,7 +20,7 @@ The same gesture works on a device that [controls the presentation remotely](/fe
 
 ## Appearance
 
-Choose the look in the menu of the toolbar's **Pointer** button (touch and hold, or click its arrow), in **Tools ▸ Pointer Appearance** on the Mac, or with ⌘1 to ⌘7:
+Choose the look in the menu of the toolbar's **Pointer** button (on iPad touch and hold, on iPhone tap, on the Mac click its arrow), in **Tools ▸ Pointer Appearance** on the Mac, or with ⌘1 to ⌘7:
 
 | Appearance | Shortcut |
 |---|---|

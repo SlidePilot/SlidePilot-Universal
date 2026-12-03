@@ -1,5 +1,8 @@
 import SlidePilotCore
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 /// Show Pointer (**C**) and Pointer Appearance (**⌘1…⌘7**) in the Tools menu (PTR-01,
 /// PTR-02). The custom pointer's editor is in Settings ▸ Pointer (PTR-04).
@@ -19,24 +22,45 @@ struct PointerMenuItems: View {
 }
 
 /// The pointer's toolbar item in the presenter, like the Curtain item (#302): a click or tap
-/// shows or hides the pointer, the menu chooses its appearance. On iPhone and iPad the menu
-/// also has Show Pointer, because in the overflow menu it is a submenu and a tap only opens
-/// it, and says how to point by touch (PTR-01).
+/// shows or hides the pointer, the menu chooses its appearance. On iPad the menu also has
+/// Show Pointer, because in the overflow menu it is a submenu and a tap only opens it, and
+/// says how to point by touch (PTR-01). An iPhone has no hover pointing (no trackpad, mouse or
+/// Pencil), so there Show Pointer would do nothing: a tap opens the menu.
 struct PointerToolbarMenu: View {
     let pointer: PointerState
 
     var body: some View {
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            Menu {
+                // A section header or the picker's title would be dropped: a menu with only an
+                // inline picker shows neither. Text in a menu is a row that cannot be chosen.
+                Section {
+                    Text("Tap the slide twice, then hold and drag to point.")
+                }
+                appearancePicker
+            } label: {
+                Label("Pointer", systemImage: "cursorarrow")
+            }
+            .help(Text("Choose the pointer’s appearance"))
+        } else {
+            showingMenu
+        }
+        #else
+        showingMenu
+        #endif
+    }
+
+    private var showingMenu: some View {
         Menu {
             #if os(iOS)
             Section {
                 ShowPointerToggle(pointer: pointer)
             } header: {
-                Text("Tap the slide twice, then hold and drag to point.")
+                Text("Tap the slide twice, then hold and drag to point. Show Pointer is for a trackpad, mouse or Apple Pencil.")
             }
             #endif
-            PointerAppearancePicker(pointer: pointer, hasShortcuts: false)
-                .pickerStyle(.inline)
-                .labelsHidden()
+            appearancePicker
         } label: {
             Label("Pointer", systemImage: pointer.isShown ? "cursorarrow.rays" : "cursorarrow")
         } primaryAction: {
@@ -47,6 +71,12 @@ struct PointerToolbarMenu: View {
         .accessibilityHint(helpText)
         // The icon alone tells sighted users whether the pointer is shown.
         .accessibilityValue(pointer.isShown ? Text("On") : Text("Off"))
+    }
+
+    private var appearancePicker: some View {
+        PointerAppearancePicker(pointer: pointer, hasShortcuts: false)
+            .pickerStyle(.inline)
+            .labelsHidden()
     }
 
     private var helpText: Text {
