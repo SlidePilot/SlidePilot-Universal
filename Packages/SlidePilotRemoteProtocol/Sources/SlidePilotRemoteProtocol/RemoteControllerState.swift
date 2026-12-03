@@ -40,6 +40,9 @@ public struct RemoteControllerState: Sendable, Equatable {
     /// The time of the selection, continued on this device's clock from when it arrived
     /// (TIME-07); `nil` until the host sent it, so a host older than 2.1 shows no time.
     public private(set) var timer: PresentationTimer?
+    /// The host's timer warnings (TIME-08), so this device warns at the same moments;
+    /// `nil` for a host that sends none, which leaves the device's own settings (#299).
+    public private(set) var timerWarnings: TimerWarningThresholds?
     /// What the audience sees of the selection's current slide (PRE-03); `nil` until the
     /// host sent it, so a host older than 2.1 offers no zoom.
     public private(set) var zoom: SlideZoom?
@@ -103,6 +106,7 @@ public struct RemoteControllerState: Sendable, Equatable {
         case .time(let id, let time):
             guard id == selection else { return [] }
             timer = time.timer(at: now)
+            timerWarnings = time.warnings?.thresholds
         case .zoom(let id, let newZoom):
             guard id == selection else { return [] }
             zoom = newZoom.slideZoom
@@ -193,6 +197,7 @@ public struct RemoteControllerState: Sendable, Equatable {
         status = nil
         images = nil
         timer = nil
+        timerWarnings = nil
         zoom = nil
     }
 }

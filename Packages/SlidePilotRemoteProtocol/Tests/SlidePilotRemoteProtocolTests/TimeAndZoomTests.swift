@@ -253,3 +253,69 @@ struct ControllerTimeAndZoomTests {
         #expect(state.zoom == nil)
     }
 }
+
+/// TIME-08 (#299): the host sends its timer warnings with the time, so the controller warns at
+/// the same moments.
+@Suite("Remote timer warnings (TIME-08, ADR 0017)")
+struct RemoteTimerWarningsTests {
+    let deck = PresentationID()
+    let warnings = TimerWarningThresholds(firstMinutes: 10, secondMinutes: 2)
+
+    @Test func timeCarriesTheWarningsOverTheWire() throws {
+        let time = RemoteTime(PresentationTimer(), warnings: warnings, at: Date(timeIntervalSinceReferenceDate: 0))
+        #expect(time.warnings == RemoteTimerWarnings(firstMinutes: 10, secondMinutes: 2))
+        let message = HostMessage.time(deck, time)
+        #expect(try HostMessage.fromWire(message.wireData()) == message)
+        #expect(time.warnings?.thresholds == warnings)
+    }
+
+    // A host older than this change sends no warnings.
+    @Test func timeWithoutWarningsDecodes() throws {
+        let id = deck.rawValue.uuidString
+        let json = #"{"type":"time","payload":{"presentationID":"\#(id)","time":{"mode":"timer","timerDuration":60,"elapsed":0,"isRunning":false}}}"#
+        let message = try #require(try HostMessage.fromWire(Data(json.utf8)))
+        guard case .time(_, let time) = message else {
+            Issue.record("no time")
+            return
+        }
+        #expect(time.warnings == nil)
+    }
+
+    @Test func negativeMinutesCountAsOff() {
+        #expect(RemoteTimerWarnings(firstMinutes: -3, secondMinutes: 1).thresholds == TimerWarningThresholds(firstMinutes: 0, secondMinutes: 1))
+    }
+
+    @Test func changedWarningsResendTheTime() {
+        let size = PixelSize(width: 800, height: 600)
+        func presentation(_ warnings: TimerWarningThresholds) -> HostedPresentation {
+            HostedPresentation(
+                id: deck, title: "Talk", slideIndex: 0, slideCount: 5, curtain: .none, notesRTF: nil, contentVersion: 0,
+                timerWarnings: warnings
+            )
+        }
+        var state = RemoteHostState<Int>()
+        _ = state.update([presentation(.default)])
+        _ = state.controllerVerified(1)
+        let actions = state.receive(.selectPresentation(deck, imageSize: size), from: 1)
+        #expect(actions.contains(.sendTime(PresentationTimer(), warnings: .default, of: deck, to: 1)))
+        #expect(state.update([presentation(warnings)]) == [.sendTime(PresentationTimer(), warnings: warnings, of: deck, to: 1)])
+        #expect(state.update([presentation(warnings)]).isEmpty)
+    }
+
+    @Test func controllerKeepsTheHostsWarningsWithTheSelection() {
+        let summary = PresentationSummary(id: deck, title: "Talk", slideCount: 5)
+        var state = RemoteControllerState()
+        state.connectionVerified()
+        _ = state.receive(.presentations([summary]))
+        _ = state.select(deck)
+        #expect(state.timerWarnings == nil)
+        let time = RemoteTime(mode: .timer, timerDuration: 600, elapsed: 0, isRunning: true, warnings: RemoteTimerWarnings(warnings))
+        _ = state.receive(.time(deck, time), at: Date(timeIntervalSinceReferenceDate: 0))
+        #expect(state.timerWarnings == warnings)
+        _ = state.receive(.time(deck, RemoteTime(mode: .timer, timerDuration: 600, elapsed: 0, isRunning: true)), at: Date(timeIntervalSinceReferenceDate: 1))
+        #expect(state.timerWarnings == nil)
+        _ = state.receive(.time(deck, time), at: Date(timeIntervalSinceReferenceDate: 2))
+        _ = state.deselect()
+        #expect(state.timerWarnings == nil)
+    }
+}

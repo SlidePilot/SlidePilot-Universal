@@ -3,8 +3,8 @@ import SwiftUI
 
 /// The Layout pane (LAY-04, TIME-06): padding around the presenter's slots and the size of
 /// the time display. Both are global (LAY-05). Replaces the old drag-and-drop layout editor
-/// with standard pickers (ADR 0010). The timer warnings (TIME-08) are in the Time menus
-/// (`TimerWarningPickers`).
+/// with standard pickers (ADR 0010). The timer warnings (TIME-08) follow as their own
+/// section (`TimerWarningSettings`, #299).
 ///
 /// The pane only provides form sections; `SettingsView` puts it into a form on each platform.
 struct LayoutSettingsView: View {
@@ -30,6 +30,7 @@ struct LayoutSettingsView: View {
                 Text("Size of the clock and timer above the slides.")
             }
         }
+        TimerWarningSettings()
     }
 }
 

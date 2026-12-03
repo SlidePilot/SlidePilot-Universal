@@ -1976,22 +1976,6 @@
         }
       }
     },
-    "First Warning" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Erste Warnung"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Premier avertissement"
-          }
-        }
-      }
-    },
     "First warning" : {
       "localizations" : {
         "de" : {
@@ -3802,6 +3786,38 @@
         }
       }
     },
+    "Remaining time when the timer turns orange." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbleibende Zeit, ab der der Timer orange wird."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temps restant à partir duquel le minuteur devient orange."
+          }
+        }
+      }
+    },
+    "Remaining time when the timer turns purple." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbleibende Zeit, ab der der Timer lila wird."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temps restant à partir duquel le minuteur devient violet."
+          }
+        }
+      }
+    },
     "Remote" : {
       "localizations" : {
         "de" : {
@@ -4102,22 +4118,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recherche d’appareils"
-          }
-        }
-      }
-    },
-    "Second Warning" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zweite Warnung"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deuxième avertissement"
           }
         }
       }
@@ -5937,38 +5937,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Minuteur"
-          }
-        }
-      }
-    },
-    "Timer turns orange" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Timer wird orange"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le minuteur devient orange"
-          }
-        }
-      }
-    },
-    "Timer turns purple" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Timer wird lila"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le minuteur devient violet"
           }
         }
       }

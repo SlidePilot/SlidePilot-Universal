@@ -4,8 +4,9 @@ import SlidePilotRemoteProtocol
 import SlidePilotRendering
 
 extension PresentationSession {
-    /// What a remote controller sees of this document (REM-04).
-    var hostedPresentation: HostedPresentation {
+    /// What a remote controller sees of this document (REM-04), with the app-wide timer
+    /// warnings (TIME-08).
+    func hostedPresentation(timerWarnings: TimerWarningThresholds) -> HostedPresentation {
         HostedPresentation(
             id: PresentationID(rawValue: id),
             title: title,
@@ -21,7 +22,8 @@ extension PresentationSession {
             counter: slideNumbers?.counter(ofPage: currentPage),
             timer: timer,
             // Where a running animation ends, so the controller gets it once.
-            zoom: zoom.target
+            zoom: zoom.target,
+            timerWarnings: timerWarnings
         )
     }
 

@@ -85,7 +85,7 @@ final class RemoteService {
         /// `sequence` tells a request from an equal one queued later.
         case images(SlideImageRequest, sequence: Int)
         /// Measured when it is sent (TIME-07).
-        case time(PresentationTimer, of: PresentationID)
+        case time(PresentationTimer, warnings: TimerWarningThresholds, of: PresentationID)
     }
 
     let identity: LocalIdentity
@@ -144,8 +144,11 @@ final class RemoteService {
         self.registry = registry
         trustedDevices = trustStore.devices()
         updateHosting()
-        contentTask = Task { [weak self, registry] in
-            let presentations = Observations { registry.sessions.map(\.hostedPresentation) }
+        contentTask = Task { [weak self, registry, settings] in
+            let presentations = Observations {
+                let warnings = settings.timerWarnings
+                return registry.sessions.map { $0.hostedPresentation(timerWarnings: warnings) }
+            }
             for await presentations in presentations {
                 do {
                     // Not kept alive while the loop waits.
@@ -404,8 +407,8 @@ final class RemoteService {
                 nextImageSequence += 1
                 latestImages[token] = nextImageSequence
                 deliveries[token]?.yield(.images(request, sequence: nextImageSequence))
-            case .sendTime(let timer, of: let id, to: let token):
-                deliveries[token]?.yield(.time(timer, of: id))
+            case .sendTime(let timer, warnings: let warnings, of: let id, to: let token):
+                deliveries[token]?.yield(.time(timer, warnings: warnings, of: id))
             case .perform(let command, on: let id):
                 registry.session(for: id.rawValue)?.perform(command)
             }
@@ -453,8 +456,8 @@ final class RemoteService {
             switch delivery {
             case .message(let message):
                 try? await session.send(message)
-            case .time(let timer, of: let id):
-                try? await session.send(.time(id, RemoteTime(timer, at: Date())))
+            case .time(let timer, warnings: let warnings, of: let id):
+                try? await session.send(.time(id, RemoteTime(timer, warnings: warnings, at: Date())))
             case .images(let request, let sequence):
                 guard latestImages[token] == sequence,
                       let presentation = registry.session(for: request.presentationID.rawValue),
