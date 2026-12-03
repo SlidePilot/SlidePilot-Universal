@@ -8,7 +8,7 @@ Above the slides, the presenter view shows the **time** of your talk on the left
 
 By default the time is a stopwatch that counts up from 00:00:00.
 
-- **It starts by itself** the first time you go to the next slide with the keyboard, a clicker, the menu, a swipe or a [remote](/features/remote/). The navigator and links don't start it.
+- **It starts by itself** the first time you go to the next slide with the keyboard, a clicker, the menu, a swipe (also the two-finger swipe to the next frame) or a [remote](/features/remote/). The navigator and links don't start it.
 - **Start/Stop** with **S** or the **Time** button in the toolbar. Once you start or stop it yourself, it no longer starts by itself.
 - **Reset** with **R** or **Time ▸ Reset Time**.
 
