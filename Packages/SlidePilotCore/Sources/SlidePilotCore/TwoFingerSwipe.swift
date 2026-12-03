@@ -25,10 +25,12 @@ public struct TwoFingerSwipe: Sendable, Equatable {
     /// How far (points) each finger moves sideways at least, in the same direction.
     public static let minimumFingerDistance = minimumDistance / 2
     /// How much the distance between the fingers may change, as a fraction of where it
-    /// started, before the movement counts as a pinch.
-    public static let maximumSpreadChange = 0.15
+    /// started, before the movement counts as a pinch. Real fingers do not move in step: one
+    /// leads, the contact points wobble, and a flick spreads them, so this is generous; a pinch
+    /// still moves the fingers apart or together much further, and in opposite directions.
+    public static let maximumSpreadChange = 0.25
     /// The same change in points for fingers that start close together.
-    public static let minimumSpreadTolerance = 12.0
+    public static let minimumSpreadTolerance = 20.0
 
     private struct Fingers: Sendable, Equatable {
         var first: CGPoint

@@ -27,6 +27,10 @@ final class PresentationSession: Identifiable {
     /// Temporary files of the videos stored inside the PDF, shared by the caches of all
     /// versions of the PDF; removed when the document closes (#142).
     @ObservationIgnored private let embeddedFiles = EmbeddedFileStore()
+    /// Whether two fingers were on the current slide since the last touch sequence began; the
+    /// one-finger swipe, which also follows one of them, then leaves that movement to the
+    /// two-finger swipe (NAV-01, NAV-10). Not state that views show.
+    @ObservationIgnored var touchesHadTwoFingers = false
     private(set) var position: DeckPosition {
         didSet {
             // Another slide is shown whole (PRE-03).
