@@ -66,11 +66,7 @@ struct CurtainToolbarMenu: View {
         // VoiceOver on iOS does not read the help text: the hint says what a tap does.
         .accessibilityHint(state.helpText)
         .accessibilityValue(state.accessibilityValue)
-        #if os(macOS)
-        // The Mac toolbar keeps the menu it built until the item changes: a new choice
-        // would keep the old checkmark.
-        .id(state.choice)
-        #endif
+        .toolbarMenuIdentity(state.choice)
     }
 
     private var choiceBinding: Binding<CurtainChoice> {
