@@ -67,7 +67,7 @@ extension View {
     }
 
     /// The menu shortcuts ⇧← and ⇧→. Off while a text field has the keyboard, where they
-    /// select text (like `plainKeyShortcut(_:)`).
+    /// select text, and while a sheet or a file panel is attached (like `plainKeyShortcut(_:)`).
     fileprivate func frameShortcut(_ key: KeyEquivalent?) -> some View {
         modifier(FrameShortcut(key: key))
     }
@@ -96,11 +96,12 @@ private struct FrameDetectionModifier: ViewModifier {
 private struct FrameShortcut: ViewModifier {
     let key: KeyEquivalent?
     @FocusedValue(\.isEditingText) private var isEditingText
+    @FocusedValue(\.hasAttachedModal) private var hasAttachedModal
 
     func body(content: Content) -> some View {
         content
             .keyboardShortcut(key.map { KeyboardShortcut($0, modifiers: .shift) })
-            .disabled(key != nil && isEditingText == true)
+            .disabled(key != nil && (isEditingText == true || hasAttachedModal == true))
     }
 }
 

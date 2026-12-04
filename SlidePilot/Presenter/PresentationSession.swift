@@ -86,6 +86,9 @@ final class PresentationSession: Identifiable {
     /// Whether the slide navigator sidebar is shown (LAY-06); hidden when a document opens,
     /// unless the document's settings say otherwise (SET-02).
     var isNavigatorDisplayed = false
+    /// Whether the navigator is a sheet over the slides (compact sizes on iPhone and iPad)
+    /// instead of a sidebar. Set by `SlideNavigatorSplitView`.
+    var navigatorUsesSheet = false
     /// The navigator's page field and text search (LAY-06, #169).
     let navigatorSearch = NavigatorSearch()
     /// Draw mode and the drawings of all pages (DRAW-01 to DRAW-08).

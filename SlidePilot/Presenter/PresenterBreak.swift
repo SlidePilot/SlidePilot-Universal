@@ -41,9 +41,9 @@ enum BreakEndKeys {
 
 extension View {
     /// The keys that end a break. Must wrap `slideNavigationKeys(_:)`, which holds the
-    /// keyboard focus.
-    func breakEndKeys(_ session: PresentationSession) -> some View {
-        modifier(BreakEndKeyPress(session: session))
+    /// keyboard focus. `windowHasNotes` is false for the Mac presentation window.
+    func breakEndKeys(_ session: PresentationSession, windowHasNotes: Bool = true) -> some View {
+        modifier(BreakEndKeyPress(session: session, windowHasNotes: windowHasNotes))
     }
 
     /// The sheet for a custom break, its end and what VoiceOver says. Apply it on a view that
@@ -55,13 +55,14 @@ extension View {
 
 private struct BreakEndKeyPress: ViewModifier {
     let session: PresentationSession
+    let windowHasNotes: Bool
     @FocusedValue(\.isEditingText) private var isEditingText
 
     func body(content: Content) -> some View {
         content.onKeyPress(keys: BreakEndKeys.keys, phases: .down) { press in
             // The notes keep their keys while they are edited (NOTES-04).
             guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]),
-                  !session.notes.isEditing, !isTyping else { return .ignored }
+                  !(windowHasNotes && session.notes.isEditing), !isTyping else { return .ignored }
             return session.endBreak() ? .handled : .ignored
         }
     }

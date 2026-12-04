@@ -101,6 +101,9 @@ struct DocumentView: View {
             .drawingEscapeKey(session)
             // The "." key must wrap the view that holds the keyboard (CUR-01).
             .blackCurtainKey(session)
+            // Plain-letter shortcuts and "." are off while a sheet, an alert or a file
+            // panel is attached to the window.
+            .attachedModalTracking(session)
     }
 }
 
