@@ -335,10 +335,10 @@ private struct PresenterNavigation: ViewModifier {
         content
             #if os(iOS)
             .contentShape(.rect)
-            // Off while the notes are edited, so dragging in the text never changes slides.
-            // On the current slide a zoomed slide's drag, the touch pointer and the drawing
-            // canvas begin first and keep the touch, as `SlideGestures` says for it (NAV-04,
-            // #297, PRE-03).
+            // The window-wide swipe follows the `.otherSlots` rules: off while the notes are
+            // edited, so dragging in the text never changes slides. On the current slide its
+            // own recognizers (zoomed drag, touch pointer, drawing canvas) take the touch
+            // first, as `SlideGestures` says for `.currentSlide` (NAV-04, #297, PRE-03).
             .gesture(swipe, isEnabled: session.slideGestures(on: .otherSlots).oneFingerDrag == .changeSlide)
             #endif
     }
