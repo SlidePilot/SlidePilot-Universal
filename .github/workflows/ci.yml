@@ -105,14 +105,10 @@ jobs:
           persist-credentials: false
       - name: Show toolchain
         run: xcodebuild -version && swift --version
+      # Each package's test run has its own time limit, so a hanging test fails in
+      # minutes and names itself instead of holding the job until its timeout.
       - name: Test packages
-        run: |
-          set -euo pipefail
-          for package in Packages/*/; do
-            echo "::group::swift test ${package}"
-            swift test --package-path "${package}"
-            echo "::endgroup::"
-          done
+        run: python3 -I scripts/swift-test-packages.py
 
   # Builds the app without tests: the test plan holds only package tests, which
   # the packages job already runs. The free download, the snapshots and the

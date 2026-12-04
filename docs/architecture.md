@@ -69,5 +69,6 @@ Native design first ([ADR 0010](decisions/0010-native-design-first.md)): system 
 
 - Swift Testing in every package and for app logic. Packages run with `swift test` and in the app's test plan.
 - Fixtures are in `Fixtures/` (see its README). The compiled PDFs are committed because CI has no LaTeX; package tests read them from the source tree through `#filePath`.
-- On pull requests CI runs the package tests on the Mac and builds the macOS and iOS apps; the weekly workflow "iOS tests" runs the tests in an iPad simulator (ADR 0008). iPad and iPhone share one simulator binary.
+- Tests run in parallel on a small thread pool (three threads on the CI runner). A test that blocks its thread until a framework finishes work (PencilKit or Metal rendering, a semaphore) can starve that work and hang the whole run; mark such tests `.serialized` (see `PencilKitBridgeTests`).
+- On pull requests CI runs the package tests on the Mac (`scripts/swift-test-packages.py`, with a time limit per package that names unfinished tests) and builds the macOS and iOS apps; the weekly workflow "iOS tests" runs the tests in an iPad simulator (ADR 0008). iPad and iPhone share one simulator binary.
 - UI behavior is checked by Claude in the iPad and iPhone simulators and, on the Mac, through the SlidePilot Test Host (ADR 0018). PRs list under "How to verify" only what that cannot reach.
