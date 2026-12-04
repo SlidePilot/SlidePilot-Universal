@@ -113,10 +113,9 @@ extension CurtainChoice {
 struct HiddenScreenWarning: View {
     /// Whether the screen is frozen rather than covered.
     var isFrozen = false
+    /// A compact bar (`ToolbarRules.isCompact`) has no room for the text: the symbol alone.
+    var isCompact = false
     let showSlides: () -> Void
-    #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    #endif
 
     var body: some View {
         Button(action: showSlides) {
@@ -125,7 +124,7 @@ struct HiddenScreenWarning: View {
             HStack {
                 Image(systemName: isFrozen ? Self.freezeSymbol : "eye.slash")
                     .foregroundStyle(.orange)
-                if showsText {
+                if !isCompact {
                     title
                 }
             }
@@ -147,16 +146,6 @@ struct HiddenScreenWarning: View {
 
     private var hint: Text {
         isFrozen ? Text("End the freeze and show the current slide") : Text("Hide the curtain and show the slides")
-    }
-
-    /// A compact bar (iPhone, narrow iPad window) has no room for the text: the crossed-out
-    /// eye alone.
-    private var showsText: Bool {
-        #if os(iOS)
-        sizeClass != .compact
-        #else
-        true
-        #endif
     }
 
     #if os(macOS)

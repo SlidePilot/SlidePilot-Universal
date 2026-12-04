@@ -26,18 +26,18 @@ struct SlideNavigatorSplitView<Detail: View, SlidesChrome: ViewModifier, Chrome:
     let chrome: Chrome
     @ViewBuilder let detail: Detail
 
-    #if os(iOS)
-    // Read outside the split view: its columns report their own, narrower size class.
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    /// Set outside the split view (`presenterToolbarRules(_:)`): its columns report their
+    /// own, narrower size classes.
+    @Environment(\.presenterToolbarRules) private var rules
 
-    /// Compact height counts too: a large iPhone in landscape has regular width, but a
-    /// sidebar there leaves the slides column compact and too small to read the slides.
-    /// It also keeps a phone on the sheet in both orientations, so rotating it neither
-    /// swaps the presentation nor changes the stored navigator setting. (The iPhone Duo's
-    /// inner display is regular both ways and keeps the sidebar.)
+    #if os(iOS)
+    /// Compact width or height (`PresenterSize.showsNavigatorAsSheet`): a sidebar in a large
+    /// iPhone in landscape leaves the slides column too small to read the slides. It also
+    /// keeps a phone on the sheet in both orientations, so rotating it neither swaps the
+    /// presentation nor changes the stored navigator setting. (The iPhone Duo's inner display
+    /// is regular both ways and keeps the sidebar.)
     private var usesSheet: Bool {
-        sizeClass == .compact || verticalSizeClass == .compact
+        rules.showsNavigatorAsSheet
     }
     #endif
 
@@ -77,13 +77,14 @@ struct SlideNavigatorSplitView<Detail: View, SlidesChrome: ViewModifier, Chrome:
                 .modifier(slidesChrome)
                 .modifier(chrome)
                 .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button("Show Navigator", systemImage: "rectangle.grid.1x2") {
-                            session.isNavigatorDisplayed = true
+                    // Hidden in draw mode, like the sidebar button (DRAW-05).
+                    if rules.isShown(.navigator) {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Show Navigator", systemImage: "rectangle.grid.1x2") {
+                                session.isNavigatorDisplayed = true
+                            }
+                            .help(Text("Show the slide navigator"))
                         }
-                        .help(Text("Show the slide navigator"))
-                        // Layout changes are locked in draw mode (DRAW-05).
-                        .disabled(session.drawing.isActive)
                     }
                 }
         }
@@ -126,7 +127,7 @@ struct SlideNavigatorSplitView<Detail: View, SlidesChrome: ViewModifier, Chrome:
                 #else
                 // Layout changes are locked in draw mode (DRAW-05). The iPad takes this only
                 // from the sidebar column.
-                .toolbar(removing: session.drawing.isActive ? .sidebarToggle : nil)
+                .toolbar(removing: rules.isShown(.navigator) ? nil : .sidebarToggle)
                 #endif
                 // 180 pt by default, resizable up to several grid columns (LAY-06, LAY-11). Last in the chain: a toolbar modifier
                 // outside it makes both platforms ignore these widths.
