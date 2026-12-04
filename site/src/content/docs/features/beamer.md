@@ -8,7 +8,7 @@ SlidePilot understands a few things that LaTeX Beamer puts into a PDF. Recompile
 
 Overlays like `\pause`, `\item<2->` or `\only<3>` give a frame several PDF pages. SlidePilot recognizes these build steps:
 
-- **Presentation ▸ Next Frame** and **Previous Frame** (⇧→ and ⇧←) skip the remaining steps. Previous Frame first goes back to the start of the current frame. On iPad and iPhone, both are in the **Navigation** menu: touch and hold the Go Back button in the toolbar, or find it in the toolbar's overflow menu on iPhone.
+- **Presentation ▸ Next Frame** and **Previous Frame** (⇧→ and ⇧←) skip the remaining steps. Previous Frame first goes back to the start of the current frame. On iPad and iPhone, both are in the **Navigation** menu: touch and hold the Go Back button in the toolbar, or find it in the toolbar's **⋯** menu on iPhone in portrait (in landscape, the iPhone shows the button like the iPad).
 - The arrow keys without ⇧ still go through every step.
 - SlidePilot shows the slide numbers of your deck and counts the build steps of a slide. In the [slide navigator](/features/layout/#slide-navigator), the three steps of slide 2 are **2 (1)**, **2 (2)** and **2 (3)**. Above the current slide, in SlidePilot and on the [remote](/features/remote/), step 2 of 3 is **2 / 10 (2/3)**. An appendix that starts again at 1 counts for itself.
 - In the navigator's page field, type the slide number to go to its first step, also roman numerals or other custom numbers.
