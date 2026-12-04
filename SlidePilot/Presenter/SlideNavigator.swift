@@ -160,16 +160,23 @@ struct SlideNavigatorSplitView<Detail: View, SlidesChrome: ViewModifier, Chrome:
     }
 }
 
-/// A closed navigator gives the keyboard back to the slides, wherever it was (LAY-06).
+/// A closed navigator gives the keyboard back to the slides, wherever it was (LAY-06). On
+/// iPad and iPhone only: nothing would have it then. On the Mac the window takes the slide
+/// keys once the field is hidden, while focusing the slides from there hands the keyboard
+/// on to the notes, which then count as edited (NOTES-04).
 private struct KeyboardHandBack: ViewModifier {
     let session: PresentationSession
 
     func body(content: Content) -> some View {
+        #if os(iOS)
         content.onChange(of: session.isNavigatorDisplayed) { _, isDisplayed in
             if !isDisplayed {
                 session.navigatorSearch.handKeyboardBack()
             }
         }
+        #else
+        content
+        #endif
     }
 }
 
