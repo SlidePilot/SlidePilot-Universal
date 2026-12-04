@@ -7,10 +7,12 @@ because `swift test` buffers its output when it writes to a pipe. This script:
 
 - builds each package's tests first, without a limit, so the limit covers only
   the test run;
-- runs the tests in a pseudo terminal, so every result line shows up at once;
+- runs the tests verbosely in a pseudo terminal, so the start of every test and
+  the results of test cases show up as they happen;
 - after PACKAGE_TEST_TIME_LIMIT seconds (default 360, above the longest
-  `.timeLimit` of the tests) lists the tests that started but never finished,
-  prints a stack sample of the test processes, stops them and fails.
+  `.timeLimit` of the tests) lists what started but never finished, prints a
+  stack sample of the test processes (it names the waiting test functions),
+  stops them and fails.
 
 Usage: python3 -I scripts/swift-test-packages.py [package folder ...]
 """
@@ -69,8 +71,15 @@ def describe_hang(pid: int, output: str) -> None:
     started = STARTED.findall(text)
     ended = set(ENDED.findall(text))
     unfinished = [name for name in dict.fromkeys(started) if name not in ended]
-    print("::group::Tests that started but did not finish", flush=True)
-    for name in unfinished or ["(none reported; see the stack samples)"]:
+    # `swift test` passes on the results of whole tests only when the run ends, but those of
+    # the cases of parameterized tests at once; so only unfinished cases are certain.
+    cases = [name for name in unfinished if name.startswith("case ")]
+    print("::group::Test cases that started but did not finish", flush=True)
+    for name in cases or ["(none; the stack samples below name the waiting tests)"]:
+        print(f"  {name}")
+    print("::endgroup::", flush=True)
+    print("::group::Tests that started, without a result so far", flush=True)
+    for name in [name for name in unfinished if name not in cases] or ["(none)"]:
         print(f"  {name}")
     print("::endgroup::", flush=True)
 

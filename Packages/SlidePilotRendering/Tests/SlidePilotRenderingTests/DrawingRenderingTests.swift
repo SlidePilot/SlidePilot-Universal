@@ -209,6 +209,11 @@ import Testing
     /// PencilKit draws the stroke in progress; it has to be as wide as `DrawingRenderer` draws
     /// the finished stroke, at 100 % and zoomed (ADR 0016). Guards the measured PencilKit
     /// relation (point size = tool width + 2, rendered width = 2 × tool width).
+    ///
+    /// Serialized: `PKDrawing.image(from:scale:)` blocks its thread while PencilKit loads its
+    /// Metal textures. With three cases at once, all three threads of the CI runner's pool
+    /// waited inside PencilKit (two for its resource queue, one for a texture load that never
+    /// finished) and `swift test` hung until the job timed out (#348). One at a time passes.
     @Test(.serialized, arguments: [1.0, 2.5, 5.0])
     func pencilKitRendersTheLineWidth(zoom: Double) throws {
         let lineWidth = PageDrawing.lineWidth * zoom
