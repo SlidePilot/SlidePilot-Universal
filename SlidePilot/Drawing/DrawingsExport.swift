@@ -14,7 +14,8 @@ extension FocusedValues {
 }
 
 extension EnvironmentValues {
-    /// The same export for the iPad toolbar menu, which focused values do not reach.
+    /// The same export for the iPad and iPhone toolbar menu, which focused values do not
+    /// reach.
     @Entry var drawingsExport: FocusedDrawingsExport?
 }
 
@@ -33,120 +34,50 @@ nonisolated struct DrawingsPDF: Sendable {
     /// The part of each page the canvas covers: the audience half with split notes, so a
     /// white canvas does not hide the notes half in the copy.
     let region: PageRegion
-    let fileName: String
 
     func pdfData() throws -> Data {
         try DrawingsPDFExporter.export(pdf: pdf, drawings: drawings, region: region)
     }
 }
 
-#if os(macOS)
-/// A finished PDF for the save panel.
-private struct ExportedPDFFile: FileDocument {
-    static let readableContentTypes: [UTType] = [.pdf]
-    let data: Data
-
-    init(data: Data) {
-        self.data = data
-    }
-
-    init(configuration: ReadConfiguration) throws {
-        data = configuration.file.regularFileContents ?? Data()
-    }
-
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: data)
-    }
-}
-#endif
-
 private struct DrawingsExportModifier: ViewModifier {
     let session: PresentationSession
     let fileURL: URL?
 
-    #if os(macOS)
-    @State private var exportFile: ExportedPDFFile?
-    #else
-    /// The exported copy on its way to the share sheet.
-    @State private var sharedFile: TemporaryShareFile?
-    #endif
-    @State private var failureMessage: String?
-    @State private var isExporting = false
+    /// The running export (`fileExport`).
+    @State private var exportRequest: UUID?
 
     func body(content: Content) -> some View {
         content
-            // A short task on the main actor; a result that arrives after the window closed
-            // only sets state that is gone. A second ⌥⌘E during an export is ignored.
             .focusedSceneValue(\.drawingsExport, drawingsExportCommand)
             .environment(\.drawingsExport, drawingsExportCommand)
-            #if os(macOS)
-            .fileExporter(
-                isPresented: Binding(get: { exportFile != nil }, set: { if !$0 { exportFile = nil } }),
-                document: exportFile,
-                contentType: .pdf,
-                defaultFilename: drawingsPDF.fileName
-            ) { result in
-                // Cancelling the save panel is not a failure.
-                if case .failure(let error) = result, (error as? CocoaError)?.code != .userCancelled {
-                    failureMessage = error.localizedDescription
-                }
-            }
-            #else
-            .exportShareSheet($sharedFile)
-            #endif
-            .alert(
-                Text("The Drawings Couldn’t Be Exported"),
-                isPresented: Binding(get: { failureMessage != nil }, set: { if !$0 { failureMessage = nil } }),
-                presenting: failureMessage
-            ) { _ in
-                Button("OK") {}
-            } message: { message in
-                Text(message)
+            .fileExport($exportRequest, failureTitle: "The Drawings Couldn’t Be Exported") { _ in
+                try await exportFile()
             }
     }
 
     private var drawingsExportCommand: FocusedDrawingsExport {
-        FocusedDrawingsExport(export: { Task { await export() } })
+        FocusedDrawingsExport(export: { if exportRequest == nil { exportRequest = UUID() } })
     }
 
-    private var drawingsPDF: DrawingsPDF {
-        DrawingsPDF(
+    /// The copy with the drawings at the moment of the command, written off the main actor.
+    private func exportFile() async throws -> ExportedFile {
+        let item = DrawingsPDF(
             pdf: session.data,
             drawings: session.drawing.drawings.pages,
-            region: session.audienceRegion,
-            fileName: DrawingsPDFExporter.exportName(
-                forPDFBaseName: fileURL?.deletingPathExtension().lastPathComponent,
-                localizedDrawings: String(
-                    localized: "DrawingsFileNameSuffix",
-                    defaultValue: "Drawings",
-                    comment: "Suffix of the suggested drawings file name: <pdf>-Drawings.pdf"
-                )
-            )
+            region: session.audienceRegion
         )
-    }
-
-    /// Writes the copy off the main actor, then opens the save panel or the share sheet.
-    private func export() async {
-        guard !isExporting else { return }
-        isExporting = true
-        defer { isExporting = false }
-        let item = drawingsPDF
         let data: Data
         do {
             data = try await Self.pdfData(of: item)
         } catch {
-            failureMessage = String(localized: "SlidePilot couldn’t add the drawings to a copy of the PDF.")
-            return
+            throw ExportFailure(String(localized: "SlidePilot couldn’t add the drawings to a copy of the PDF."))
         }
-        #if os(macOS)
-        exportFile = ExportedPDFFile(data: data)
-        #else
-        do {
-            sharedFile = try await TemporaryShareFile.writing(data, named: item.fileName)
-        } catch {
-            failureMessage = error.localizedDescription
-        }
-        #endif
+        return ExportedFile(
+            data: data,
+            contentType: .pdf,
+            fileName: ExportFileName.drawings(forPDFNamed: fileURL?.lastPathComponent)
+        )
     }
 
     @concurrent

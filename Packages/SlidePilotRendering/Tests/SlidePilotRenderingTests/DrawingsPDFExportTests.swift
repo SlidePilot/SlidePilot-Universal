@@ -250,12 +250,4 @@ import Testing
         #expect(ExportMapping(mediaBox: box, rotation: 270).pagePoint(topLeft) == CGPoint(x: 400, y: 300))
         #expect(ExportMapping(mediaBox: box, rotation: -90).pagePoint(topLeft) == CGPoint(x: 400, y: 300))
     }
-
-    // MARK: - File name
-
-    @Test func exportNameAppendsTheLocalizedSuffix() {
-        #expect(DrawingsPDFExporter.exportName(forPDFBaseName: "talk", localizedDrawings: "Zeichnungen") == "talk-Zeichnungen.pdf")
-        #expect(DrawingsPDFExporter.exportName(forPDFBaseName: nil, localizedDrawings: "Drawings") == "Drawings.pdf")
-        #expect(DrawingsPDFExporter.exportName(forPDFBaseName: "", localizedDrawings: "Drawings") == "Drawings.pdf")
-    }
 }

@@ -33,7 +33,7 @@ private struct FileImportMenu: View {
         Menu("Import") {
             FileImportItems(notesFile: notesFile, slidePilotFile: slidePilotFile, hasShortcuts: true)
         }
-        .disabled(notesFile == nil && slidePilotFile == nil)
+        .disabled(notesFile?.importNotes == nil && slidePilotFile?.importFile == nil)
     }
 }
 
@@ -63,15 +63,15 @@ struct FileImportItems: View {
     var hasShortcuts = false
 
     var body: some View {
-        Button { notesFile?.importNotes() } label: { label("Notes…", FileTransferSymbols.notes) }
+        Button { notesFile?.importNotes?() } label: { label("Notes…", FileTransferSymbols.notes) }
             // Import and Export both have a Notes item; VoiceOver and Voice Control tell them apart.
             .accessibilityLabel(Text("Import Notes"))
             .keyboardShortcut(hasShortcuts ? KeyboardShortcut("o", modifiers: [.command, .shift]) : nil)
-            .disabled(notesFile == nil)
+            .disabled(notesFile?.importNotes == nil)
         // Notes, drawings and settings in one file (NOTES-11).
-        Button { slidePilotFile?.importFile() } label: { label("SlidePilot File…", FileTransferSymbols.importSlidePilotFile) }
+        Button { slidePilotFile?.importFile?() } label: { label("SlidePilot File…", FileTransferSymbols.importSlidePilotFile) }
             .accessibilityLabel(Text("Import SlidePilot File"))
-            .disabled(slidePilotFile == nil)
+            .disabled(slidePilotFile?.importFile == nil)
     }
 
     /// No symbols in the menu bar, where the File menu's items have none.
