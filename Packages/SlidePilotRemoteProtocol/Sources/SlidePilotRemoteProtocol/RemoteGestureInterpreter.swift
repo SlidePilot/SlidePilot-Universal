@@ -40,8 +40,15 @@ public struct RemoteGestureInterpreter: Sendable {
     /// Whether the current touch moves the pointer.
     public var isMovingPointer: Bool { doubleTap.isPointing }
 
+    /// Whether the current touch is the second touch of a double tap, from the moment it
+    /// touches down: it may still point, so it does not move a zoomed slide (PRE-03).
+    public var isSecondTouch: Bool { doubleTap.isSecondTouch }
+
     /// Whether a touch is down and neither ended nor cancelled.
     public var isTouching: Bool { touchStart != nil && doubleTap.isTracking }
+
+    /// Whether the current touch started at `start`; a later touch started elsewhere.
+    public func isTouch(startedAt start: Point) -> Bool { touchStart == start }
 
     /// When the current touch, if it stays still, starts moving the pointer (seconds).
     public var pointingDeadline: Double? { doubleTap.pointingDeadline }
