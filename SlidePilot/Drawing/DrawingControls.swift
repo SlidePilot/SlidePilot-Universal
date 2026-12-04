@@ -254,6 +254,7 @@ private struct ColorMenu: View {
     /// tap action is gone. The Apple Pencil opens the same popover (DRAW-11).
     let opensList: Bool
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.displayScale) private var displayScale
     /// About the size of a toolbar or menu symbol, growing with Dynamic Type.
     @ScaledMetric(relativeTo: .body) private var swatchSize = 20.0
@@ -314,7 +315,7 @@ private struct ColorMenu: View {
     /// The ring swatch as an image: menus and bars show images only, and draw them in their
     /// own colors only when the rendering mode is original.
     private func swatchImage(_ color: StrokeColor) -> Image {
-        let renderer = ImageRenderer(content: ColorSwatch(color: color)
+        let renderer = ImageRenderer(content: ColorSwatch(color: color, contrastOverride: contrast)
             .frame(width: swatchSize, height: swatchSize)
             .environment(\.colorScheme, colorScheme))
         renderer.scale = displayScale
@@ -324,21 +325,54 @@ private struct ColorMenu: View {
 }
 #endif
 
-/// The current color: a dot inside a ring of the same color. The hairline keeps white
-/// visible on a light bar and black on a dark one.
-private struct ColorSwatch: View {
+/// The current color: a dot inside a ring of the same color, with a separator hairline.
+/// White on a light bar and black on a dark one would blend into the bar, so there the
+/// gap and a thin outer ring take a system fill instead of the hairline (#331).
+struct ColorSwatch: View {
     let color: StrokeColor
+    /// Set by an image renderer, which cannot pass Increase Contrast in the environment
+    /// (`colorSchemeContrast` is read-only there).
+    var contrastOverride: ColorSchemeContrast?
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var environmentContrast
+
+    /// Width of the outer ring of a blending color; the swatch keeps its size.
+    private let outerRing = 0.75
 
     var body: some View {
         ZStack {
-            Circle()
-                .strokeBorder(color.swatch, lineWidth: 2)
-            Circle()
-                .fill(color.swatch)
-                .scaleEffect(0.6)
+            if blendsIn {
+                // Fills the outer ring and, between ring and dot, the gap.
+                Circle().fill(backdrop)
+            }
+            ZStack {
+                Circle()
+                    .strokeBorder(color.swatch, lineWidth: 2)
+                Circle()
+                    .fill(color.swatch)
+                    .scaleEffect(0.6)
+            }
+            .padding(blendsIn ? outerRing : 0)
         }
         .overlay {
-            Circle().strokeBorder(.separator, lineWidth: 0.5)
+            if !blendsIn {
+                Circle().strokeBorder(.separator, lineWidth: 0.5)
+            }
+        }
+    }
+
+    private var blendsIn: Bool {
+        (color == .white && colorScheme == .light) || (color == .black && colorScheme == .dark)
+    }
+
+    /// Darker in light mode, lighter in dark mode; quaternary was too faint on the glass
+    /// bar. Pinned to the primary color, so a toolbar's or menu's foreground style does
+    /// not tint it.
+    private var backdrop: AnyShapeStyle {
+        if (contrastOverride ?? environmentContrast) == .increased {
+            AnyShapeStyle(Color.primary.secondary)
+        } else {
+            AnyShapeStyle(Color.primary.tertiary)
         }
     }
 }
