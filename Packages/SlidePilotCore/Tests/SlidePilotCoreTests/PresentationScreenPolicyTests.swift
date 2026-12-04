@@ -57,6 +57,13 @@ struct PresentationScreenPolicyTests {
         #expect(reaction == .keep)
     }
 
+    // A closed lid: the presenter's screen goes, the presentation keeps its own. The app then
+    // hands out the keyboard again (PresentationWindowLifecycle.keyboardWindow).
+    @Test func removingThePresentersScreenKeepsPresentation() {
+        let reaction = Policy.reaction(previous: [1, 2], current: [2], presentationScreen: 2, presenterScreen: 1)
+        #expect(reaction == .keep)
+    }
+
     @Test func unchangedScreensKeepPresentation() {
         #expect(Policy.reaction(previous: [1], current: [1], presentationScreen: 1, presenterScreen: 1) == .keep)
         #expect(Policy.reaction(previous: [1, 2], current: [1, 2], presentationScreen: 2, presenterScreen: 1) == .keep)

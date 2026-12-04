@@ -8,18 +8,23 @@ enum PresentationScene {
     static let id = "presentation"
 }
 
-/// AppKit glue for the presentation windows (DOC-04, DOC-05, DOC-06). SwiftUI on macOS 26
-/// cannot choose a screen, enter full screen or keep another window key, see
+/// AppKit glue for the presentation windows (DOC-04, DOC-05, DOC-06, DOC-12). SwiftUI on
+/// macOS 26 cannot choose a screen, enter full screen or keep another window key, see
 /// docs/prototypes/external-display.md. All of that stays in this file.
+///
+/// The order of events is decided by one `PresentationWindowLifecycle` per document (Core);
+/// this type sends it the window's events and performs the effects it returns.
 @MainActor
 @Observable
 final class MacPresentationWindows {
+    typealias Lifecycle = PresentationWindowLifecycle<CGDirectDisplayID>
+
     private struct Entry {
         weak var presenter: NSWindow?
+        /// The adopted presentation window (`Lifecycle.Effect.adoptWindow`).
         weak var presentation: NSWindow?
-        /// The screen the presentation was opened on or last seen on.
-        var screen: CGDirectDisplayID?
-        var isPresenting = false
+        /// Asks SwiftUI for a new presentation window of the document (`openWindow`).
+        var openWindow: (() -> Void)?
         /// Where the presenter was before the last screen change, so it can be put back.
         var presenterFrame: CGRect?
         var presenterScreen: CGDirectDisplayID?
@@ -29,20 +34,38 @@ final class MacPresentationWindows {
         var screensAtPresenterPlace: [CGDirectDisplayID] = []
         var presenterMoves: Task<Void, Never>?
         var keyChanges: Task<Void, Never>?
-        /// The window is closed to open a new one on another screen; the trial goes on.
-        var isReopening = false
-        /// Closes the window and opens it on another screen (DOC-12, screen changes). One at a
-        /// time: a new one cancels the previous one, so they never open two windows.
-        var reopen: Task<Void, Never>?
+        /// Follow the adopted presentation window: its screen and the start of full screen.
+        var presentationObservers: [Task<Void, Never>] = []
+        var didStartEnteringFullScreen = false
+        /// Full screen and keyboard for the adopted window, or closing it right after it
+        /// attached (End or a reopen came while it opened).
+        var windowSetup: Task<Void, Never>?
+        /// Gives up on a requested window that never attaches (`Lifecycle.openingTimeout`).
+        var openingTimeout: Task<Void, Never>?
+        /// After a screen change: when to put the presenter back, 2 s after the new window
+        /// was asked for, since macOS may move it while that window enters full screen.
+        var presenterRestoreDue: ContinuousClock.Instant?
+        var presenterRestore: Task<Void, Never>?
+
+        /// Stops following the presentation window; it closed or the document did.
+        mutating func detachPresentation() {
+            presentation = nil
+            presentationObservers.forEach { $0.cancel() }
+            presentationObservers = []
+            windowSetup?.cancel()
+            windowSetup = nil
+            presenterRestore?.cancel()
+            presenterRestore = nil
+        }
     }
 
     /// The trial of each document's presentation window while Pro is missing (PRO-03).
     private var trials: [PresentationSession.ID: AudienceOutputTrial] = [:]
     /// The documents whose presenter is hidden behind its full-screen presentation.
     private var hiddenPresenters: Set<PresentationSession.ID> = []
-    /// The documents with a presentation window, also while it is reopened on another
-    /// screen, so Start and End Presentation do not flicker (DOC-05).
-    private var runningPresentations: Set<PresentationSession.ID> = []
+    /// Each document's presentation lifecycle; a missing one is idle. Observable, so Start
+    /// and End Presentation and the Presentation Display checkmark follow it (DOC-05, DOC-12).
+    private var lifecycles: [PresentationSession.ID: Lifecycle] = [:]
     /// The connected screens in system order, for the Presentation Display menu (DOC-12).
     private(set) var screens: [PresentationDisplay] = PresentationDisplay.connected
     /// The display chosen for each set of displays (DOC-12).
@@ -51,23 +74,13 @@ final class MacPresentationWindows {
     )
 
     @ObservationIgnored private var entries: [PresentationSession.ID: Entry] = [:]
-    /// Each presenter's Presentation Display action, so its presentation window offers the
-    /// same menu after a click into it (DOC-12).
-    @ObservationIgnored var displayChoosers: [PresentationSession.ID: (CGDirectDisplayID) -> Void] = [:]
     /// Screens for the presentation windows about to open, consumed in order by their
-    /// placement (several documents can open at once).
-    @ObservationIgnored private var pendingScreens: [CGDirectDisplayID?] = []
+    /// placement, which does not know which window it places (several documents can open
+    /// at once). An entry its window did not use goes when that window attaches.
+    @ObservationIgnored private var pendingScreens: [(id: PresentationSession.ID, screen: CGDirectDisplayID?)] = []
 
     func trial(for id: PresentationSession.ID) -> AudienceOutputTrial? {
         trials[id]
-    }
-
-    /// Starts a new trial for a presentation the user starts (PRO-03, ADR 0020): every
-    /// presentation window is audience output, also on a single screen.
-    func startTrial(for id: PresentationSession.ID, status: ProStatus) {
-        let trial = trials[id] ?? AudienceOutputTrial()
-        trials[id] = trial
-        trial.start(status: status)
     }
 
     /// Whether the presenter window cannot be seen because its presentation runs in full
@@ -76,154 +89,38 @@ final class MacPresentationWindows {
         hiddenPresenters.contains(id)
     }
 
-    /// Whether the presentation is (or will be) on the presenter's screen, where full screen
-    /// puts it in a Space of its own.
-    private func presentationHidesPresenter(_ id: PresentationSession.ID) -> Bool {
-        guard let entry = entries[id] else { return false }
-        return PresentationScreenPolicy.presentationHidesPresenter(
-            // Where the window is now: the user may have moved its Space to another screen.
-            presentationScreen: entry.presentation?.screen?.displayID ?? entry.screen,
-            presenterScreen: entry.presenter?.screen?.displayID
-        )
-    }
-
-    /// Follows which of the two windows has the keyboard: switching to the presenter's
-    /// Space shows it again, going back to the presentation hides it.
-    private func keyWindowDidChange(_ id: PresentationSession.ID) {
-        guard let entry = entries[id] else { return }
-        if entry.presenter?.isKeyWindow == true {
-            hiddenPresenters.remove(id)
-        } else if entry.presentation?.isKeyWindow == true, entry.isPresenting, presentationHidesPresenter(id) {
-            hiddenPresenters.insert(id)
-        }
-    }
-
-    func isPresenting(_ id: PresentationSession.ID) -> Bool {
-        entries[id]?.isPresenting == true
-    }
-
-    /// Whether the document presents, for Start and End Presentation (DOC-05). Observable,
-    /// and true while the window is reopened on another screen.
+    /// Whether the document presents, for Start and End Presentation (DOC-05). Observable;
+    /// true from Start until the window is gone, also while it opens on another screen.
     func isRunning(_ id: PresentationSession.ID) -> Bool {
-        runningPresentations.contains(id)
+        lifecycle(id).isRunning
     }
 
-    /// Closes the presentation window, also in full screen in its own Space (DOC-05). The
-    /// window's `onDisappear` ends the trial like a close by the user.
+    private func lifecycle(_ id: PresentationSession.ID) -> Lifecycle {
+        lifecycles[id] ?? Lifecycle()
+    }
+
+    // MARK: Events
+
+    /// Starts the presentation (DOC-05): on the display chosen for these screens (DOC-12),
+    /// else the default; if that display holds the presenter, the presenter moves first.
+    /// Shows a running presentation again; does nothing while one opens or closes.
+    func start(_ id: PresentationSession.ID, status: ProStatus) {
+        let placement = startPlacement(for: id)
+        send(.start(Lifecycle.Destination(screen: placement.presentation, presenterScreen: placement.presenter)), to: id, status: status)
+    }
+
+    /// Ends the presentation (DOC-05), also in full screen in its own Space, and also while
+    /// its window still opens or moves to another screen.
     func endPresentation(_ id: PresentationSession.ID) {
-        entries[id]?.reopen?.cancel()
-        guard let window = entries[id]?.presentation else {
-            presentationEnded(id)
-            return
-        }
-        window.close()
+        send(.end, to: id)
     }
 
-    /// The presentation is over: a new start is a new trial. An offer the hidden presenter
-    /// could not show yet is shown now that it is back.
-    private func presentationEnded(_ id: PresentationSession.ID) {
-        runningPresentations.remove(id)
-        hiddenPresenters.remove(id)
-        trials[id]?.stop(keepingPendingOffer: true)
-    }
-
-    /// Closes the presentation window and opens it again on `screen`; `open` opens the
-    /// window (SwiftUI's `openWindow`). If the presenter is given a screen, it moves there in
-    /// between, so the two swap. Cancels a reopen still in progress; returns when done.
-    func reopen(
-        _ id: PresentationSession.ID,
-        on screen: CGDirectDisplayID?,
-        movingPresenterTo presenterScreen: CGDirectDisplayID? = nil,
-        open: @escaping () -> Void
-    ) async {
-        entries[id]?.reopen?.cancel()
-        let task = Task {
-            guard await self.closePresentation(id) else { return }
-            if let presenterScreen {
-                self.movePresenter(id, to: presenterScreen)
-                // The new place is the one to keep after screen changes. Not after a screen
-                // change itself: macOS may just have moved the presenter.
-                self.rememberPresenterPlace(id)
-            }
-            self.prepareToOpen(id, on: screen)
-            open()
-        }
-        entries[id]?.reopen = task
-        await withTaskCancellationHandler {
-            await task.value
-        } onCancel: {
-            task.cancel()
-        }
-    }
-
-    // MARK: Presentation display (DOC-12)
-
-    /// Reads the connected screens again; call after a screen change.
-    func refreshScreens() {
-        let connected = PresentationDisplay.connected
-        if connected != screens { screens = connected }
-    }
-
-    /// The display the presentation is on, or the one it would start on.
-    func presentationScreen(for id: PresentationSession.ID) -> CGDirectDisplayID? {
-        if isRunning(id), let screen = entries[id]?.presentation?.screen?.displayID ?? entries[id]?.screen {
-            return screen
-        }
-        return startPlacement(for: id).presentation
-    }
-
-    /// Remembers `screen` for the connected set of displays and returns where the
-    /// presentation and the presenter go now; `nil` when nothing has to move.
-    func choose(_ screen: CGDirectDisplayID, for id: PresentationSession.ID) -> PresentationScreenPolicy.Placement<CGDirectDisplayID>? {
-        let displays = PresentationDisplay.connected
-        if let uuid = displays.first(where: { $0.id == screen })?.uuid {
-            displayPreferences.remember(uuid, among: displays.map(\.uuid))
-            UserDefaults.standard.set(displayPreferences.storedValue, forKey: PresentationDisplayPreferences.key)
-        }
-        // Also while the window is reopened: then `screen` is where it is about to open.
-        guard isRunning(id), let entry = entries[id] else { return nil }
-        let current = entry.presentation?.screen?.displayID ?? entry.screen
-        guard current != screen else { return nil }
-        return PresentationScreenPolicy.move(
-            to: screen,
-            presentationScreen: current,
-            presenterScreen: entry.presenter?.screen?.displayID
-        )
-    }
-
-    /// Where a new presentation goes: the chosen display for these screens, else the default.
-    private func startPlacement(for id: PresentationSession.ID) -> PresentationScreenPolicy.Placement<CGDirectDisplayID> {
-        let displays = PresentationDisplay.connected
-        return PresentationScreenPolicy.placement(
-            in: displays.map(\.id),
-            presenterScreen: entries[id]?.presenter?.screen?.displayID,
-            preferred: preferredScreen(among: displays)
-        )
-    }
-
-    private func preferredScreen(among displays: [PresentationDisplay]) -> CGDirectDisplayID? {
-        let uuid = displayPreferences.preferredDisplay(among: displays.map(\.uuid))
-        return displays.first { $0.uuid == uuid }?.id
-    }
-
-    /// Moves the presenter window to `screen`, at the same place relative to the screen, so
-    /// it swaps with the presentation (DOC-12).
-    func movePresenter(_ id: PresentationSession.ID, to screen: CGDirectDisplayID) {
-        guard let presenter = entries[id]?.presenter, let oldScreen = presenter.screen,
-              oldScreen.displayID != screen,
-              let target = NSScreen.screens.first(where: { $0.displayID == screen })
-        else { return }
-        // A full-screen presenter cannot be moved by its frame.
-        if presenter.styleMask.contains(.fullScreen) { return }
-        let frame = PresentationScreenPolicy.frame(presenter.frame, savedOn: oldScreen.frame, screenNowAt: target.frame)
-        presenter.setFrame(presenter.constrainFrameRect(frame, to: target), display: true)
-        presenter.makeKeyAndOrderFront(nil)
-    }
-
-    /// Returns `true` when the document window is seen for the first time.
-    func attachPresenter(_ window: NSWindow, for id: PresentationSession.ID) -> Bool {
+    /// Returns `true` when the document window is seen for the first time. `openWindow`
+    /// asks SwiftUI for a presentation window of this document.
+    func attachPresenter(_ window: NSWindow, for id: PresentationSession.ID, openWindow: @escaping () -> Void) -> Bool {
         let isNew = entries[id]?.presenter == nil
         entries[id, default: Entry()].presenter = window
+        entries[id]?.openWindow = openWindow
         if isNew {
             // Both tasks end with the entry in presenterDidClose, or here when the
             // window was replaced without it.
@@ -248,38 +145,387 @@ final class MacPresentationWindows {
 
     /// Closing the document ends its presentation (DOC-04).
     func presenterDidClose(_ id: PresentationSession.ID) {
-        let presentation = entries[id]?.presentation
+        send(.documentClosed, to: id)
         entries[id]?.presenterMoves?.cancel()
         entries[id]?.keyChanges?.cancel()
-        entries[id]?.reopen?.cancel()
+        entries[id]?.openingTimeout?.cancel()
+        entries[id]?.detachPresentation()
         entries[id] = nil
-        displayChoosers[id] = nil
+        lifecycles[id] = nil
+        pendingScreens.removeAll { $0.id == id }
         hiddenPresenters.remove(id)
-        runningPresentations.remove(id)
-        trials[id]?.stop()
         trials[id] = nil
-        presentation?.close()
     }
 
-    /// Brings a running presentation to the front and keeps the presenter key. A
-    /// presentation on the presenter's screen gets the keyboard itself: its Space hides
-    /// the presenter. Returns `false` when no presentation window is open.
-    func showRunningPresentation(_ id: PresentationSession.ID) -> Bool {
-        guard let entry = entries[id], entry.isPresenting, let window = entry.presentation else { return false }
+    /// A presentation window of the document reported itself. A window reports again when
+    /// its content changes; only a new one is an event.
+    func attachPresentation(_ window: NSWindow, for id: PresentationSession.ID) {
+        guard entries[id]?.presentation !== window else { return }
+        // Its placement used the queue, or it did not need it.
+        if let index = pendingScreens.firstIndex(where: { $0.id == id }) {
+            pendingScreens.remove(at: index)
+        }
+        send(.windowAttached, to: id, window: window)
+        // A stray window of a closed document leaves nothing behind.
+        if entries[id]?.presenter == nil, !lifecycle(id).isRunning {
+            entries[id] = nil
+        }
+    }
+
+    /// The presentation window closed. Ignores a late call from a window that was already
+    /// replaced or never adopted. Without a window (its view closed before it reported
+    /// one) it only counts while a window is opening.
+    func presentationDidClose(_ id: PresentationSession.ID, window: NSWindow?) {
+        guard let entry = entries[id] else { return }
+        if let window {
+            guard entry.presentation === window else { return }
+        } else {
+            guard entry.presentation == nil, case .opening = lifecycle(id).state else { return }
+        }
+        entries[id]?.detachPresentation()
+        send(.windowClosed, to: id)
+    }
+
+    /// Presentation Display (DOC-12): remembers the display for the connected set, and moves
+    /// a running presentation there; if the presenter is on it, the two swap. A full-screen
+    /// window in another Space cannot be moved: it opens again on the new display.
+    func chooseDisplay(_ screen: CGDirectDisplayID, for id: PresentationSession.ID) {
+        let displays = PresentationDisplay.connected
+        if let uuid = displays.first(where: { $0.id == screen })?.uuid {
+            displayPreferences.remember(uuid, among: displays.map(\.uuid))
+            UserDefaults.standard.set(displayPreferences.storedValue, forKey: PresentationDisplayPreferences.key)
+        }
+        // Also while the window opens or moves: then the current screen is where it is going.
+        guard isRunning(id), let current = presentationScreen(id), current != screen else { return }
+        let placement = PresentationScreenPolicy.move(
+            to: screen,
+            presentationScreen: current,
+            presenterScreen: entries[id]?.presenter?.screen?.displayID
+        )
+        send(.reopen(Lifecycle.Destination(screen: placement.presentation, presenterScreen: placement.presenter)), to: id)
+    }
+
+    /// Handles a change of the connected screens, after the waits in the presenter's
+    /// `followScreenChanges`. Returns `true` when the presentation reopens on another screen.
+    func screensChanged(_ id: PresentationSession.ID, previous: [CGDirectDisplayID], current: [CGDirectDisplayID]) -> Bool {
+        guard isRunning(id), let entry = entries[id] else { return false }
+        // The presenter's screen from before the change: macOS may already have moved it.
+        let presenterScreen = entry.presenterScreen ?? entry.presenter?.screen?.displayID
+        let reaction = PresentationScreenPolicy.reaction(
+            previous: previous,
+            current: current,
+            presentationScreen: lifecycle(id).screen,
+            presenterScreen: presenterScreen,
+            preferred: preferredScreen(among: PresentationDisplay.connected)
+        )
+        if case .reopen(let screen) = reaction {
+            send(.reopen(Lifecycle.Destination(screen: screen, restoresPresenter: true)), to: id)
+            return true
+        }
+        guard lifecycle(id).isPresenting else { return false }
+        // macOS may have moved the window itself; these screens are handled now.
+        if let screen = entry.presentation?.screen?.displayID {
+            send(.windowMoved(to: screen), to: id)
+        }
+        keepPresenterInPlace(id)
+        rememberPresenterPlace(id)
+        // The presenter may now share the presentation's screen (a closed lid) or have its
+        // own again: hand out the keyboard by the same rule as when the window opened.
+        applyKeyboard(id, onlyIfActive: true)
+        return false
+    }
+
+    /// Sends `event` to the document's lifecycle and performs the effects. `window` is the
+    /// window that attached, `status` the Pro status for a new trial.
+    private func send(
+        _ event: Lifecycle.Event,
+        to id: PresentationSession.ID,
+        window: NSWindow? = nil,
+        status: ProStatus? = nil
+    ) {
+        var next = lifecycle(id)
+        let effects = next.handle(event)
+        // Stored before the effects run: closing a window can report back at once.
+        if next != lifecycle(id) {
+            lifecycles[id] = next.isRunning ? next : nil
+        }
+        for effect in effects {
+            perform(effect, for: id, window: window, status: status)
+        }
+        updateHiddenPresenter(id, keyWindow: nil)
+    }
+
+    private func perform(_ effect: Lifecycle.Effect, for id: PresentationSession.ID, window: NSWindow?, status: ProStatus?) {
+        switch effect {
+        case .startTrial:
+            guard let status else { return }
+            // Every presentation window is audience output, also on a single screen (ADR 0020).
+            let trial = trials[id] ?? AudienceOutputTrial()
+            trials[id] = trial
+            trial.start(status: status)
+        case .stopTrial(let keepingPendingOffer):
+            trials[id]?.stop(keepingPendingOffer: keepingPendingOffer)
+        case .movePresenter(let screen):
+            movePresenter(id, to: screen)
+        case .rememberPresenterPlace:
+            rememberPresenterPlace(id)
+        case .openWindow(let screen):
+            openPresentationWindow(id, on: screen)
+        case .adoptWindow:
+            if let window { adopt(window, for: id) }
+        case .rejectWindow:
+            window?.close()
+        case .setUpWindow:
+            if let window = entries[id]?.presentation { setUp(window, for: id) }
+        case .restorePresenterPlace:
+            restorePresenterPlace(id)
+        case .showWindow:
+            showPresentation(id)
+        case .closeWindow:
+            guard let presentation = entries[id]?.presentation else { return }
+            if window === presentation {
+                // It only just attached, from inside the view's move into the window: close
+                // it once SwiftUI has finished setting it up, so its onDisappear comes.
+                entries[id]?.windowSetup?.cancel()
+                entries[id]?.windowSetup = Task { [weak self] in
+                    guard !Task.isCancelled, self?.entries[id]?.presentation === presentation else { return }
+                    presentation.close()
+                }
+            } else {
+                presentation.close()
+            }
+        }
+    }
+
+    // MARK: Effects
+
+    /// Opens the presentation window directly on `screen`, so it never shows up on the
+    /// presenter's screen first (see `placement()`).
+    private func openPresentationWindow(_ id: PresentationSession.ID, on screen: CGDirectDisplayID?) {
+        pendingScreens.append((id: id, screen: screen))
+        entries[id, default: Entry()].presenterRestoreDue = ContinuousClock.now + .seconds(2)
+        // Already now, so nothing shows on the presenter just before it is covered.
+        let keyboard = Lifecycle.keyboardWindow(presentationScreen: screen, presenterScreen: entries[id]?.presenter?.screen?.displayID)
+        updateHiddenPresenter(id, keyWindow: keyboard)
+        entries[id]?.openingTimeout?.cancel()
+        entries[id]?.openingTimeout = Task { [weak self] in
+            try? await Task.sleep(for: Lifecycle.openingTimeout)
+            guard !Task.isCancelled, let self else { return }
+            self.pendingScreens.removeAll { $0.id == id }
+            self.send(.windowDidNotOpen, to: id)
+        }
+        guard let openWindow = entries[id]?.openWindow else {
+            // No presenter to open it from: nothing will come.
+            entries[id]?.openingTimeout?.cancel()
+            pendingScreens.removeAll { $0.id == id }
+            send(.windowDidNotOpen, to: id)
+            return
+        }
+        openWindow()
+    }
+
+    /// The window becomes the document's presentation window.
+    private func adopt(_ window: NSWindow, for id: PresentationSession.ID) {
+        entries[id, default: Entry()].detachPresentation()
+        entries[id]?.presentation = window
+        entries[id]?.didStartEnteringFullScreen = false
+        entries[id]?.openingTimeout?.cancel()
+        entries[id]?.openingTimeout = nil
+        window.tabbingMode = .disallowed
+        window.collectionBehavior.insert(.fullScreenPrimary)
+        // Both end in detachPresentation, with the window or the document.
+        // A notification already on its way when the window was replaced must not count for
+        // the next one: each body checks that the window is still the adopted one.
+        let screenChanges = NotificationCenter.default.notifications(named: NSWindow.didChangeScreenNotification, object: window)
+        let fullScreen = NotificationCenter.default.notifications(named: NSWindow.willEnterFullScreenNotification, object: window)
+        let willClose = NotificationCenter.default.notifications(named: NSWindow.willCloseNotification, object: window)
+        entries[id]?.presentationObservers = [
+            Task { [weak self] in
+                for await _ in screenChanges where self?.entries[id]?.presentation === window {
+                    self?.presentationDidChangeScreen(id)
+                }
+            },
+            Task { [weak self] in
+                for await _ in fullScreen where self?.entries[id]?.presentation === window {
+                    self?.entries[id]?.didStartEnteringFullScreen = true
+                }
+            },
+            // The close is reported by the view's onDisappear, which SwiftUI may skip for a
+            // window closed right after it opened. Then this ends the wait, so the
+            // presentation never stays running without a window.
+            Task { [weak self] in
+                for await _ in willClose {
+                    // As long as the close was given before; onDisappear normally comes first.
+                    try? await Task.sleep(for: .seconds(2))
+                    guard !Task.isCancelled else { return }
+                    self?.presentationDidClose(id, window: window)
+                }
+            },
+        ]
+    }
+
+    /// Enters full screen and hands out the keyboard (DOC-05, DOC-06). The window is briefly
+    /// key while it opens; then the presenter takes the keyboard back, unless the
+    /// presentation shares its screen.
+    private func setUp(_ window: NSWindow, for id: PresentationSession.ID) {
+        entries[id]?.windowSetup?.cancel()
+        entries[id]?.windowSetup = Task { [weak self] in
+            // Full screen is ignored while SwiftUI is still setting up the new window.
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled, let self, self.isPresenting(window, for: id) else { return }
+            // Safety net if the placement went to another screen than chosen.
+            if !window.styleMask.contains(.fullScreen), let screen = self.lifecycle(id).screen,
+               window.screen?.displayID != screen,
+               let target = NSScreen.screens.first(where: { $0.displayID == screen })
+            {
+                window.setFrame(PresenterWindowSize.frame(centeredIn: target.visibleFrame), display: true)
+            }
+            if !window.styleMask.contains(.fullScreen) {
+                window.toggleFullScreen(nil)
+            }
+            self.applyKeyboard(id, onlyIfActive: false)
+            // macOS may still have ignored it; then the presentation would stay a window.
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, self.isPresenting(window, for: id),
+                  self.lifecycle(id).retriesFullScreen(
+                      isFullScreen: window.styleMask.contains(.fullScreen),
+                      didStartEntering: self.entries[id]?.didStartEnteringFullScreen == true
+                  )
+            else { return }
+            window.toggleFullScreen(nil)
+            self.applyKeyboard(id, onlyIfActive: false)
+        }
+    }
+
+    private func isPresenting(_ window: NSWindow, for id: PresentationSession.ID) -> Bool {
+        lifecycle(id).isPresenting && entries[id]?.presentation === window
+    }
+
+    /// After a screen change, once the new window is there and 2 s have passed since it was
+    /// asked for: puts the presenter back if macOS moved it onto the presentation's screen.
+    private func restorePresenterPlace(_ id: PresentationSession.ID) {
+        guard let window = entries[id]?.presentation else { return }
+        let due = entries[id]?.presenterRestoreDue ?? .now
+        entries[id]?.presenterRestore?.cancel()
+        entries[id]?.presenterRestore = Task { [weak self] in
+            try? await Task.sleep(until: due, clock: .continuous)
+            guard !Task.isCancelled, let self, self.isPresenting(window, for: id) else { return }
+            self.keepPresenterInPlace(id)
+            self.rememberPresenterPlace(id)
+            self.applyKeyboard(id, onlyIfActive: true)
+        }
+    }
+
+    /// Brings the running presentation to the front.
+    private func showPresentation(_ id: PresentationSession.ID) {
+        guard let window = entries[id]?.presentation else { return }
         if window.isMiniaturized {
             window.deminiaturize(nil)
         }
-        if presentationHidesPresenter(id) {
-            window.makeKeyAndOrderFront(nil)
-        } else {
-            window.orderFront(nil)
-            entry.presenter?.makeKeyAndOrderFront(nil)
-        }
-        return true
+        window.orderFront(nil)
+        applyKeyboard(id, onlyIfActive: false)
     }
 
+    // MARK: Keyboard and the hidden presenter (DOC-06)
+
+    /// Where the presentation is for decisions about the presenter (see `Lifecycle`).
+    private func presentationScreen(_ id: PresentationSession.ID) -> CGDirectDisplayID? {
+        lifecycle(id).presentationScreen(windowScreen: entries[id]?.presentation?.screen?.displayID)
+    }
+
+    /// Gives the keyboard to the window `Lifecycle.keyboardWindow` names. With
+    /// `onlyIfActive`, only while one of the document's two windows has it, so a screen
+    /// change does not take it from another document.
+    private func applyKeyboard(_ id: PresentationSession.ID, onlyIfActive: Bool) {
+        guard lifecycle(id).isPresenting, let entry = entries[id], let presentation = entry.presentation else { return }
+        if onlyIfActive, entry.presenter?.isKeyWindow != true, !presentation.isKeyWindow { return }
+        let keyboard = Lifecycle.keyboardWindow(
+            presentationScreen: presentationScreen(id),
+            presenterScreen: entry.presenter?.screen?.displayID
+        )
+        switch keyboard {
+        case .presentation: presentation.makeKeyAndOrderFront(nil)
+        case .presenter: entry.presenter?.makeKeyAndOrderFront(nil)
+        }
+        updateHiddenPresenter(id, keyWindow: keyboard)
+    }
+
+    /// Follows which of the two windows has the keyboard: switching to the presenter's
+    /// Space shows it again, going back to the presentation hides it.
+    private func keyWindowDidChange(_ id: PresentationSession.ID) {
+        guard let entry = entries[id] else { return }
+        let keyWindow: Lifecycle.Window? = if entry.presenter?.isKeyWindow == true {
+            .presenter
+        } else if entry.presentation?.isKeyWindow == true {
+            .presentation
+        } else {
+            nil
+        }
+        updateHiddenPresenter(id, keyWindow: keyWindow)
+    }
+
+    private func updateHiddenPresenter(_ id: PresentationSession.ID, keyWindow: Lifecycle.Window?) {
+        let wasHidden = hiddenPresenters.contains(id)
+        let isHidden = lifecycle(id).presenterIsHidden(
+            presentationScreen: presentationScreen(id),
+            presenterScreen: entries[id]?.presenter?.screen?.displayID,
+            keyWindow: keyWindow,
+            wasHidden: wasHidden
+        )
+        if isHidden != wasHidden {
+            if isHidden { hiddenPresenters.insert(id) } else { hiddenPresenters.remove(id) }
+        }
+    }
+
+    // MARK: Presentation display (DOC-12)
+
+    /// Reads the connected screens again; call after a screen change.
+    func refreshScreens() {
+        let connected = PresentationDisplay.connected
+        if connected != screens { screens = connected }
+    }
+
+    /// The display the presentation is on, or the one it would start on.
+    func presentationScreen(for id: PresentationSession.ID) -> CGDirectDisplayID? {
+        if isRunning(id), let screen = presentationScreen(id) {
+            return screen
+        }
+        return startPlacement(for: id).presentation
+    }
+
+    /// Where a new presentation goes: the chosen display for these screens, else the default.
+    private func startPlacement(for id: PresentationSession.ID) -> PresentationScreenPolicy.Placement<CGDirectDisplayID> {
+        let displays = PresentationDisplay.connected
+        return PresentationScreenPolicy.placement(
+            in: displays.map(\.id),
+            presenterScreen: entries[id]?.presenter?.screen?.displayID,
+            preferred: preferredScreen(among: displays)
+        )
+    }
+
+    private func preferredScreen(among displays: [PresentationDisplay]) -> CGDirectDisplayID? {
+        let uuid = displayPreferences.preferredDisplay(among: displays.map(\.uuid))
+        return displays.first { $0.uuid == uuid }?.id
+    }
+
+    /// Moves the presenter window to `screen`, at the same place relative to the screen, so
+    /// it swaps with the presentation (DOC-12). A full-screen presenter cannot be moved by
+    /// its frame: it stays, and the presentation then hides it (see DOC-12).
+    private func movePresenter(_ id: PresentationSession.ID, to screen: CGDirectDisplayID) {
+        guard let presenter = entries[id]?.presenter, let oldScreen = presenter.screen,
+              oldScreen.displayID != screen,
+              let target = NSScreen.screens.first(where: { $0.displayID == screen })
+        else { return }
+        if presenter.styleMask.contains(.fullScreen) { return }
+        let frame = PresentationScreenPolicy.frame(presenter.frame, savedOn: oldScreen.frame, screenNowAt: target.frame)
+        presenter.setFrame(presenter.constrainFrameRect(frame, to: target), display: true)
+        presenter.makeKeyAndOrderFront(nil)
+    }
+
+    // MARK: Presenter place after screen changes (DOC-05)
+
     /// Remembers where the presenter window is now.
-    func rememberPresenterPlace(_ id: PresentationSession.ID) {
+    private func rememberPresenterPlace(_ id: PresentationSession.ID) {
         guard let presenter = entries[id]?.presenter else { return }
         entries[id]?.presenterFrame = presenter.frame
         entries[id]?.presenterScreen = presenter.screen?.displayID
@@ -287,17 +533,28 @@ final class MacPresentationWindows {
         entries[id]?.screensAtPresenterPlace = NSScreen.screens.compactMap(\.displayID)
     }
 
+    /// Whether the connected screens are the ones handled last, so a move is the user's
+    /// and not macOS's during a screen change.
+    private func screensAreHandled(_ id: PresentationSession.ID) -> Bool {
+        entries[id]?.screensAtPresenterPlace == NSScreen.screens.compactMap(\.displayID)
+    }
+
     /// A move by the user while presenting becomes the place to return to.
     private func presenterDidMove(_ id: PresentationSession.ID) {
-        guard let entry = entries[id], entry.isPresenting,
-              entry.screensAtPresenterPlace == NSScreen.screens.compactMap(\.displayID)
-        else { return }
+        guard lifecycle(id).isPresenting, screensAreHandled(id) else { return }
         rememberPresenterPlace(id)
+    }
+
+    /// The user moved the presentation's full-screen Space to another display (Mission
+    /// Control): later screen changes are judged by where it is now.
+    private func presentationDidChangeScreen(_ id: PresentationSession.ID) {
+        guard screensAreHandled(id), let screen = entries[id]?.presentation?.screen?.displayID else { return }
+        send(.windowMoved(to: screen), to: id)
     }
 
     /// Puts the presenter window back if macOS moved it onto the presentation's screen
     /// during a screen change (hardware test M3).
-    func keepPresenterInPlace(_ id: PresentationSession.ID) {
+    private func keepPresenterInPlace(_ id: PresentationSession.ID) {
         guard let entry = entries[id], let presenter = entry.presenter, let frame = entry.presenterFrame,
               let oldScreenFrame = entry.presenterScreenFrame,
               let screen = NSScreen.screens.first(where: { $0.displayID == entry.presenterScreen })
@@ -307,7 +564,7 @@ final class MacPresentationWindows {
         guard PresentationScreenPolicy.presenterShouldReturn(
             from: current,
             to: entry.presenterScreen,
-            presentationScreen: entry.screen,
+            presentationScreen: presentationScreen(id),
             screens: screens
         ) else { return }
         let restored = PresentationScreenPolicy.frame(frame, savedOn: oldScreenFrame, screenNowAt: screen.frame)
@@ -316,34 +573,14 @@ final class MacPresentationWindows {
         presenter.makeKeyAndOrderFront(nil)
     }
 
-    /// Chooses the screen for the presentation window that opens next: `screen`, or the
-    /// display chosen for these screens (DOC-12), or the default. If the chosen display holds
-    /// the presenter, the presenter moves first.
-    func prepareToOpen(_ id: PresentationSession.ID, on screen: CGDirectDisplayID? = nil) {
-        var target = screen
-        if target == nil {
-            let placement = startPlacement(for: id)
-            if let presenterScreen = placement.presenter {
-                movePresenter(id, to: presenterScreen)
-            }
-            target = placement.presentation
-        }
-        pendingScreens.append(target)
-        entries[id, default: Entry()].screen = target
-        // Already now, so nothing shows on the presenter just before it is covered.
-        if presentationHidesPresenter(id) {
-            hiddenPresenters.insert(id)
-        } else {
-            hiddenPresenters.remove(id)
-        }
-    }
+    // MARK: Window placement
 
     /// Opens the presentation window directly on the chosen screen, so it never shows up
     /// on the presenter's screen first. Sized like a new presenter window, so leaving full
     /// screen gives a normal window (DOC-05). `WindowPlacement` uses top-left coordinates
     /// relative to the screen with the menu bar.
     func placement() -> WindowPlacement {
-        let next = pendingScreens.isEmpty ? nil : pendingScreens.removeFirst()
+        let next = pendingScreens.isEmpty ? nil : pendingScreens.removeFirst().screen
         let screens = NSScreen.screens
         guard let primary = screens.first,
               let target = screens.first(where: { $0.displayID == next }) ?? screens.first
@@ -352,104 +589,8 @@ final class MacPresentationWindows {
         let position = CGPoint(x: frame.minX, y: primary.frame.maxY - frame.maxY)
         return WindowPlacement(position, size: frame.size)
     }
-
-    /// Enters full screen and gives the keyboard back to the presenter (DOC-05, DOC-06).
-    /// On the presenter's screen the presentation keeps it: there the presenter is in
-    /// another Space, where its keys and File > Close would act on a window nobody sees.
-    func attachPresentation(_ window: NSWindow, for id: PresentationSession.ID) {
-        guard entries[id]?.presentation !== window else { return }
-        entries[id, default: Entry()].presentation = window
-        entries[id, default: Entry()].isPresenting = true
-        entries[id, default: Entry()].isReopening = false
-        runningPresentations.insert(id)
-        window.tabbingMode = .disallowed
-        window.collectionBehavior.insert(.fullScreenPrimary)
-        // Deliberately unowned and short-lived: it only finishes setting up this window and
-        // checks that the window is still the session's presentation before touching it.
-        Task {
-            // Full screen is ignored while SwiftUI is still setting up the new window.
-            try? await Task.sleep(for: .milliseconds(150))
-            guard let entry = self.entries[id], entry.presentation === window else { return }
-            // Safety net if the placement went to another screen than chosen.
-            if !window.styleMask.contains(.fullScreen), let screen = entry.screen,
-               window.screen?.displayID != screen,
-               let target = NSScreen.screens.first(where: { $0.displayID == screen })
-            {
-                window.setFrame(PresenterWindowSize.frame(centeredIn: target.visibleFrame), display: true)
-            }
-            if !window.styleMask.contains(.fullScreen) {
-                window.toggleFullScreen(nil)
-            }
-            if self.presentationHidesPresenter(id) {
-                window.makeKeyAndOrderFront(nil)
-            } else {
-                self.entries[id]?.presenter?.makeKeyAndOrderFront(nil)
-            }
-        }
-    }
-
-    /// Ignores a late call from a window that was already replaced by a new one.
-    func presentationDidClose(_ id: PresentationSession.ID, window: NSWindow?) {
-        guard let entry = entries[id], window == nil || entry.presentation === window else { return }
-        entries[id]?.presentation = nil
-        entries[id]?.isPresenting = false
-        // Closed by the user: the session ends; a new start is a new trial. An offer the
-        // hidden presenter could not show yet is shown now that it is back.
-        if !entry.isReopening {
-            presentationEnded(id)
-        }
-    }
-
-    /// Closes the presentation window and waits until SwiftUI has removed it, so the same
-    /// session can open a new one. Returns `false` if the waiting task was cancelled.
-    func closePresentation(_ id: PresentationSession.ID) async -> Bool {
-        do {
-            // A window that is still opening (an earlier reopen) is closed once it is there,
-            // so a second `openWindow` never meets it half open.
-            for _ in 0..<40 where isRunning(id) && !isPresenting(id) {
-                try await Task.sleep(for: .milliseconds(50))
-            }
-            entries[id]?.isReopening = true
-            entries[id]?.presentation?.close()
-            for _ in 0..<40 where isPresenting(id) {
-                try await Task.sleep(for: .milliseconds(50))
-            }
-        } catch {
-            entries[id]?.isReopening = false
-            // Closed for a new window that will not open: the presentation ended.
-            if !isPresenting(id) { presentationEnded(id) }
-            return false
-        }
-        // A window that did not close is not replaced; closing it later is the user's.
-        if isPresenting(id) {
-            entries[id]?.isReopening = false
-        }
-        return true
-    }
-
-    /// Decides how a running presentation reacts to a screen change.
-    func reaction(
-        for id: PresentationSession.ID,
-        previous: [CGDirectDisplayID],
-        current: [CGDirectDisplayID]
-    ) -> PresentationScreenPolicy.Reaction<CGDirectDisplayID> {
-        guard let entry = entries[id], entry.isPresenting else { return .keep }
-        // The presenter's screen from before the change: macOS may already have moved it.
-        let presenterScreen = entry.presenterScreen ?? entry.presenter?.screen?.displayID
-        let reaction = PresentationScreenPolicy.reaction(
-            previous: previous,
-            current: current,
-            presentationScreen: entry.screen,
-            presenterScreen: presenterScreen,
-            preferred: preferredScreen(among: PresentationDisplay.connected)
-        )
-        if reaction == .keep, let screen = entry.presentation?.screen?.displayID {
-            // macOS may have moved the window itself; remember where it is now.
-            entries[id]?.screen = screen
-        }
-        return reaction
-    }
 }
+
 
 extension NSScreen {
     var displayID: CGDirectDisplayID? {
@@ -491,16 +632,13 @@ extension FocusedValues {
 
 extension MacPresentationWindows {
     /// The menu's content, or `nil` with a single display, where there is nothing to choose.
-    /// Without `choose`, the presenter's action does the move (for its presentation window).
-    func displayChoice(
-        for id: PresentationSession.ID,
-        choose: ((CGDirectDisplayID) -> Void)? = nil
-    ) -> PresentationDisplayChoice? {
+    /// The presenter and its presentation window offer the same menu.
+    func displayChoice(for id: PresentationSession.ID) -> PresentationDisplayChoice? {
         guard screens.count >= 2 else { return nil }
         return PresentationDisplayChoice(
             displays: screens,
             selected: presentationScreen(for: id),
-            choose: choose ?? { [weak self] screen in self?.displayChoosers[id]?(screen) }
+            choose: { [weak self] screen in self?.chooseDisplay(screen, for: id) }
         )
     }
 }
@@ -567,61 +705,40 @@ private struct PresenterWindowModifier: ViewModifier {
     @Environment(\.openWindow) private var openWindow
 
     func body(content: Content) -> some View {
-        content
+        let id = session.id
+        let openPresentation = { [openWindow] in openWindow(id: PresentationScene.id, value: id) }
+        return content
             .background(WindowBridge { window in
                 // The presentation window looks the session up, so register it first.
                 registry.register(session)
-                windows.displayChoosers[session.id] = chooseDisplay
-                if windows.attachPresenter(window, for: session.id),
+                if windows.attachPresenter(window, for: id, openWindow: openPresentation),
                    PresentationScreenPolicy.startsWhenOpening(screenCount: NSScreen.screens.count)
                 {
-                    startPresentation()
+                    windows.start(id, status: pro.status)
                 }
             })
-            .onDisappear { windows.presenterDidClose(session.id) }
+            .onDisappear { windows.presenterDidClose(id) }
             .focusedSceneValue(\.startPresentation, presentationAction)
-            .focusedSceneValue(\.presentationDisplays, windows.displayChoice(for: session.id, choose: chooseDisplay))
+            .focusedSceneValue(\.presentationDisplays, windows.displayChoice(for: id))
             // The toolbar button is the last item of `PresenterToolbar`, so it stays at the
             // trailing end whatever else the bar shows.
             .environment(\.startPresentation, presentationAction)
-            .task(id: session.id) { await followScreenChanges() }
+            .task(id: id) { await followScreenChanges() }
             // The offer when the presentation starts and when its trial ends (PRO-03). A
             // sheet on a presenter hidden behind its presentation would never be seen, and
             // would take the keys from it: it waits until the presenter is back.
-            .audienceTrialOffer(windows.trial(for: session.id), isShownHere: !windows.isPresenterHidden(session.id))
+            .audienceTrialOffer(windows.trial(for: id), isShownHere: !windows.isPresenterHidden(id))
     }
 
-    /// Start Presentation, or End Presentation while it runs (DOC-05).
+    /// Start Presentation, or End Presentation while it runs (DOC-05). It runs from Start
+    /// until its window is gone, so a second click or ⌥⌘P while it opens ends it.
     private var presentationAction: StartPresentationAction {
-        let isPresenting = windows.isRunning(session.id)
-        return StartPresentationAction(isPresenting: isPresenting) {
-            if isPresenting {
+        let isRunning = windows.isRunning(session.id)
+        return StartPresentationAction(isPresenting: isRunning) {
+            if isRunning {
                 windows.endPresentation(session.id)
             } else {
-                startPresentation()
-            }
-        }
-    }
-
-    private func startPresentation() {
-        guard !windows.showRunningPresentation(session.id) else { return }
-        windows.startTrial(for: session.id, status: pro.status)
-        // First, since it may move the presenter off the chosen display (DOC-12).
-        windows.prepareToOpen(session.id)
-        windows.rememberPresenterPlace(session.id)
-        openWindow(id: PresentationScene.id, value: session.id)
-    }
-
-    /// Presentation Display (DOC-12): a running presentation moves to the display, and the
-    /// presenter takes its place if it was there. A full-screen window in another Space
-    /// cannot be moved: it opens again on the new display, like after a screen change.
-    private func chooseDisplay(_ screen: CGDirectDisplayID) {
-        guard let placement = windows.choose(screen, for: session.id) else { return }
-        let id = session.id
-        // Owned by `windows`, which cancels it with the document or the next move.
-        Task {
-            await windows.reopen(id, on: placement.presentation, movingPresenterTo: placement.presenter) {
-                openWindow(id: PresentationScene.id, value: id)
+                windows.start(session.id, status: pro.status)
             }
         }
     }
@@ -638,20 +755,12 @@ private struct PresenterWindowModifier: ViewModifier {
             // Later notifications of the same burst find nothing new.
             guard current != previous else { continue }
             defer { previous = current }
-            if case .reopen(let screen) = windows.reaction(for: session.id, previous: previous, current: current) {
-                // A full-screen window in another Space cannot be moved: open a new one there.
-                let id = session.id
-                await windows.reopen(id, on: screen) {
-                    openWindow(id: PresentationScene.id, value: id)
-                }
-                if Task.isCancelled { return }
-                // macOS may move the presenter while the new window enters full screen.
+            if windows.screensChanged(session.id, previous: previous, current: current) {
+                // macOS may move the presenter while the new window enters full screen; it
+                // is put back once that window is there (`restorePresenterPlace`).
                 try? await Task.sleep(for: .seconds(2))
                 if Task.isCancelled { return }
             }
-            guard windows.isPresenting(session.id) else { continue }
-            windows.keepPresenterInPlace(session.id)
-            windows.rememberPresenterPlace(session.id)
         }
     }
 }
