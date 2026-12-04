@@ -17,9 +17,14 @@ final class NavigatorSearch {
     /// Set by Search Slides; the navigator puts the keyboard into its field and clears it,
     /// also when it only appears because of it (the iPad sheet).
     var isFocusRequested = false
-    /// Whether the field has the keyboard, for the key and command rules (`TextInput`). Set
-    /// by the navigator from its focus state.
-    var isFieldFocused = false
+    /// Which navigator's field has the keyboard, for the key and command rules (`TextInput`).
+    /// Set by the navigator from its focus state; the sidebar and the sheet can both exist for
+    /// a moment when an iPad window changes its width, so each clears only its own.
+    var focusedField: NavigatorPresentation?
+
+    var isFieldFocused: Bool {
+        focusedField != nil
+    }
     /// Counts up whenever the navigator is done with its field; the presenter then takes the
     /// keyboard, so the slide keys work again (LAY-06, NAV-01).
     private(set) var keyboardHandBacks = 0

@@ -99,7 +99,9 @@ struct RemoteSlidesView: View {
         .focusEffectDisabled()
         .focused($hasKeyboardFocus)
         .onAppear { hasKeyboardFocus = true }
-        .windowKeys(rules: { KeyRules(platform: .current, window: .remote, text: hasSheet ? .sheet : .none) }, perform: perform)
+        .windowKeys(rules: {
+            KeyRules(platform: .current, window: .remote, text: hasSheet ? .sheet : .none, isConnected: control.connection == .connected)
+        }, perform: perform)
         .background {
             AttachedModalReader { hasSheet = $0 }
                 .accessibilityHidden(true)

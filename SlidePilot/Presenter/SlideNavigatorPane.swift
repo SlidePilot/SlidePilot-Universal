@@ -137,12 +137,22 @@ struct SlideNavigator: View {
         ))
         // For the key and command rules (`TextInput`).
         .onChange(of: isPageFieldFocused, initial: true) { _, isFocused in
-            session.navigatorSearch.isFieldFocused = isFocused
+            setFieldFocus(isFocused)
         }
-        .onDisappear { session.navigatorSearch.isFieldFocused = false }
+        .onDisappear { setFieldFocus(false) }
         .focusedSceneValue(\.navigatorMatches, canStepMatches ? session : nil)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Slide Navigator"))
+    }
+
+    /// Tells the key rules whether this navigator's field has the keyboard, without clearing
+    /// another navigator's.
+    private func setFieldFocus(_ isFocused: Bool) {
+        if isFocused {
+            session.navigatorSearch.focusedField = presentation
+        } else if session.navigatorSearch.focusedField == presentation {
+            session.navigatorSearch.focusedField = nil
+        }
     }
 
     private func thumbnails(

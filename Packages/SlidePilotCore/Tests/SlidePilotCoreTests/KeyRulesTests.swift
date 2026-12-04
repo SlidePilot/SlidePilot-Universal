@@ -134,6 +134,10 @@ import Testing
         #expect(rules.action(for: .slide(.end, shift: false)) == nil)
         #expect(rules.action(for: .curtain(.white)) == .toggleCurtain(.white))
         #expect(rules.action(for: .curtain(.black)) == .toggleCurtain(.black))
+        // While it reconnects only Esc leaves.
+        let reconnecting = KeyRules(platform: .mac, window: .remote, isConnected: false)
+        #expect(Self.row(reconnecting) == [nil, nil, nil, nil, nil, nil, nil, nil, nil, .leaveRemote, nil])
+        #expect(KeyRules(platform: .mac, window: .presenter, isConnected: false).isConnected)
         // Its Set Timer sheet has the keys.
         #expect(Self.row(KeyRules(platform: .mac, window: .remote, text: .sheet)) == Array(repeating: nil, count: Self.keys.count))
     }
@@ -214,6 +218,15 @@ import Testing
         let rules = KeyRules(platform: .mac, window: .presenter, text: .fieldWithText, isDrawing: true, isNavigatorOpen: true, navigatorHoldsSearch: true)
         #expect(rules.isNavigatorOpen == false)
         #expect(rules.action(for: .slide(.down, shift: false)) == .slide(.next))
+    }
+
+    // A held key repeats slide and match steps only, never a toggle or Esc.
+    @Test func onlyStepsRepeat() {
+        #expect(KeyAction.slide(.next).repeats)
+        #expect(KeyAction.stepMatch(forward: true).repeats)
+        for action in [KeyAction.endBreak, .toggleCurtain(.black), .toggleCurtain(.freeze), .finishDrawing, .clearSearch, .closeNavigator, .leaveRemote] {
+            #expect(!action.repeats)
+        }
     }
 
     // MARK: - Text input

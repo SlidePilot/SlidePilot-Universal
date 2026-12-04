@@ -2,7 +2,7 @@
 title: Keyboard Shortcuts
 ---
 
-The single-letter shortcuts, the period and Space, ↩, Home and End work while you are not typing in the notes or in the slide navigator's search field. The single-letter shortcuts and the period are also off while a sheet, an alert or a file panel such as Export is open over the presenter, so typing a file name never changes the presentation; of the menu commands only the slide changes, Go Back and the zoom stay on then. On iPad and iPhone they work with a hardware keyboard; hold ⌘ to see the list. Esc ends a running break first, then draw mode, then a search in the navigator, then the navigator.
+The single-letter shortcuts, the period and Space, ↩, Home and End work while you are not typing in the notes or in the slide navigator's search field. The single-letter shortcuts and the period are also off while a sheet, an alert or a file panel such as Export is open over the presenter, so typing a file name never changes the presentation; of the menu commands only the slide changes, Go Back and the zoom stay on then. On iPad and iPhone they work with a hardware keyboard; hold ⌘ to see the list. Esc ends a running break first, then draw mode, then a search in the navigator, then the navigator (in the Mac presentation window Esc only ends a break).
 
 ## Slides
 
@@ -46,14 +46,14 @@ The single-letter shortcuts, the period and Space, ↩, Home and End work while 
 | ⇧⌘E | Export ▸ Notes… |
 | ⌘↩ or Esc | Finish editing the notes |
 
-## Remote window
+## Controlling another device
 
-When you control another device, these keys act on its presentation.
+When you control another device, these keys act on its presentation. The menu's slide, zoom, time and layout shortcuts work there too.
 
 | Shortcut | Action |
 |---|---|
-| → ↓ Page Down Space ↩ | Next slide |
-| ← ↑ Page Up ⇧Space | Previous slide |
+| → ↓ Page Down (also with ⇧), Space, ↩ | Next slide |
+| ← ↑ Page Up (also with ⇧), ⇧Space | Previous slide |
 | B or . / W / F | Black curtain / white curtain / freeze the screen |
 | Esc | Back to the device's presentations |
 

@@ -13,8 +13,8 @@ import SwiftUI
 /// for these keys (`PassesSlideKeysToWindow`). The key rules decide what a press does, as
 /// for the SwiftUI handlers (`windowKeys`).
 struct WindowKeyboardAnchor: NSViewRepresentable {
-    /// Handles a press; returns `true` if it was used.
-    let handle: (InputKey) -> Bool
+    /// Handles a press and whether it repeats a held key; returns `true` if it was used.
+    let handle: (InputKey, _ isRepeat: Bool) -> Bool
 
     func makeNSView(context: Context) -> AnchorView {
         AnchorView()
@@ -30,7 +30,7 @@ struct WindowKeyboardAnchor: NSViewRepresentable {
     }
 
     final class AnchorView: NSView {
-        var handle: ((InputKey) -> Bool)?
+        var handle: ((InputKey, Bool) -> Bool)?
         private var monitor: Any?
 
         override func viewDidMoveToWindow() {
@@ -62,7 +62,7 @@ struct WindowKeyboardAnchor: NSViewRepresentable {
             guard let window, event.window === window,
                   window.firstResponder === window || window.firstResponder is PassesSlideKeysToWindow,
                   let key = InputKey(event) else { return false }
-            return handle?(key) == true
+            return handle?(key, event.isARepeat) == true
         }
     }
 }

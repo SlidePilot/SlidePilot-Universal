@@ -14,7 +14,9 @@ extension View {
         perform: @escaping (KeyAction) -> Bool
     ) -> some View {
         onKeyPress(phases: [.down, .repeat]) { press in
-            guard let key = InputKey(press), let action = rules().action(for: key) else { return .ignored }
+            guard let key = InputKey(press), let action = rules().action(for: key),
+                  press.phase == .down || action.repeats
+            else { return .ignored }
             return perform(action) ? .handled : .ignored
         }
     }
@@ -22,8 +24,10 @@ extension View {
     /// The keys of a presenter or a Mac presentation window, and its part of the menu
     /// commands (`windowCommands`). Takes the keyboard when the window opens and when the
     /// notes, draw mode or the navigator's field give it back.
-    func presenterKeys(_ session: PresentationSession, in window: InputWindow) -> some View {
-        modifier(PresenterKeys(session: session, window: window))
+    /// `opensSheet` is a sheet of the window about to be presented: the window's own sheets
+    /// count before the system reports them attached.
+    func presenterKeys(_ session: PresentationSession, in window: InputWindow, opensSheet: Bool = false) -> some View {
+        modifier(PresenterKeys(session: session, window: window, opensSheet: opensSheet))
     }
 
     /// The keys of the compact navigator sheet, which the presenter's keys don't reach
@@ -36,9 +40,13 @@ extension View {
 private struct PresenterKeys: ViewModifier {
     let session: PresentationSession
     let window: InputWindow
+    let opensSheet: Bool
     @FocusState private var hasKeyboardFocus: Bool
     /// A sheet, an alert or a file panel is attached to the window.
     @State private var hasModal = false
+    /// The compact navigator sheet is shown, or still on its way out: UIKit reports the
+    /// presentation until its animation ends.
+    @State private var hasNavigatorSheet = false
 
     func body(content: Content) -> some View {
         content
@@ -52,8 +60,8 @@ private struct PresenterKeys: ViewModifier {
             #if os(macOS)
             // While nothing in the window has the keyboard, e.g. right after it opens, or the
             // drawing canvas has it, the window gets the keys (#120, #246).
-            .background(WindowKeyboardAnchor { key in
-                session.handleKey(key, in: window, hasSheet: hasSheet)
+            .background(WindowKeyboardAnchor { key, isRepeat in
+                session.handleKey(key, in: window, hasSheet: hasSheet, isRepeat: isRepeat)
             })
             #endif
             // Finishing the notes (Done, ⌘↩) gives the keys back to the slides (NOTES-04).
@@ -81,15 +89,21 @@ private struct PresenterKeys: ViewModifier {
             }
             .windowKeys(rules: { session.keyRules(in: window, hasSheet: hasSheet) }, perform: session.perform)
             .background {
-                AttachedModalReader { hasModal = $0 }
-                    .accessibilityHidden(true)
+                AttachedModalReader { isAttached in
+                    hasModal = isAttached
+                    if !isAttached { hasNavigatorSheet = false }
+                }
+                .accessibilityHidden(true)
+            }
+            .onChange(of: session.isNavigatorDisplayed && session.navigatorUsesSheet, initial: true) { _, isShown in
+                if isShown { hasNavigatorSheet = true }
             }
     }
 
     /// The compact navigator sheet is part of the presenter: its keys keep working, and O
     /// closes it again (LAY-06).
     private var hasSheet: Bool {
-        hasModal && !(session.isNavigatorDisplayed && session.navigatorUsesSheet)
+        opensSheet || session.isChoosingBreakDuration || (hasModal && !hasNavigatorSheet)
     }
 }
 
@@ -133,8 +147,9 @@ extension PresentationSession {
 
     /// A key that reached a view of `window` outside SwiftUI's key handling: the window
     /// itself, the drawing canvas or the navigator's field. `false` leaves it to others.
-    func handleKey(_ key: InputKey, in window: InputWindow, hasSheet: Bool = false) -> Bool {
-        guard let action = keyRules(in: window, hasSheet: hasSheet).action(for: key) else { return false }
+    func handleKey(_ key: InputKey, in window: InputWindow, hasSheet: Bool = false, isRepeat: Bool = false) -> Bool {
+        guard let action = keyRules(in: window, hasSheet: hasSheet).action(for: key), !isRepeat || action.repeats
+        else { return false }
         return perform(action)
     }
 

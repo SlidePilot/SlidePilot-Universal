@@ -96,7 +96,7 @@ struct DocumentView: View {
             }
             // The slide keys, ".", Esc and the window's part of the menu commands, by the
             // key and command rules (NAV-01, CUR-01, CUR-04, LAY-06, #336).
-            .presenterKeys(session, in: .presenter)
+            .presenterKeys(session, in: .presenter, opensSheet: isSettingTimer || showsTrialOffer)
     }
 }
 

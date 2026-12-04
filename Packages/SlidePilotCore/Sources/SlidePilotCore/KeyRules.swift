@@ -146,6 +146,15 @@ public enum KeyAction: Sendable, Hashable {
     case closeNavigator
     /// Goes back from the remote's slides to the presentations of the device.
     case leaveRemote
+
+    /// Whether a held key repeats it: only moving through slides and matches. A toggle or an
+    /// Esc that repeated would undo itself or go on to the next step of the Esc order.
+    public var repeats: Bool {
+        switch self {
+        case .slide, .stepMatch: true
+        default: false
+        }
+    }
 }
 
 /// Which key acts in which window and state (#336), for the slide keys of `SlideKey` with
@@ -166,7 +175,8 @@ public enum KeyAction: Sendable, Hashable {
 ///   presentation window only ends a break.
 /// - The remote takes ← ↑ Page Up ⇧Space for the previous slide and → ↓ Page Down Space
 ///   Return for the next (⇧ with the arrows too), ".", B, W and F for the host's curtain and Esc
-///   to leave. Home, End and frames have no remote command.
+///   to leave; while it reconnects only Esc. Home, End and frames have no remote command.
+/// - A held key repeats only slide and match steps (`KeyAction.repeats`).
 public struct KeyRules: Sendable, Hashable {
     public let platform: ToolbarRules.Platform
     public let window: InputWindow
@@ -176,6 +186,8 @@ public struct KeyRules: Sendable, Hashable {
     public let isNavigatorOpen: Bool
     /// The navigator's field holds a search, not a page number.
     public let navigatorHoldsSearch: Bool
+    /// The remote's connection; always `true` elsewhere.
+    public let isConnected: Bool
 
     public init(
         platform: ToolbarRules.Platform,
@@ -184,10 +196,12 @@ public struct KeyRules: Sendable, Hashable {
         isBreakRunning: Bool = false,
         isDrawing: Bool = false,
         isNavigatorOpen: Bool = false,
-        navigatorHoldsSearch: Bool = false
+        navigatorHoldsSearch: Bool = false,
+        isConnected: Bool = true
     ) {
         self.platform = platform
         self.window = window
+        self.isConnected = window != .remote || isConnected
         switch window {
         case .presenter:
             self.text = text
@@ -268,6 +282,8 @@ public struct KeyRules: Sendable, Hashable {
     }
 
     private func remoteAction(for key: InputKey) -> KeyAction? {
+        // Like the menu's slide commands, which are off while it reconnects.
+        guard isConnected || key == .escape else { return nil }
         switch key {
         case let .slide(slideKey, shift):
             switch SlideKeyCommand(key: slideKey, shift: shift) {
