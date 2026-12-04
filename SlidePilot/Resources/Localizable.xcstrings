@@ -899,6 +899,22 @@
         }
       }
     },
+    "Close Navigator" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navigator schließen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fermer le navigateur"
+          }
+        }
+      }
+    },
     "Code: %@\n\nPair only if “%@” shows the same code." : {
       "localizations" : {
         "de" : {
@@ -2136,6 +2152,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Masqué"
+          }
+        }
+      }
+    },
+    "Highlighted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hervorgehoben"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En surbrillance"
           }
         }
       }
