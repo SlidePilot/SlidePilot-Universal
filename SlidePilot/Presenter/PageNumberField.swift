@@ -133,14 +133,16 @@ struct NavigatorFieldFocus: ViewModifier {
                 await Task.yield()
                 isFocused.wrappedValue = true
             }
-            #endif
-            // A closed sidebar stays in the window: its field must give up the keyboard, or it
-            // keeps the arrow keys while it is hidden (LAY-06).
+            #else
+            // A closed iPad sidebar stays in the window: its field must give up the keyboard,
+            // or it keeps the arrow keys while it is hidden (LAY-06). On the Mac AppKit would
+            // hand it to the next text view, the notes; the window takes the slide keys there.
             .onChange(of: session.isNavigatorDisplayed) { _, isDisplayed in
                 if !isDisplayed {
                     isFocused.wrappedValue = false
                 }
             }
+            #endif
             // Search Slides (⌘F) puts the keyboard into the field, on iPad too, and selects its
             // text like a find field, so the next word replaces it.
             .task(id: session.navigatorSearch.isFocusRequested) {
