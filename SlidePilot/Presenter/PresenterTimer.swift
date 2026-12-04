@@ -43,33 +43,33 @@ private struct PresenterTimerModifier: ViewModifier {
     }
 }
 
-/// The Time item of the presenter's and the remote's toolbar (#189, TIME-09): the Mac's split
-/// button, the iPad's two items in one glass capsule, or the compact Time menu.
+/// The Time item of the presenter's and the remote's toolbar (#189, TIME-09) in the style and
+/// place the toolbar rules give: the Mac's split button, the regular bar's two items in one
+/// glass capsule, or the compact bar's Time menu.
 struct TimeToolbarItems: ToolbarContent {
     let controller: any TimeControlling
     @Binding var isSettingTimer: Bool
-    let focus: PresenterToolbarFocus
+    let rules: ToolbarRules
 
     var body: some ToolbarContent {
-        #if os(macOS)
-        ToolbarItem(placement: focus.placement()) {
-            TimeToolbarMenu(controller: controller, isSettingTimer: $isSettingTimer, style: .split)
-        }
-        #else
-        if focus == .none {
+        switch rules.timeStyle {
+        case .split:
+            ToolbarItem(placement: rules.placement(.time)) {
+                TimeToolbarMenu(controller: controller, isSettingTimer: $isSettingTimer, style: .split)
+            }
+        case .pair:
             // Two items in one glass capsule, like the Mac's split button (#189).
-            ToolbarItem {
+            ToolbarItem(placement: rules.placement(.time)) {
                 TimeStartStopButton(controller: controller)
             }
-            ToolbarItem {
+            ToolbarItem(placement: rules.placement(.time)) {
                 TimeToolbarMenu(controller: controller, isSettingTimer: $isSettingTimer, style: .options)
             }
-        } else {
-            ToolbarItem(placement: focus.placement()) {
+        case .menu:
+            ToolbarItem(placement: rules.placement(.time)) {
                 TimeToolbarMenu(controller: controller, isSettingTimer: $isSettingTimer, style: .compact)
             }
         }
-        #endif
     }
 }
 
@@ -80,7 +80,7 @@ struct TimeToolbarItems: ToolbarContent {
 /// - Mac: one split button, Start/Stop on the left, the menu behind the chevron.
 /// - iPad: the same as two buttons, `TimeStartStopButton` and this menu with the chevron, since
 ///   a long press is hard to discover (same decision).
-/// - Compact sizes (iPhone, a narrow iPad window): a plain Time menu with Start/Stop as its
+/// - A compact bar (iPhone in portrait, a narrow iPad window): a plain Time menu with Start/Stop as its
 ///   first item, the same in the bar and in the overflow menu, which drops a primary action.
 struct TimeToolbarMenu: View {
     enum Style {
@@ -88,7 +88,7 @@ struct TimeToolbarMenu: View {
         case split
         /// Only the menu, behind a chevron, next to `TimeStartStopButton` (iPad).
         case options
-        /// A Time menu with Start/Stop as its first item (compact sizes).
+        /// A Time menu with Start/Stop as its first item (compact bar).
         case compact
     }
 

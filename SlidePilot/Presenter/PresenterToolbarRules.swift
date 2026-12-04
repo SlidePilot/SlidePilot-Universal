@@ -1,0 +1,101 @@
+import SlidePilotCore
+import SwiftUI
+
+extension EnvironmentValues {
+    /// Which presenter toolbar items show and where (`ToolbarRules`), for the toolbar, the
+    /// navigator and Done.
+    @Entry var presenterToolbarRules = ToolbarRules(platform: .current, size: .regular)
+    /// Whether the presenter draws on iPhone or iPad: the clock and the external display tip
+    /// make room for the slide (#152). The Mac keeps them.
+    @Entry var presenterMakesRoomForDrawing = false
+}
+
+extension View {
+    /// Sets the toolbar rules from the session and the size classes. Apply it outside the
+    /// navigator's split view: its columns report their own, narrower size classes.
+    func presenterToolbarRules(_ session: PresentationSession) -> some View {
+        modifier(PresenterToolbarRulesModifier(session: session))
+    }
+}
+
+private struct PresenterToolbarRulesModifier: ViewModifier {
+    let session: PresentationSession
+    @Environment(\.presenterSize) private var size
+    #if os(iOS)
+    @Environment(ExternalDisplayStatus.self) private var externalDisplay
+    #endif
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.presenterToolbarRules, rules)
+            .environment(\.presenterMakesRoomForDrawing, makesRoomForDrawing)
+    }
+
+    private var rules: ToolbarRules {
+        ToolbarRules(
+            platform: .current,
+            size: size,
+            isDrawing: session.drawing.isActive,
+            isEditingNotes: session.notes.isEditing,
+            hasExternalDisplay: hasExternalDisplay
+        )
+    }
+
+    private var hasExternalDisplay: Bool {
+        #if os(iOS)
+        externalDisplay.isConnected
+        #else
+        false
+        #endif
+    }
+
+    private var makesRoomForDrawing: Bool {
+        #if os(iOS)
+        session.drawing.isActive
+        #else
+        false
+        #endif
+    }
+}
+
+extension ToolbarRules.Platform {
+    nonisolated static var current: Self {
+        #if os(macOS)
+        .mac
+        #else
+        .touch
+        #endif
+    }
+}
+
+extension EnvironmentValues {
+    /// The size classes as `PresenterSize`; always regular on the Mac. Read it outside a
+    /// split view: its columns report their own, narrower size classes.
+    nonisolated var presenterSize: PresenterSize {
+        #if os(iOS)
+        PresenterSize(isWidthCompact: horizontalSizeClass == .compact, isHeightCompact: verticalSizeClass == .compact)
+        #else
+        .regular
+        #endif
+    }
+}
+
+extension ToolbarRules {
+    /// The placement of an item that goes in the bar's trailing groups, or its overflow menu.
+    /// Hidden items are not built, so their placement does not matter.
+    func placement(_ item: Item, inBar: ToolbarItemPlacement = .automatic) -> ToolbarItemPlacement {
+        place(item) == .overflow ? .secondaryAction : inBar
+    }
+}
+
+/// A fixed spacer, the separator between two toolbar groups, where the rules put one.
+struct ToolbarSeparator: ToolbarContent {
+    let rules: ToolbarRules
+    let group: ToolbarRules.Group
+
+    var body: some ToolbarContent {
+        if rules.hasSeparator(before: group) {
+            ToolbarSpacer(.fixed)
+        }
+    }
+}

@@ -8,7 +8,7 @@ Draw on the current slide while the audience watches. Start with **D** or the **
 
 While you draw, the presenter view shows only the current slide, and the toolbar shows the drawing tools:
 
-- **Color**: black, white, blue, green, magenta or orange. When the toolbar is full on iPad or iPhone, the drawing tools, Color included, are in the **More** (…) menu.
+- **Color**: black, white, blue, green, magenta or orange. On iPad and iPhone the drawing tools come first in the toolbar while you draw, so when it is full, Time, Pointer and Curtain move into the **More** (…) menu before them. In a narrow window, the drawing tools too, Color included, can end up in that menu.
 - **Clear Drawing**: removes the strokes you see (⌃C).
 - **White Canvas**: draws on a white sheet instead of the slide; turn it off to go back to the slide (⌃⇧K). The slide and the white sheet each keep their own strokes, so switching deletes nothing, and Clear Drawing only clears the one you see.
 - **Undo and Redo**: ⌘Z and ⇧⌘Z, the undo gestures, or the buttons on iPad and iPhone.

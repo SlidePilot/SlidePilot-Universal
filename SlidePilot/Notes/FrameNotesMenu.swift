@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Whether the build steps of the current frame share one note (NOTES-14): in the View menu
-/// and the toolbar's Layout menu, below Notes Mode. Off where no text notes are shown, so
+/// and, on iPhone and iPad, the toolbar's Notes menu, below the Notes choice. Off where no
+/// text notes are shown, so
 /// the effect is always visible. Turning it on asks before different notes are combined.
 struct FrameNotesMenuItems: View {
     let session: PresentationSession?

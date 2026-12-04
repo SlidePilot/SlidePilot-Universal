@@ -3,14 +3,16 @@ import SlidePilotRemoteProtocol
 import SwiftUI
 
 /// The remote's toolbar items (REM-07), in the order and groups of the presenter's
-/// (`PresenterToolbar`), with fewer items. From leading to trailing:
+/// (`PresenterToolbar`), with fewer items. `ToolbarRules` keeps them all in the bar, also in a
+/// compact bar (with so few items there is room); only the Time item's style follows the bar
+/// size. From leading to trailing:
 ///
 /// - The Screen is hidden warning while the host shows a curtain (CUR-02), or Screen is
 ///   frozen while it is frozen (CUR-05).
 /// - Time: the presenter's Time item (TIME-09), only while the host sends its time.
 /// - Curtain (CUR-01).
 /// - Layout: arrangement and slot contents (LAY-01, LAY-04); the notes mode stays with the
-///   host. Always in the bar, also in compact sizes.
+///   host.
 ///
 /// Slide changes have no buttons: swipes, keys and VoiceOver change slides.
 struct RemoteToolbar: ToolbarContent {
@@ -18,35 +20,29 @@ struct RemoteToolbar: ToolbarContent {
     let layout: PresenterLayoutModel
     /// The host's curtain; changes are sent to the host.
     @Binding var curtain: CurtainState
-    let focus: PresenterToolbarFocus
+    let rules: ToolbarRules
     @Binding var isSettingTimer: Bool
 
     var body: some ToolbarContent {
-        if curtain.shown.isShown || curtain.isFrozen {
+        if curtain.isOn {
             ToolbarItem(placement: HiddenScreenWarning.placement) {
-                HiddenScreenWarning(isFrozen: curtain.isFrozen) { curtain.apply(.none) }
+                HiddenScreenWarning(isFrozen: curtain.isFrozen, isCompact: rules.isCompact) { curtain.turnOff() }
             }
             // A status first: no glass capsule around it.
             .sharedBackgroundVisibility(.hidden)
         }
 
-        if control.timer != nil {
-            TimeToolbarItems(controller: control, isSettingTimer: $isSettingTimer, focus: focus)
-            if focus.isInBar() {
-                ToolbarSpacer(.fixed)
-            }
+        if rules.isShown(.time) {
+            TimeToolbarItems(controller: control, isSettingTimer: $isSettingTimer, rules: rules)
         }
 
-        ToolbarItem(placement: focus.placement()) {
+        ToolbarSeparator(rules: rules, group: .liveTools)
+        ToolbarItem(placement: rules.placement(.curtain)) {
             CurtainToolbarMenu(state: $curtain)
         }
 
-        // Unlike the presenter's, Layout stays in the bar in compact sizes too: with so few
-        // items there is room, and an overflow menu with one item would only hide it.
-        if focus.isInBar() {
-            ToolbarSpacer(.fixed)
-        }
-        ToolbarItem(placement: focus.placement()) {
+        ToolbarSeparator(rules: rules, group: .document)
+        ToolbarItem(placement: rules.placement(.layout)) {
             RemoteLayoutMenu(layout: layout)
         }
     }

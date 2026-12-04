@@ -2431,6 +2431,23 @@
         }
       }
     },
+    "More" : {
+      "comment" : "Toolbar menu with Layout, Notes, Import and Export and Settings (large iPhone in landscape).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mehr"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus"
+          }
+        }
+      }
+    },
     "Move Down" : {
       "localizations" : {
         "de" : {

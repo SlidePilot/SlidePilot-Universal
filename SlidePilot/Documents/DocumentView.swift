@@ -52,8 +52,9 @@ struct DocumentView: View {
             // The Mac has the Settings window instead (SET-01).
             .settingsSheet()
             #endif
-            // Done and the drawing tools stay in a compact bar (#152).
-            .presenterToolbarFocus(session)
+            // Which toolbar items show and where; Done and the drawing tools stay in a
+            // compact bar (#152).
+            .presenterToolbarRules(session)
             .shrinksOnMemoryWarning(session)
             .companionFile(session, fileURL: fileURL)
             // The build steps of each slide (NAV-10).
@@ -122,19 +123,19 @@ private struct PresenterChrome: ViewModifier {
     let session: PresentationSession
     @Binding var isSettingTimer: Bool
     @Binding var showsTrialOffer: Bool
-    @Environment(\.presenterToolbarFocus) private var focus
+    @Environment(\.presenterToolbarRules) private var rules
 
     func body(content: Content) -> some View {
         content
             // Every presenter item, in its group (#189).
             .toolbar {
-                PresenterToolbar(session: session, focus: focus, isSettingTimer: $isSettingTimer)
+                PresenterToolbar(session: session, rules: rules, isSettingTimer: $isSettingTimer)
             }
             // Layout changes are locked in draw mode (DRAW-05).
             .presenterLayoutControls(session.layout, isLocked: session.drawing.isActive)
             .notesModeControls(session)
             .presenterNavigation(session)
-            .notesEditingControls(session.notes)
+            .notesEditingControls(session.notes, showsDone: rules.isShown(.done))
             // The "." key for the black curtain (CUR-01).
             .blackCurtainKey(session)
             // "Slide 7 of 18" under the Mac window title (LAY-10).

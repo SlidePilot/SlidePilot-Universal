@@ -232,4 +232,20 @@ struct FreezeTests {
         state.breakCountdown = BreakCountdown(seconds: 1)
         #expect(state.holdsAudience)
     }
+
+    @Test func turnOffEndsCurtainAndFreezeButKeepsTheBreak() {
+        var state = CurtainState(shown: .white)
+        state.turnOff()
+        #expect(!state.isOn)
+        #expect(state.choice == .white)
+
+        state.toggleFreeze()
+        state.turnOff()
+        #expect(!state.isFrozen)
+        #expect(state.choice == .freeze)
+
+        state.breakCountdown = BreakCountdown(seconds: 60)
+        state.turnOff()
+        #expect(state.breakCountdown != nil)
+    }
 }

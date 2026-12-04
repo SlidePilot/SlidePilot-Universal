@@ -1,79 +1,53 @@
 import SlidePilotCore
 import SwiftUI
 
-/// The presenter's toolbar items in one place, so their order and groups are fixed.
+/// The presenter's toolbar items in one place, so their order and groups are fixed. Which
+/// items show, whether each sits in the bar or the overflow menu, and where the group
+/// separators go is decided by `ToolbarRules` (SlidePilotCore); this view only renders it.
 /// From leading to trailing:
 ///
-/// - Navigation: the sidebar button and Go Back.
+/// - Navigation: the sidebar button and Go Back (the Navigation menu on iPhone and iPad).
+/// - The curtain or break status next to the title.
 /// - Time: start or stop with a click, more in its menu (`TimeToolbarMenu`).
-/// - Live tools: Pointer, Curtain and Draw, with the drawing tools in draw mode.
-/// - Mac: the Layout menu (arrangement, slot contents), then Start Presentation (End
-///   Presentation while it runs), always last.
+/// - Live tools: Pointer, Curtain and Draw; on iPhone and iPad Draw and the drawing tools form
+///   a group of their own in draw mode, before Time, so a full bar drops Time and the live
+///   tools first (DRAW-03).
+/// - Mac: the Layout menu, then Start Presentation (End Presentation while it runs), always
+///   last.
 /// - iPhone, iPad: the external display hint (only while no display is connected), then
-///   Layout, Notes, Import and Export, and Settings in one group at the trailing end or, in
-///   compact sizes, as the last section of the overflow menu. Notes has the notes commands
-///   that the Mac has in its View and Format menus (#302).
+///   Layout, Notes, Import and Export, and Settings in one group at the trailing end, or as the
+///   last section of the overflow menu; on a large iPhone in landscape in one More menu. Notes has the notes commands that the Mac has in its View and Format
+///   menus (#302).
 ///
-/// Layout and Notes are hidden in draw mode (DRAW-05).
-///
-/// Fixed spacers separate the groups (the system draws the glass capsules). In compact sizes
-/// Go Back, Pointer, Curtain, the external display status and the document items always live
-/// in the overflow menu, so besides navigation and the title the bar keeps only the curtain or
-/// break status, Time and Draw (`PresenterToolbarFocus`). Time and Draw show where there is
-/// room; the system moves them into the overflow menu otherwise (a long title, portrait
-/// iPhone). The curtain stays one tap away: the warning turns it off, a double tap on the
-/// current slide toggles it.
+/// A compact bar (iPhone in portrait, a narrow iPad window) keeps navigation,
+/// the status, Time and Draw; the system moves Time and Draw into the overflow menu too when
+/// there is no room (a long title). The curtain stays one tap away: the warning turns it off,
+/// a double tap on the current slide toggles it.
 struct PresenterToolbar: ToolbarContent {
     let session: PresentationSession
-    let focus: PresenterToolbarFocus
+    let rules: ToolbarRules
     @Binding var isSettingTimer: Bool
-    #if os(iOS)
-    @Environment(ExternalDisplayStatus.self) private var externalDisplay
-    #endif
 
     var body: some ToolbarContent {
         navigationItems
+        statusItems
 
-        if session.curtain.isShown || session.curtainState.isFrozen {
-            ToolbarItem(placement: HiddenScreenWarning.placement) {
-                HiddenScreenWarning(isFrozen: session.curtainState.isFrozen) {
-                    session.curtainState.isFrozen = false
-                    session.curtain = .none
-                }
-            }
-            // A status first: no glass capsule around it.
-            .sharedBackgroundVisibility(.hidden)
-        } else {
-            BreakToolbarItems(session: session, isCompact: focus != .none)
+        if rules.drawingLeads {
+            drawingItems
         }
+        ToolbarSeparator(rules: rules, group: .time)
+        TimeToolbarItems(controller: session, isSettingTimer: $isSettingTimer, rules: rules)
 
-        TimeToolbarItems(controller: session, isSettingTimer: $isSettingTimer, focus: focus)
-        if focus.isInBar() {
-            ToolbarSpacer(.fixed)
-        }
-
-        ToolbarItem(placement: focus.placement(isLessImportant: true)) {
+        ToolbarSeparator(rules: rules, group: .liveTools)
+        ToolbarItem(placement: rules.placement(.pointer)) {
             PointerToolbarMenu(pointer: session.pointer)
         }
-        // In the overflow menu in compact sizes: had it stayed, a long title or the warning that
-        // appears with it would push it there anyway, and the bar would change with the state.
-        ToolbarItem(placement: focus.placement(isLessImportant: true)) {
+        ToolbarItem(placement: rules.placement(.curtain)) {
             CurtainToolbarMenu(state: Bindable(session).curtainState)
         }
-        #if os(iOS)
-        // In draw mode Draw and its tools form a group of their own; Draw goes back next to
-        // Curtain (regular sizes) when drawing ends (DRAW-03).
-        if session.drawing.isActive && focus.isInBar() {
-            ToolbarSpacer(.fixed)
+        if !rules.drawingLeads {
+            drawingItems
         }
-        #endif
-        // The drawing tools are the focused task's own items while drawing; while the notes
-        // are edited in a compact bar, Draw makes room for Done (#152).
-        DrawingToolbar(
-            session: session,
-            placement: focus == .notes ? focus.placement() : .automatic,
-            isCompact: focus != .none
-        )
 
         outputItems
     }
@@ -85,41 +59,57 @@ struct PresenterToolbar: ToolbarContent {
         #if os(macOS)
         // The system's sidebar button ends up in the overflow menu while the sidebar is
         // closed, so the Mac gets its own at the leading end, like the iPad's.
-        // Layout changes are locked in draw mode (DRAW-05).
-        if !session.drawing.isActive {
+        if rules.isShown(.navigator) {
             ToolbarItem(placement: .navigation) {
                 SidebarButton(session: session)
             }
         }
         #endif
-        ToolbarItem(placement: focus.placement(Self.goBackPlacement, isLessImportant: true)) {
-            GoBackButton(session: session, isInBar: focus.isInBar(isLessImportant: true))
+        ToolbarItem(placement: rules.placement(.goBack, inBar: Self.goBackPlacement)) {
+            GoBackButton(session: session, isInBar: rules.isInBar(.goBack))
+        }
+    }
+
+    /// Draw and, while drawing, its tools (DRAW-03).
+    @ToolbarContentBuilder private var drawingItems: some ToolbarContent {
+        ToolbarSeparator(rules: rules, group: .drawing)
+        DrawingToolbar(session: session, placement: rules.placement(.draw), isCompact: rules.isCompact)
+    }
+
+    /// The curtain or freeze warning (CUR-02, CUR-05), or the break (CUR-04).
+    @ToolbarContentBuilder private var statusItems: some ToolbarContent {
+        if session.curtainState.isOn {
+            ToolbarItem(placement: HiddenScreenWarning.placement) {
+                HiddenScreenWarning(isFrozen: session.curtainState.isFrozen, isCompact: rules.isCompact) {
+                    session.curtainState.turnOff()
+                }
+            }
+            // A status first: no glass capsule around it.
+            .sharedBackgroundVisibility(.hidden)
+        } else {
+            BreakToolbarItems(session: session, isCompact: rules.isCompact)
         }
     }
 
     @ToolbarContentBuilder private var outputItems: some ToolbarContent {
         #if os(macOS)
-        // Layout next to Start Presentation, which stays last. Layout changes are locked
-        // in draw mode (DRAW-05).
-        if !session.drawing.isActive {
-            ToolbarSpacer(.fixed)
-            ToolbarItem {
+        if rules.isShown(.layout) {
+            ToolbarSeparator(rules: rules, group: .document)
+            ToolbarItem(placement: rules.placement(.layout)) {
                 PresenterLayoutMenu(session: session)
             }
         }
-        ToolbarSpacer(.fixed)
-        ToolbarItem {
+        ToolbarSeparator(rules: rules, group: .presentation)
+        ToolbarItem(placement: rules.placement(.startPresentation)) {
             StartPresentationButton()
         }
         #else
         // How to present on a second screen (#82); the Mac needs no hint, and neither does a
         // device that already presents on one.
-        if !externalDisplay.isConnected {
-            if focus.isInBar(isLessImportant: true) {
-                ToolbarSpacer(.fixed)
-            }
-            ToolbarItem(placement: focus.placement(isLessImportant: true)) {
-                ExternalDisplayStatusButton()
+        if rules.isShown(.externalDisplay) {
+            ToolbarSeparator(rules: rules, group: .externalDisplay)
+            ToolbarItem(placement: rules.placement(.externalDisplay)) {
+                ExternalDisplayStatusButton(isInBar: rules.isInBar(.externalDisplay))
             }
         }
         documentItems
@@ -131,8 +121,18 @@ struct PresenterToolbar: ToolbarContent {
     /// edge, or the last section of the overflow menu. `.secondaryAction` would put them in
     /// the middle of the iPad's bar.
     @ToolbarContentBuilder private var documentItems: some ToolbarContent {
-        if focus.isInBar(isLessImportant: true) {
-            ToolbarSpacer(.fixed)
+        ToolbarSeparator(rules: rules, group: .document)
+        if rules.hasDocumentMenu {
+            // Compact height with a regular width (large iPhone in landscape): one menu leaves
+            // the bar room for the status and Done.
+            ToolbarItem {
+                Menu {
+                    documentControls
+                } label: {
+                    Label("More", systemImage: "ellipsis")
+                }
+            }
+        } else if rules.isInBar(.settings) {
             ToolbarItemGroup {
                 documentControls
             }
@@ -147,9 +147,10 @@ struct PresenterToolbar: ToolbarContent {
     }
 
     @ViewBuilder private var documentControls: some View {
-        // Layout changes are locked in draw mode (DRAW-05).
-        if !session.drawing.isActive {
+        if rules.isShown(.layout) {
             PresenterLayoutMenu(session: session)
+        }
+        if rules.isShown(.notes) {
             NotesToolbarMenu(session: session)
         }
         // Notes, drawings and .slidepilot import and export (NOTES-06, DRAW-10, NOTES-11).
