@@ -99,11 +99,17 @@ public struct CurtainState: Sendable, Equatable {
         shown.isShown || isFrozen
     }
 
+    /// Turns the curtain or the freeze off: the curtain button, and the warning that says the
+    /// screen is hidden or frozen (CUR-02). A break stays.
+    public mutating func turnOff() {
+        shown = .none
+        isFrozen = false
+    }
+
     /// The curtain button: turns the curtain or the freeze off, or shows the chosen kind.
     public mutating func toggle() {
         if isOn {
-            shown = .none
-            isFrozen = false
+            turnOff()
         } else {
             show(choice)
         }

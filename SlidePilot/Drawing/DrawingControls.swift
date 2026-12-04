@@ -254,6 +254,7 @@ private struct ColorMenu: View {
     /// tap action is gone. The Apple Pencil opens the same popover (DRAW-11).
     let opensList: Bool
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.displayScale) private var displayScale
     /// About the size of a toolbar or menu symbol, growing with Dynamic Type.
     @ScaledMetric(relativeTo: .body) private var swatchSize = 20.0
@@ -314,9 +315,10 @@ private struct ColorMenu: View {
     /// The ring swatch as an image: menus and bars show images only, and draw them in their
     /// own colors only when the rendering mode is original.
     private func swatchImage(_ color: StrokeColor) -> Image {
-        let renderer = ImageRenderer(content: ColorSwatch(color: color)
+        let renderer = ImageRenderer(content: ColorSwatch(color: color, contrastOverride: contrast)
             .frame(width: swatchSize, height: swatchSize)
-            .environment(\.colorScheme, colorScheme))
+            .environment(\.colorScheme, colorScheme)
+            .environment(\.displayScale, displayScale))
         renderer.scale = displayScale
         guard let image = renderer.uiImage else { return Image(systemName: "circle.fill") }
         return Image(uiImage: image.withRenderingMode(.alwaysOriginal)).renderingMode(.original)
@@ -324,21 +326,64 @@ private struct ColorMenu: View {
 }
 #endif
 
-/// The current color: a dot inside a ring of the same color. The hairline keeps white
-/// visible on a light bar and black on a dark one.
-private struct ColorSwatch: View {
+/// The current color: a dot inside a ring of the same color, with a separator hairline.
+/// White on a light bar and black on a dark one would blend into the bar, so there the
+/// gap and a thin outer ring take a system fill instead of the hairline (#331).
+struct ColorSwatch: View {
     let color: StrokeColor
+    /// Set by an image renderer, which cannot pass Increase Contrast in the environment
+    /// (`colorSchemeContrast` is read-only there).
+    var contrastOverride: ColorSchemeContrast?
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var environmentContrast
+
+    @Environment(\.displayScale) private var displayScale
+
+    /// Width of the outer ring of a blending color, and of the gap between ring and dot,
+    /// so both read as one fill; the swatch keeps its size. Rounded to whole pixels: a
+    /// fraction gets rounded on one side only, which moves the rings off center.
+    private var band: Double {
+        max(1, (1.5 * displayScale).rounded()) / displayScale
+    }
 
     var body: some View {
         ZStack {
-            Circle()
-                .strokeBorder(color.swatch, lineWidth: 2)
-            Circle()
-                .fill(color.swatch)
-                .scaleEffect(0.6)
+            if blendsIn {
+                // Fills the outer ring and, between ring and dot, the gap.
+                Circle().fill(backdrop)
+                Circle()
+                    .strokeBorder(color.swatch, lineWidth: 2)
+                    .padding(band)
+                Circle()
+                    .fill(color.swatch)
+                    .padding(band + 2 + band)
+            } else {
+                Circle()
+                    .strokeBorder(color.swatch, lineWidth: 2)
+                Circle()
+                    .fill(color.swatch)
+                    .scaleEffect(0.6)
+            }
         }
         .overlay {
-            Circle().strokeBorder(.separator, lineWidth: 0.5)
+            if !blendsIn {
+                Circle().strokeBorder(.separator, lineWidth: 0.5)
+            }
+        }
+    }
+
+    private var blendsIn: Bool {
+        (color == .white && colorScheme == .light) || (color == .black && colorScheme == .dark)
+    }
+
+    /// Darker in light mode, lighter in dark mode; quaternary was too faint on the glass
+    /// bar. Pinned to the primary color, so a toolbar's or menu's foreground style does
+    /// not tint it.
+    private var backdrop: AnyShapeStyle {
+        if (contrastOverride ?? environmentContrast) == .increased {
+            AnyShapeStyle(Color.primary.secondary)
+        } else {
+            AnyShapeStyle(Color.primary.tertiary)
         }
     }
 }

@@ -11,10 +11,7 @@ import SwiftUI
 struct RemoteSlidesView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.displayScale) private var displayScale
-    #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
-    #endif
+    @Environment(\.presenterSize) private var size
     let control: RemoteControl
     @FocusState private var hasKeyboardFocus: Bool
     /// The host's curtain and the color the Curtain button shows next (CUR-01).
@@ -63,7 +60,7 @@ struct RemoteSlidesView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar {
-            RemoteToolbar(control: control, layout: layout, curtain: curtainBinding, focus: toolbarFocus, isSettingTimer: $isSettingTimer)
+            RemoteToolbar(control: control, layout: layout, curtain: curtainBinding, rules: toolbarRules, isSettingTimer: $isSettingTimer)
         }
         // Set Timer and the Tools menu's S, R and T, like in the presenter (TIME-02, TIME-03);
         // off while reconnecting, like the slide commands.
@@ -144,13 +141,8 @@ struct RemoteSlidesView: View {
         control.perform(.setCurtain(curtain == color ? .none : color))
     }
 
-    /// Like the presenter's: compact sizes move Layout to the overflow menu.
-    private var toolbarFocus: PresenterToolbarFocus {
-        #if os(iOS)
-        horizontalSizeClass == .compact || verticalSizeClass == .compact ? .compact : .none
-        #else
-        .none
-        #endif
+    private var toolbarRules: ToolbarRules {
+        ToolbarRules(platform: .current, surface: .remote, size: size, hasTime: control.timer != nil)
     }
 
     /// The slot titles of the presenter, with the host's counter (LAY-10).
