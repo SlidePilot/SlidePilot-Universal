@@ -1,3 +1,6 @@
+#if os(iOS)
+import GameController
+#endif
 import SlidePilotCore
 import SlidePilotRendering
 import SwiftUI
@@ -25,6 +28,7 @@ struct SlideNavigatorSplitView<Detail: View, SlidesChrome: ViewModifier, Chrome:
     let slidesChrome: SlidesChrome
     let chrome: Chrome
     @ViewBuilder let detail: Detail
+    @ScaledMetric(relativeTo: .body) private var sidebarWidth = 180.0
 
     #if os(iOS)
     // Read outside the split view: its columns report their own, narrower size class.
@@ -59,6 +63,8 @@ struct SlideNavigatorSplitView<Detail: View, SlidesChrome: ViewModifier, Chrome:
                 session.isNavigatorDisplayed = false
             }
         }
+        // Set from the start: a stored open navigator never opens the sheet, and the sheet
+        // is not stored (SET-02).
         .onChange(of: usesSheet, initial: true) { _, usesSheet in
             session.navigatorUsesSheet = usesSheet
         }
@@ -101,6 +107,7 @@ struct SlideNavigatorSplitView<Detail: View, SlidesChrome: ViewModifier, Chrome:
                 .presentationDragIndicator(.visible)
         }
         .focusedSceneValue(\.slideNavigator, session)
+        .modifier(KeyboardHandBack(session: session))
     }
 
     private var sheetBinding: Binding<Bool> {
@@ -128,9 +135,11 @@ struct SlideNavigatorSplitView<Detail: View, SlidesChrome: ViewModifier, Chrome:
                 // from the sidebar column.
                 .toolbar(removing: session.drawing.isActive ? .sidebarToggle : nil)
                 #endif
-                // 180 pt by default, resizable up to several grid columns (LAY-06, LAY-11). Last in the chain: a toolbar modifier
-                // outside it makes both platforms ignore these widths.
-                .navigationSplitViewColumnWidth(min: 120, ideal: 180, max: 800)
+                // 180 pt by default, resizable up to several grid columns (LAY-06, LAY-11).
+                // Wider at larger text sizes, so the contents' titles keep whole words. Last
+                // in the chain: a toolbar modifier outside it makes both platforms ignore
+                // these widths.
+                .navigationSplitViewColumnWidth(min: 120, ideal: min(sidebarWidth, 800), max: 800)
         } detail: {
             detail
                 // A wide navigator leaves the slides readable, e.g. on an upright iPad.
@@ -139,6 +148,7 @@ struct SlideNavigatorSplitView<Detail: View, SlidesChrome: ViewModifier, Chrome:
         // The slides make room for the navigator instead of being covered.
         .navigationSplitViewStyle(.balanced)
         .focusedSceneValue(\.slideNavigator, session)
+        .modifier(KeyboardHandBack(session: session))
     }
 
     private var visibility: Binding<NavigationSplitViewVisibility> {
@@ -152,16 +162,41 @@ struct SlideNavigatorSplitView<Detail: View, SlidesChrome: ViewModifier, Chrome:
     }
 }
 
+/// A closed navigator gives the keyboard back to the slides, wherever it was (LAY-06).
+private struct KeyboardHandBack: ViewModifier {
+    let session: PresentationSession
+
+    func body(content: Content) -> some View {
+        content.onChange(of: session.isNavigatorDisplayed) { _, isDisplayed in
+            if !isDisplayed {
+                session.navigatorSearch.handKeyboardBack()
+            }
+        }
+    }
+}
+
 extension View {
-    /// Esc closes the navigator (LAY-06). Apply it outside the view that takes the keyboard
-    /// in the presenter, so Esc arrives wherever the focus is.
+    /// Esc clears a search or closes the navigator (LAY-06). Apply it outside the view that
+    /// takes the keyboard in the presenter, so Esc arrives wherever the focus is. The page
+    /// field handles Esc itself, before this, with the same rule.
     func navigatorEscapeKey(_ session: PresentationSession) -> some View {
         onKeyPress(.escape) {
             guard session.isNavigatorDisplayed, !session.notes.isEditing else { return .ignored }
-            // Escape ends a break first (CUR-04); from the page field it arrives here first.
-            guard !session.endBreak() else { return .handled }
-            session.isNavigatorDisplayed = false
+            session.navigatorEscape()
             return .handled
+        }
+    }
+}
+
+extension PresentationSession {
+    /// Esc while the navigator is open: a break ends first (CUR-04), then a search is
+    /// cleared, as a search field does, then the navigator closes.
+    func navigatorEscape() {
+        guard !endBreak() else { return }
+        if navigatorSearch.query(in: self).searchText != nil {
+            navigatorSearch.text = ""
+        } else {
+            isNavigatorDisplayed = false
         }
     }
 }
@@ -200,8 +235,13 @@ struct SlideNavigator: View {
     @State private var columns = 1
     @State private var width: CGFloat = 0
     @FocusState private var isPageFieldFocused: Bool
+    /// Return on a search takes the keyboard back into the field (iPad, hardware keyboard).
+    @State private var fieldFocusRequests = 0
     @State private var fieldSelection: TextSelection?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #if os(iOS)
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    #endif
 
     private var pageCount: Int { session.cache.info.pageCount }
 
@@ -231,9 +271,10 @@ struct SlideNavigator: View {
         let matches = search.matches(in: session)
         let highlighted = highlightedPage(for: query)
         Group {
-            // A search lists its matches, also when the contents were shown.
-            if shownStyle == .contents, query.searchText == nil {
-                NavigatorOutline(session: session, outline: outline, choose: choose)
+            // A search lists its matches, also when the contents were shown, and a typed
+            // page number shows its highlight in the thumbnails.
+            if shownStyle == .contents, query == .none {
+                NavigatorOutline(session: session, outline: outline) { choose($0) }
             } else {
                 thumbnails(
                     style: shownStyle == .contents ? .list : shownStyle,
@@ -243,8 +284,9 @@ struct SlideNavigator: View {
                 )
             }
         }
-        // Typing a letter or digit in the thumbnails moves it to the page field, like the old
-        // app. The contents never take the keyboard (see `NavigatorOutline`).
+        // Typing a letter or digit in the thumbnails moves it to the page field, so a number
+        // or a search can be typed wherever the keyboard is in the navigator. The contents
+        // never take the keyboard (see `NavigatorOutline`).
         .onKeyPress(phases: .down) { press in
             guard press.modifiers.subtracting(.shift).isEmpty,
                   let character = press.characters.first,
@@ -264,6 +306,12 @@ struct SlideNavigator: View {
                 search.currentPageDidChange(in: session)
             }
         }
+        // A new search never starts with the matches of an earlier one.
+        .onChange(of: query.searchText == nil) { _, hasNoSearch in
+            if hasNoSearch {
+                search.clearResult()
+            }
+        }
         // Off the main actor: reading the slide text, once per PDF version and split
         // position, and searching it. A reload or closing the navigator cancels both; a new
         // keystroke cancels the search, not the reading.
@@ -281,37 +329,23 @@ struct SlideNavigator: View {
             isFocused: $isPageFieldFocused,
             hasOutline: !outline.isEmpty,
             count: matches.flatMap { $0.isEmpty ? nil : $0.pages.count },
-            status: searchStatus(query: query, matches: matches, highlighted: highlighted)
+            status: searchStatus(query: query, matches: matches, highlighted: highlighted),
+            onClose: hasCloseButton ? { session.isNavigatorDisplayed = false } : nil
         ) {
             submit()
         } onEscape: {
-            guard !session.endBreak() else { return }
-            session.isNavigatorDisplayed = false
+            session.navigatorEscape()
         } onStep: { forward in
             // While the field holds a search, the arrows never change the slide, also while
             // it runs or when it found nothing.
             search.step(forward: forward, in: session) || search.query(in: session).searchText != nil
         })
-        #if os(macOS)
-        // The page field takes the keyboard whenever the navigator opens, like in the old
-        // app, so a page number can be typed right after O. Not on iPad, where it would
-        // bring up the on-screen keyboard.
-        .task(id: session.isNavigatorDisplayed) {
-            guard session.isNavigatorDisplayed else { return }
-            // Focus can only move once the field is in the window.
-            await Task.yield()
-            isPageFieldFocused = true
-        }
-        #endif
-        // Search Slides (⌘F) puts the keyboard into the field, on iPad too, and selects its
-        // text like a find field, so the next word replaces it.
-        .task(id: search.isFocusRequested) {
-            guard search.isFocusRequested else { return }
-            await Task.yield()
-            isPageFieldFocused = true
-            fieldSelection = TextSelection(range: search.text.startIndex..<search.text.endIndex)
-            search.isFocusRequested = false
-        }
+        .modifier(NavigatorFieldFocus(
+            session: session,
+            isFocused: $isPageFieldFocused,
+            selection: $fieldSelection,
+            focusRequests: fieldFocusRequests
+        ))
         // Set only while focused, so it does not hide the notes editor's value.
         .focusedSceneValue(\.isEditingText, isPageFieldFocused ? true : nil)
         .focusedSceneValue(\.navigatorMatches, canStepMatches ? session : nil)
@@ -374,9 +408,17 @@ struct SlideNavigator: View {
             .onChange(of: session.currentPage, initial: true) { _, page in
                 proxy.scrollTo(page)
             }
-            .onChange(of: highlighted) { _, page in
+            // Initially too: a page number typed in the contents shows the thumbnails.
+            .onChange(of: highlighted, initial: true) { _, page in
                 guard let page else { return }
                 withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(page) }
+            }
+            // A cleared search shows all slides again, and the current one among them
+            // (LAY-11); once they are laid out, so the scroll reaches it.
+            .task(id: query.searchText == nil) {
+                guard query.searchText == nil, highlighted == nil else { return }
+                await Task.yield()
+                proxy.scrollTo(session.currentPage)
             }
             // A closed sidebar does not scroll; show the current slide when it opens again.
             .onChange(of: session.isNavigatorDisplayed) { _, isDisplayed in
@@ -418,24 +460,113 @@ struct SlideNavigator: View {
         }
     }
 
+    /// Whether the sheet shows a Close button: at compact height it covers the screen
+    /// without a drag indicator, and a swipe down is not discoverable.
+    private var hasCloseButton: Bool {
+        #if os(iOS)
+        closesOnSelection && verticalSizeClass == .compact
+        #else
+        false
+        #endif
+    }
+
     /// Return in the field. Reads the field now: on the Mac the field keeps the submit action
     /// of the last keystroke, from before the search finished.
     private func submit() {
         let search = session.navigatorSearch
         let query = search.query(in: session)
         guard let page = highlightedPage(for: query) else { return }
-        choose(page)
-        // Cleared so the next number starts fresh. A search stays.
         if query.searchText == nil {
+            choose(page, handsKeyboardBack: false)
+            // Cleared so the next number starts fresh.
             search.text = ""
+            #if os(iOS)
+            // The field gave up the keyboard; the slide keys work again.
+            search.handKeyboardBack()
+            #endif
+        } else if keepsFieldFocus {
+            // A search stays, and Return again shows the next match. Only one of the field
+            // and the slides asks for the keyboard.
+            choose(page, handsKeyboardBack: false)
+            fieldFocusRequests += 1
+        } else {
+            choose(page)
         }
     }
 
-    private func choose(_ page: Int) {
+    private func choose(_ page: Int, handsKeyboardBack: Bool = true) {
         session.showPage(page)
         if closesOnSelection {
             session.isNavigatorDisplayed = false
         }
+        #if os(iOS)
+        // A tapped thumbnail or entry does not take the keyboard: the slides get it, unless
+        // the field has it.
+        if handsKeyboardBack, !isPageFieldFocused {
+            session.navigatorSearch.handKeyboardBack()
+        }
+        #endif
+    }
+
+    /// On iPad the field gives up the keyboard after Return; with a hardware keyboard it
+    /// takes it back, so Return again goes on to the next match (LAY-06). Not with the
+    /// on-screen keyboard, which would hide and show again. The Mac field keeps it anyway.
+    private var keepsFieldFocus: Bool {
+        #if os(iOS)
+        !closesOnSelection && GCKeyboard.coalesced != nil
+        #else
+        false
+        #endif
+    }
+}
+
+/// When the page field takes or gives up the keyboard (LAY-06).
+private struct NavigatorFieldFocus: ViewModifier {
+    let session: PresentationSession
+    var isFocused: FocusState<Bool>.Binding
+    @Binding var selection: TextSelection?
+    /// Return on a search takes the keyboard back into the field (iPad, hardware keyboard).
+    let focusRequests: Int
+
+    func body(content: Content) -> some View {
+        content
+            #if os(macOS)
+            // The page field takes the keyboard whenever the navigator opens, so a page number
+            // can be typed right after O. Not on iPad, where it would bring up the on-screen
+            // keyboard.
+            .task(id: session.isNavigatorDisplayed) {
+                guard session.isNavigatorDisplayed else { return }
+                // Focus can only move once the field is in the window.
+                await Task.yield()
+                isFocused.wrappedValue = true
+            }
+            #endif
+            // A closed sidebar stays in the window: its field must give up the keyboard, or it
+            // keeps the arrow keys while it is hidden (LAY-06).
+            .onChange(of: session.isNavigatorDisplayed) { _, isDisplayed in
+                if !isDisplayed {
+                    isFocused.wrappedValue = false
+                }
+            }
+            // Search Slides (⌘F) puts the keyboard into the field, on iPad too, and selects its
+            // text like a find field, so the next word replaces it.
+            .task(id: session.navigatorSearch.isFocusRequested) {
+                guard session.navigatorSearch.isFocusRequested else { return }
+                await Task.yield()
+                isFocused.wrappedValue = true
+                let text = session.navigatorSearch.text
+                selection = TextSelection(range: text.startIndex..<text.endIndex)
+                session.navigatorSearch.isFocusRequested = false
+            }
+            #if os(iOS)
+            // After the field has given up the keyboard on Return.
+            .task(id: focusRequests) {
+                guard focusRequests > 0 else { return }
+                await Task.yield()
+                guard !Task.isCancelled, session.isNavigatorDisplayed, !session.drawing.isActive else { return }
+                isFocused.wrappedValue = true
+            }
+            #endif
     }
 }
 
@@ -461,10 +592,14 @@ private struct NavigatorArrangement: Equatable {
 }
 
 /// The page and search field above the thumbnails, with the list and grid switch (LAY-11),
-/// and the number of matches below it while searching (#169). A plain text field on both
-/// platforms: the Mac sidebar's search field selects its text on Return instead of
-/// submitting it, and the iPad column bar that would hold a search field is hidden. So the
-/// magnifying glass and the clear button that a search field has are added here.
+/// and the number of matches below it while searching (#169).
+///
+/// Custom UI against ADR 0010, justified: a plain text field on both platforms instead of
+/// the system search field, because the Mac sidebar's search field selects its text on
+/// Return instead of submitting it (Return must jump to a page and step through matches),
+/// and the iPad column bar that would hold `searchable` is hidden. So the magnifying glass
+/// and the clear button that a search field has are added here; Esc clears a search like
+/// in a search field. Whether to switch to the system field is open in #344.
 private struct PageNumberField: ViewModifier {
     @Binding var text: String
     @Binding var selection: TextSelection?
@@ -475,6 +610,8 @@ private struct PageNumberField: ViewModifier {
     let count: Int?
     /// VoiceOver's value of the field during a search.
     let status: Text?
+    /// Closes the navigator from a sheet without a drag indicator; `nil` for no button.
+    let onClose: (() -> Void)?
     let onSubmit: () -> Void
     let onEscape: () -> Void
     /// Down (`true`) or up highlights the next or previous match; `false` if there is no search.
@@ -484,8 +621,21 @@ private struct PageNumberField: ViewModifier {
         // Above the thumbnails, not over them: the thumbnails never scroll under the field.
         VStack(spacing: 0) {
             VStack(spacing: 8) {
-                field
-                    .modifier(NavigatorStyleSwitch(hasOutline: hasOutline))
+                HStack(spacing: 12) {
+                    field
+                        .modifier(NavigatorStyleSwitch(hasOutline: hasOutline))
+                    // Next to the field: the sheet has no bar of its own (see `compactView`).
+                    if let onClose {
+                        Button(role: .close, action: onClose)
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.glass)
+                            .buttonBorderShape(.circle)
+                            // A finger's hit area on the iPhone in landscape.
+                            .controlSize(.large)
+                            .accessibilityLabel(Text("Close Navigator"))
+                            .help(Text("Close Navigator"))
+                    }
+                }
                 if let count {
                     Text("\(count) matches")
                         .font(.footnote)
@@ -522,7 +672,8 @@ private struct PageNumberField: ViewModifier {
             #endif
             .focused(isFocused)
             .onSubmit(onSubmit)
-            // Esc closes the navigator also while typing.
+            // Esc clears a search and closes the navigator also while typing; SwiftUI offers it
+            // here before `navigatorEscapeKey`.
             .onKeyPress(.escape) {
                 onEscape()
                 return .handled
@@ -569,7 +720,8 @@ private struct ThumbnailRow: View {
     let numbers: SlideNumbers?
     /// The slide on screen: a frame in the accent color around the thumbnail.
     let isCurrent: Bool
-    /// The page typed in the page field, before Return jumps to it: a lighter frame.
+    /// The page typed in the page field or the highlighted match, which Return shows: a
+    /// lighter, dashed frame, so it differs from the current slide in more than color.
     let isHighlighted: Bool
 
     var body: some View {
@@ -593,9 +745,20 @@ private struct ThumbnailRow: View {
         // With the total: the lazy stack only holds the rows near the visible ones, so
         // VoiceOver cannot count them.
         .accessibilityLabel(SlideCounter(page: page, pageCount: pageCount, numbers: numbers).slideText)
-        .accessibilityValue(pageLabel.map { Text("Page label \($0)") } ?? Text(verbatim: ""))
-        // The slide on screen, or the page typed in the page field that Return shows.
-        .accessibilityAddTraits(isCurrent || isHighlighted ? .isSelected : [])
+        .accessibilityValue(accessibilityValue)
+        // Only the slide on screen; the highlighted one says so in its value.
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
+    }
+
+    /// Whether Return shows this slide, and its page label.
+    private var accessibilityValue: Text {
+        let label = pageLabel.map { Text("Page label \($0)") }
+        switch (isHighlighted, label) {
+        case (true, let label?): return Text("\(Text("Highlighted")), \(label)")
+        case (true, nil): return Text("Highlighted")
+        case (false, let label?): return label
+        case (false, nil): return Text(verbatim: "")
+        }
     }
 
     /// The label on this page when the spoken slide number does not say it, as it is not a number.
@@ -631,7 +794,10 @@ private struct ThumbnailRow: View {
                 if isCurrent {
                     RoundedRectangle(cornerRadius: 4).strokeBorder(.tint, lineWidth: Self.frameInset)
                 } else if isHighlighted {
-                    RoundedRectangle(cornerRadius: 4).strokeBorder(.tint.secondary, lineWidth: Self.frameInset)
+                    RoundedRectangle(cornerRadius: 4).strokeBorder(
+                        .tint.secondary,
+                        style: StrokeStyle(lineWidth: Self.frameInset, dash: [Self.frameInset * 2, Self.frameInset])
+                    )
                 }
             }
             // The number next to it sits a little above the slide's bottom edge (not the

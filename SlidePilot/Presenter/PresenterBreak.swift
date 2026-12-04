@@ -62,22 +62,13 @@ private struct BreakEndKeyPress: ViewModifier {
         content.onKeyPress(keys: BreakEndKeys.keys, phases: .down) { press in
             // The notes keep their keys while they are edited (NOTES-04).
             guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]),
-                  !(windowHasNotes && session.notes.isEditing), !isTyping else { return .ignored }
+                  !(windowHasNotes && session.notes.isEditing),
+                  // SwiftUI offers the press to this view before a text field in it. Return
+                  // after a page number must jump to that page (LAY-06), not end the break.
+                  !TextFieldTyping.isTyping(isEditingText)
+            else { return .ignored }
             return session.endBreak() ? .handled : .ignored
         }
-    }
-
-    /// SwiftUI offers the press to this view before a text field in it. Return after a page
-    /// number must jump to that page (LAY-06), not show the slide to the audience. On the Mac
-    /// the navigator's field has the keyboard whenever it is open, so there only typed text
-    /// counts.
-    private var isTyping: Bool {
-        #if os(macOS)
-        guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return false }
-        return !editor.string.isEmpty
-        #else
-        isEditingText == true
-        #endif
     }
 }
 

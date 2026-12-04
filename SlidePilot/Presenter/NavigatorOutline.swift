@@ -3,17 +3,18 @@ import SwiftUI
 
 /// The PDF's outline in the navigator (LAY-12), like the table of contents in Skim's and
 /// Preview's sidebar. The current entry is selected and the entries it is nested in open as
-/// the slides change; at first only the top level shows. Choosing an entry jumps to its page.
+/// the slides change; at first only the top level shows. Opened entries stay open while the
+/// document is open. Choosing an entry jumps to its page.
 struct NavigatorOutline: View {
     let session: PresentationSession
     let outline: DocumentOutline
     let choose: (Int) -> Void
 
-    @State private var expanded: Set<OutlineEntry.ID> = []
     /// The entry to scroll to; a new request also scrolls to the same entry again.
     @State private var scrollRequest: ScrollRequest?
 
     var body: some View {
+        @Bindable var session = session
         let path = outline.path(toCurrentEntryOnPage: session.currentPage)
         ScrollViewReader { proxy in
             // The selection only shows the current entry; there is none of its own, so the
@@ -23,7 +24,7 @@ struct NavigatorOutline: View {
                     OutlineEntryRow(
                         entry: entry,
                         currentID: path.last,
-                        expanded: $expanded,
+                        expanded: $session.expandedOutlineEntries,
                         number: number(ofPage:),
                         choose: choose
                     )
@@ -40,7 +41,7 @@ struct NavigatorOutline: View {
             }
             // A recompiled PDF numbers its entries anew (DOC-08).
             .onChange(of: outline) {
-                expanded = Set(path.dropLast())
+                session.expandedOutlineEntries = Set(path.dropLast())
                 show(path)
             }
             // A closed sidebar does not scroll; show the current entry when it opens again.
@@ -61,7 +62,7 @@ struct NavigatorOutline: View {
     /// Opens the entries the current one is nested in and scrolls to it. Entries opened by hand
     /// stay open.
     private func show(_ path: [OutlineEntry.ID]) {
-        expanded.formUnion(path.dropLast())
+        session.expandedOutlineEntries.formUnion(path.dropLast())
         guard let current = path.last else { return }
         scrollRequest = ScrollRequest(entry: current, number: (scrollRequest?.number ?? 0) + 1)
     }
@@ -94,6 +95,7 @@ private struct OutlineEntryRow: View {
     @Binding var expanded: Set<OutlineEntry.ID>
     let number: (Int) -> String
     let choose: (Int) -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         if entry.children.isEmpty {
@@ -140,15 +142,24 @@ private struct OutlineEntryRow: View {
             Button {
                 choose(page)
             } label: {
-                HStack(alignment: .firstTextBaseline) {
+                // At the accessibility sizes the number goes below the title, like in the
+                // thumbnails: next to it and the disclosure triangle, a title in a narrow
+                // sidebar breaks into single letters.
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+                layout {
                     title
-                    Spacer(minLength: 8)
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        Spacer(minLength: 8)
+                    }
                     // The title wraps; the number is never cut off.
                     Text(number(page))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                         .fixedSize()
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
