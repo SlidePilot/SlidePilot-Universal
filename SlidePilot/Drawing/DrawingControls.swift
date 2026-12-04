@@ -336,8 +336,10 @@ struct ColorSwatch: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var environmentContrast
 
-    /// Width of the outer ring of a blending color; the swatch keeps its size.
-    private let outerRing = 0.75
+    /// Width of the outer ring of a blending color; the swatch keeps its size. A whole
+    /// number of pixels at every scale: a fraction gets rounded on one side only, which
+    /// moves the colored ring off center.
+    private let outerRing = 2.0
 
     var body: some View {
         ZStack {
