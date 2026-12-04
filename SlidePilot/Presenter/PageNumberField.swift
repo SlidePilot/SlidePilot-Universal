@@ -16,8 +16,6 @@ struct PageNumberField: ViewModifier {
     var isFocused: FocusState<Bool>.Binding
     /// Whether the switch offers the contents (LAY-12).
     let hasOutline: Bool
-    /// The width of the row with the field and the switch.
-    let width: CGFloat
     /// The number of matches of a search that found any.
     let count: Int?
     /// VoiceOver's value of the field during a search.
@@ -36,7 +34,7 @@ struct PageNumberField: ViewModifier {
             VStack(spacing: 8) {
                 HStack(spacing: 12) {
                     field
-                        .modifier(NavigatorStyleSwitch(hasOutline: hasOutline, width: width))
+                        .modifier(NavigatorStyleSwitch(hasOutline: hasOutline))
                     // Next to the field: the sheet has no bar of its own (see `compactView`).
                     if let onClose {
                         Button(role: .close, action: onClose)

@@ -29,7 +29,8 @@ struct SlideNavigator: View {
     static let gridSpacing: CGFloat = 12
 
     @AppStorage(NavigatorStyle.storageKey) private var style = NavigatorStyle.list
-    /// The navigator's width, for the style switch and the grid's columns.
+    /// The width of the thumbnails, measured inside the scroll view (a legacy scroll bar on the
+    /// Mac takes room), for the grid's columns and the scroll position.
     @State private var width: CGFloat = 0
     @ScaledMetric(relativeTo: .caption) private var minimumItemWidth = 140.0
     @FocusState private var isPageFieldFocused: Bool
@@ -47,9 +48,6 @@ struct SlideNavigator: View {
 
     /// The stored style, or the list for the contents of a PDF without an outline.
     private var shownStyle: NavigatorStyle { style.shown(hasOutline: !outline.isEmpty) }
-
-    /// The width inside the margins, which the field row and the grid have.
-    private var innerWidth: CGFloat { width - 2 * Self.margin }
 
     /// The space around a row: vertically what the system's sidebar list (Mac, iPad) and
     /// plain list (sheet) give their rows. Horizontally the margin everywhere; the iPad
@@ -85,7 +83,6 @@ struct SlideNavigator: View {
                 )
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         // Typing a letter or digit in the thumbnails moves it to the page field, so a number
         // or a search can be typed wherever the keyboard is in the navigator. The contents
         // never take the keyboard (see `NavigatorOutline`).
@@ -123,7 +120,6 @@ struct SlideNavigator: View {
             selection: $fieldSelection,
             isFocused: $isPageFieldFocused,
             hasOutline: !outline.isEmpty,
-            width: innerWidth,
             count: matches.flatMap { $0.isEmpty ? nil : $0.pages.count },
             status: searchStatus(query: query, matches: matches, highlighted: highlighted),
             onClose: hasCloseButton ? { session.isNavigatorDisplayed = false } : nil,
@@ -150,7 +146,7 @@ struct SlideNavigator: View {
         matches: SlideSearchMatches?,
         highlighted: Int?
     ) -> some View {
-        let columns = NavigatorGrid.columns(width: innerWidth, minimumItemWidth: minimumItemWidth, spacing: Self.gridSpacing)
+        let columns = NavigatorGrid.columns(width: width - 2 * Self.margin, minimumItemWidth: minimumItemWidth, spacing: Self.gridSpacing)
         return ScrollViewReader { proxy in
             // A lazy stack, not a `List`: a list guesses the height of rows it has not laid
             // out yet (on the Mac far too low for thumbnails), so a scroll to a distant slide
@@ -178,6 +174,7 @@ struct SlideNavigator: View {
                     .buttonStyle(.plain)
                     .padding(rowInsets(for: style))
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             }
             .overlay {
                 if let text = query.searchText {

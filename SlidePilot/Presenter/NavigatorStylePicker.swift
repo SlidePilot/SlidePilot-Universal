@@ -36,9 +36,8 @@ struct NavigatorStylePicker: View {
 /// Adds the style switch to the page field: next to it, or below it in a narrow navigator.
 struct NavigatorStyleSwitch: ViewModifier {
     let hasOutline: Bool
-    /// The navigator's width inside its margins. The sheet's Close button is not taken off:
-    /// it only shows at compact height, where the navigator is always wide enough.
-    let width: CGFloat
+    /// The row's own width: without the sheet's Close button, which matters at large text sizes.
+    @State private var width = 0.0
     @ScaledMetric(relativeTo: .body) private var minimumRowWidth = 210.0
     /// The contents segment needs room as well.
     @ScaledMetric(relativeTo: .body) private var contentsSegmentWidth = 40.0
@@ -53,5 +52,6 @@ struct NavigatorStyleSwitch: ViewModifier {
             NavigatorStylePicker(hasOutline: hasOutline)
         }
         .frame(maxWidth: .infinity)
+        .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
     }
 }
