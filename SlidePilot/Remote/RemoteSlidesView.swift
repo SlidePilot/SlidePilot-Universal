@@ -206,6 +206,9 @@ private struct RemoteCurrentSlide: View {
     let control: RemoteControl
     let toggleCurtain: () -> Void
     @State private var imageSize = CGSize.zero
+    /// Where the drag started; reset when it ends and when the system cancels it, which
+    /// skips `onEnded`.
+    @GestureState private var dragStart: CGPoint?
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -251,8 +254,14 @@ private struct RemoteCurrentSlide: View {
         // Around the zoom input and simultaneous with it: a gesture inside would win over
         // the input's drag, which moves a zoomed slide.
         .simultaneousGesture(drag)
-        // The system cancels a drag without `onEnded` (Control Center, background): a held
-        // second touch must not start the pointer, and a moving pointer must finish.
+        // The system cancels a drag without `onEnded` (another gesture, Control Center, the
+        // background): a held second touch must not start the pointer later, and a moving
+        // pointer must finish. Checked after `onEnded`, whichever SwiftUI calls first, and
+        // only for that touch: after `onEnded` it is over and this does nothing.
+        .onChange(of: dragStart) { start, newStart in
+            guard let start, newStart == nil else { return }
+            Task { control.touchInterrupted(startedAt: start) }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { control.touchInterrupted() }
         }
@@ -286,6 +295,9 @@ private struct RemoteCurrentSlide: View {
     /// Swipes and the pointer; the zoom input moves a zoomed slide instead (PRE-03).
     private var drag: some Gesture {
         DragGesture(minimumDistance: 0)
+            .updating($dragStart) { value, dragStart, _ in
+                dragStart = value.startLocation
+            }
             .onChanged { value in
                 control.touchMoved(start: value.startLocation, location: value.location, time: value.time, slideSize: imageSize)
             }

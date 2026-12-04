@@ -63,7 +63,7 @@ Magnify a detail of the current slide up to 500 %. You and the audience see the 
 While the slide is zoomed, the corner of the current slide shows the magnification. Click or tap it to see the whole slide again (⌘0), or hold it for more commands. The **Presentation** menu has them too.
 
 - Going to another slide always shows it whole.
-- While zoomed, dragging on the current slide moves it. Swipe anywhere else, such as on the next slide or the notes, to change slides.
+- While zoomed, dragging on the current slide moves it; double-tap and drag still [points](/features/pointer/). Swipe anywhere else, such as on the next slide or the notes, to change slides.
 - In draw mode a drag draws: move the slide with a pinch, by scrolling or with the keyboard.
 - On a zoomed slide a two-finger swipe moves the slide instead of changing frames (or slides while you draw).
 - While you type notes, ⌘+ and ⌘- change the size of the notes text.
