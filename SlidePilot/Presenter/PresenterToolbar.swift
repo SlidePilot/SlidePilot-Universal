@@ -10,16 +10,16 @@ import SwiftUI
 /// - The curtain or break status next to the title.
 /// - Time: start or stop with a click, more in its menu (`TimeToolbarMenu`).
 /// - Live tools: Pointer, Curtain and Draw; on iPhone and iPad Draw and the drawing tools form
-///   a group of their own in draw mode (DRAW-03).
+///   a group of their own in draw mode, before Time, so a full bar drops Time and the live
+///   tools first (DRAW-03).
 /// - Mac: the Layout menu, then Start Presentation (End Presentation while it runs), always
 ///   last.
 /// - iPhone, iPad: the external display hint (only while no display is connected), then
-///   Layout, Notes, Import and Export, and Settings in one group at the trailing end, in one
-///   More menu in compact height (large iPhone in landscape), or as the last section of the
-///   overflow menu. Notes has the notes commands that the Mac has in its View and Format
+///   Layout, Notes, Import and Export, and Settings in one group at the trailing end, or as the
+///   last section of the overflow menu; on a large iPhone in landscape in one More menu. Notes has the notes commands that the Mac has in its View and Format
 ///   menus (#302).
 ///
-/// A compact bar (compact width: iPhone in portrait, a narrow iPad window) keeps navigation,
+/// A compact bar (iPhone in portrait, a narrow iPad window) keeps navigation,
 /// the status, Time and Draw; the system moves Time and Draw into the overflow menu too when
 /// there is no room (a long title). The curtain stays one tap away: the warning turns it off,
 /// a double tap on the current slide toggles it.
@@ -32,6 +32,10 @@ struct PresenterToolbar: ToolbarContent {
         navigationItems
         statusItems
 
+        if rules.drawingLeads {
+            drawingItems
+        }
+        ToolbarSeparator(rules: rules, group: .time)
         TimeToolbarItems(controller: session, isSettingTimer: $isSettingTimer, rules: rules)
 
         ToolbarSeparator(rules: rules, group: .liveTools)
@@ -41,8 +45,9 @@ struct PresenterToolbar: ToolbarContent {
         ToolbarItem(placement: rules.placement(.curtain)) {
             CurtainToolbarMenu(state: Bindable(session).curtainState)
         }
-        ToolbarSeparator(rules: rules, group: .drawing)
-        DrawingToolbar(session: session, placement: rules.placement(.draw), isCompact: rules.isCompact)
+        if !rules.drawingLeads {
+            drawingItems
+        }
 
         outputItems
     }
@@ -63,6 +68,12 @@ struct PresenterToolbar: ToolbarContent {
         ToolbarItem(placement: rules.placement(.goBack, inBar: Self.goBackPlacement)) {
             GoBackButton(session: session, isInBar: rules.isInBar(.goBack))
         }
+    }
+
+    /// Draw and, while drawing, its tools (DRAW-03).
+    @ToolbarContentBuilder private var drawingItems: some ToolbarContent {
+        ToolbarSeparator(rules: rules, group: .drawing)
+        DrawingToolbar(session: session, placement: rules.placement(.draw), isCompact: rules.isCompact)
     }
 
     /// The curtain or freeze warning (CUR-02, CUR-05), or the break (CUR-04).
@@ -112,8 +123,8 @@ struct PresenterToolbar: ToolbarContent {
     @ToolbarContentBuilder private var documentItems: some ToolbarContent {
         ToolbarSeparator(rules: rules, group: .document)
         if rules.hasDocumentMenu {
-            // Compact height (large iPhone in landscape): one menu leaves the bar room for
-            // the status and Done.
+            // Compact height with a regular width (large iPhone in landscape): one menu leaves
+            // the bar room for the status and Done.
             ToolbarItem {
                 Menu {
                     documentControls

@@ -12,10 +12,16 @@ public struct PresenterSize: Sendable, Hashable {
 
     public static let regular = PresenterSize(isWidthCompact: false, isHeightCompact: false)
 
-    /// The toolbar is compact when the width is: only then does the system give the bar an
-    /// overflow menu. A large iPhone in landscape (regular width, compact height) gets the
-    /// regular bar of the iPad.
+    /// The toolbar is compact in a tall, narrow window: an iPhone in portrait, a narrow iPad
+    /// window. Every iPhone in landscape (compact height) gets the regular bar of the iPad,
+    /// so the room the wide window has shows the live tools.
     public var hasCompactBar: Bool {
+        isWidthCompact && !isHeightCompact
+    }
+
+    /// Whether the system gives the bar an overflow menu: only in compact width. A regular
+    /// width puts overflow items in the middle of the bar.
+    public var hasOverflowMenu: Bool {
         isWidthCompact
     }
 
@@ -32,14 +38,16 @@ public struct PresenterSize: Sendable, Hashable {
 /// them; it decides nothing about placement itself.
 ///
 /// The rules in short:
-/// - A regular bar (Mac, iPad, large iPhone in landscape) has no overflow menu: every shown
-///   item is in the bar. In compact height (large iPhone in landscape) Layout, Notes, Import
-///   and Export and Settings share one menu there, so the bar keeps room for the status and
-///   Done.
+/// - A regular bar (Mac, iPad, iPhone in landscape) keeps every shown item in the bar. In
+///   compact height (iPhone in landscape) Layout, Notes, Import and Export and Settings go
+///   into the system's overflow menu where there is one (compact width), or share one menu
+///   in the bar (large iPhone), so the bar keeps room for the status and Done.
 /// - A compact bar keeps navigation, Time and Draw; the other items live in its overflow
 ///   menu. While drawing Time moves there too, while the notes are edited also Draw, so the
 ///   drawing tools or Done stay in the bar (#152, #189).
-/// - Draw mode hides the navigator, Layout and Notes (DRAW-05).
+/// - Draw mode hides the navigator, Layout and Notes (DRAW-05). On iPhone and iPad Draw and
+///   its tools lead the trailing groups, so a full bar drops Time and the live tools first
+///   (DRAW-03).
 /// - The remote shows Time (while the host sends it), Curtain and Layout, always in the bar.
 public struct ToolbarRules: Sendable, Hashable {
     public enum Platform: Sendable, Hashable, CaseIterable {
@@ -88,9 +96,9 @@ public struct ToolbarRules: Sendable, Hashable {
         case documentMenu
     }
 
-    /// The groups of the trailing items, from leading to trailing. A separator stands
-    /// between two groups that both have items in the bar.
-    public enum Group: Sendable, Hashable, CaseIterable, Comparable {
+    /// The groups of the trailing items, in their usual order (`groups` gives the order of a
+    /// bar). A separator stands between two groups that both have items in the bar.
+    public enum Group: Sendable, Hashable, CaseIterable {
         case time
         /// Pointer, Curtain and Draw.
         case liveTools
@@ -175,7 +183,9 @@ public struct ToolbarRules: Sendable, Hashable {
         // A regular bar has no overflow menu; in compact height its document items share one
         // menu.
         guard isCompact else {
-            return group(of: item) == .document && platform == .touch && size.isHeightCompact ? .documentMenu : .bar
+            guard group(of: item) == .document, platform == .touch, size.isHeightCompact else { return .bar }
+            // One ellipsis only: the system's overflow menu where there is one.
+            return size.hasOverflowMenu ? .overflow : .documentMenu
         }
         switch item {
         case .navigator, .drawingTools, .done:
@@ -206,10 +216,24 @@ public struct ToolbarRules: Sendable, Hashable {
         }
     }
 
+    /// The trailing groups from leading to trailing. The system drops items from the
+    /// trailing end of a full bar, so while drawing on iPhone and iPad Draw and its tools come
+    /// first: they matter most then (DRAW-03). The Mac keeps them in one item next to Curtain.
+    public var groups: [Group] {
+        guard drawingLeads else { return Group.allCases }
+        return [.drawing] + Group.allCases.filter { $0 != .drawing }
+    }
+
+    /// Whether Draw and its tools come before Time (iPhone and iPad, while drawing).
+    public var drawingLeads: Bool {
+        platform == .touch && isDrawing
+    }
+
     /// Whether a separator goes before `group`: it and an earlier group have items in the
     /// bar.
     public func hasSeparator(before group: Group) -> Bool {
-        hasItemsInBar(group) && Group.allCases.contains { $0 < group && hasItemsInBar($0) }
+        guard hasItemsInBar(group), let index = groups.firstIndex(of: group) else { return false }
+        return groups[..<index].contains { hasItemsInBar($0) }
     }
 
     /// Items in the bar, or in the document menu, whose button is in the bar.

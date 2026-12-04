@@ -20,7 +20,7 @@ The same gesture works on a device that [controls the presentation remotely](/fe
 
 ## Appearance
 
-Choose the look in the menu of the toolbar's **Pointer** button (on iPad and a large iPhone in landscape touch and hold, otherwise on iPhone tap, on the Mac click its arrow), in **Tools ▸ Pointer Appearance** on the Mac, or with ⌘1 to ⌘7:
+Choose the look in the menu of the toolbar's **Pointer** button (on iPad and on iPhone in landscape touch and hold, on iPhone in portrait tap, on the Mac click its arrow), in **Tools ▸ Pointer Appearance** on the Mac, or with ⌘1 to ⌘7:
 
 | Appearance | Shortcut |
 |---|---|

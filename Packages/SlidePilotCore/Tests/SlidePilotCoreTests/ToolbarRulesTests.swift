@@ -38,16 +38,19 @@ struct ToolbarRulesTests {
     /// The review found items meant for the overflow menu in the middle of a bar that has
     /// none (large iPhone in landscape).
     @Test(arguments: allRules)
-    func overflowOnlyInACompactBar(rules: ToolbarRules) {
+    func overflowOnlyWhereTheSystemHasAnOverflowMenu(rules: ToolbarRules) {
         for item in Item.allCases where rules.place(item) == .overflow {
-            #expect(rules.isCompact, "\(item) in the overflow menu of a regular bar")
+            #expect(rules.size.hasOverflowMenu, "\(item) in the overflow menu of a regular width")
+            #expect(rules.isCompact || rules.group(of: item) == .document, "\(item)")
         }
     }
 
+    /// Only one ellipsis: the document menu never shares the bar with the system's overflow
+    /// menu.
     @Test(arguments: allRules)
-    func documentMenuOnlyInCompactHeightWithARegularBar(rules: ToolbarRules) {
+    func documentMenuOnlyInCompactHeightWithARegularWidth(rules: ToolbarRules) {
         let expected = rules.platform == .touch && rules.surface == .presenter
-            && !rules.isCompact && rules.size.isHeightCompact
+            && !rules.size.isWidthCompact && rules.size.isHeightCompact
         #expect(rules.hasDocumentMenu == expected)
         for item in Item.allCases where rules.place(item) == .documentMenu {
             #expect(rules.group(of: item) == .document, "\(item)")
@@ -84,6 +87,18 @@ struct ToolbarRulesTests {
         #expect(rules.isInBar(.drawingTools))
     }
 
+    /// A full bar drops trailing items first, so the drawing tools lead while drawing on
+    /// iPhone and iPad (DRAW-03).
+    @Test(arguments: allRules)
+    func drawingLeadsWhileDrawingOnTouch(rules: ToolbarRules) {
+        #expect(Set(rules.groups) == Set(ToolbarRules.Group.allCases))
+        #expect(rules.groups.count == ToolbarRules.Group.allCases.count)
+        let leads = rules.platform == .touch && rules.isDrawing
+        #expect(rules.drawingLeads == leads)
+        #expect(rules.groups == (leads ? [.drawing, .time, .liveTools, .externalDisplay, .document, .presentation]
+            : ToolbarRules.Group.allCases))
+    }
+
     @Test(arguments: allRules)
     func doneStaysInTheBarWhileTheNotesAreEdited(rules: ToolbarRules) {
         guard rules.surface == .presenter, rules.platform == .touch else {
@@ -116,7 +131,7 @@ struct ToolbarRulesTests {
 
     @Test(arguments: allRules)
     func separatorsOnlyBetweenGroupsInTheBar(rules: ToolbarRules) {
-        let groupsInBar = ToolbarRules.Group.allCases.filter { group in
+        let groupsInBar = rules.groups.filter { group in
             Item.allCases.contains { rules.group(of: $0) == group && [.bar, .documentMenu].contains(rules.place($0)) }
         }
         for group in ToolbarRules.Group.allCases {
@@ -143,12 +158,19 @@ struct ToolbarRulesTests {
 
     // MARK: - Sizes
 
-    @Test func compactWidthMakesTheBarCompact() {
+    @Test func onlyATallNarrowWindowHasACompactBar() {
         #expect(PresenterSize(isWidthCompact: true, isHeightCompact: false).hasCompactBar)
-        #expect(PresenterSize(isWidthCompact: true, isHeightCompact: true).hasCompactBar)
-        // A large iPhone in landscape gets the regular bar.
+        // Every iPhone in landscape gets the regular bar.
+        #expect(!PresenterSize(isWidthCompact: true, isHeightCompact: true).hasCompactBar)
         #expect(!PresenterSize(isWidthCompact: false, isHeightCompact: true).hasCompactBar)
         #expect(!PresenterSize.regular.hasCompactBar)
+    }
+
+    @Test func onlyCompactWidthHasAnOverflowMenu() {
+        #expect(PresenterSize(isWidthCompact: true, isHeightCompact: false).hasOverflowMenu)
+        #expect(PresenterSize(isWidthCompact: true, isHeightCompact: true).hasOverflowMenu)
+        #expect(!PresenterSize(isWidthCompact: false, isHeightCompact: true).hasOverflowMenu)
+        #expect(!PresenterSize.regular.hasOverflowMenu)
     }
 
     @Test func navigatorIsASheetOnCompactWidthOrHeight() {
@@ -167,6 +189,7 @@ struct ToolbarRulesTests {
 
     static let iPhonePortrait = PresenterSize(isWidthCompact: true, isHeightCompact: false)
     static let iPhoneLandscapeLarge = PresenterSize(isWidthCompact: false, isHeightCompact: true)
+    static let iPhoneLandscape = PresenterSize(isWidthCompact: true, isHeightCompact: true)
 
     @Test func macBar() {
         #expect(bar(ToolbarRules(platform: .mac, size: .regular))
@@ -179,7 +202,7 @@ struct ToolbarRulesTests {
         #expect(bar(ToolbarRules(platform: .touch, size: .regular))
             == "navigator goBack | time | pointer curtain draw | externalDisplay | layout notes fileTransfer settings")
         #expect(bar(ToolbarRules(platform: .touch, size: .regular, isDrawing: true, hasExternalDisplay: true))
-            == "goBack | time | pointer curtain | draw drawingTools | fileTransfer settings")
+            == "goBack | draw drawingTools | time | pointer curtain | fileTransfer settings")
         #expect(bar(ToolbarRules(platform: .touch, size: .regular, isEditingNotes: true))
             == "navigator goBack done | time | pointer curtain draw | externalDisplay | layout notes fileTransfer settings")
     }
@@ -188,9 +211,23 @@ struct ToolbarRulesTests {
         #expect(bar(ToolbarRules(platform: .touch, size: Self.iPhoneLandscapeLarge))
             == "navigator goBack | time | pointer curtain draw | externalDisplay | menu(layout notes fileTransfer settings)")
         #expect(bar(ToolbarRules(platform: .touch, size: Self.iPhoneLandscapeLarge, isDrawing: true))
-            == "goBack | time | pointer curtain | draw drawingTools | externalDisplay | menu(fileTransfer settings)")
+            == "goBack | draw drawingTools | time | pointer curtain | externalDisplay | menu(fileTransfer settings)")
         #expect(bar(ToolbarRules(platform: .touch, size: Self.iPhoneLandscapeLarge, isEditingNotes: true))
             == "navigator goBack done | time | pointer curtain draw | externalDisplay | menu(layout notes fileTransfer settings)")
+    }
+
+    @Test func iPhoneInLandscapeHasTheIPadBarWithTheDocumentItemsInTheOverflowMenu() {
+        let normal = ToolbarRules(platform: .touch, size: Self.iPhoneLandscape)
+        #expect(bar(normal) == "navigator goBack | time | pointer curtain draw | externalDisplay")
+        #expect(overflow(normal) == "layout notes fileTransfer settings")
+        #expect(normal.timeStyle == .pair)
+
+        let drawing = ToolbarRules(platform: .touch, size: Self.iPhoneLandscape, isDrawing: true)
+        #expect(bar(drawing) == "goBack | draw drawingTools | time | pointer curtain | externalDisplay")
+        #expect(overflow(drawing) == "fileTransfer settings")
+
+        let notes = ToolbarRules(platform: .touch, size: Self.iPhoneLandscape, isEditingNotes: true)
+        #expect(bar(notes) == "navigator goBack done | time | pointer curtain draw | externalDisplay")
     }
 
     @Test func compactBar() {
@@ -224,12 +261,10 @@ struct ToolbarRulesTests {
     private func bar(_ rules: ToolbarRules) -> String {
         var words = Item.allCases.filter { rules.group(of: $0) == nil && rules.isInBar($0) }.map { "\($0)" }
         words.append("|")
-        var lastGroup: ToolbarRules.Group?
-        for item in Item.allCases where rules.isInBar(item) {
-            guard let group = rules.group(of: item) else { continue }
-            if group != lastGroup, rules.hasSeparator(before: group) { words.append("|") }
-            lastGroup = group
-            words.append("\(item)")
+        for group in rules.groups where group != .document || !rules.hasDocumentMenu {
+            let items = Item.allCases.filter { rules.group(of: $0) == group && rules.isInBar($0) }
+            if !items.isEmpty, rules.hasSeparator(before: group) { words.append("|") }
+            words += items.map { "\($0)" }
         }
         let menu = Item.allCases.filter { rules.place($0) == .documentMenu }.map { "\($0)" }
         if !menu.isEmpty {
