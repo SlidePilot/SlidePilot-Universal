@@ -2,8 +2,7 @@ import CoreGraphics
 import Foundation
 
 /// Decides whether two fingers on the presenter's current slide swiped sideways (NAV-01,
-/// NAV-10): outside draw mode that goes to the next or previous frame, in draw mode, where
-/// one finger draws, to the next or previous slide.
+/// NAV-10). Whether that changes the frame or the slide is `SlideGestures.twoFingerSwipe`.
 ///
 /// Two fingers also pinch and move a zoomed slide (PRE-03), so a movement is a swipe only
 /// on a slide at 100 %, when both fingers move the same horizontal way, mostly sideways,
@@ -12,16 +11,12 @@ import Foundation
 /// Feed it both fingers' locations in one coordinate space and read `direction` when the
 /// first finger lifts.
 public struct TwoFingerSwipe: Sendable, Equatable {
-    public enum Direction: Sendable, Equatable {
-        /// Fingers moved left: the next frame or slide, like turning a page.
-        case forward
-        /// Fingers moved right.
-        case backward
-    }
+    /// Fingers moved left (`forward`): the next frame or slide, like turning a page.
+    public typealias Direction = SlideGestures.Direction
 
-    /// How far (points) the middle of the fingers moves sideways: the one-finger swipe's
-    /// minimum distance, so both feel the same.
-    public static let minimumDistance = 40.0
+    /// How far (points) the middle of the fingers moves sideways: the distance of every slide
+    /// swipe, so one and two fingers and the remote feel alike (`SlideGestures.swipeDistance`).
+    public static let minimumDistance = SlideGestures.swipeDistance
     /// How far (points) each finger moves sideways at least, in the same direction.
     public static let minimumFingerDistance = minimumDistance / 2
     /// How much the distance between the fingers may change, as a fraction of where it
@@ -42,14 +37,15 @@ public struct TwoFingerSwipe: Sendable, Equatable {
 
     private let start: Fingers
     private var latest: Fingers
-    /// The slide was zoomed, or the fingers pinched or turned around: no swipe this time.
+    /// The slide took no swipe, or the fingers pinched or turned around: no swipe this time.
     public private(set) var isRejected: Bool
 
-    /// Two fingers touched down. On a zoomed slide they move it and never swipe.
-    public init(_ first: CGPoint, _ second: CGPoint, slideIsZoomed: Bool) {
+    /// Two fingers touched down. Where the slide takes no two-finger swipe now
+    /// (`SlideGestures.twoFingerSwipe`), e.g. while zoomed, where they move it, they never swipe.
+    public init(_ first: CGPoint, _ second: CGPoint, canSwipe: Bool) {
         start = Fingers(first: first, second: second)
         latest = start
-        isRejected = slideIsZoomed
+        isRejected = !canSwipe
     }
 
     /// The fingers moved. A pinch rejects the swipe for good, even if the fingers come
@@ -68,7 +64,7 @@ public struct TwoFingerSwipe: Sendable, Equatable {
         guard !isRejected else { return nil }
         let dx = latest.middle.x - start.middle.x
         let dy = latest.middle.y - start.middle.y
-        guard abs(dx) >= Self.minimumDistance, abs(dx) > abs(dy) else { return nil }
+        guard let direction = SlideGestures.swipeDirection(dx: dx, dy: dy) else { return nil }
         let firstDX = latest.first.x - start.first.x
         let secondDX = latest.second.x - start.second.x
         // Both fingers go the same way; one finger resting while the other moves is no swipe.
@@ -76,7 +72,7 @@ public struct TwoFingerSwipe: Sendable, Equatable {
         guard firstDX * sign >= Self.minimumFingerDistance, secondDX * sign >= Self.minimumFingerDistance else {
             return nil
         }
-        return dx < 0 ? .forward : .backward
+        return direction
     }
 
     /// The scale a pinch that began at 100 % shows, for `fingerScale`, the change in the

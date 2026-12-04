@@ -1,4 +1,5 @@
 import Foundation
+import SlidePilotCore
 import Testing
 @testable import SlidePilotRemoteProtocol
 
@@ -226,6 +227,19 @@ struct GestureInterpreterTests {
         var interpreter = RemoteGestureInterpreter()
         _ = interpreter.moved(start: origin, location: origin, time: 0, slidePosition: middle)
         #expect(interpreter.ended(start: origin, location: Point(x: 200, y: 90), time: 0.2) == [.previousSlide])
+    }
+
+    /// The presenter's swipe distance (`SlideGestures.swipeDistance`), sideways only.
+    @Test func swipeNeedsThePresentersDistance() {
+        var interpreter = RemoteGestureInterpreter()
+        let distance = SlideGestures.swipeDistance
+        _ = interpreter.moved(start: origin, location: origin, time: 0, slidePosition: middle)
+        #expect(interpreter.ended(start: origin, location: Point(x: origin.x - distance + 0.5, y: origin.y), time: 0.2).isEmpty)
+        _ = interpreter.moved(start: origin, location: origin, time: 1, slidePosition: middle)
+        #expect(interpreter.ended(start: origin, location: Point(x: origin.x - distance, y: origin.y), time: 1.2) == [.nextSlide])
+        // Diagonal: as far down as sideways.
+        _ = interpreter.moved(start: origin, location: origin, time: 2, slidePosition: middle)
+        #expect(interpreter.ended(start: origin, location: Point(x: origin.x + 60, y: origin.y + 60), time: 2.2).isEmpty)
     }
 
     @Test func shortOrVerticalMovesDoNothing() {

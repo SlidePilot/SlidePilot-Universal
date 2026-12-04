@@ -8,7 +8,7 @@ struct TwoFingerSwipeTests {
     private let second = CGPoint(x: 400, y: 300)
 
     private func swipe(by dx: Double, _ dy: Double = 0, zoomed: Bool = false) -> TwoFingerSwipe {
-        var swipe = TwoFingerSwipe(first, second, slideIsZoomed: zoomed)
+        var swipe = TwoFingerSwipe(first, second, canSwipe: !zoomed)
         // In steps, like touches arrive.
         for step in 1...4 {
             let fraction = Double(step) / 4
@@ -26,7 +26,7 @@ struct TwoFingerSwipeTests {
     }
 
     @Test func untilTheFingersMoveFarEnoughThereIsNoSwipe() {
-        #expect(TwoFingerSwipe(first, second, slideIsZoomed: false).direction == nil)
+        #expect(TwoFingerSwipe(first, second, canSwipe: true).direction == nil)
         #expect(swipe(by: -(TwoFingerSwipe.minimumDistance - 1)).direction == nil)
         #expect(swipe(by: -TwoFingerSwipe.minimumDistance).direction == .forward)
     }
@@ -44,7 +44,7 @@ struct TwoFingerSwipeTests {
     }
 
     @Test func aPinchIsNoSwipeEvenIfTheFingersComeBack() {
-        var swipe = TwoFingerSwipe(first, second, slideIsZoomed: false)
+        var swipe = TwoFingerSwipe(first, second, canSwipe: true)
         // Spread from 100 to 140 points, moving left.
         swipe.moved(CGPoint(x: 280, y: 300), CGPoint(x: 420, y: 300))
         #expect(swipe.isRejected)
@@ -53,7 +53,7 @@ struct TwoFingerSwipeTests {
     }
 
     @Test func aSmallChangeInDistanceStillSwipes() {
-        var swipe = TwoFingerSwipe(first, second, slideIsZoomed: false)
+        var swipe = TwoFingerSwipe(first, second, canSwipe: true)
         // The second finger trails by 10 points: 10 % of the distance.
         swipe.moved(CGPoint(x: 240, y: 302), CGPoint(x: 330, y: 298))
         #expect(!swipe.isRejected)
@@ -61,19 +61,19 @@ struct TwoFingerSwipeTests {
     }
 
     @Test func fingersCloseTogetherGetAnAbsoluteTolerance() {
-        var swipe = TwoFingerSwipe(CGPoint(x: 300, y: 300), CGPoint(x: 340, y: 300), slideIsZoomed: false)
+        var swipe = TwoFingerSwipe(CGPoint(x: 300, y: 300), CGPoint(x: 340, y: 300), canSwipe: true)
         // 10 points is 25 % of 40, but within the absolute tolerance.
         swipe.moved(CGPoint(x: 240, y: 300), CGPoint(x: 290, y: 300))
         #expect(swipe.direction == .forward)
     }
 
     @Test func bothFingersMustMoveTheSameWay() {
-        var resting = TwoFingerSwipe(CGPoint(x: 300, y: 300), CGPoint(x: 340, y: 300), slideIsZoomed: false)
+        var resting = TwoFingerSwipe(CGPoint(x: 300, y: 300), CGPoint(x: 340, y: 300), canSwipe: true)
         // One finger rests, the other moves 90 points: the middle moves 45.
         resting.moved(CGPoint(x: 300, y: 300), CGPoint(x: 250, y: 300))
         #expect(resting.direction == nil)
 
-        var rotating = TwoFingerSwipe(CGPoint(x: 300, y: 250), CGPoint(x: 300, y: 350), slideIsZoomed: false)
+        var rotating = TwoFingerSwipe(CGPoint(x: 300, y: 250), CGPoint(x: 300, y: 350), canSwipe: true)
         // A turn: the fingers move in opposite directions.
         rotating.moved(CGPoint(x: 200, y: 260), CGPoint(x: 290, y: 345))
         #expect(rotating.direction == nil)
@@ -100,7 +100,7 @@ struct TwoFingerSwipeRealFingerTests {
     /// Moves both fingers left by `distance` in `steps`, the second trailing by up to `lag`
     /// points in the middle of the movement, with a wobble of `wobble` points.
     private func swipe(left distance: Double, steps: Int = 8, lag: Double, wobble: Double) -> TwoFingerSwipe {
-        var swipe = TwoFingerSwipe(first, second, slideIsZoomed: false)
+        var swipe = TwoFingerSwipe(first, second, canSwipe: true)
         for step in 1...steps {
             let fraction = Double(step) / Double(steps)
             let trailing = lag * sin(fraction * .pi)
@@ -128,7 +128,7 @@ struct TwoFingerSwipeRealFingerTests {
     @Test func theSecondFingerLandingLaterStartsTheSwipeThere() {
         // The first finger already moved 30 points alone (in draw mode a stroke began); the
         // swipe counts from where the second finger landed.
-        var swipe = TwoFingerSwipe(CGPoint(x: 370, y: 500), CGPoint(x: 460, y: 505), slideIsZoomed: false)
+        var swipe = TwoFingerSwipe(CGPoint(x: 370, y: 500), CGPoint(x: 460, y: 505), canSwipe: true)
         swipe.moved(CGPoint(x: 330, y: 502), CGPoint(x: 410, y: 507))
         swipe.moved(CGPoint(x: 290, y: 503), CGPoint(x: 365, y: 506))
         #expect(swipe.direction == .forward)
@@ -136,7 +136,7 @@ struct TwoFingerSwipeRealFingerTests {
 
     @Test func aRealPinchIsStillNoSwipe() {
         // The fingers spread by a third while the hand drifts left.
-        var swipe = TwoFingerSwipe(first, second, slideIsZoomed: false)
+        var swipe = TwoFingerSwipe(first, second, canSwipe: true)
         swipe.moved(CGPoint(x: 350, y: 500), CGPoint(x: 430, y: 512))
         swipe.moved(CGPoint(x: 300, y: 495), CGPoint(x: 400, y: 515))
         #expect(swipe.isRejected)
@@ -144,7 +144,7 @@ struct TwoFingerSwipeRealFingerTests {
     }
 
     @Test func aSwipeRightWithALeadingFingerGoesBack() {
-        var swipe = TwoFingerSwipe(first, second, slideIsZoomed: false)
+        var swipe = TwoFingerSwipe(first, second, canSwipe: true)
         // The right finger leads by 14 points, then the left one catches up.
         swipe.moved(CGPoint(x: 420, y: 501), CGPoint(x: 494, y: 509))
         swipe.moved(CGPoint(x: 470, y: 503), CGPoint(x: 535, y: 508))
