@@ -4,12 +4,13 @@ import SlidePilotRendering
 import SwiftUI
 
 /// What the frames are found in: a version of the PDF and the half the audience sees.
-struct FrameSource: Equatable {
+/// Nonisolated, so the navigator's field state in Core can compare it (`NavigatorDeck`).
+nonisolated struct FrameSource: Equatable, Sendable {
     private let session: UUID
     private let pdfVersion: Int
     let notesPosition: NotesPosition
 
-    init(_ session: PresentationSession) {
+    @MainActor init(_ session: PresentationSession) {
         self.session = session.id
         pdfVersion = session.pdfVersion
         notesPosition = session.notesDisplay.position
