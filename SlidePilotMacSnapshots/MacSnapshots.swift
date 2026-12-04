@@ -82,7 +82,7 @@ struct MacSnapshots {
         let session = PresentationSession(data: document.data, info: document.info, page: 1, layoutStore: InMemoryPresenterLayoutStore())
         session.curtain = .white
         let presenter = PresenterLayoutView(session: session)
-            .toolbar { PresenterToolbar(session: session, focus: .none, isSettingTimer: .constant(false)) }
+            .toolbar { PresenterToolbar(session: session, rules: ToolbarRules(platform: .mac, size: .regular, isDrawing: session.drawing.isActive), isSettingTimer: .constant(false)) }
         try await WindowSnapshot.record(presenter, name: "curtain-presenter", size: CGSize(width: 1200, height: 700), appearance: appearance)
         try await WindowSnapshot.record(PresentationView(session: session).environment(AppSettings(store: InMemorySettingsStore())), name: "curtain-presentation", size: CGSize(width: 960, height: 600), appearance: appearance)
     }
@@ -94,7 +94,7 @@ struct MacSnapshots {
         let session = PresentationSession(data: document.data, info: document.info, page: 1, layoutStore: InMemoryPresenterLayoutStore())
         session.startBreak(seconds: 300)
         let presenter = PresenterLayoutView(session: session)
-            .toolbar { PresenterToolbar(session: session, focus: .none, isSettingTimer: .constant(false)) }
+            .toolbar { PresenterToolbar(session: session, rules: ToolbarRules(platform: .mac, size: .regular, isDrawing: session.drawing.isActive), isSettingTimer: .constant(false)) }
         try await WindowSnapshot.record(presenter, name: "break-presenter", size: CGSize(width: 1200, height: 700), appearance: appearance)
         try await WindowSnapshot.record(PresentationView(session: session).environment(AppSettings(store: InMemorySettingsStore())), name: "break-presentation", size: CGSize(width: 960, height: 600), appearance: appearance)
     }
@@ -367,5 +367,26 @@ private extension View {
     /// trial hint or the offer (PRO-05).
     func snapshotScene(pro: ProStatus = .unlocked) -> some View {
         environment(SessionRegistry()).environment(MacPresentationWindows()).environment(ProStore(fixedStatus: pro))
+    }
+}
+
+extension MacSnapshots {
+    // DRAW-03 (#331): the color swatches at toolbar size and enlarged. White in light mode
+    // and black in dark mode get a filled gap and outer ring; the others stay unchanged.
+    // Snapshots have no toolbar, so this shows the swatches on the window background.
+    @Test(arguments: WindowSnapshot.Appearance.allCases)
+    func colorSwatches(appearance: WindowSnapshot.Appearance) async throws {
+        let view = VStack(spacing: 16) {
+            ForEach([20.0, 60.0], id: \.self) { size in
+                HStack(spacing: size / 2) {
+                    ForEach(StrokeColor.presets, id: \.self) { color in
+                        ColorSwatch(color: color)
+                            .frame(width: size, height: size)
+                    }
+                }
+            }
+        }
+        .padding()
+        try await WindowSnapshot.record(view, name: "color-swatches", size: CGSize(width: 560, height: 160), appearance: appearance)
     }
 }

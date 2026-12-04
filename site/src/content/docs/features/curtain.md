@@ -12,7 +12,7 @@ A curtain covers the presentation with a black or white screen, for example duri
 
 Press the same key again to show the slides.
 
-The **Curtain** button in the toolbar turns the curtain on or off. Its menu chooses what it shows: **Black Curtain**, **White Curtain** or **Freeze Screen** (black at first). The button keeps the choice, and a key such as W or F changes it too. While the curtain is on, the button shows closed curtains. On iPhone and in a narrow iPad window the button is always in the **⋯** menu: choose **Curtain** › **Turn On** or **Turn Off**. While the curtain is on, tap the warning in the toolbar to turn it off.
+The **Curtain** button in the toolbar turns the curtain on or off. Its menu chooses what it shows: **Black Curtain**, **White Curtain** or **Freeze Screen** (black at first). The button keeps the choice, and a key such as W or F changes it too. While the curtain is on, the button shows closed curtains. On iPhone in portrait and in a narrow iPad window the button is always in the **⋯** menu (in landscape, the iPhone shows the iPad's toolbar): choose **Curtain** › **Turn On** or **Turn Off**. While the curtain is on, tap the warning in the toolbar to turn it off.
 
 On iPad and iPhone, double-tap your current slide to do the same as the button. This does not work in draw mode. While you edit notes, the first tap on the slide finishes editing and the curtain stays as it is. When you control another device, double-tap the current slide on any device, also on a Mac.
 
@@ -36,7 +36,7 @@ The toolbar shows the remaining time. Below the countdown the audience sees when
 
 At 0:00 the countdown stops and waits for you:
 
-- **Space**, **Return** or **Esc** ends the break and shows the slide, also before 0:00. So does **End Break** in the toolbar (in a narrow window and on iPhone, tap the time and choose it there) or the **Break** menu.
+- **Space**, **Return** or **Esc** ends the break and shows the slide, also before 0:00. So does **End Break** in the toolbar (in a narrow iPad window and on iPhone in portrait, tap the time and choose it there) or the **Break** menu.
 - Once the countdown is at 0:00, the next-slide and previous-slide keys of a clicker, a swipe or a remote device end the break too, without changing the slide. Before that they change the hidden slide.
 
 Showing a black or white screen or freezing the screen ends the break. The stopwatch or timer of your talk is not affected.
