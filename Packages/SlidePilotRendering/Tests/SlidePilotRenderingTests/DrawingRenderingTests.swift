@@ -209,7 +209,7 @@ import Testing
     /// PencilKit draws the stroke in progress; it has to be as wide as `DrawingRenderer` draws
     /// the finished stroke, at 100 % and zoomed (ADR 0016). Guards the measured PencilKit
     /// relation (point size = tool width + 2, rendered width = 2 × tool width).
-    @Test(arguments: [1.0, 2.5, 5.0])
+    @Test(.serialized, arguments: [1.0, 2.5, 5.0])
     func pencilKitRendersTheLineWidth(zoom: Double) throws {
         let lineWidth = PageDrawing.lineWidth * zoom
         let size = PencilKitBridge.pointSize(forLineWidth: lineWidth)
