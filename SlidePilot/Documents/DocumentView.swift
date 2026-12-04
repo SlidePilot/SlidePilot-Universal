@@ -94,17 +94,9 @@ struct DocumentView: View {
                     await session.companion.pdfDidReload(at: fileURL, pageCount: version.info.pageCount)
                 }
             }
-            // Slide change with keys, menu, toolbar and swipes (NAV-01 to NAV-03).
-            .slideNavigationKeys(session)
-            // Inside the other Escape keys: Escape ends a break first (CUR-04).
-            .breakEndKeys(session)
-            .navigatorEscapeKey(session)
-            .drawingEscapeKey(session)
-            // The "." key must wrap the view that holds the keyboard (CUR-01).
-            .blackCurtainKey(session)
-            // Plain-letter shortcuts and "." are off while a sheet, an alert or a file
-            // panel is attached to the window.
-            .attachedModalTracking(session)
+            // The slide keys, ".", Esc and the window's part of the menu commands, by the
+            // key and command rules (NAV-01, CUR-01, CUR-04, LAY-06, #336).
+            .presenterKeys(session, in: .presenter)
     }
 }
 
@@ -134,13 +126,11 @@ private struct PresenterChrome: ViewModifier {
             .toolbar {
                 PresenterToolbar(session: session, rules: rules, isSettingTimer: $isSettingTimer)
             }
-            // Layout changes are locked in draw mode (DRAW-05).
-            .presenterLayoutControls(session.layout, isLocked: session.drawing.isActive)
+            // The command rules lock the layout in draw mode (DRAW-05).
+            .presenterLayoutControls(session.layout)
             .notesModeControls(session)
             .presenterNavigation(session)
             .notesEditingControls(session.notes, showsDone: rules.isShown(.done))
-            // The "." key for the black curtain (CUR-01).
-            .blackCurtainKey(session)
             // "Slide 7 of 18" under the Mac window title (LAY-10).
             .presenterWindowSubtitle(session.slideCounter)
             #if os(iOS)

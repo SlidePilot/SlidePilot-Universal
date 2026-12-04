@@ -124,7 +124,9 @@ struct SlideNavigator: View {
             status: searchStatus(query: query, matches: matches, highlighted: highlighted),
             onClose: hasCloseButton ? { session.isNavigatorDisplayed = false } : nil,
             onSubmit: submit,
-            onEscape: session.navigatorEscape,
+            // Esc in the field follows the window's key rules: a break ends first, then the
+            // search is cleared, then the navigator closes.
+            onEscape: { session.handleKey(.escape, in: presentation == .sheet ? .navigatorSheet : .presenter) },
             onStep: { search.step(forward: $0, in: session) != .ignored }
         ))
         .modifier(NavigatorFieldFocus(
@@ -133,8 +135,11 @@ struct SlideNavigator: View {
             selection: $fieldSelection,
             focusRequests: fieldFocusRequests
         ))
-        // Set only while focused, so it does not hide the notes editor's value.
-        .focusedSceneValue(\.isEditingText, isPageFieldFocused ? true : nil)
+        // For the key and command rules (`TextInput`).
+        .onChange(of: isPageFieldFocused, initial: true) { _, isFocused in
+            session.navigatorSearch.isFieldFocused = isFocused
+        }
+        .onDisappear { session.navigatorSearch.isFieldFocused = false }
         .focusedSceneValue(\.navigatorMatches, canStepMatches ? session : nil)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Slide Navigator"))

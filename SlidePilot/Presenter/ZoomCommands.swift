@@ -132,17 +132,15 @@ extension AudienceZoom.Direction {
 /// Zoom In, Zoom Out, Show Whole Slide and Zoomed Area in the Presentation menu (PRE-03).
 /// In a remote window they zoom the host's audience view (REM-07).
 struct ZoomMenuItems: View {
-    @FocusedValue(\.slideNavigation) private var session
-    @FocusedValue(\.remoteSlideNavigation) private var remote
-    /// Only while the notes of the focused window are edited: a click into the Mac
-    /// presentation window leaves the presenter's notes in edit state (NAV-01).
-    @FocusedValue(\.notesTextActions) private var notesActions
+    @FocusedValue(\.windowCommands) private var commands
 
     var body: some View {
         ZoomCommandButtons(
-            target: session ?? remote.flatMap { $0.canZoom ? $0 : nil },
+            target: commands?.session(for: .zoom) ?? commands?.remote(for: .zoom).flatMap { $0.canZoom ? $0 : nil },
             hasShortcuts: true,
-            notesHaveSizeKeys: notesActions != nil
+            // Only while the notes of the focused window are edited: the Mac presentation
+            // window has none, also while the presenter's are left in edit state (NAV-01).
+            notesHaveSizeKeys: commands?.rules.notesHaveSizeKeys == true
         )
     }
 }

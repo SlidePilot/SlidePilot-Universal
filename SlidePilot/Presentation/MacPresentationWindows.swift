@@ -541,12 +541,11 @@ struct PresentationWindowContent: View {
                     windows.endPresentation(id)
                 })
                 .focusedSceneValue(\.presentationDisplays, windows.displayChoice(for: id))
-                // A, P and N also work while the presentation is key
-                // (LAY-02), except in draw mode, which locks the layout (DRAW-05).
-                .focusedSceneValue(\.presenterLayout, session.drawing.isActive ? nil : session.layout)
+                // A, P and N also work while the presentation is key (LAY-02), except in draw
+                // mode, which locks the layout (DRAW-05, `CommandRules`).
+                .focusedSceneValue(\.presenterLayout, session.layout)
                 // Start/Stop and Reset also work after a click into the presentation; Set Timer… needs
                 // the presenter, which shows its sheet (TIME-03).
-                .focusedSceneValue(\.presenterTimer, FocusedPresenterTimer(session: session, showSetTimer: nil))
                 .focusedSceneValue(\.timeControls, FocusedTimeControls(controller: session, showSetTimer: nil))
         } else {
             // Fallback if the document went away first: close this window. The window

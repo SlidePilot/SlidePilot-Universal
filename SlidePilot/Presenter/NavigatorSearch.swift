@@ -17,6 +17,9 @@ final class NavigatorSearch {
     /// Set by Search Slides; the navigator puts the keyboard into its field and clears it,
     /// also when it only appears because of it (the iPad sheet).
     var isFocusRequested = false
+    /// Whether the field has the keyboard, for the key and command rules (`TextInput`). Set
+    /// by the navigator from its focus state.
+    var isFieldFocused = false
     /// Counts up whenever the navigator is done with its field; the presenter then takes the
     /// keyboard, so the slide keys work again (LAY-06, NAV-01).
     private(set) var keyboardHandBacks = 0
@@ -25,6 +28,12 @@ final class NavigatorSearch {
     private(set) var textSource: FrameSource?
     /// The text of every page, read when the first search is typed.
     @ObservationIgnored private var texts: [String] = []
+
+    /// Whether the field holds a search, not a page number: ↓ and ↑ then step through its
+    /// matches and Esc clears it first (LAY-06).
+    func holdsSearch(in session: PresentationSession) -> Bool {
+        field.query(in: NavigatorDeck(session)).searchText != nil
+    }
 
     /// Gives the keyboard back to the slides.
     func handKeyboardBack() {

@@ -23,7 +23,7 @@ struct PageNumberField: ViewModifier {
     /// Closes the navigator from a sheet without a drag indicator; `nil` for no button.
     let onClose: (() -> Void)?
     let onSubmit: () -> Void
-    /// Esc: `false` if the navigator leaves it to others (`PresentationSession.navigatorEscape`).
+    /// Esc: `false` if the key rules leave it to others (`KeyRules`).
     let onEscape: () -> Bool
     /// Down (`true`) or up highlights the next or previous match; `false` if there is no search.
     let onStep: (_ forward: Bool) -> Bool
@@ -83,8 +83,8 @@ struct PageNumberField: ViewModifier {
             #endif
             .focused(isFocused)
             .onSubmit(onSubmit)
-            // Esc clears a search and closes the navigator also while typing; SwiftUI offers it
-            // here before `navigatorEscapeKey`, which follows the same rule.
+            // Esc clears a search and closes the navigator also while typing, by the same key
+            // rules as the window's keys (`windowKeys`).
             .onKeyPress(.escape) { onEscape() ? .handled : .ignored }
             .onKeyPress(.downArrow) { onStep(true) ? .handled : .ignored }
             .onKeyPress(.upArrow) { onStep(false) ? .handled : .ignored }

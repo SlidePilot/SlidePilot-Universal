@@ -24,6 +24,8 @@ struct RemoteSlidesView: View {
     @State private var slotSizes: [PresenterSlot: CGSize] = [:]
     /// The Set Timer sheet of the host's time (TIME-09).
     @State private var isSettingTimer = false
+    /// A sheet is attached to this window: it has the keys, and the commands are off.
+    @State private var hasSheet = false
 
     var body: some View {
         SlotArrangementView(layout: layout, padding: settings.layoutPadding.points) { kind in
@@ -84,37 +86,37 @@ struct RemoteSlidesView: View {
         // View ▸ Arrangement and the slot toggles act on this window's layout (LAY-01, LAY-02),
         // Presentation ▸ Previous Slide and Next Slide on the host (NAV-02).
         .presenterLayoutControls(layout)
-        .focusedSceneValue(\.remoteSlideNavigation, control.connection == .connected ? control : nil)
+        .focusedSceneValue(\.windowCommands, WindowCommands(
+            rules: CommandRules(window: .remote, text: hasSheet ? .sheet : .none, isConnected: control.connection == .connected),
+            remote: control
+        ))
         // The zoom follows the host's and zooms it (PRE-03).
         .remoteZoomSync(control)
-        // Clickers and keyboards: the presenter's keys (NAV-01), B, W and "." for the
-        // curtain (CUR-01) and F for the freeze (CUR-05).
+        // Clickers and keyboards: the slide keys (NAV-01), B, W and "." for the curtain
+        // (CUR-01), F for the freeze (CUR-05) and Esc back to the presentations, by the key
+        // rules of the remote window.
         .focusable()
         .focusEffectDisabled()
         .focused($hasKeyboardFocus)
         .onAppear { hasKeyboardFocus = true }
-        // Escape goes back to the presentations, like the back button.
-        .onKeyPress(.escape) {
-            control.navigate(to: [.presentations])
-            return .handled
+        .windowKeys(rules: { KeyRules(platform: .current, window: .remote, text: hasSheet ? .sheet : .none) }, perform: perform)
+        .background {
+            AttachedModalReader { hasSheet = $0 }
+                .accessibilityHidden(true)
         }
-        .onKeyPress(keys: SlideChangeKeys.previous) { _ in
-            control.perform(.previousSlide)
-            return .handled
+    }
+
+    private func perform(_ action: KeyAction) -> Bool {
+        switch action {
+        case .slide(.previous): control.perform(.previousSlide)
+        case .slide(.next): control.perform(.nextSlide)
+        case .toggleCurtain(.black): toggleCurtain(.black)
+        case .toggleCurtain(.white): toggleCurtain(.white)
+        case .toggleCurtain(.freeze): toggleCurtain(.frozen)
+        case .leaveRemote: control.navigate(to: [.presentations])
+        default: return false
         }
-        .onKeyPress(keys: SlideChangeKeys.next) { _ in
-            control.perform(.nextSlide)
-            return .handled
-        }
-        .onKeyPress(characters: CharacterSet(charactersIn: "bwf."), phases: .down) { press in
-            guard press.modifiers.isEmpty else { return .ignored }
-            switch press.characters {
-            case "w": toggleCurtain(.white)
-            case "f": toggleCurtain(.frozen)
-            default: toggleCurtain(.black)
-            }
-            return .handled
-        }
+        return true
     }
 
     private var curtain: RemoteCurtain { control.state.status?.curtain ?? .none }
@@ -164,11 +166,6 @@ struct RemoteSlidesView: View {
         let sizes = (slideSlots.isEmpty ? visible : slideSlots).compactMap { slotSizes[$0] }
         return sizes.max { $0.width * $0.height < $1.width * $1.height } ?? .zero
     }
-}
-
-extension FocusedValues {
-    /// The focused remote window, for Presentation ▸ Previous Slide and Next Slide (REM-07).
-    @Entry var remoteSlideNavigation: RemoteControl?
 }
 
 extension RemoteControl {

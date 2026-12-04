@@ -23,24 +23,32 @@ struct LayoutCommands: Commands {
 }
 
 private struct LayoutMenuItems: View {
-    @FocusedValue(\.presenterLayout) private var layout
+    @FocusedValue(\.presenterLayout) private var presenterLayout
+    @FocusedValue(\.windowCommands) private var commands
 
     var body: some View {
+        // Off in draw mode, which locks the layout (DRAW-05), and under a sheet.
+        let layout = isEnabled(.arrangement) ? presenterLayout : nil
+        let slotLayout = isEnabled(.slotToggles) ? presenterLayout : nil
         Menu {
             ArrangementMenuContent(layout: layout)
         } label: {
-            Label("Arrangement", systemImage: (layout?.arrangement ?? .double).systemImage)
+            Label("Arrangement", systemImage: (presenterLayout?.arrangement ?? .double).systemImage)
         }
         .disabled(layout == nil)
-        SlotToggle(layout: layout, slot: .current)
+        SlotToggle(layout: slotLayout, slot: .current)
             .plainKeyShortcut("a")
-        SlotToggle(layout: layout, slot: .next)
+        SlotToggle(layout: slotLayout, slot: .next)
             .plainKeyShortcut("p")
-        SlotToggle(layout: layout, slot: .notes)
+        SlotToggle(layout: slotLayout, slot: .notes)
             .plainKeyShortcut("n")
         // The notes commands form a section of their own, apart from the layout.
         Divider()
         NotesModeMenuItems()
+    }
+
+    private func isEnabled(_ command: CommandRules.Command) -> Bool {
+        commands?.isEnabled(command) == true
     }
 }
 
@@ -234,9 +242,10 @@ extension UserDefaultsPresenterLayoutStore {
 }
 
 extension View {
-    /// The layout menu commands of this window, off while `isLocked` (draw mode, DRAW-05).
-    /// The toolbar's Layout menu is hidden then too (`PresenterToolbar`).
-    func presenterLayoutControls(_ layout: PresenterLayoutModel, isLocked: Bool = false) -> some View {
-        focusedSceneValue(\.presenterLayout, isLocked ? nil : layout)
+    /// The layout of this window for the View menu's layout commands. The command rules turn
+    /// them off in draw mode (DRAW-05); the toolbar's Layout menu is hidden then too
+    /// (`PresenterToolbar`).
+    func presenterLayoutControls(_ layout: PresenterLayoutModel) -> some View {
+        focusedSceneValue(\.presenterLayout, layout)
     }
 }
