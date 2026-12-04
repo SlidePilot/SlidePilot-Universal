@@ -369,3 +369,24 @@ private extension View {
         environment(SessionRegistry()).environment(MacPresentationWindows()).environment(ProStore(fixedStatus: pro))
     }
 }
+
+extension MacSnapshots {
+    // DRAW-03 (#331): the color swatches at toolbar size and enlarged. White in light mode
+    // and black in dark mode get a filled gap and outer ring; the others stay unchanged.
+    // Snapshots have no toolbar, so this shows the swatches on the window background.
+    @Test(arguments: WindowSnapshot.Appearance.allCases)
+    func colorSwatches(appearance: WindowSnapshot.Appearance) async throws {
+        let view = VStack(spacing: 16) {
+            ForEach([20.0, 60.0], id: \.self) { size in
+                HStack(spacing: size / 2) {
+                    ForEach(StrokeColor.presets, id: \.self) { color in
+                        ColorSwatch(color: color)
+                            .frame(width: size, height: size)
+                    }
+                }
+            }
+        }
+        .padding()
+        try await WindowSnapshot.record(view, name: "color-swatches", size: CGSize(width: 560, height: 160), appearance: appearance)
+    }
+}
