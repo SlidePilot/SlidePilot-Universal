@@ -96,8 +96,11 @@ struct SlideNavigatorSplitView<Detail: View, SlidesChrome: ViewModifier, Chrome:
         .sheet(isPresented: sheetBinding) {
             // No bar of its own: the document scene puts its back button into every bar,
             // and in the sheet that button only closes the sheet. Swipe down closes it.
-            SlideNavigator(session: session, closesOnSelection: true)
-                .padding(.top)
+            // PROTOTYPE: the system search field needs a navigation bar (or a bottom bar).
+            NavigationStack {
+                SlideNavigator(session: session, closesOnSelection: true)
+                    .navigationBarTitleDisplayMode(.inline)
+            }
                 // A sheet is its own presentation: the presenter's keys don't reach it, so
                 // Esc and the clicker keys are handled here too (LAY-06, NAV-01).
                 .breakEndKeys(session)
@@ -323,14 +326,14 @@ struct SlideNavigator: View {
             guard let text = query.searchText else { return }
             await search.search(text, in: session)
         }
-        .modifier(PageNumberField(
+        .modifier(SystemSearchField(
             text: $search.text,
             selection: $fieldSelection,
             isFocused: $isPageFieldFocused,
             hasOutline: !outline.isEmpty,
             count: matches.flatMap { $0.isEmpty ? nil : $0.pages.count },
             status: searchStatus(query: query, matches: matches, highlighted: highlighted),
-            onClose: hasCloseButton ? { session.isNavigatorDisplayed = false } : nil
+            placement: searchPlacement
         ) {
             submit()
         } onEscape: {
@@ -340,6 +343,14 @@ struct SlideNavigator: View {
             // it runs or when it found nothing.
             search.step(forward: forward, in: session) || search.query(in: session).searchText != nil
         })
+        .toolbar {
+            if hasCloseButton {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(role: .close) { session.isNavigatorDisplayed = false }
+                        .accessibilityLabel(Text("Close Navigator"))
+                }
+            }
+        }
         .modifier(NavigatorFieldFocus(
             session: session,
             isFocused: $isPageFieldFocused,
@@ -470,6 +481,15 @@ struct SlideNavigator: View {
         #endif
     }
 
+    /// PROTOTYPE: the sidebar's search field on the Mac and iPad, the sheet's on top or bottom.
+    private var searchPlacement: SearchFieldPlacement {
+        #if os(iOS)
+        closesOnSelection ? PrototypeLog.sheetPlacement : .sidebar
+        #else
+        .sidebar
+        #endif
+    }
+
     /// Return in the field. Reads the field now: on the Mac the field keeps the submit action
     /// of the last keystroke, from before the search finished.
     private func submit() {
@@ -479,7 +499,14 @@ struct SlideNavigator: View {
         if query.searchText == nil {
             choose(page, handsKeyboardBack: false)
             // Cleared so the next number starts fresh.
-            search.text = ""
+            // PROTOTYPE: clearing the system search field inside its own submit crashed on
+            // iPad; `-PrototypeDeferClear YES` clears it one run loop later instead.
+            if UserDefaults.standard.bool(forKey: "PrototypeDeferClear") {
+                PrototypeLog.note("deferred clear")
+                Task { search.text = "" }
+            } else {
+                search.text = ""
+            }
             #if os(iOS)
             // The field gave up the keyboard; the slide keys work again.
             search.handKeyboardBack()
@@ -591,16 +618,9 @@ private struct NavigatorArrangement: Equatable {
     let width: CGFloat
 }
 
-/// The page and search field above the thumbnails, with the list and grid switch (LAY-11),
-/// and the number of matches below it while searching (#169).
-///
-/// Custom UI against ADR 0010, justified: a plain text field on both platforms instead of
-/// the system search field, because the Mac sidebar's search field selects its text on
-/// Return instead of submitting it (Return must jump to a page and step through matches),
-/// and the iPad column bar that would hold `searchable` is hidden. So the magnifying glass
-/// and the clear button that a search field has are added here; Esc clears a search like
-/// in a search field. Whether to switch to the system field is open in #344.
-private struct PageNumberField: ViewModifier {
+/// PROTOTYPE (never merged): the system search field instead of the hand-made page field.
+/// The list, grid and contents switch and the match count sit in a header below it.
+private struct SystemSearchField: ViewModifier {
     @Binding var text: String
     @Binding var selection: TextSelection?
     var isFocused: FocusState<Bool>.Binding
@@ -610,99 +630,73 @@ private struct PageNumberField: ViewModifier {
     let count: Int?
     /// VoiceOver's value of the field during a search.
     let status: Text?
-    /// Closes the navigator from a sheet without a drag indicator; `nil` for no button.
-    let onClose: (() -> Void)?
+    let placement: SearchFieldPlacement
     let onSubmit: () -> Void
     let onEscape: () -> Void
     /// Down (`true`) or up highlights the next or previous match; `false` if there is no search.
     let onStep: (_ forward: Bool) -> Bool
 
     func body(content: Content) -> some View {
-        // Above the thumbnails, not over them: the thumbnails never scroll under the field.
-        VStack(spacing: 0) {
-            VStack(spacing: 8) {
-                HStack(spacing: 12) {
-                    field
-                        .modifier(NavigatorStyleSwitch(hasOutline: hasOutline))
-                    // Next to the field: the sheet has no bar of its own (see `compactView`).
-                    if let onClose {
-                        Button(role: .close, action: onClose)
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.glass)
-                            .buttonBorderShape(.circle)
-                            // A finger's hit area on the iPhone in landscape.
-                            .controlSize(.large)
-                            .accessibilityLabel(Text("Close Navigator"))
-                            .help(Text("Close Navigator"))
+        content
+            .safeAreaInset(edge: .top, spacing: 0) {
+                HStack {
+                    NavigatorStylePicker(hasOutline: hasOutline)
+                    Spacer(minLength: 8)
+                    if let count {
+                        Text("\(count) matches")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .accessibilityValue(status ?? Text(verbatim: ""))
                     }
                 }
-                if let count {
-                    Text("\(count) matches")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+                .padding(.horizontal)
+                .padding(.vertical, 8)
             }
-            .padding()
-            content
-        }
-    }
-
-    private var field: some View {
-        // A capsule of Liquid Glass like the system's search fields in bars; a search
-        // field itself is not used (see above).
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            // The prompt is short so it fits the default sidebar width in every language;
-            // the label and hint tell VoiceOver that a page number works too.
-            TextField("Page or Search", text: $text, selection: $selection, prompt: Text("Search"))
-            .textFieldStyle(.plain)
-            // The plain style shows the label nowhere, and the Mac does not pass it on to
-            // VoiceOver, which then reads only the prompt.
-            .accessibilityLabel(Text("Page or Search"))
-            // The query and, during a search, what it found, as a search field reads them.
-            .accessibilityValue(status.map { Text("\(Text(verbatim: text)), \($0)") } ?? Text(verbatim: text))
-            .accessibilityHint(Text("Goes to a page number or searches the text of the slides."))
+            .searchable(text: $text, placement: placement, prompt: Text("Page or Search"))
+            .searchFocused(isFocused)
+            .searchSelection($selection)
             .autocorrectionDisabled()
             #if os(iOS)
             .textInputAutocapitalization(.never)
             .submitLabel(.go)
             #endif
-            .focused(isFocused)
-            .onSubmit(onSubmit)
-            // Esc clears a search and closes the navigator also while typing; SwiftUI offers it
-            // here before `navigatorEscapeKey`.
+            .onSubmit(of: .search) {
+                PrototypeLog.note("submit text=\(text)")
+                onSubmit()
+            }
+            // Whether the search field's key presses reach SwiftUI's key handlers at all.
             .onKeyPress(.escape) {
+                PrototypeLog.note("escape (navigator)")
                 onEscape()
                 return .handled
             }
-            .onKeyPress(.downArrow) { onStep(true) ? .handled : .ignored }
-            .onKeyPress(.upArrow) { onStep(false) ? .handled : .ignored }
-            if !text.isEmpty {
-                Button {
-                    text = ""
-                } label: {
-                    Label("Clear Text", systemImage: "xmark.circle.fill")
-                        .labelStyle(.iconOnly)
-                        // The capsule's height and its trailing end take the tap, not only the
-                        // small symbol.
-                        .padding(.vertical, 8)
-                        .padding(.horizontal, 12)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .padding(.vertical, -8)
-                .padding(.trailing, -12)
-                .foregroundStyle(.secondary)
-                .help(Text("Clear Text"))
+            .onKeyPress(.downArrow) {
+                PrototypeLog.note("down (navigator)")
+                return onStep(true) ? .handled : .ignored
             }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .glassEffect(.regular.interactive(), in: .capsule)
+            .onKeyPress(.upArrow) {
+                PrototypeLog.note("up (navigator)")
+                return onStep(false) ? .handled : .ignored
+            }
     }
+}
+
+/// PROTOTYPE: what happened, for the simulator log (`log stream --predicate 'subsystem == "prototype"'`).
+enum PrototypeLog {
+    static func note(_ message: String) {
+        print("PROTOTYPE \(message)")
+        NSLog("PROTOTYPE %@", message)
+    }
+
+    #if os(iOS)
+    /// The sheet's placement: launch with `-PrototypeSheetSearch bottom` for `.automatic`
+    /// (bottom on iPhone), otherwise the drawer at the top.
+    static var sheetPlacement: SearchFieldPlacement {
+        UserDefaults.standard.string(forKey: "PrototypeSheetSearch") == "bottom"
+            ? .automatic : .navigationBarDrawer(displayMode: .always)
+    }
+    #endif
 }
 
 /// One thumbnail with its number, in the list on the leading side,
