@@ -87,7 +87,7 @@ struct RemoteSlidesView: View {
         // Presentation ▸ Previous Slide and Next Slide on the host (NAV-02).
         .presenterLayoutControls(layout)
         .focusedSceneValue(\.windowCommands, WindowCommands(
-            rules: CommandRules(window: .remote, text: hasSheet ? .sheet : .none, isConnected: control.connection == .connected),
+            rules: CommandRules(window: .remote, text: opensSheet ? .sheet : .none, isConnected: control.connection == .connected),
             remote: control
         ))
         // The zoom follows the host's and zooms it (PRE-03).
@@ -100,12 +100,18 @@ struct RemoteSlidesView: View {
         .focused($hasKeyboardFocus)
         .onAppear { hasKeyboardFocus = true }
         .windowKeys(rules: {
-            KeyRules(platform: .current, window: .remote, text: hasSheet ? .sheet : .none, isConnected: control.connection == .connected)
+            KeyRules(platform: .current, window: .remote, text: opensSheet ? .sheet : .none, isConnected: control.connection == .connected)
         }, perform: perform)
         .background {
             AttachedModalReader { hasSheet = $0 }
                 .accessibilityHidden(true)
         }
+    }
+
+    /// Set Timer counts from the moment it is chosen, before the system reports the sheet
+    /// attached, like in the presenter.
+    private var opensSheet: Bool {
+        hasSheet || isSettingTimer
     }
 
     private func perform(_ action: KeyAction) -> Bool {

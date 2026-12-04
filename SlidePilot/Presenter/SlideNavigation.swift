@@ -30,7 +30,7 @@ struct SlideNavigationMenuItems: View {
             .keyboardShortcut(.rightArrow, modifiers: [.control, .command])
             .disabled(!isEnabled(.nextSlide))
         FrameMenuItems(session: commands?.session(for: .frame), assignsShortcuts: true)
-        Button("Go Back") { commands?.session?.goBack() }
+        Button("Go Back") { commands?.session(for: .goBack)?.goBack() }
             .keyboardShortcut("g", modifiers: .control)
             .disabled(commands?.session(for: .goBack)?.canGoBack != true)
     }
