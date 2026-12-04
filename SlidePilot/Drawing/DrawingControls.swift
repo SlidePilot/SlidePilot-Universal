@@ -317,7 +317,8 @@ private struct ColorMenu: View {
     private func swatchImage(_ color: StrokeColor) -> Image {
         let renderer = ImageRenderer(content: ColorSwatch(color: color, contrastOverride: contrast)
             .frame(width: swatchSize, height: swatchSize)
-            .environment(\.colorScheme, colorScheme))
+            .environment(\.colorScheme, colorScheme)
+            .environment(\.displayScale, displayScale))
         renderer.scale = displayScale
         guard let image = renderer.uiImage else { return Image(systemName: "circle.fill") }
         return Image(uiImage: image.withRenderingMode(.alwaysOriginal)).renderingMode(.original)
@@ -336,25 +337,33 @@ struct ColorSwatch: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var environmentContrast
 
-    /// Width of the outer ring of a blending color; the swatch keeps its size. A whole
-    /// number of pixels at every scale: a fraction gets rounded on one side only, which
-    /// moves the colored ring off center.
-    private let outerRing = 2.0
+    @Environment(\.displayScale) private var displayScale
+
+    /// Width of the outer ring of a blending color, and of the gap between ring and dot,
+    /// so both read as one fill; the swatch keeps its size. Rounded to whole pixels: a
+    /// fraction gets rounded on one side only, which moves the rings off center.
+    private var band: Double {
+        max(1, (1.5 * displayScale).rounded()) / displayScale
+    }
 
     var body: some View {
         ZStack {
             if blendsIn {
                 // Fills the outer ring and, between ring and dot, the gap.
                 Circle().fill(backdrop)
-            }
-            ZStack {
+                Circle()
+                    .strokeBorder(color.swatch, lineWidth: 2)
+                    .padding(band)
+                Circle()
+                    .fill(color.swatch)
+                    .padding(band + 2 + band)
+            } else {
                 Circle()
                     .strokeBorder(color.swatch, lineWidth: 2)
                 Circle()
                     .fill(color.swatch)
                     .scaleEffect(0.6)
             }
-            .padding(blendsIn ? outerRing : 0)
         }
         .overlay {
             if !blendsIn {
