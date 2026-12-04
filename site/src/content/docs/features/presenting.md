@@ -37,7 +37,9 @@ Without SlidePilot Pro, the presentation on a second screen can be tried for 3 m
 | Previously viewed slide | **Go Back** in the toolbar or ⌃G; press it again to return |
 | Any slide | The [slide navigator](/features/layout/#slide-navigator) |
 
-Most presentation clickers send the arrow or Page keys, so they work without any setup. On iPad and iPhone, the keys work with a hardware keyboard, and a [remote device](/features/remote/) can change slides too.
+Most presentation clickers send the arrow or Page keys, so they work without any setup. On iPad and iPhone, the keys work with a hardware keyboard, and a [remote device](/features/remote/) can change slides too. A swipe changes the slide once your finger has moved about 40 points sideways, more sideways than up or down, the same on the presenter and on a remote device.
+
+With VoiceOver, swipe up or down on a slide to change slides, or use the **Next Slide** and **Previous Slide** actions of the current slide, also while you draw.
 
 ## Links
 
