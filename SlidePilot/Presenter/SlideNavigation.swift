@@ -231,6 +231,9 @@ private struct SlideNavigationKeys: ViewModifier {
                 guard !notesHaveTheKeys, let (key, shift) = SlideChangeKeys.command(for: press),
                       !(key.staysInTextField(shift: shift) && TextFieldTyping.isTyping(isEditingText))
                 else { return .ignored }
+                // The notes returned above and the time sheets take their own keys, so a
+                // text being edited here is the navigator's field (#354).
+                if isEditingText == true, session.navigatorFieldStep(key, shift: shift) { return .handled }
                 return session.slideKeyWasPressed(key, shift: shift) ? .handled : .ignored
             }
     }
@@ -278,6 +281,7 @@ private struct SlideChangeKeysModifier: ViewModifier {
                 guard let (key, shift) = SlideChangeKeys.command(for: press),
                       !(isEditingText == true && key.staysInTextField(shift: shift))
                 else { return .ignored }
+                if isEditingText == true, session.navigatorFieldStep(key, shift: shift) { return .handled }
                 return session.slideKeyWasPressed(key, shift: shift) ? .handled : .ignored
             }
     }

@@ -9,7 +9,7 @@ import SwiftUI
 /// The rules of the field are `NavigatorFieldState` (Core). This class only reads the slide
 /// text, searches it and asks for the keyboard. Reading and searching run off the main actor,
 /// each in a task of the navigator view: typing, a reload or the navigator going away cancels
-/// them.
+/// them. A finished search also runs again for newer text, in case typing did not (#354).
 @Observable
 final class NavigatorSearch {
     /// The text, the last search's matches and the highlighted match.
@@ -44,13 +44,21 @@ final class NavigatorSearch {
     }
 
     /// Searches the slide text for `query`; nothing until the text of the open PDF is read.
+    /// Then again for the field's newest text while that has no matches yet: on the Mac the
+    /// navigator's search task sometimes was not restarted for a keystroke that came while the
+    /// search of the one before ran, and the field kept stale matches (#354).
     func search(_ query: String, in session: PresentationSession) async {
-        let source = FrameSource(session)
-        guard textSource == source,
-              let found = await SlideTextSearch.matches(of: query, in: texts, frames: session.frames),
-              !Task.isCancelled, source == FrameSource(session)
-        else { return }
-        field.apply(found: found, for: query, in: NavigatorDeck(session))
+        var query = query
+        while true {
+            let source = FrameSource(session)
+            guard textSource == source,
+                  let found = await SlideTextSearch.matches(of: query, in: texts, frames: session.frames),
+                  !Task.isCancelled, source == FrameSource(session)
+            else { return }
+            field.apply(found: found, for: query, in: NavigatorDeck(session))
+            guard let pending = field.pendingSearch(in: NavigatorDeck(session)) else { return }
+            query = pending
+        }
     }
 
     /// Highlights the next (`forward`) or previous match and tells VoiceOver which slide it
