@@ -86,6 +86,8 @@ private struct NotesFileTransferModifier: ViewModifier {
     /// The running export; a new value per command, so every one starts its own task.
     @State private var exportRequest: UUID?
     @State private var legacyNotesFile: URL?
+    /// Imported notes confirmed in draw mode, waiting for it to end (DRAW-05).
+    @State private var deferredImport: PendingImport?
     @State private var pendingImport: PendingImport?
     @State private var failure: Failure?
 
@@ -114,12 +116,15 @@ private struct NotesFileTransferModifier: ViewModifier {
                 isPresented: $isPicking,
                 allowedContentTypes: picking == .notesFile ? [.rtf] : [.folder]
             ) { result in
-                guard case .success(let url) = result else { return }
-                switch picking {
-                case .notesFile:
+                switch (result, picking) {
+                case (.success(let url), .notesFile):
                     Task { await importNotes(from: url, accessing: url) }
-                case .folder(let notesFile):
+                case (.success(let url), .folder(let notesFile)):
                     Task { await grantFolder(url, for: notesFile) }
+                case (.failure(let error), _) where !error.isUserCancellation:
+                    failure = Failure(title: "The Notes Couldn’t Be Imported", message: Text(error.localizedDescription))
+                case (.failure, _):
+                    break
                 }
             }
             .fileDialogDefaultDirectory(defaultDirectory)
@@ -151,8 +156,18 @@ private struct NotesFileTransferModifier: ViewModifier {
                 if exportRequest == request { exportRequest = nil }
             }
             // NOTES-08: offer a legacy notes file found next to the PDF once its entry is loaded.
+            // Not after the user deleted the PDF's stored data (SET-07): its new entry must not
+            // bring the notes back. Another entry taken over (NOTES-12) is checked again.
             .task(id: companion.entry?.id) {
+                guard !companion.hasDeletedStoredData else { return }
                 await loadLegacyNotes()
+            }
+            // Imported notes confirmed while draw mode had started are asked for again once
+            // it ends (DRAW-05).
+            .onChange(of: session.drawing.isActive) { _, isActive in
+                guard !isActive, let deferred = deferredImport else { return }
+                deferredImport = nil
+                pendingImport = deferred
             }
             .alert(
                 Text("Import Notes for This PDF?"),
@@ -174,7 +189,12 @@ private struct NotesFileTransferModifier: ViewModifier {
                 presenting: pendingImport
             ) { pending in
                 Button("Replace Notes", role: .destructive) {
-                    apply(pending.notes)
+                    if session.drawing.isActive {
+                        // Draw mode started while the confirmation was up (DRAW-05).
+                        deferredImport = pending
+                    } else {
+                        apply(pending.notes)
+                    }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { _ in
@@ -270,9 +290,11 @@ private struct NotesFileTransferModifier: ViewModifier {
         let entryID = companion.entry?.id
         do {
             let notes = try await Self.readNotes(from: file, accessing: scope, pageCount: pageCount)
-            // The window may have closed, or another entry's data been taken over (NOTES-12),
-            // while the file was read.
-            guard !Task.isCancelled, companion.entry?.id == entryID, session.notes.isAvailable else { return }
+            // The window may have closed, another entry's data been taken over (NOTES-12), or
+            // draw mode started (DRAW-05) while the file was read: the import is dropped, like
+            // the export. A file next to the PDF is loaded on its next open.
+            guard !Task.isCancelled, companion.entry?.id == entryID, session.notes.isAvailable,
+                  !session.drawing.isActive else { return }
             if companion.notes?.isEmpty ?? true {
                 apply(notes)
             } else {
@@ -295,7 +317,8 @@ private struct NotesFileTransferModifier: ViewModifier {
 
     /// Shows the imported notes (NOTES-06, NOTES-08).
     private func apply(_ notes: CompanionNotes) {
-        guard session.notes.isAvailable else { return }
+        // Never in draw mode (DRAW-05): the layout is locked.
+        guard session.notes.isAvailable, !session.drawing.isActive else { return }
         session.notes.finishEditing()
         companion.setNotes(notes)
         session.layout.setVisible(.notes, true)
@@ -366,10 +389,9 @@ private struct NotesFileTransferModifier: ViewModifier {
     }
 }
 
-#if os(macOS)
-private extension Error {
-    var isUserCancellation: Bool {
+extension Error {
+    /// The user cancelled an open or save panel: no failure to show.
+    nonisolated var isUserCancellation: Bool {
         (self as? CocoaError)?.code == .userCancelled
     }
 }
-#endif

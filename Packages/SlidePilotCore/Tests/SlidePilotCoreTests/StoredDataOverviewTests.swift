@@ -138,10 +138,13 @@ struct StoredDataOverviewTests {
 
         let overview = StoredDataOverview(store: store, openCompanions: { [companion] })
         await overview.reload()
+        #expect(!companion.hasDeletedStoredData)
         try await overview.delete([#require(overview.items?.first?.id)])
 
         #expect(companion.notes == nil)
         #expect(companion.settings.isEmpty)
+        // The legacy notes pickup (NOTES-08) must not bring the notes back.
+        #expect(companion.hasDeletedStoredData)
         #expect(!companion.isEdited)
         await companion.flush()
         #expect(storedFiles().isEmpty)

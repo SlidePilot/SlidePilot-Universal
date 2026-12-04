@@ -23,6 +23,10 @@ public final class DocumentCompanion {
     /// `true` while the orphaned entry's data is taken over (NOTES-12); notes must not be
     /// edited meanwhile, because the takeover replaces them.
     public private(set) var isTakingOver = false
+    /// Whether the user deleted this document's stored data while it is open (SET-07): a
+    /// legacy notes file next to the PDF is then not picked up again until the next open
+    /// (NOTES-08), so the deleted notes do not come back.
+    public private(set) var hasDeletedStoredData = false
 
     @ObservationIgnored private let store: CompanionStore?
     @ObservationIgnored private let saveDelay: Duration
@@ -208,6 +212,7 @@ public final class DocumentCompanion {
         isStored = false
         editCount += 1
         isEdited = false
+        hasDeletedStoredData = true
         onStoredDataDeleted?()
         // In the save chain, so a save that is already writing finishes before the delete.
         let previous = saveChain

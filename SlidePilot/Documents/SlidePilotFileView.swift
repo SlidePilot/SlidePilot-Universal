@@ -28,6 +28,8 @@ struct SlidePilotFileView: View {
         let pdf: URL
         let entry: CompanionEntry
         let check: SlidePilotFileImportCheck
+        /// The confirmation's text; `nil` when the import needs none.
+        let message: String?
     }
 
     /// The open document to import into.
@@ -88,7 +90,7 @@ struct SlidePilotFileView: View {
             }
             Button("Cancel", role: .cancel) { isImporting = false }
         } message: { pending in
-            Text(pending.check.confirmationMessage ?? "")
+            Text(pending.message ?? "")
         }
         .alert(
             Text("Data Imported"),
@@ -168,8 +170,14 @@ struct SlidePilotFileView: View {
             }
         }
         .fileImporter(isPresented: $isChoosingPDF, allowedContentTypes: [.pdf]) { result in
-            guard case .success(let url) = result else { return }
-            Task { await importFile(file, intoPDFAt: url) }
+            switch result {
+            case .success(let url):
+                Task { await importFile(file, intoPDFAt: url) }
+            case .failure(let error) where !error.isUserCancellation:
+                failureMessage = error.localizedDescription
+            case .failure:
+                break
+            }
         }
         .fileDialogConfirmationLabel(Text("Choose"))
         .onChange(of: openDocuments.map(\.id), initial: true) { _, ids in
@@ -247,11 +255,12 @@ struct SlidePilotFileView: View {
             return
         }
         let check = SlidePilotFileImportCheck(
-            file: file, fileName: fileName, pdfFileName: url.lastPathComponent, pageCount: pageCount,
-            hasData: opening.entry.hasStoredData, savesDrawings: savesDrawings
+            file: file, pdfFileName: url.lastPathComponent, pageCount: pageCount,
+            entry: opening.entry, savesDrawings: savesDrawings
         )
-        let pending = PendingImport(file: file, pdf: url, entry: opening.entry, check: check)
-        if check.confirmationMessage == nil {
+        let message = check.confirmationMessage(for: file, named: fileName, pageCount: pageCount)
+        let pending = PendingImport(file: file, pdf: url, entry: opening.entry, check: check, message: message)
+        if message == nil {
             await storeImport(pending)
         } else {
             finished = false
