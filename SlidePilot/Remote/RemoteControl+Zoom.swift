@@ -7,8 +7,9 @@ import SwiftUI
 extension RemoteControl: AudienceZoomTarget {
     var isEditingNotes: Bool { false }
     var isPointerShown: Bool { false }
-    /// A drag that moves the pointer does not move the slide.
-    var pansZoomWithDrag: Bool { !isMovingPointer }
+    /// The second touch of a double tap does not move the slide, also before it points:
+    /// the pan would begin first and end the touch (PTR-06, REM-07).
+    var pansZoomWithDrag: Bool { !isSecondTouch }
 
     /// Whether the host shares its zoom; a host older than 2.1 does not.
     var canZoom: Bool { zoom != nil }
