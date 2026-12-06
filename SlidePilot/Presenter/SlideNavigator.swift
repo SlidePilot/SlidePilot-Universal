@@ -201,4 +201,13 @@ extension PresentationSession {
         }
         return true
     }
+
+    /// ↓ and ↑ while the navigator's field has the keyboard step through its matches, as the
+    /// field's own handler does (LAY-06). The slide keys of the presenter and of the compact
+    /// sheet see them first on the Mac, so they ask here before changing the slide (#354).
+    /// `false` if the field holds no search: the arrows then change the slide.
+    func navigatorFieldStep(_ key: SlideKey, shift: Bool) -> Bool {
+        guard isNavigatorDisplayed, !shift, key == .down || key == .up else { return false }
+        return navigatorSearch.step(forward: key == .down, in: self) != .ignored
+    }
 }
