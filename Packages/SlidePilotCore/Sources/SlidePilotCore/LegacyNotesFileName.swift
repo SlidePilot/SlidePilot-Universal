@@ -30,11 +30,11 @@ public enum LegacyNotesFileName {
         candidates(forPDFAt: pdfURL).first(where: exists)
     }
 
-    /// Suggested name for an RTF export: `<pdf>-<Notes>.rtf`, or `Notes.rtf` without a PDF name
-    /// (that fallback is not localized).
+    /// Suggested name for an RTF export: `<pdf>-<Notes>.rtf`, or `<Notes>.rtf` without a PDF
+    /// name, like the drawings export.
     /// - Parameter localizedNotes: The localized word for "Notes" (the app passes it in).
     public static func exportName(forPDFBaseName baseName: String?, localizedNotes: String) -> String {
-        guard let baseName, !baseName.isEmpty else { return "Notes.\(pathExtension)" }
+        guard let baseName, !baseName.isEmpty else { return "\(localizedNotes).\(pathExtension)" }
         return "\(baseName)-\(localizedNotes).\(pathExtension)"
     }
 }
