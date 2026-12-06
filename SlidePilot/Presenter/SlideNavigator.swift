@@ -59,6 +59,9 @@ struct SlideNavigatorSplitView<Detail: View, SlidesChrome: ViewModifier, Chrome:
                 session.isNavigatorDisplayed = false
             }
         }
+        .onChange(of: usesSheet, initial: true) { _, usesSheet in
+            session.navigatorUsesSheet = usesSheet
+        }
         #endif
     }
 
