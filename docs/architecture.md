@@ -35,7 +35,7 @@ Dependencies only point downward. Logic that can be unit-tested belongs in a pac
 |---|---|---|
 | Documents | `DocumentGroup(viewing:)`: open panel, Open Recent, one window per PDF | `DocumentGroup(viewing:)`: document browser at launch |
 | Presenter | The PDF's document window | The PDF's document scene |
-| Presentation | `WindowGroup` per document; screen choice, full screen and screen changes in `MacPresentationWindows`, rules in `PresentationScreenPolicy` (Core) | UIKit scene delegate for the external display (cable or AirPlay); from iPadOS 27 a scene accessory on each app window (`AppWindowTracker`) |
+| Presentation | `WindowGroup` per document; screen choice, full screen and screen changes in `MacPresentationWindows`, rules in `PresentationScreenPolicy` (Core). The order of events (start, window attached or closed, end, reopen on another screen, document closed) is the pure state machine `PresentationWindowLifecycle` (Core, table-tested); `MacPresentationWindows` only performs the effects it returns | UIKit scene delegate for the external display (cable or AirPlay); from iPadOS 27 a scene accessory on each app window (`AppWindowTracker`) |
 | Menus and shortcuts | `Commands` | Same `Commands` (shown with a hardware keyboard) |
 | Settings | `Settings` scene | Sheet |
 | Remote mode | Own window | Full screen in the document browser's window |

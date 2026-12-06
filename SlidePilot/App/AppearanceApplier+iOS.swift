@@ -3,7 +3,8 @@ import SlidePilotCore
 import UIKit
 
 /// Applies the Appearance setting (SET-05) to every app window, including the document
-/// browser and sheets. The external display is not an app window and stays dark.
+/// browser and sheets. The external display is not an app window: it stays dark
+/// (`ExternalDisplaySceneDelegate`).
 final class AppearanceApplier: AppearanceApplying {
     private var appearance = AppAppearance.default
     private var connections: Task<Void, Never>?

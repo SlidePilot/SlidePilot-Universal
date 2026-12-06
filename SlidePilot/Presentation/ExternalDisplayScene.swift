@@ -101,6 +101,9 @@ final class ExternalDisplaySceneDelegate: NSObject, UIWindowSceneDelegate {
         }
         #endif
         let window = UIWindow(windowScene: windowScene)
+        // The audience sees a dark window whatever the Appearance setting (SET-05), like
+        // the Mac presentation window.
+        window.overrideUserInterfaceStyle = .dark
         let host = UIHostingController(rootView: ExternalDisplayView(appWindow: appWindow).environment(registry).environment(app.settings).environment(app.pro).environment(app.audienceTrial))
         host.view.backgroundColor = .black
         window.rootViewController = host
