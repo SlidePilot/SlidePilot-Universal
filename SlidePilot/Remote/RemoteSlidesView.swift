@@ -24,6 +24,8 @@ struct RemoteSlidesView: View {
     @State private var slotSizes: [PresenterSlot: CGSize] = [:]
     /// The Set Timer sheet of the host's time (TIME-09).
     @State private var isSettingTimer = false
+    /// A sheet is attached to this window: it has the keys, and the commands are off.
+    @State private var hasSheet = false
 
     var body: some View {
         SlotArrangementView(layout: layout, padding: settings.layoutPadding.points) { kind in
@@ -84,37 +86,45 @@ struct RemoteSlidesView: View {
         // View ▸ Arrangement and the slot toggles act on this window's layout (LAY-01, LAY-02),
         // Presentation ▸ Previous Slide and Next Slide on the host (NAV-02).
         .presenterLayoutControls(layout)
-        .focusedSceneValue(\.remoteSlideNavigation, control.connection == .connected ? control : nil)
+        .focusedSceneValue(\.windowCommands, WindowCommands(
+            rules: CommandRules(window: .remote, text: opensSheet ? .sheet : .none, isConnected: control.connection == .connected),
+            remote: control
+        ))
         // The zoom follows the host's and zooms it (PRE-03).
         .remoteZoomSync(control)
-        // Clickers and keyboards: the presenter's keys (NAV-01), B, W and "." for the
-        // curtain (CUR-01) and F for the freeze (CUR-05).
+        // Clickers and keyboards: the slide keys (NAV-01), B, W and "." for the curtain
+        // (CUR-01), F for the freeze (CUR-05) and Esc back to the presentations, by the key
+        // rules of the remote window.
         .focusable()
         .focusEffectDisabled()
         .focused($hasKeyboardFocus)
         .onAppear { hasKeyboardFocus = true }
-        // Escape goes back to the presentations, like the back button.
-        .onKeyPress(.escape) {
-            control.navigate(to: [.presentations])
-            return .handled
+        .windowKeys(rules: {
+            KeyRules(platform: .current, window: .remote, text: opensSheet ? .sheet : .none, isConnected: control.connection == .connected)
+        }, perform: perform)
+        .background {
+            AttachedModalReader { hasSheet = $0 }
+                .accessibilityHidden(true)
         }
-        .onKeyPress(keys: SlideChangeKeys.previous) { _ in
-            control.perform(.previousSlide)
-            return .handled
+    }
+
+    /// Set Timer counts from the moment it is chosen, before the system reports the sheet
+    /// attached, like in the presenter.
+    private var opensSheet: Bool {
+        hasSheet || isSettingTimer
+    }
+
+    private func perform(_ action: KeyAction) -> Bool {
+        switch action {
+        case .slide(.previous): control.perform(.previousSlide)
+        case .slide(.next): control.perform(.nextSlide)
+        case .toggleCurtain(.black): toggleCurtain(.black)
+        case .toggleCurtain(.white): toggleCurtain(.white)
+        case .toggleCurtain(.freeze): toggleCurtain(.frozen)
+        case .leaveRemote: control.navigate(to: [.presentations])
+        default: return false
         }
-        .onKeyPress(keys: SlideChangeKeys.next) { _ in
-            control.perform(.nextSlide)
-            return .handled
-        }
-        .onKeyPress(characters: CharacterSet(charactersIn: "bwf."), phases: .down) { press in
-            guard press.modifiers.isEmpty else { return .ignored }
-            switch press.characters {
-            case "w": toggleCurtain(.white)
-            case "f": toggleCurtain(.frozen)
-            default: toggleCurtain(.black)
-            }
-            return .handled
-        }
+        return true
     }
 
     private var curtain: RemoteCurtain { control.state.status?.curtain ?? .none }
@@ -166,11 +176,6 @@ struct RemoteSlidesView: View {
     }
 }
 
-extension FocusedValues {
-    /// The focused remote window, for Presentation ▸ Previous Slide and Next Slide (REM-07).
-    @Entry var remoteSlideNavigation: RemoteControl?
-}
-
 extension RemoteControl {
     func showNextSlide() { perform(.nextSlide) }
     func showPreviousSlide() { perform(.previousSlide) }
@@ -198,6 +203,9 @@ private struct RemoteCurrentSlide: View {
     let control: RemoteControl
     let toggleCurtain: () -> Void
     @State private var imageSize = CGSize.zero
+    /// Where the drag started; reset when it ends and when the system cancels it, which
+    /// skips `onEnded`.
+    @GestureState private var dragStart: CGPoint?
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -235,7 +243,7 @@ private struct RemoteCurrentSlide: View {
         Group {
             // A host older than 2.1 cannot zoom.
             if control.canZoom {
-                slide.audienceZoomInput(control)
+                slide.audienceZoomInput(control, on: .remoteSlide)
             } else {
                 slide
             }
@@ -243,8 +251,14 @@ private struct RemoteCurrentSlide: View {
         // Around the zoom input and simultaneous with it: a gesture inside would win over
         // the input's drag, which moves a zoomed slide.
         .simultaneousGesture(drag)
-        // The system cancels a drag without `onEnded` (Control Center, background): a held
-        // second touch must not start the pointer, and a moving pointer must finish.
+        // The system cancels a drag without `onEnded` (another gesture, Control Center, the
+        // background): a held second touch must not start the pointer later, and a moving
+        // pointer must finish. Checked after `onEnded`, whichever SwiftUI calls first, and
+        // only for that touch: after `onEnded` it is over and this does nothing.
+        .onChange(of: dragStart) { start, newStart in
+            guard let start, newStart == nil else { return }
+            Task { control.touchInterrupted(startedAt: start) }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { control.touchInterrupted() }
         }
@@ -278,6 +292,9 @@ private struct RemoteCurrentSlide: View {
     /// Swipes and the pointer; the zoom input moves a zoomed slide instead (PRE-03).
     private var drag: some Gesture {
         DragGesture(minimumDistance: 0)
+            .updating($dragStart) { value, dragStart, _ in
+                dragStart = value.startLocation
+            }
             .onChanged { value in
                 control.touchMoved(start: value.startLocation, location: value.location, time: value.time, slideSize: imageSize)
             }
@@ -369,10 +386,11 @@ private extension View {
         simultaneousGesture(
             DragGesture(minimumDistance: RemoteGestureInterpreter.tapMovement)
                 .onEnded { value in
-                    let dx = value.translation.width
-                    guard abs(dx) >= RemoteGestureInterpreter.swipeDistance,
-                          abs(dx) > abs(value.translation.height) else { return }
-                    control.perform(dx < 0 ? .nextSlide : .previousSlide)
+                    switch SlideGestures.swipeDirection(dx: value.translation.width, dy: value.translation.height) {
+                    case .forward: control.perform(.nextSlide)
+                    case .backward: control.perform(.previousSlide)
+                    case nil: break
+                    }
                 }
         )
     }

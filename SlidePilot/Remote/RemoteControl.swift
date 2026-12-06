@@ -430,11 +430,11 @@ final class RemoteControl {
         holdCheck?.cancel()
         holdCheck = nil
         touchPointer = nil
-        let commands = gestures.ended(start: .init(start), location: .init(location), time: time.timeIntervalSinceReferenceDate)
         // On a zoomed slide a drag moves the slide instead of changing it, like in the
-        // presenter (PRE-03).
-        let isZoomed = audienceZoom.isZoomed
-        commands.filter { !isZoomed || ($0 != .nextSlide && $0 != .previousSlide) }.forEach(perform)
+        // presenter (PRE-03). Asked before the touch ends, while it is still a second touch.
+        let changesSlide = slideGestures(on: .remoteSlide, isZoomed: audienceZoom.isZoomed).oneFingerDrag == .changeSlide
+        let commands = gestures.ended(start: .init(start), location: .init(location), time: time.timeIntervalSinceReferenceDate)
+        commands.filter { changesSlide || ($0 != .nextSlide && $0 != .previousSlide) }.forEach(perform)
         return gestures.endedWithDoubleTap
     }
 
@@ -447,12 +447,13 @@ final class RemoteControl {
     }
 
     /// The system took the touch away without ending it; ends it like a pinch.
-    func touchInterrupted() {
-        guard gestures.isTouching else { return }
+    func touchInterrupted(startedAt start: CGPoint? = nil) {
+        guard gestures.isTouching, start.map({ gestures.isTouch(startedAt: .init($0)) }) ?? true else { return }
         cancelTouch()
     }
 
-    var isMovingPointer: Bool { gestures.isMovingPointer }
+    /// Whether the current touch is the second touch of a double tap (REM-07).
+    var isSecondTouch: Bool { gestures.isSecondTouch }
 
     private func send(_ messages: [ControllerMessage]) {
         for message in messages {

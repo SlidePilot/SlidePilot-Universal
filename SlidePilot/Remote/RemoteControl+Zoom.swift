@@ -7,8 +7,10 @@ import SwiftUI
 extension RemoteControl: AudienceZoomTarget {
     var isEditingNotes: Bool { false }
     var isPointerShown: Bool { false }
-    /// A drag that moves the pointer does not move the slide.
-    var pansZoomWithDrag: Bool { !isMovingPointer }
+    /// Draw mode stays with the host.
+    var isDrawing: Bool { false }
+    /// The host's curtain does not change the remote's gestures.
+    var isCovered: Bool { false }
 
     /// Whether the host shares its zoom; a host older than 2.1 does not.
     var canZoom: Bool { zoom != nil }

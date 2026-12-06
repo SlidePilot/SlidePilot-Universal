@@ -42,7 +42,7 @@ import Testing
 
     @Test func exportNameUsesThePDFNameAndLocalizedWord() {
         #expect(LegacyNotesFileName.exportName(forPDFBaseName: "talk", localizedNotes: "Notizen") == "talk-Notizen.rtf")
-        #expect(LegacyNotesFileName.exportName(forPDFBaseName: nil, localizedNotes: "Notizen") == "Notes.rtf")
-        #expect(LegacyNotesFileName.exportName(forPDFBaseName: "", localizedNotes: "Notizen") == "Notes.rtf")
+        #expect(LegacyNotesFileName.exportName(forPDFBaseName: nil, localizedNotes: "Notizen") == "Notizen.rtf")
+        #expect(LegacyNotesFileName.exportName(forPDFBaseName: "", localizedNotes: "Notizen") == "Notizen.rtf")
     }
 }

@@ -39,14 +39,19 @@ struct PresenterLayoutView: View {
             .overlay {
                 EditableDrawingLayer(
                     model: session.drawing, page: session.currentPage, region: session.audienceRegion,
-                    zoom: session.zoom.current, onEscape: session.stopDrawing
+                    zoom: session.zoom.current,
+                    // The key rules: Esc ends a break first, then draw mode (CUR-04, DRAW-01).
+                    onEscape: { _ = session.handleKey(.escape, in: .presenter) }
                 )
                     // The white canvas would hide the slide's hairline.
                     .slideOutline(session.drawing.drawings.drawing(onPage: session.currentPage).background == .white)
             }
             // The audience still sees where the presenter is about to draw (PTR-01).
             .presenterPointer(session)
-            .audienceZoomInput(session, in: .drawing)
+            // Slides change in draw mode (NAV-04), and VoiceOver has no two-finger swipe.
+            // Before the zoom's button, which must not become adjustable.
+            .currentSlideNavigationForVoiceOver(session)
+            .audienceZoomInput(session, on: .currentSlide)
             // Two fingers change slides here, where one finger draws (NAV-01).
             .twoFingerSwipes(session)
             .presenterSlotTitle(.current, position: session.position, numbers: session.slideNumbers)
@@ -84,8 +89,8 @@ private struct PresenterSlotView: View {
                 )
                 .presenterPointer(session)
                 // Before the zoom's button, which must not become adjustable.
-                .slideNavigationForVoiceOver(session)
-                .audienceZoomInput(session, in: .presenter)
+                .currentSlideNavigationForVoiceOver(session)
+                .audienceZoomInput(session, on: .currentSlide)
                 // Two fingers go frame by frame (NAV-10).
                 .twoFingerSwipes(session)
                 .finishesNotesEditing(session)
@@ -134,5 +139,13 @@ private extension View {
             @unknown default: break
             }
         }
+    }
+
+    /// The current slide also names the actions, like the remote's current slide (REM-07),
+    /// where the adjustable action is easy to miss among the zoom and curtain actions.
+    func currentSlideNavigationForVoiceOver(_ session: PresentationSession) -> some View {
+        slideNavigationForVoiceOver(session)
+            .accessibilityAction(named: Text("Next Slide")) { session.nextSlideCommand() }
+            .accessibilityAction(named: Text("Previous Slide")) { session.showPreviousPage() }
     }
 }

@@ -17,16 +17,40 @@ protocol AudienceZoomTarget: AnyObject {
     var isEditingNotes: Bool { get }
     /// While the pointer is shown, the mouse pointer over the slide keeps its look (PTR-06).
     var isPointerShown: Bool { get }
-    /// While false, a drag does not move the zoomed slide, e.g. while it moves the remote's
-    /// pointer (REM-07). Asked when a drag begins.
-    var pansZoomWithDrag: Bool { get }
+    /// What the gesture rules need to know besides the zoom (`SlideGestures`).
+    var isDrawing: Bool { get }
+    /// Whether the current touch is the second touch of a double tap (PTR-01, REM-07).
+    var isSecondTouch: Bool { get }
+    /// Whether a curtain covers the audience's slide or a freeze holds it (CUR-05).
+    var isCovered: Bool { get }
 }
 
 extension PresentationSession: AudienceZoomTarget {
     var isEditingNotes: Bool { notes.isEditing }
     var isPointerShown: Bool { pointer.isShown }
     var audienceZoom: AudienceZoom { zoom }
-    var pansZoomWithDrag: Bool { true }
+    var isDrawing: Bool { drawing.isActive }
+    var isSecondTouch: Bool { touchIsSecondOfDoubleTap }
+    var isCovered: Bool { curtain != .none || curtainState.isFrozen }
+}
+
+extension AudienceZoomTarget {
+    /// What each gesture on `surface` does now (`SlideGestures`). `isZoomed` and
+    /// `isSecondTouch` default to what the slide shows and the touch is.
+    func slideGestures(
+        on surface: SlideGestures.Surface, isZoomed: Bool? = nil, isSecondTouch: Bool? = nil
+    ) -> SlideGestures {
+        SlideGestures(on: surface, SlideGestures.State(
+            isZoomed: isZoomed ?? audienceZoom.current.isZoomed, isEditingNotes: isEditingNotes,
+            isDrawing: isDrawing, isSecondTouch: isSecondTouch ?? self.isSecondTouch, isCovered: isCovered
+        ))
+    }
+
+    /// Whether a one-finger drag on `surface` can move the slide once it is zoomed. The
+    /// recognizer stays on for the whole touch; the second touch is asked when a drag begins.
+    func dragCanMoveZoomedSlide(on surface: SlideGestures.Surface) -> Bool {
+        slideGestures(on: surface, isZoomed: true, isSecondTouch: false).oneFingerDrag == .moveZoomedSlide
+    }
 }
 
 extension AudienceZoomTarget {
@@ -108,11 +132,16 @@ extension AudienceZoom.Direction {
 /// Zoom In, Zoom Out, Show Whole Slide and Zoomed Area in the Presentation menu (PRE-03).
 /// In a remote window they zoom the host's audience view (REM-07).
 struct ZoomMenuItems: View {
-    @FocusedValue(\.slideNavigation) private var session
-    @FocusedValue(\.remoteSlideNavigation) private var remote
+    @FocusedValue(\.windowCommands) private var commands
 
     var body: some View {
-        ZoomCommandButtons(target: session ?? remote.flatMap { $0.canZoom ? $0 : nil }, hasShortcuts: true)
+        ZoomCommandButtons(
+            target: commands?.session(for: .zoom) ?? commands?.remote(for: .zoom).flatMap { $0.canZoom ? $0 : nil },
+            hasShortcuts: true,
+            // Only while the notes of the focused window are edited: the Mac presentation
+            // window has none, also while the presenter's are left in edit state (NAV-01).
+            notesHaveSizeKeys: commands?.rules.notesHaveSizeKeys == true
+        )
     }
 }
 
@@ -121,10 +150,12 @@ struct ZoomCommandButtons: View {
     let target: (any AudienceZoomTarget)?
     /// Only the menu bar shows the shortcuts; a second set would clash.
     let hasShortcuts: Bool
+    /// While the notes of the focused window are edited, ⌘+ and ⌘- change their size
+    /// (NOTES-05).
+    var notesHaveSizeKeys = false
 
     var body: some View {
-        // While the notes are edited, ⌘+ and ⌘- change their size (NOTES-05).
-        let hasSizeShortcuts = hasShortcuts && target?.isEditingNotes != true
+        let hasSizeShortcuts = hasShortcuts && !notesHaveSizeKeys
         let isZoomed = target?.audienceZoom.isZoomed == true
         // Zoom In and Out stay on at their limits: a disabled item would hand ⌘+ and ⌘- to
         // the notes' Bigger and Smaller.

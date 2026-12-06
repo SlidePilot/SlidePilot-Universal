@@ -37,7 +37,9 @@ Without SlidePilot Pro, the presentation on a second screen can be tried for 3 m
 | Previously viewed slide | **Go Back** in the toolbar or ⌃G; press it again to return |
 | Any slide | The [slide navigator](/features/layout/#slide-navigator) |
 
-Most presentation clickers send the arrow or Page keys, so they work without any setup. On iPad and iPhone, the keys work with a hardware keyboard, and a [remote device](/features/remote/) can change slides too.
+Most presentation clickers send the arrow or Page keys, so they work without any setup. On iPad and iPhone, the keys work with a hardware keyboard, and a [remote device](/features/remote/) can change slides too. A swipe changes the slide once your finger has moved about 40 points sideways, more sideways than up or down, the same on the presenter and on a remote device.
+
+With VoiceOver on iPad and iPhone, swipe up or down on a slide to change slides. On every device, the current slide also has the **Next Slide** and **Previous Slide** actions, also while you draw.
 
 ## Links
 
@@ -63,7 +65,7 @@ Magnify a detail of the current slide up to 500 %. You and the audience see the 
 While the slide is zoomed, the corner of the current slide shows the magnification. Click or tap it to see the whole slide again (⌘0), or hold it for more commands. The **Presentation** menu has them too.
 
 - Going to another slide always shows it whole.
-- While zoomed, dragging on the current slide moves it. Swipe anywhere else, such as on the next slide or the notes, to change slides.
+- While zoomed, dragging on the current slide moves it; double-tap and drag still [points](/features/pointer/). Swipe anywhere else, such as on the next slide or the notes, to change slides.
 - In draw mode a drag draws: move the slide with a pinch, by scrolling or with the keyboard.
 - On a zoomed slide a two-finger swipe moves the slide instead of changing frames (or slides while you draw).
 - While you type notes, ⌘+ and ⌘- change the size of the notes text.

@@ -16,6 +16,12 @@ public enum SlideKey: Sendable, Hashable, CaseIterable {
         default: false
         }
     }
+
+    /// Whether a text field that holds typed text keeps this key: Shift with any of them
+    /// selects text (NAV-10), and the text keys type or move in it.
+    public func staysInTextField(shift: Bool) -> Bool {
+        shift || isTextKey
+    }
 }
 
 /// What a slide key does (NAV-01, NAV-10).

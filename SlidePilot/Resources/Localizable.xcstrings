@@ -899,6 +899,22 @@
         }
       }
     },
+    "Close Navigator" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navigator schließen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fermer le navigateur"
+          }
+        }
+      }
+    },
     "Code: %@\n\nPair only if “%@” shows the same code." : {
       "localizations" : {
         "de" : {
@@ -2136,6 +2152,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Masqué"
+          }
+        }
+      }
+    },
+    "Highlighted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hervorgehoben"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En surbrillance"
           }
         }
       }
@@ -5383,6 +5415,22 @@
         }
       }
     },
+    "The drawings of this PDF are replaced by those in “%@”, and its settings are applied. This can’t be undone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Zeichnungen dieses PDFs werden durch die aus „%@“ ersetzt, und deren Einstellungen werden übernommen. Das kann nicht widerrufen werden."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les dessins de ce PDF sont remplacés par ceux de « %@ », et ses réglages sont appliqués. Cette action est irréversible."
+          }
+        }
+      }
+    },
     "The file is damaged or is not a PDF document." : {
       "localizations" : {
         "de" : {
@@ -5508,6 +5556,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les notes de ce PDF sont remplacées par celles de « %@ », et ses réglages sont appliqués. Cette action est irréversible."
+          }
+        }
+      }
+    },
+    "The settings of this PDF are replaced by those in “%@”. This can’t be undone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Einstellungen dieses PDFs werden durch die aus „%@“ ersetzt. Das kann nicht widerrufen werden."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les réglages de ce PDF sont remplacés par ceux de « %@ ». Cette action est irréversible."
           }
         }
       }
