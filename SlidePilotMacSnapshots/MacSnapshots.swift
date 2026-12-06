@@ -197,7 +197,7 @@ extension MacSnapshots {
         let document = try PDFFileDocument(data: Fixture.data("plain-slides.pdf"))
         let session = PresentationSession(data: document.data, info: document.info, page: 2, layoutStore: InMemoryPresenterLayoutStore())
         let view = NavigationStack {
-            SlideNavigator(session: session, closesOnSelection: false)
+            SlideNavigator(session: session, presentation: .sidebar)
         }
         let window = WindowSnapshot.makeWindow(view, size: CGSize(width: 240, height: 650), appearance: appearance)
         defer { window.close() }
@@ -213,7 +213,7 @@ extension MacSnapshots {
         let defaults = try #require(UserDefaults(suiteName: "navigatorGrid"))
         defaults.set(NavigatorStyle.grid.rawValue, forKey: NavigatorStyle.storageKey)
         let view = NavigationStack {
-            SlideNavigator(session: session, closesOnSelection: false)
+            SlideNavigator(session: session, presentation: .sidebar)
         }
         .defaultAppStorage(defaults)
         let window = WindowSnapshot.makeWindow(view, size: CGSize(width: 500, height: 650), appearance: appearance)
@@ -231,7 +231,7 @@ extension MacSnapshots {
         let defaults = try #require(UserDefaults(suiteName: "navigatorSearchOverContents"))
         defaults.set(NavigatorStyle.contents.rawValue, forKey: NavigatorStyle.storageKey)
         let view = NavigationStack {
-            SlideNavigator(session: session, closesOnSelection: false)
+            SlideNavigator(session: session, presentation: .sidebar)
         }
         .defaultAppStorage(defaults)
         let window = WindowSnapshot.makeWindow(view, size: CGSize(width: 240, height: 650), appearance: appearance)
@@ -240,12 +240,13 @@ extension MacSnapshots {
         var typed = ""
         for letter in "method" {
             typed.append(letter)
-            session.navigatorSearch.text = typed
+            session.navigatorSearch.field.text = typed
             try await Task.sleep(for: .milliseconds(30))
         }
         try await Task.sleep(for: .seconds(2))
-        #expect(session.navigatorSearch.matches(in: session)?.pages == [2])
-        #expect(session.navigatorSearch.highlightedMatch(in: session) == 2)
+        let deck = NavigatorDeck(session)
+        #expect(session.navigatorSearch.field.matches(in: deck)?.pages == [2])
+        #expect(session.navigatorSearch.field.highlightedMatch(in: deck) == 2)
         try await WindowSnapshot.record(window, name: "navigator-search-contents-\(appearance.rawValue)")
     }
 
