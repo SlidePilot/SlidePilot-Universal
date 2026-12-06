@@ -69,12 +69,6 @@ public struct SlidePilotFile: Sendable, Equatable {
         }
         return mismatch
     }
-
-    /// The suggested file name: `<pdf>.slidepilot` (NOTES-11).
-    public static func exportName(forPDFBaseName baseName: String?, untitled: String) -> String {
-        let name = baseName.flatMap { $0.isEmpty ? nil : $0 } ?? untitled
-        return "\(name).\(SlidePilotFileFormat.fileExtension)"
-    }
 }
 
 extension CompanionEntry {

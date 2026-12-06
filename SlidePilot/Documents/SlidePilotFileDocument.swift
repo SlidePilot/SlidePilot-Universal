@@ -19,8 +19,8 @@ extension UTType {
     }
 }
 
-/// A `.slidepilot` file: opened as a document of its own (double-click, AirDrop, Open With,
-/// File ▸ Open) and written by the save panel (NOTES-11).
+/// A `.slidepilot` file opened as a document of its own (double-click, AirDrop, Open With,
+/// File ▸ Open; NOTES-11). The exports write theirs with `fileExport`.
 ///
 /// `nonisolated` because the document system reads files off the main actor.
 nonisolated struct SlidePilotFileDocument: FileDocument {
@@ -29,10 +29,6 @@ nonisolated struct SlidePilotFileDocument: FileDocument {
     /// A file from a later app version opens with an explanation instead of the system's
     /// generic error.
     let content: Result<SlidePilotFile, SlidePilotFileFormat.DecodingError>
-
-    init(file: SlidePilotFile) {
-        content = .success(file)
-    }
 
     init(configuration: ReadConfiguration) throws {
         guard let data = configuration.file.regularFileContents else {
@@ -53,12 +49,10 @@ nonisolated struct SlidePilotFileDocument: FileDocument {
     }
 }
 
-extension SlidePilotFile {
-    /// The suggested name `<pdf>.slidepilot` (NOTES-11).
-    static func exportName(forPDFNamed fileName: String?) -> String {
-        exportName(
-            forPDFBaseName: fileName.map { ($0 as NSString).deletingPathExtension },
-            untitled: String(localized: "Untitled")
-        )
+extension ExportedFile {
+    /// A `.slidepilot` file for `fileExport`, encoded off the main actor (NOTES-11).
+    @concurrent
+    static func slidePilotFile(_ file: SlidePilotFile, named fileName: String) async throws -> ExportedFile {
+        ExportedFile(data: try SlidePilotFileFormat.encode(file), contentType: .slidePilotFile, fileName: fileName)
     }
 }

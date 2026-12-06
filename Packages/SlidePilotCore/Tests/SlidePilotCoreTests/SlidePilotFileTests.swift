@@ -144,12 +144,6 @@ struct SlidePilotFileFormatTests {
         #expect(file.mismatch(withPDFNamed: nil, pageCount: 3).isEmpty)
     }
 
-    @Test func exportName() {
-        #expect(SlidePilotFile.exportName(forPDFBaseName: "talk", untitled: "Untitled") == "talk.slidepilot")
-        #expect(SlidePilotFile.exportName(forPDFBaseName: nil, untitled: "Untitled") == "Untitled.slidepilot")
-        #expect(SlidePilotFile.exportName(forPDFBaseName: "", untitled: "Untitled") == "Untitled.slidepilot")
-    }
-
     // Settings in the file win; settings it does not hold stay as stored.
     @Test func settingsOverride() {
         var stored = DocumentSettings(layout: PresenterLayout(arrangement: .single), isNavigatorDisplayed: false, declinedLegacyNotes: true)

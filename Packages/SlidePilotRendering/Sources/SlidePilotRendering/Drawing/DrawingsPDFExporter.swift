@@ -82,13 +82,6 @@ public enum DrawingsPDFExporter {
         try export(pdf: pdf, drawings: drawings, section: region.drawingSection)
     }
 
-    /// The file name the export suggests: `<pdf>-<localized "Drawings">.pdf`, or
-    /// `<localized "Drawings">.pdf` without a PDF name.
-    public static func exportName(forPDFBaseName baseName: String?, localizedDrawings: String) -> String {
-        guard let baseName, !baseName.isEmpty else { return localizedDrawings + ".pdf" }
-        return baseName + "-" + localizedDrawings + ".pdf"
-    }
-
     private static func add(_ strokes: [DrawingStroke], to page: PDFPage, mapping: ExportMapping) {
         for stroke in strokes {
             if let annotation = ink(stroke, mapping: mapping) {

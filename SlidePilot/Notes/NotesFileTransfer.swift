@@ -9,9 +9,10 @@ extension FolderAccessStore {
 }
 
 /// Import ▸ Notes… and Export ▸ Notes… of the focused presenter window (NOTES-06), in
-/// `FileTransferCommands`. They replace the old Open and Save Notes; ⌘S is not used.
+/// `FileTransferCommands`. Notes are saved automatically, so ⌘S is not used.
 struct FocusedNotesFile {
-    let importNotes: () -> Void
+    /// `nil` in draw mode (DRAW-05), where an import would change the locked layout.
+    let importNotes: (() -> Void)?
     let exportNotes: () -> Void
 }
 
@@ -20,46 +21,32 @@ extension FocusedValues {
 }
 
 extension EnvironmentValues {
-    /// The same commands for the iPad toolbar menu, which focused values do not reach.
+    /// The same commands for the iPad and iPhone toolbar menu, which focused values do not
+    /// reach.
     @Entry var notesFile: FocusedNotesFile?
 }
 
 extension View {
-    /// Imports and exports the notes as legacy RTF files (NOTES-06, NOTES-09) and loads a
-    /// legacy notes file next to the PDF when it opens (NOTES-08).
+    /// Imports and exports the notes as RTF files (NOTES-06, NOTES-09) and loads a notes file
+    /// next to the PDF when it opens (NOTES-08).
     func notesFileTransfer(_ session: PresentationSession, fileURL: URL?) -> some View {
         modifier(NotesFileTransferModifier(session: session, fileURL: fileURL))
     }
 }
-
-#if os(macOS)
-/// An RTF notes file for the export panel.
-private struct RTFNotesFile: FileDocument {
-    static let readableContentTypes: [UTType] = [.rtf]
-    let data: Data
-
-    init(data: Data) {
-        self.data = data
-    }
-
-    init(configuration: ReadConfiguration) throws {
-        data = configuration.file.regularFileContents ?? Data()
-    }
-
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: data)
-    }
-}
-#endif
 
 private struct NotesFileTransferModifier: ViewModifier {
     let session: PresentationSession
     let fileURL: URL?
 
     /// What the open panel picks: a notes file, or the folder of a legacy notes file.
-    private enum Picking: Equatable {
+    private enum Picking: Hashable {
         case notesFile
         case folder(of: URL)
+    }
+
+    private struct PickedImport: Hashable {
+        let file: PickedFile
+        let picking: Picking
     }
 
     private struct Failure {
@@ -77,13 +64,9 @@ private struct NotesFileTransferModifier: ViewModifier {
     /// presentation before it calls the completion handler.
     @State private var picking = Picking.notesFile
     @State private var isPicking = false
-    #if os(macOS)
-    @State private var exportFile: RTFNotesFile?
-    #else
-    /// The exported notes on their way to the share sheet.
-    @State private var sharedFile: TemporaryShareFile?
-    #endif
-    /// The running export; a new value per command, so every one starts its own task.
+    /// What the open panel picked, until it is imported (`requestTask`).
+    @State private var picked: PickedImport?
+    /// The running export (`fileExport`).
     @State private var exportRequest: UUID?
     @State private var legacyNotesFile: URL?
     /// Imported notes confirmed in draw mode, waiting for it to end (DRAW-05).
@@ -94,11 +77,11 @@ private struct NotesFileTransferModifier: ViewModifier {
     private var companion: DocumentCompanion { session.companion }
     private var pageCount: Int { session.cache.info.pageCount }
 
-    /// Off in draw mode, like the rest of the Notes menu (DRAW-05): an import would change
-    /// the locked layout.
+    /// Import is off in draw mode, like the rest of the Notes menu (DRAW-05): it would change
+    /// the locked layout. Export changes nothing and stays on.
     private var notesFileCommands: FocusedNotesFile? {
-        session.notes.isAvailable && !session.drawing.isActive ? FocusedNotesFile(
-            importNotes: { pick(.notesFile) },
+        session.notes.isAvailable ? FocusedNotesFile(
+            importNotes: session.drawing.isActive ? nil : { pick(.notesFile) },
             exportNotes: { if exportRequest == nil { exportRequest = UUID() } }
         ) : nil
     }
@@ -107,53 +90,36 @@ private struct NotesFileTransferModifier: ViewModifier {
         content
             .focusedSceneValue(\.notesFile, notesFileCommands)
             .environment(\.notesFile, notesFileCommands)
-            // On iPad the commands are also in the toolbar's Import and Export menu
+            // On iPad and iPhone the commands are also in the toolbar's Import and Export menu
             // (FileTransferMenu.swift).
-            // The importer's unstructured tasks are short and stay on the main actor; a result that
-            // arrives after the window closed is dropped by the checks in `importNotes`.
             // One importer for both cases: two importers on the same view would not both work.
             .fileImporter(
                 isPresented: $isPicking,
                 allowedContentTypes: picking == .notesFile ? [.rtf] : [.folder]
             ) { result in
-                switch (result, picking) {
-                case (.success(let url), .notesFile):
-                    Task { await importNotes(from: url, accessing: url) }
-                case (.success(let url), .folder(let notesFile)):
-                    Task { await grantFolder(url, for: notesFile) }
-                case (.failure(let error), _) where !error.isUserCancellation:
+                switch result {
+                case .success(let url):
+                    picked = PickedImport(file: PickedFile(url: url), picking: picking)
+                case .failure(let error) where !error.isUserCancellation:
                     failure = Failure(title: "The Notes Couldn’t Be Imported", message: Text(error.localizedDescription))
-                case (.failure, _):
+                case .failure:
                     break
                 }
             }
-            .fileDialogDefaultDirectory(defaultDirectory)
-            #if os(macOS)
-            .fileDialogMessage(dialogMessage)
-            #endif
-            .fileDialogConfirmationLabel(dialogConfirmationLabel)
-            #if os(macOS)
-            .fileExporter(
-                isPresented: $exportFile.isPresented,
-                document: exportFile,
-                contentType: .rtf,
-                defaultFilename: exportName
-            ) { result in
-                if case .failure(let error) = result, !error.isUserCancellation {
-                    failure = Failure(
-                        title: "The Notes Couldn’t Be Exported",
-                        message: Text(error.localizedDescription)
-                    )
+            // Ends with the window: a file read after it closed is dropped.
+            .requestTask($picked) { picked in
+                switch picked.picking {
+                case .notesFile:
+                    await importNotes(from: picked.file.url, accessing: picked.file.url)
+                case .folder(let notesFile):
+                    await grantFolder(picked.file.url, for: notesFile)
                 }
             }
-            #else
-            .exportShareSheet($sharedFile)
-            #endif
-            // Ends with the window: the export waits for the frames.
-            .task(id: exportRequest) {
-                guard let request = exportRequest else { return }
-                await export()
-                if exportRequest == request { exportRequest = nil }
+            .fileDialogDefaultDirectory(defaultDirectory)
+            .fileDialogMessage(dialogMessage)
+            .fileDialogConfirmationLabel(dialogConfirmationLabel)
+            .fileExport($exportRequest, failureTitle: "The Notes Couldn’t Be Exported") { _ in
+                try await exportFile()
             }
             // NOTES-08: offer a legacy notes file found next to the PDF once its entry is loaded.
             // Not after the user deleted the PDF's stored data (SET-07): its new entry must not
@@ -241,7 +207,7 @@ private struct NotesFileTransferModifier: ViewModifier {
 
     // MARK: - Import
 
-    /// Loads the legacy notes file next to the PDF if the PDF has no notes yet (NOTES-08).
+    /// Loads the notes file next to the PDF if the PDF has no notes yet (NOTES-08).
     /// The app sees the file on macOS; on iPadOS only after a folder grant.
     private func loadLegacyNotes() async {
         guard let fileURL, companion.entry != nil else { return }
@@ -282,25 +248,24 @@ private struct NotesFileTransferModifier: ViewModifier {
         await importNotes(from: notesFile, accessing: folder, isAutoLoad: true)
     }
 
-    /// Reads a SlidePilot 1 notes file. Notes that are not empty are only replaced after the
-    /// user confirms; on failure the current notes stay.
+    /// Reads a notes file in the RTF format (NOTES-09). Notes that are not empty are only
+    /// replaced after the user confirms; on failure the current notes stay.
     /// A file that fails to load on open is not tried again for this PDF, so the error shows
     /// once and not on every open; Import Notes… stays available.
     private func importNotes(from file: URL, accessing scope: URL, isAutoLoad: Bool = false) async {
         let entryID = companion.entry?.id
         do {
             let notes = try await Self.readNotes(from: file, accessing: scope, pageCount: pageCount)
-            // The window may have closed, another entry's data been taken over (NOTES-12), or
-            // draw mode started (DRAW-05) while the file was read: the import is dropped, like
-            // the export. A file next to the PDF is loaded on its next open.
-            guard !Task.isCancelled, companion.entry?.id == entryID, session.notes.isAvailable,
-                  !session.drawing.isActive else { return }
+            // A file next to the PDF that is dropped here is loaded on its next open.
+            guard session.acceptsImport(readFor: entryID), session.notes.isAvailable else { return }
             if companion.notes?.isEmpty ?? true {
                 apply(notes)
             } else {
                 pendingImport = PendingImport(notes: notes)
             }
         } catch is LegacyNotesRTFError {
+            // The window closed or another entry took over: nothing to mark or show.
+            guard !Task.isCancelled else { return }
             if isAutoLoad {
                 companion.updateSettings { $0.declinedLegacyNotes = true }
             }
@@ -311,6 +276,7 @@ private struct NotesFileTransferModifier: ViewModifier {
         } catch {
             // Reading failed (no access, a download that failed): the format is not the cause.
             // Not marked as declined: the next open may succeed.
+            guard !Task.isCancelled else { return }
             failure = Failure(title: "The Notes Couldn’t Be Imported", message: Text(error.localizedDescription))
         }
     }
@@ -322,8 +288,7 @@ private struct NotesFileTransferModifier: ViewModifier {
         session.notes.finishEditing()
         companion.setNotes(notes)
         session.layout.setVisible(.notes, true)
-        // Switch to text notes so the imported notes are visible, like the old auto-load.
-        // The old Open Notes… kept the mode (changed, NOTES-01).
+        // Text notes, so the imported notes are visible (NOTES-01).
         session.setNotesMode(.text)
     }
 
@@ -340,58 +305,28 @@ private struct NotesFileTransferModifier: ViewModifier {
 
     // MARK: - Export
 
-    private var exportName: String {
-        LegacyNotesFileName.exportName(
-            forPDFBaseName: fileURL?.deletingPathExtension().lastPathComponent,
-            localizedNotes: String(
-                localized: "NotesFileNameSuffix",
-                defaultValue: "Notes",
-                comment: "Suffix of the suggested notes file name: <pdf>-Notes.rtf"
-            )
-        )
-    }
-
-    /// Writes the notes as a legacy RTF file, one section per page (NOTES-06). A note shared by
-    /// build steps is on each of their pages (NOTES-14).
-    private func export() async {
+    /// The notes as an RTF file, one section per page (NOTES-06). A note shared by build steps
+    /// is on each of their pages (NOTES-14).
+    private func exportFile() async throws -> ExportedFile? {
         session.notes.finishEditing()
         // Right after opening, the build steps that share a note may not be known yet.
         await session.waitForFrames()
-        // Draw mode may have started meanwhile; the command is off in it.
-        guard !Task.isCancelled, session.notes.isAvailable, !session.drawing.isActive else { return }
-        let notes = session.notes.forExport
-        let pageCount = pageCount
+        guard !Task.isCancelled, session.notes.isAvailable else { return nil }
         let data: Data
         do {
-            data = try await Self.rtf(from: notes, pageCount: pageCount)
+            data = try await Self.rtf(from: session.notes.forExport, pageCount: pageCount)
         } catch {
-            failure = Failure(
-                title: "The Notes Couldn’t Be Exported",
-                message: Text("SlidePilot couldn’t convert the notes to RTF.")
-            )
-            return
+            throw ExportFailure(String(localized: "SlidePilot couldn’t convert the notes to RTF."))
         }
-        guard !Task.isCancelled else { return }
-        #if os(macOS)
-        exportFile = RTFNotesFile(data: data)
-        #else
-        do {
-            sharedFile = try await TemporaryShareFile.writing(data, named: exportName)
-        } catch {
-            failure = Failure(title: "The Notes Couldn’t Be Exported", message: Text(error.localizedDescription))
-        }
-        #endif
+        return ExportedFile(
+            data: data,
+            contentType: .rtf,
+            fileName: ExportFileName.notes(forPDFNamed: fileURL?.lastPathComponent)
+        )
     }
 
     @concurrent
     private static func rtf(from notes: CompanionNotes?, pageCount: Int) async throws -> Data {
         try LegacyNotesTransfer.legacyRTF(from: notes, pageCount: pageCount)
-    }
-}
-
-extension Error {
-    /// The user cancelled an open or save panel: no failure to show.
-    nonisolated var isUserCancellation: Bool {
-        (self as? CocoaError)?.code == .userCancelled
     }
 }
