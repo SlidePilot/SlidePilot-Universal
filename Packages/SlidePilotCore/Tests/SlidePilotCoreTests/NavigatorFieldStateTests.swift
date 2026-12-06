@@ -205,6 +205,57 @@ import Testing
         #expect(field.pendingSearch(in: deck(source: 2)) == "results")
     }
 
+    // A space typed over a selected number leaves only whitespace: no search, nothing pending,
+    // and the arrows go to the slides.
+    @Test func whitespaceOnlyFieldHoldsNoSearch() {
+        for text in [" ", "  ", " \n\t "] {
+            var field = Field(text: text)
+            #expect(field.query(in: deck()) == .none)
+            #expect(field.pendingSearch(in: deck()) == nil)
+            #expect(!field.isUpToDate(in: deck()))
+            #expect(field.matches(in: deck()) == nil)
+            #expect(field.submit(in: deck()) == nil)
+            #expect(field.step(forward: true, in: deck()) == .ignored)
+        }
+        // After a search: a space over the text ends it, nothing stays pending.
+        var field = searched("slide", found: [2])
+        field.text = " "
+        #expect(field.pendingSearch(in: deck()) == nil)
+        #expect(field.matches(in: deck()) == nil)
+    }
+
+    // The search loop of the app searches `pendingSearch` until it is nil (#354). It ends after
+    // one search for any text: the result of the pending text always makes the field up to
+    // date, also when the text differs from it only by surrounding whitespace.
+    @Test func searchingThePendingTextEndsTheLoop() {
+        for text in ["slide", " slide", "slide ", "\tslide\n", "Slide", "3a", " ", "3"] {
+            var field = Field(text: text)
+            if let pending = field.pendingSearch(in: deck()) {
+                field.apply(found: [], for: pending, in: deck())
+            }
+            #expect(field.pendingSearch(in: deck()) == nil, "\(text)")
+        }
+    }
+
+    // A result whose text differs from the field's only by case or inner spaces is dropped and
+    // the field's own text stays pending, so the loop searches that once more and then ends.
+    @Test func resultForOtherCaseOrSpacingStaysPending() {
+        var field = Field(text: "slide")
+        field.apply(found: [1], for: "Slide", in: deck())
+        #expect(field.result == nil)
+        #expect(field.pendingSearch(in: deck()) == "slide")
+        field.text = "final  result"
+        field.apply(found: [1], for: "final result", in: deck())
+        #expect(field.pendingSearch(in: deck()) == "final  result")
+        field.apply(found: [1], for: "final  result", in: deck())
+        #expect(field.pendingSearch(in: deck()) == nil)
+        // Surrounding spaces belong to no search text, so a result for the trimmed text counts.
+        field.text = " results "
+        field.apply(found: [3], for: "results", in: deck())
+        #expect(field.isUpToDate(in: deck()))
+        #expect(field.pendingSearch(in: deck()) == nil)
+    }
+
     // MARK: Clearing
 
     @Test func escapeClearsASearchButNotANumber() {

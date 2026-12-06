@@ -3,17 +3,16 @@ import SwiftUI
 
 /// The Break submenu of the Presentation menu (CUR-04).
 struct BreakMenuItems: View {
-    @FocusedValue(\.slideNavigation) private var session
-    // `nil` while a duration sheet is open, like for the curtain.
-    @FocusedValue(\.presenterTimer) private var timer
+    @FocusedValue(\.windowCommands) private var commands
 
     var body: some View {
-        let session = timer == nil ? nil : session
+        // Off under a sheet, like the curtain (`CommandRules`).
+        let session = commands?.session(for: .breakCountdown)
         BreakMenu(
             session: session,
             hasBreak: session?.breakCountdown != nil,
             // The sheet belongs to the presenter, like Set Timer….
-            allowsCustom: timer?.showSetTimer != nil,
+            allowsCustom: commands?.isEnabled(.customBreak) == true,
             showsSymbols: false,
             shortcut: KeyboardShortcut("b", modifiers: [.command, .option])
         )

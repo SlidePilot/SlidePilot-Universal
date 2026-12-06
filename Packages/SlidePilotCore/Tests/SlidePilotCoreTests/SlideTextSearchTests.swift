@@ -26,6 +26,16 @@ struct SlideTextSearchTests {
         #expect(NavigatorQuery("   ", pageCount: 10) == .none)
     }
 
+    // A space typed over a selected number, or only spaces and line breaks, is no search: the
+    // field starts no search for it.
+    @Test func whitespaceOnlyIsNothing() {
+        for text in [" ", "  ", "\t", "\n", " \n\t ", "\u{00A0}"] {
+            #expect(NavigatorQuery(text, pageCount: 10) == .none)
+            #expect(NavigatorQuery(text, pageCount: 10).searchText == nil)
+        }
+        #expect(NavigatorQuery(" 3 ", pageCount: 10) == .page(2))
+    }
+
     // MARK: Comparing text
 
     @Test func normalizedIgnoresCaseAccentsAndLigatures() {
@@ -61,6 +71,7 @@ struct SlideTextSearchTests {
         let texts = texts("Intro", "Method")
         #expect(await SlideTextSearch.matches(of: "zebra", in: texts, frames: DeckFrames(pageCount: 2)) == [])
         #expect(await SlideTextSearch.matches(of: "  ", in: texts, frames: DeckFrames(pageCount: 2)) == [])
+        #expect(await SlideTextSearch.matches(of: " \n\t", in: texts, frames: DeckFrames(pageCount: 2)) == [])
     }
 
     // A frame counts once, with the first build step that has the text: here the frame of

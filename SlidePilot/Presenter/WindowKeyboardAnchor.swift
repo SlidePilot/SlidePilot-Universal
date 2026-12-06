@@ -3,25 +3,18 @@ import AppKit
 import SlidePilotCore
 import SwiftUI
 
-/// The slide keys for a window in which nothing has the keyboard (NAV-01, CUR-01).
+/// The keys for a window in which nothing has the keyboard (NAV-01, CUR-01).
 ///
 /// SwiftUI's key handlers only receive presses while a SwiftUI view is AppKit's first
 /// responder. Right after a window opens (also a restored or second one), or once a
 /// focused control goes away, the window itself is first responder and the keys would be
 /// lost until a click. A focused text field, list or the notes keep their keys: this
 /// only sees presses while the window is the first responder, or a view that has no use
-/// for these keys (`PassesSlideKeysToWindow`).
+/// for these keys (`PassesSlideKeysToWindow`). The key rules decide what a press does, as
+/// for the SwiftUI handlers (`windowKeys`).
 struct WindowKeyboardAnchor: NSViewRepresentable {
-    /// Handles a press; returns `true` if it was used.
-    let handle: (WindowKey) -> Bool
-
-    enum WindowKey {
-        /// A slide key (NAV-01); Space and Return end a break first (CUR-04).
-        case slide(SlideKey, shift: Bool)
-        case period
-        /// Escape: ends a break (CUR-04).
-        case endBreak
-    }
+    /// Handles a press and whether it repeats a held key; returns `true` if it was used.
+    let handle: (InputKey, _ isRepeat: Bool) -> Bool
 
     func makeNSView(context: Context) -> AnchorView {
         AnchorView()
@@ -37,7 +30,7 @@ struct WindowKeyboardAnchor: NSViewRepresentable {
     }
 
     final class AnchorView: NSView {
-        var handle: ((WindowKey) -> Bool)?
+        var handle: ((InputKey, Bool) -> Bool)?
         private var monitor: Any?
 
         override func viewDidMoveToWindow() {
@@ -68,45 +61,13 @@ struct WindowKeyboardAnchor: NSViewRepresentable {
         private func handled(_ event: NSEvent) -> Bool {
             guard let window, event.window === window,
                   window.firstResponder === window || window.firstResponder is PassesSlideKeysToWindow,
-                  // ⌘ and ⌃ combinations stay with the menus (e.g. ⌃⌘→).
-                  event.modifierFlags.isDisjoint(with: [.command, .control]),
-                  let key = Self.key(for: event) else { return false }
-            return handle?(key) == true
-        }
-
-        /// Arrows with ⌥ count too and with ⇧ change the frame, like the SwiftUI key
-        /// handlers (`SlideChangeKeys`); "." only plain, like `blackCurtainKey(_:)`.
-        private static func key(for event: NSEvent) -> WindowKey? {
-            let isShifted = event.modifierFlags.contains(.shift)
-            if let key = slideKey(for: event) {
-                // Space, Return, Home and End without ⌥, like the SwiftUI handlers.
-                guard !key.isTextKey || !event.modifierFlags.contains(.option),
-                      SlideKeyCommand(key: key, shift: isShifted) != nil else { return nil }
-                return .slide(key, shift: isShifted)
-            }
-            if BreakEndKeys.matches(event) { return .endBreak }
-            return event.charactersIgnoringModifiers == "."
-                && event.modifierFlags.isDisjoint(with: [.shift, .option]) ? .period : nil
-        }
-
-        private static func slideKey(for event: NSEvent) -> SlideKey? {
-            switch event.specialKey {
-            case .leftArrow?: return .left
-            case .rightArrow?: return .right
-            case .upArrow?: return .up
-            case .downArrow?: return .down
-            case .pageUp?: return .pageUp
-            case .pageDown?: return .pageDown
-            case .home?: return .home
-            case .end?: return .end
-            case .carriageReturn?, .enter?: return .return
-            default: return event.charactersIgnoringModifiers == " " ? .space : nil
-            }
+                  let key = InputKey(event) else { return false }
+            return handle?(key, event.isARepeat) == true
         }
     }
 }
 
-/// An AppKit view that takes the keyboard but leaves the slide keys and "." to its
+/// An AppKit view that takes the keyboard but leaves the slide keys, "." and Esc to its
 /// window, like the drawing canvas (#246).
 protocol PassesSlideKeysToWindow: NSView {}
 #endif

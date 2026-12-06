@@ -2,20 +2,19 @@ import SlidePilotCore
 import SwiftUI
 
 /// The Notes choice, Share Notes Between Build Steps and Group Build Steps in the View
-/// menu, below Show Notes (NOTES-01, NOTES-02, NOTES-14, NAV-10). Off in draw mode
-/// (DRAW-05), when the layout commands are off too.
+/// menu, below Show Notes (NOTES-01, NOTES-02, NOTES-14, NAV-10). The Notes choice is off in
+/// draw mode (DRAW-05), when the layout commands are off too, and under a sheet.
 struct NotesModeMenuItems: View {
-    @FocusedValue(\.slideNavigation) private var session
-    @FocusedValue(\.presenterLayout) private var layout
+    @FocusedValue(\.windowCommands) private var commands
 
     var body: some View {
-        let notesSession = layout == nil ? nil : session
+        let notesSession = commands?.session(for: .notesChoice)
         NotesSourcePicker(session: notesSession, assignsShortcuts: true)
             .disabled(notesSession == nil)
         FrameNotesMenuItems(session: notesSession)
         // Build steps concern the slides too, not only the notes.
         Divider()
-        GroupBuildStepsToggle(session: session, showsSymbol: false)
+        GroupBuildStepsToggle(session: commands?.session(for: .groupBuildSteps), showsSymbol: false)
     }
 }
 

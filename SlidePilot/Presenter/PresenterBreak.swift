@@ -1,8 +1,5 @@
 import SlidePilotCore
 import SwiftUI
-#if os(macOS)
-import AppKit
-#endif
 
 extension PresentationSession {
     /// Shows a break of `seconds` to the audience instead of a curtain or a running break
@@ -26,49 +23,11 @@ extension PresentationSession {
     }
 }
 
-/// Space, Return and Escape end a break (CUR-04); without one they stay unhandled (NAV-01).
-enum BreakEndKeys {
-    static let keys: Set<KeyEquivalent> = [.space, .return, .escape]
-
-    #if os(macOS)
-    /// Plain keys only, for `WindowKeyboardAnchor`.
-    static func matches(_ event: NSEvent) -> Bool {
-        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
-        return modifiers.isEmpty && [" ", "\r", "\u{1b}"].contains(event.charactersIgnoringModifiers)
-    }
-    #endif
-}
-
 extension View {
-    /// The keys that end a break. Must wrap `slideNavigationKeys(_:)`, which holds the
-    /// keyboard focus. `windowHasNotes` is false for the Mac presentation window.
-    func breakEndKeys(_ session: PresentationSession, windowHasNotes: Bool = true) -> some View {
-        modifier(BreakEndKeyPress(session: session, windowHasNotes: windowHasNotes))
-    }
-
     /// The sheet for a custom break, its end and what VoiceOver says. Apply it on a view that
     /// stays while the document is open.
     func presenterBreak(_ session: PresentationSession) -> some View {
         modifier(PresenterBreak(session: session))
-    }
-}
-
-private struct BreakEndKeyPress: ViewModifier {
-    let session: PresentationSession
-    let windowHasNotes: Bool
-    @FocusedValue(\.isEditingText) private var isEditingText
-
-    func body(content: Content) -> some View {
-        content.onKeyPress(keys: BreakEndKeys.keys, phases: .down) { press in
-            // The notes keep their keys while they are edited (NOTES-04).
-            guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]),
-                  !(windowHasNotes && session.notes.isEditing),
-                  // SwiftUI offers the press to this view before a text field in it. Return
-                  // after a page number must jump to that page (LAY-06), not end the break.
-                  !TextFieldTyping.isTyping(isEditingText)
-            else { return .ignored }
-            return session.endBreak() ? .handled : .ignored
-        }
     }
 }
 

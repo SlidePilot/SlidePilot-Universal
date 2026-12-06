@@ -295,7 +295,8 @@ final class DrawingInputContainer: UIView {
         }
     }
 
-    // Esc on a hardware keyboard leaves draw mode; other keys go on up the chain.
+    // Esc on a hardware keyboard goes to the key rules (a break ends first, then draw mode);
+    // other keys go on up the chain.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         if presses.contains(where: { $0.key?.keyCode == .keyboardEscape }) {
             onEscape()

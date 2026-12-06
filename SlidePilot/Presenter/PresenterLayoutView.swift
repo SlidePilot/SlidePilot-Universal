@@ -39,7 +39,9 @@ struct PresenterLayoutView: View {
             .overlay {
                 EditableDrawingLayer(
                     model: session.drawing, page: session.currentPage, region: session.audienceRegion,
-                    zoom: session.zoom.current, onEscape: session.stopDrawing
+                    zoom: session.zoom.current,
+                    // The key rules: Esc ends a break first, then draw mode (CUR-04, DRAW-01).
+                    onEscape: { _ = session.handleKey(.escape, in: .presenter) }
                 )
                     // The white canvas would hide the slide's hairline.
                     .slideOutline(session.drawing.drawings.drawing(onPage: session.currentPage).background == .white)

@@ -53,8 +53,8 @@ extension View {
     }
 
     /// The Set Timer sheet and the menu commands of the time. The toolbar's Time button
-    /// opens the same sheet through `isSettingTimer`. `isBlocked` turns the commands off
-    /// while another sheet with text fields is open.
+    /// opens the same sheet through `isSettingTimer`. `isBlocked` turns the commands off (the
+    /// remote while it reconnects); while a sheet is open the command rules do.
     func timeControls(
         _ controller: some TimeControlling,
         isSettingTimer: Binding<Bool>,
@@ -99,20 +99,15 @@ private struct TimeControlsModifier<Controller: TimeControlling>: ViewModifier {
     let isBlocked: Bool
 
     func body(content: Content) -> some View {
-        let isOff = isSettingTimer || isBlocked
         content
             .sheet(isPresented: $isSettingTimer) {
                 SetTimerSheet(duration: controller.presentationTimer?.timerDuration ?? 0) { seconds in
                     controller.setTimer(seconds: seconds)
                 }
             }
-            // While a sheet is open, the plain-letter shortcuts must not fire from its text
-            // fields: the timer commands are off, and `isEditingText` turns off the other
-            // plain-letter shortcuts (layout, navigator, draw).
-            .focusedSceneValue(\.timeControls, isOff || controller.presentationTimer == nil ? nil : FocusedTimeControls(
+            .focusedSceneValue(\.timeControls, isBlocked || controller.presentationTimer == nil ? nil : FocusedTimeControls(
                 controller: controller,
                 showSetTimer: { isSettingTimer = true }
             ))
-            .focusedSceneValue(\.isEditingText, isOff ? true : nil)
     }
 }

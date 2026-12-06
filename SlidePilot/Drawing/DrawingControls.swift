@@ -30,30 +30,33 @@ extension PresentationSession {
 /// Draw, Clear Drawing and White Canvas in the Tools menu, the same controls as the toolbar
 /// (DRAW-01, DRAW-04, #297).
 struct DrawingMenuItems: View {
-    @FocusedValue(\.slideNavigation) private var session
+    @FocusedValue(\.windowCommands) private var commands
 
     var body: some View {
         Toggle("Draw", isOn: isDrawing)
             .plainKeyShortcut("d")
-            .disabled(session == nil)
+            .disabled(commands?.session(for: .draw) == nil)
         Button("Clear Drawing") {
-            guard let session else { return }
+            guard let session = tools else { return }
             session.drawing.clear(page: session.currentPage)
         }
         .keyboardShortcut("c", modifiers: .control)
-        .disabled(!isActive)
+        .disabled(tools == nil)
         Toggle("White Canvas", isOn: isWhiteCanvas)
             .keyboardShortcut("k", modifiers: [.control, .shift])
-            .disabled(!isActive)
+            .disabled(tools == nil)
     }
 
+    private var session: PresentationSession? { commands?.session }
+    /// The session while draw mode is on and no sheet is open.
+    private var tools: PresentationSession? { commands?.session(for: .drawingTools) }
     private var isActive: Bool { session?.drawing.isActive == true }
 
     private var isDrawing: Binding<Bool> {
         Binding {
             isActive
         } set: { isOn in
-            guard let session, isOn != session.drawing.isActive else { return }
+            guard let session = commands?.session(for: .draw), isOn != session.drawing.isActive else { return }
             session.toggleDrawing()
         }
     }
@@ -63,19 +66,8 @@ struct DrawingMenuItems: View {
             guard let session, isActive else { return false }
             return session.drawing.drawings.drawing(onPage: session.currentPage).background == .white
         } set: { isOn in
-            guard let session else { return }
+            guard let session = tools else { return }
             session.drawing.setBackground(isOn ? .white : .transparent, onPage: session.currentPage)
-        }
-    }
-}
-
-extension View {
-    /// Esc leaves draw mode (DRAW-01). Apply it outside the view that takes the keyboard.
-    func drawingEscapeKey(_ session: PresentationSession) -> some View {
-        onKeyPress(.escape) {
-            guard session.drawing.isActive else { return .ignored }
-            session.stopDrawing()
-            return .handled
         }
     }
 }

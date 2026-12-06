@@ -176,7 +176,8 @@ private final class DrawingInputView: NSView, PassesSlideKeysToWindow {
     }
 
     override func keyDown(with event: NSEvent) {
-        // Esc only; `WindowKeyboardAnchor` takes the slide keys and "." before they get here.
+        // Esc only; `WindowKeyboardAnchor` takes the slide keys, "." and Esc before they get
+        // here, so this is a fallback.
         if event.keyCode == 53 {
             onEscape()
         } else {

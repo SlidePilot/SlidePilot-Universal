@@ -2,8 +2,6 @@ import SlidePilotCore
 import SwiftUI
 
 extension FocusedValues {
-    /// The session of the focused presenter window, for Show Navigator (LAY-06).
-    @Entry var slideNavigator: PresentationSession?
     /// The session whose open navigator has search matches to step through, for Next Match
     /// and Previous Match (#169). Menu items do not follow the search themselves, so the
     /// navigator sets this whenever that changes.
@@ -97,13 +95,10 @@ struct SlideNavigatorSplitView<Detail: View, SlidesChrome: ViewModifier, Chrome:
                 .padding(.top)
                 // A sheet is its own presentation: the presenter's keys don't reach it, so
                 // Esc and the clicker keys are handled here too (LAY-06, NAV-01).
-                .breakEndKeys(session)
-                .navigatorEscapeKey(session)
-                .slideChangeKeys(session)
+                .navigatorSheetKeys(session)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
-        .focusedSceneValue(\.slideNavigator, session)
         .modifier(KeyboardHandBack(session: session))
     }
 
@@ -145,7 +140,6 @@ struct SlideNavigatorSplitView<Detail: View, SlidesChrome: ViewModifier, Chrome:
         }
         // The slides make room for the navigator instead of being covered.
         .navigationSplitViewStyle(.balanced)
-        .focusedSceneValue(\.slideNavigator, session)
         .modifier(KeyboardHandBack(session: session))
     }
 
@@ -177,37 +171,5 @@ private struct KeyboardHandBack: ViewModifier {
         #else
         content
         #endif
-    }
-}
-
-extension View {
-    /// Esc clears a search or closes the navigator (LAY-06). Apply it outside the view that
-    /// takes the keyboard in the presenter, so Esc arrives wherever the focus is. The page
-    /// field offers Esc to the same rule before this.
-    func navigatorEscapeKey(_ session: PresentationSession) -> some View {
-        onKeyPress(.escape) { session.navigatorEscape() ? .handled : .ignored }
-    }
-}
-
-extension PresentationSession {
-    /// The one Esc rule of the navigator: while it is open and the notes are not edited, a
-    /// break ends first (CUR-04), then a search is cleared, as a search field does, then the
-    /// navigator closes. `false` if Esc is left to others.
-    func navigatorEscape() -> Bool {
-        guard isNavigatorDisplayed, !notes.isEditing else { return false }
-        guard !endBreak() else { return true }
-        if !navigatorSearch.field.escape(in: NavigatorDeck(self)) {
-            isNavigatorDisplayed = false
-        }
-        return true
-    }
-
-    /// ↓ and ↑ while the navigator's field has the keyboard step through its matches, as the
-    /// field's own handler does (LAY-06). The slide keys of the presenter and of the compact
-    /// sheet see them first on the Mac, so they ask here before changing the slide (#354).
-    /// `false` if the field holds no search: the arrows then change the slide.
-    func navigatorFieldStep(_ key: SlideKey, shift: Bool) -> Bool {
-        guard isNavigatorDisplayed, !shift, key == .down || key == .up else { return false }
-        return navigatorSearch.step(forward: key == .down, in: self) != .ignored
     }
 }

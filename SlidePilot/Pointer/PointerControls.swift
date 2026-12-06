@@ -7,16 +7,13 @@ import UIKit
 /// Show Pointer (**C**) and Pointer Appearance (**⌘1…⌘7**) in the Tools menu (PTR-01,
 /// PTR-02). The custom pointer's editor is in Settings ▸ Pointer (PTR-04).
 struct PointerMenuItems: View {
-    @FocusedValue(\.slideNavigation) private var session
-    // `nil` while the Set Timer sheet is open, so typing C there does not toggle the
-    // pointer (the same rule as the curtain's B and W).
-    @FocusedValue(\.presenterTimer) private var timer
+    @FocusedValue(\.windowCommands) private var commands
 
     var body: some View {
-        let session = timer == nil ? nil : session
-        ShowPointerToggle(pointer: session?.pointer)
+        // Off while text is typed (C) or a sheet is open (`CommandRules`).
+        ShowPointerToggle(pointer: commands?.session(for: .showPointer)?.pointer)
             .plainKeyShortcut("c")
-        PointerAppearancePicker(pointer: session?.pointer, hasShortcuts: true)
+        PointerAppearancePicker(pointer: commands?.session(for: .pointerAppearance)?.pointer, hasShortcuts: true)
             .pickerStyle(.menu)
     }
 }

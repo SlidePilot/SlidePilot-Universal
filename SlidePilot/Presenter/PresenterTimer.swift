@@ -1,18 +1,6 @@
 import SlidePilotCore
 import SwiftUI
 
-/// The timer of the focused presenter window, for the break, curtain and pointer commands.
-/// The Tools menu's time commands use `FocusedTimeControls`.
-struct FocusedPresenterTimer {
-    let session: PresentationSession
-    /// `nil` in the Mac presentation window: the Set Timer sheet belongs to the presenter.
-    let showSetTimer: (() -> Void)?
-}
-
-extension FocusedValues {
-    @Entry var presenterTimer: FocusedPresenterTimer?
-}
-
 extension View {
     /// The clock and the stopwatch/timer above the slides.
     func presenterTimeDisplay(_ session: PresentationSession) -> some View {
@@ -32,13 +20,9 @@ private struct PresenterTimerModifier: ViewModifier {
     @Binding var isSettingTimer: Bool
 
     func body(content: Content) -> some View {
-        let isBlocked = isSettingTimer || session.isChoosingBreakDuration
         content
-            .timeControls(session, isSettingTimer: $isSettingTimer, isBlocked: session.isChoosingBreakDuration)
-            .focusedSceneValue(\.presenterTimer, isBlocked ? nil : FocusedPresenterTimer(
-                session: session,
-                showSetTimer: { isSettingTimer = true }
-            ))
+            // The command rules turn the commands off while one of its sheets is open.
+            .timeControls(session, isSettingTimer: $isSettingTimer)
             .presenterBreak(session)
     }
 }

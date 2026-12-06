@@ -36,11 +36,8 @@ struct PresentationView: View {
         .environment(session.linkedFiles)
         #if os(macOS)
         // A click makes the presentation window key; the keys keep working there (NAV-01),
-        // also while the presenter's notes are left in edit state.
-        .slideNavigationKeys(session, windowHasNotes: false)
-        .blackCurtainKey(session, windowHasNotes: false)
-        .freezeKey(session)
-        .breakEndKeys(session, windowHasNotes: false)
+        // also while the presenter's notes are left in edit state. F is the menu's.
+        .presenterKeys(session, in: .presentation)
         #endif
     }
 

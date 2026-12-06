@@ -21,32 +21,38 @@ struct ToolsCommands: Commands {
 /// Start/Stop Time, Reset Time, Set Timer and Turn Off Timer with their
 /// plain-letter shortcuts (TIME-02 to TIME-04). Set Timer also changes a running timer.
 private struct TimerMenuItems: View {
-    @FocusedValue(\.timeControls) private var time
+    @FocusedValue(\.timeControls) private var timeControls
+    @FocusedValue(\.windowCommands) private var commands
 
     var body: some View {
         Button("Start/Stop Time") {
-            time?.controller.toggleTime()
+            time(for: .startStopTime)?.controller.toggleTime()
         }
         .plainKeyShortcut("s")
-        .disabled(time == nil)
+        .disabled(time(for: .startStopTime) == nil)
 
         Button("Reset Time") {
-            time?.controller.resetTime()
+            time(for: .resetTime)?.controller.resetTime()
         }
         .plainKeyShortcut("r")
-        .disabled(time == nil)
+        .disabled(time(for: .resetTime) == nil)
 
         Button("Set Timer…") {
-            time?.showSetTimer?()
+            time(for: .setTimer)?.showSetTimer?()
         }
         .plainKeyShortcut("t")
-        .disabled(time?.showSetTimer == nil)
+        .disabled(time(for: .setTimer)?.showSetTimer == nil)
 
-        if let time {
+        if let time = time(for: .turnOffTimer) {
             TurnOffTimerButton(controller: time.controller)
         } else {
             Button("Turn Off Timer") {}
                 .disabled(true)
         }
+    }
+
+    /// The time controls of the focused window, if the command rules allow `command` there.
+    private func time(for command: CommandRules.Command) -> FocusedTimeControls? {
+        commands?.isEnabled(command) == true ? timeControls : nil
     }
 }
