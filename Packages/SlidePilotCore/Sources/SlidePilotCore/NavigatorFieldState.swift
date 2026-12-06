@@ -97,6 +97,15 @@ public struct NavigatorFieldState<Source: Equatable & Sendable>: Equatable, Send
         }
     }
 
+    /// The text whose search is still missing: the field's search, if the last result is not
+    /// of it. A search that finished asks this and searches again, so the newest text always
+    /// gets its matches and its highlight, however the searches of earlier keystrokes
+    /// interleave (#354).
+    public func pendingSearch(in deck: NavigatorDeck<Source>) -> String? {
+        guard let text = query(in: deck).searchText, !isUpToDate(in: deck) else { return nil }
+        return text
+    }
+
     /// Whether Next Match and Previous Match have something to do.
     public func canStep(in deck: NavigatorDeck<Source>) -> Bool {
         isUpToDate(in: deck) && result?.matches.isEmpty == false
@@ -152,8 +161,10 @@ public struct NavigatorFieldState<Source: Equatable & Sendable>: Equatable, Send
     /// Takes the pages a search for `query` found in `deck.source`. A new search highlights
     /// the first match after the slide on screen, so Return always goes somewhere new; the
     /// same search found again (after a reload, or once the frames are known) keeps its match
-    /// where it still is one.
+    /// where it still is one. A search for text that is no longer in the field is dropped
+    /// (#354): it can finish after the search for the newer text and would hide its highlight.
     public mutating func apply(found pages: [Int], for query: String, in deck: NavigatorDeck<Source>) {
+        guard query == self.query(in: deck).searchText else { return }
         let matches = SlideSearchMatches(pages: pages)
         if result?.query != query || !(highlight.map { matches.pages.contains($0) } ?? false) {
             highlight = matches.next(after: deck.currentPage)

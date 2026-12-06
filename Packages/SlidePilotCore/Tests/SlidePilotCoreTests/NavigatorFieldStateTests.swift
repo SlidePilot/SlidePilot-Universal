@@ -159,6 +159,52 @@ import Testing
         #expect(field.highlightedPage(in: deck(source: 3)) == 1)
     }
 
+    // MARK: Interleaved searches (#354)
+
+    // Searches run while the next keystroke arrives. A search of an earlier text that finishes
+    // last is dropped, so the newest text keeps its matches and its highlight.
+    @Test func lateResultOfAnEarlierTextIsDropped() {
+        var field = searched("slide", found: [0, 5])
+        field.apply(found: [0, 5], for: "slid", in: deck())
+        #expect(field.result?.query == "slide")
+        #expect(field.highlightedPage(in: deck()) == 5)
+        #expect(field.pendingSearch(in: deck()) == nil)
+    }
+
+    // The interleaving seen on the Mac: after Esc the word is typed again; the search of "slid"
+    // finishes after "e" was typed, and no search was started for "slide". The field then
+    // names "slide" as still missing, and its result brings the highlight.
+    @Test func newestTextStaysPendingUntilItsSearchFinished() {
+        var field = searched("slide", found: [0, 5])
+        _ = field.escape(in: deck())
+        field.searchDidEnd()
+        field.text = "s"
+        field.apply(found: [0, 1, 3, 5], for: "s", in: deck())
+        field.text = "sl"
+        field.apply(found: [0, 5], for: "sl", in: deck())
+        field.text = "slid"
+        field.text = "slide"
+        field.apply(found: [0, 5], for: "slid", in: deck())
+        #expect(field.result?.query == "sl")
+        #expect(field.matches(in: deck())?.pages == [0, 5])
+        #expect(field.highlightedPage(in: deck()) == nil)
+        #expect(field.pendingSearch(in: deck()) == "slide")
+        field.apply(found: [0, 5], for: "slide", in: deck())
+        #expect(field.highlightedPage(in: deck()) == 5)
+        #expect(field.submit(in: deck()) == .match(5))
+        #expect(field.pendingSearch(in: deck()) == nil)
+    }
+
+    @Test func pendingSearchNamesOnlyASearchWithoutItsResult() {
+        #expect(Field().pendingSearch(in: deck()) == nil)
+        #expect(Field(text: "4").pendingSearch(in: deck()) == nil)
+        #expect(Field(text: " results ").pendingSearch(in: deck()) == "results")
+        let field = searched("results", found: [1])
+        #expect(field.pendingSearch(in: deck()) == nil)
+        // A reload or another split position needs the search again.
+        #expect(field.pendingSearch(in: deck(source: 2)) == "results")
+    }
+
     // MARK: Clearing
 
     @Test func escapeClearsASearchButNotANumber() {
