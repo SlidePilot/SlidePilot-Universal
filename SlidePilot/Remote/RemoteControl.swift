@@ -447,12 +447,13 @@ final class RemoteControl {
     }
 
     /// The system took the touch away without ending it; ends it like a pinch.
-    func touchInterrupted() {
-        guard gestures.isTouching else { return }
+    func touchInterrupted(startedAt start: CGPoint? = nil) {
+        guard gestures.isTouching, start.map({ gestures.isTouch(startedAt: .init($0)) }) ?? true else { return }
         cancelTouch()
     }
 
-    var isMovingPointer: Bool { gestures.isMovingPointer }
+    /// Whether the current touch is the second touch of a double tap (REM-07).
+    var isSecondTouch: Bool { gestures.isSecondTouch }
 
     private func send(_ messages: [ControllerMessage]) {
         for message in messages {

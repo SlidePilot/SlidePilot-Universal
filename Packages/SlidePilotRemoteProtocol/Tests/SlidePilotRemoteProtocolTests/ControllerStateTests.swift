@@ -251,6 +251,43 @@ struct GestureInterpreterTests {
         #expect(!interpreter.isMovingPointer)
     }
 
+    @Test func secondTouchIsKnownBeforeItPoints() {
+        var interpreter = RemoteGestureInterpreter()
+        // A single drag is no second touch: it moves a zoomed slide.
+        _ = interpreter.moved(start: origin, location: Point(x: 103, y: 100), time: 0, slidePosition: middle)
+        #expect(!interpreter.isSecondTouch)
+        _ = interpreter.ended(start: origin, location: Point(x: 103, y: 100), time: 0.1)
+        tap(&interpreter, at: origin, time: 1)
+        // Touched down, not yet moved far enough to point.
+        _ = interpreter.moved(start: origin, location: Point(x: 105, y: 100), time: 1.25, slidePosition: middle)
+        #expect(interpreter.isSecondTouch)
+        #expect(!interpreter.isMovingPointer)
+        _ = interpreter.moved(start: origin, location: Point(x: 150, y: 100), time: 1.3, slidePosition: middle)
+        #expect(interpreter.isSecondTouch)
+        _ = interpreter.ended(start: origin, location: Point(x: 150, y: 100), time: 1.4)
+        #expect(!interpreter.isSecondTouch)
+    }
+
+    @Test func cancelledSecondTouchIsNoSecondTouch() {
+        var interpreter = RemoteGestureInterpreter()
+        tap(&interpreter, at: origin, time: 0)
+        _ = interpreter.moved(start: origin, location: origin, time: 0.25, slidePosition: middle)
+        #expect(interpreter.isSecondTouch)
+        _ = interpreter.cancel()
+        #expect(!interpreter.isSecondTouch)
+        #expect(!interpreter.isTouching)
+    }
+
+    @Test func touchIsKnownByItsStart() {
+        var interpreter = RemoteGestureInterpreter()
+        _ = interpreter.moved(start: origin, location: origin, time: 0, slidePosition: middle)
+        #expect(interpreter.isTouch(startedAt: origin))
+        #expect(!interpreter.isTouch(startedAt: Point(x: 300, y: 300)))
+        _ = interpreter.ended(start: origin, location: origin, time: 0.1)
+        // An ended touch is no longer the current one.
+        #expect(!interpreter.isTouch(startedAt: origin))
+    }
+
     @Test func doubleTapAndHoldStartsThePointer() {
         var interpreter = RemoteGestureInterpreter()
         tap(&interpreter, at: origin, time: 0)

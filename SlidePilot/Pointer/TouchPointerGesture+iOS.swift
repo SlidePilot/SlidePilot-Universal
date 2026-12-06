@@ -14,8 +14,11 @@ import UIKit
 /// is `DoubleTapHoldGesture` (SlidePilotCore), shared with the remote controller (REM-07).
 struct TouchPointerGesture: UIGestureRecognizerRepresentable {
     let isEnabled: Bool
-    /// The second touch of a double tap touched down; it may still end as a plain double tap.
-    let secondTouchBegan: () -> Void
+    /// A touch began; `true` for the second touch of a double tap, which may still end as a
+    /// plain double tap.
+    let touchBegan: (_ isSecondTouch: Bool) -> Void
+    /// All fingers lifted or the touch was taken over.
+    let touchesFinished: () -> Void
     let began: () -> Void
     let moved: (CGPoint) -> Void
     /// The pointing or the double tap ended; `true` if it was a plain double tap.
@@ -27,7 +30,8 @@ struct TouchPointerGesture: UIGestureRecognizerRepresentable {
 
     func updateUIGestureRecognizer(_ recognizer: DoubleTapHoldRecognizer, context: Context) {
         recognizer.isEnabled = isEnabled
-        recognizer.secondTouchBegan = secondTouchBegan
+        recognizer.touchBegan = touchBegan
+        recognizer.touchesFinished = touchesFinished
     }
 
     func handleUIGestureRecognizerAction(_ recognizer: DoubleTapHoldRecognizer, context: Context) {
@@ -50,7 +54,9 @@ struct TouchPointerGesture: UIGestureRecognizerRepresentable {
 /// Feeds one finger's touches into `DoubleTapHoldGesture`. It begins only once the second
 /// touch of a double tap moved or was held, and recognizes a plain double tap when that
 /// touch lifts. Until then it neither delays nor takes touches, so swipes, link taps and
-/// video controls work as before; it begins before a swipe (12 points before 40).
+/// video controls work as before. It begins before a swipe (12 points before 40). A zoomed
+/// slide's pan would begin first (about 10 points), so the pan does not begin during a
+/// second touch (`touchIsSecondOfDoubleTap`, PRE-03).
 final class DoubleTapHoldRecognizer: UIGestureRecognizer {
     private var gesture = DoubleTapHoldGesture()
     private var touch: UITouch?
@@ -58,7 +64,8 @@ final class DoubleTapHoldRecognizer: UIGestureRecognizer {
     private var holdCheck: Task<Void, Never>?
     /// Whether the touch that ended was the second tap of a plain double tap.
     private(set) var endedWithDoubleTap = false
-    var secondTouchBegan: () -> Void = {}
+    var touchBegan: (_ isSecondTouch: Bool) -> Void = { _ in }
+    var touchesFinished: () -> Void = {}
 
     init() {
         super.init(target: nil, action: nil)
@@ -78,8 +85,9 @@ final class DoubleTapHoldRecognizer: UIGestureRecognizer {
         }
         touch = first
         endedWithDoubleTap = false
-        if gesture.began(at: first.location(in: nil), time: first.timestamp) {
-            secondTouchBegan()
+        let isSecondTouch = gesture.began(at: first.location(in: nil), time: first.timestamp)
+        touchBegan(isSecondTouch)
+        if isSecondTouch {
             scheduleHoldCheck()
         }
     }
@@ -112,6 +120,7 @@ final class DoubleTapHoldRecognizer: UIGestureRecognizer {
         touch = nil
         holdCheck?.cancel()
         holdCheck = nil
+        touchesFinished()
     }
 
     private func scheduleHoldCheck() {

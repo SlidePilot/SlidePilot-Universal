@@ -98,6 +98,8 @@ private struct PresenterPointer: ViewModifier {
     @State private var size = CGSize.zero
     #if os(iOS)
     @State private var linkTaps = LinkTaps()
+    /// Whether the first tap of the current double tap finished editing the notes.
+    @State private var doubleTapBeganWhileEditing = false
     private let tip = TouchPointerTip()
     #endif
 
@@ -121,15 +123,26 @@ private struct PresenterPointer: ViewModifier {
             .gesture(
                 TouchPointerGesture(
                     isEnabled: !isDrawing,
-                    secondTouchBegan: { linkTaps.secondTouchBegan() },
+                    touchBegan: { isSecondTouch in
+                        // Set on every touch, so a gesture removed mid-touch leaves no stale value.
+                        session.touchIsSecondOfDoubleTap = isSecondTouch
+                        if isSecondTouch {
+                            linkTaps.secondTouchBegan()
+                        } else {
+                            doubleTapBeganWhileEditing = session.notes.isEditing
+                        }
+                    },
+                    touchesFinished: { session.touchIsSecondOfDoubleTap = false },
                     began: { linkTaps.pointingBegan() },
                     moved: { pointer.touchMoved(to: $0, inSlideOfSize: size) },
                     ended: { wasDoubleTap in
                         linkTaps.pointingEnded()
                         pointer.touchEnded()
                         if wasDoubleTap {
-                            // Its first tap followed a link: the link wins (CUR-06).
-                            if !linkTaps.followedLinkDuringDoubleTap {
+                            // Its first tap followed a link: the link wins (CUR-06). Its
+                            // first tap finished editing the notes: that was all it was
+                            // for, the audience screen stays as it is (NOTES-04).
+                            if !linkTaps.followedLinkDuringDoubleTap, !doubleTapBeganWhileEditing {
                                 session.toggleCurtainByDoubleTap()
                             }
                         } else {
@@ -142,6 +155,7 @@ private struct PresenterPointer: ViewModifier {
             .environment(\.linkTaps, linkTaps)
             .onDisappear {
                 pointer.touchEnded()
+                session.touchIsSecondOfDoubleTap = false
             }
             // iPad has no cursor image to swap (PTR-06), so the presenter sees the pointer
             // drawn under the finger, Pencil or trackpad pointer.

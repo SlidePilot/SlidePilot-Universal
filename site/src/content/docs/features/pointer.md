@@ -14,7 +14,7 @@ Turn the pointer on with **C**, **Tools ▸ Show Pointer**, or by clicking **Poi
 
 On iPad, when the pointer is turned on (**C**, tap **Pointer** in the toolbar, or **Show Pointer** in its menu), it also follows a trackpad, a mouse or a hovering Apple Pencil. An iPhone points only with your finger, so there the **Pointer** button just opens the appearance menu.
 
-A single swipe always changes the slide, so the pointer never gets in the way of your slides. Only while the slide is [zoomed](/features/presenting/#zooming-into-a-slide), a drag on it moves the visible part.
+A single swipe always changes the slide, so the pointer never gets in the way of your slides. Only while the slide is [zoomed](/features/presenting/#zooming-into-a-slide), a drag on it moves the visible part. Double-tap and drag still points there, however slowly you start dragging.
 
 The same gesture works on a device that [controls the presentation remotely](/features/remote/): the audience sees the pointer while you hold it, whether the pointer is turned on or not.
 

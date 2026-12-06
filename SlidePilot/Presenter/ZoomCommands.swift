@@ -26,7 +26,7 @@ extension PresentationSession: AudienceZoomTarget {
     var isEditingNotes: Bool { notes.isEditing }
     var isPointerShown: Bool { pointer.isShown }
     var audienceZoom: AudienceZoom { zoom }
-    var pansZoomWithDrag: Bool { true }
+    var pansZoomWithDrag: Bool { !touchIsSecondOfDoubleTap }
 }
 
 extension AudienceZoomTarget {
