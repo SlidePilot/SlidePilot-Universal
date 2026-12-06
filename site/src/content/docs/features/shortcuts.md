@@ -2,7 +2,7 @@
 title: Keyboard Shortcuts
 ---
 
-The single-letter shortcuts, the period and Space, ↩, Home and End work while you are not typing in the notes or in the slide navigator's search field. The single-letter shortcuts and the period are also off while a sheet, an alert or a file panel such as Export is open over the presenter, so typing a file name never changes the presentation. On iPad and iPhone they work with a hardware keyboard; hold ⌘ to see the list.
+The single-letter shortcuts, the period and Space, ↩, Home and End work while you are not typing in the notes or in the slide navigator's search field. The single-letter shortcuts and the period are also off while a sheet, an alert or a file panel such as Export is open over the presenter, so typing a file name never changes the presentation; of the menu commands only the slide changes, Go Back and the zoom stay on then, and of the keys only the arrows and Page Up and Page Down, so a clicker keeps changing slides. On iPad and iPhone they work with a hardware keyboard; hold ⌘ to see the list. Esc ends a running break first, then draw mode, then a search in the navigator, then the navigator (in the Mac presentation window Esc only ends a break).
 
 ## Slides
 
@@ -46,6 +46,17 @@ The single-letter shortcuts, the period and Space, ↩, Home and End work while 
 | ⇧⌘E | Export ▸ Notes… |
 | ⌘↩ or Esc | Finish editing the notes |
 
+## Controlling another device
+
+When you control another device, these keys act on its presentation. The menu's slide, zoom, time and layout shortcuts work there too.
+
+| Shortcut | Action |
+|---|---|
+| → ↓ Page Down (also with ⇧), Space, ↩ | Next slide |
+| ← ↑ Page Up (also with ⇧), ⇧Space | Previous slide |
+| B or . / W / F | Black curtain / white curtain / freeze the screen |
+| Esc | Back to the device's presentations |
+
 ## Time
 
 | Shortcut | Action |
@@ -58,7 +69,7 @@ The single-letter shortcuts, the period and Space, ↩, Home and End work while 
 
 | Shortcut | Action |
 |---|---|
-| D | Draw on the current slide (Esc ends) |
+| D | Draw on the current slide (Esc ends, after ending a break) |
 | ⌃C | Clear the strokes you see |
 | ⌃⇧K | White canvas on or off |
 | ⌘Z / ⇧⌘Z | Undo / redo |
