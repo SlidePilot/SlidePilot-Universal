@@ -6,15 +6,15 @@ import UIKit
 
 extension View {
     /// Pinch, one-finger drag while zoomed, and trackpad or mouse scrolling (PRE-03).
-    /// `canPan` is asked when a drag begins; `waitsForSwipe` lets a pinch from the whole slide
-    /// start only beyond a two-finger swipe (NAV-10).
+    /// `gestures` gives the rules for a slide that is zoomed or not; asked when a pinch moves
+    /// and when a drag begins.
     func audienceZoomTouch(
-        _ zoom: AudienceZoom, size: CGSize, pansWithDrag: Bool, waitsForSwipe: Bool,
-        canPan: @escaping @MainActor () -> Bool
+        _ zoom: AudienceZoom, size: CGSize, dragCanMoveZoomedSlide: Bool,
+        gestures: @escaping @MainActor (_ isZoomed: Bool) -> SlideGestures
     ) -> some View {
         self
-            .gesture(ZoomPinchGesture(zoom: zoom, size: size, waitsForSwipe: waitsForSwipe))
-            .gesture(ZoomDragGesture(zoom: zoom, size: size, isEnabled: pansWithDrag, canPan: canPan))
+            .gesture(ZoomPinchGesture(zoom: zoom, size: size, gestures: gestures))
+            .gesture(ZoomDragGesture(zoom: zoom, size: size, isEnabled: dragCanMoveZoomedSlide, gestures: gestures))
             .gesture(ZoomScrollGesture(zoom: zoom, size: size))
     }
 }
@@ -30,7 +30,7 @@ private func relative(_ point: CGPoint, in size: CGSize) -> CGPoint? {
 private struct ZoomPinchGesture: UIGestureRecognizerRepresentable {
     let zoom: AudienceZoom
     let size: CGSize
-    let waitsForSwipe: Bool
+    let gestures: @MainActor (_ isZoomed: Bool) -> SlideGestures
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
 
@@ -52,11 +52,14 @@ private struct ZoomPinchGesture: UIGestureRecognizerRepresentable {
             if recognizer.numberOfTouches != coordinator.touchCount || zoom.current != coordinator.lastZoom {
                 coordinator.anchor(recognizer, at: point, zoom: zoom.current)
             }
-            // From the whole slide the zoom waits for a clear pinch, so a two-finger swipe
+            // From the whole slide the zoom may wait for a clear pinch, so a two-finger swipe
             // never zooms on the way (NAV-10).
-            let scale = coordinator.startScale > 1 || !waitsForSwipe
-                ? coordinator.startScale * recognizer.scale
-                : TwoFingerSwipe.pinchScale(fromWholeSlide: recognizer.scale)
+            let scale: Double
+            switch gestures(coordinator.startScale > 1).pinch {
+            case .zoom: scale = coordinator.startScale * recognizer.scale
+            case .zoomBeyondSwipe: scale = TwoFingerSwipe.pinchScale(fromWholeSlide: recognizer.scale)
+            case .nothing: return
+            }
             zoom.pinched(to: scale, showing: coordinator.slidePoint, at: point)
             coordinator.lastZoom = zoom.current
         default:
@@ -94,10 +97,11 @@ private struct ZoomPinchGesture: UIGestureRecognizerRepresentable {
 private struct ZoomDragGesture: UIGestureRecognizerRepresentable {
     let zoom: AudienceZoom
     let size: CGSize
+    /// Whether a drag on this slide can ever move it, e.g. not in draw mode, where it draws.
     let isEnabled: Bool
-    let canPan: @MainActor () -> Bool
+    let gestures: @MainActor (_ isZoomed: Bool) -> SlideGestures
 
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator(zoom: zoom, canPan: canPan) }
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator(zoom: zoom, gestures: gestures) }
 
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
         let recognizer = UIPanGestureRecognizer()
@@ -108,7 +112,7 @@ private struct ZoomDragGesture: UIGestureRecognizerRepresentable {
     }
 
     func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
-        context.coordinator.canPan = canPan
+        context.coordinator.gestures = gestures
         if recognizer.isEnabled != isEnabled {
             recognizer.isEnabled = isEnabled
         }
@@ -123,16 +127,17 @@ private struct ZoomDragGesture: UIGestureRecognizerRepresentable {
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         let zoom: AudienceZoom
-        var canPan: @MainActor () -> Bool
+        var gestures: @MainActor (_ isZoomed: Bool) -> SlideGestures
 
-        init(zoom: AudienceZoom, canPan: @escaping @MainActor () -> Bool) {
+        init(zoom: AudienceZoom, gestures: @escaping @MainActor (_ isZoomed: Bool) -> SlideGestures) {
             self.zoom = zoom
-            self.canPan = canPan
+            self.gestures = gestures
         }
 
-        // Decided per drag, not with `isEnabled`, which would change in the middle of a pinch.
+        // Decided per drag, not with `isEnabled`, which would change in the middle of a pinch:
+        // at 100 % a swipe changes slides, and the second touch of a double tap points.
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            zoom.current.isZoomed && canPan()
+            gestures(zoom.current.isZoomed).oneFingerDrag == .moveZoomedSlide
         }
     }
 }

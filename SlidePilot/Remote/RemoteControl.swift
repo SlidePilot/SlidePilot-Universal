@@ -430,11 +430,11 @@ final class RemoteControl {
         holdCheck?.cancel()
         holdCheck = nil
         touchPointer = nil
-        let commands = gestures.ended(start: .init(start), location: .init(location), time: time.timeIntervalSinceReferenceDate)
         // On a zoomed slide a drag moves the slide instead of changing it, like in the
-        // presenter (PRE-03).
-        let isZoomed = audienceZoom.isZoomed
-        commands.filter { !isZoomed || ($0 != .nextSlide && $0 != .previousSlide) }.forEach(perform)
+        // presenter (PRE-03). Asked before the touch ends, while it is still a second touch.
+        let changesSlide = slideGestures(on: .remoteSlide, isZoomed: audienceZoom.isZoomed).oneFingerDrag == .changeSlide
+        let commands = gestures.ended(start: .init(start), location: .init(location), time: time.timeIntervalSinceReferenceDate)
+        commands.filter { changesSlide || ($0 != .nextSlide && $0 != .previousSlide) }.forEach(perform)
         return gestures.endedWithDoubleTap
     }
 
