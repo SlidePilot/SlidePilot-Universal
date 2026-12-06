@@ -91,6 +91,9 @@ final class PresentationSession: Identifiable {
     var navigatorUsesSheet = false
     /// The navigator's page field and text search (LAY-06, #169).
     let navigatorSearch = NavigatorSearch()
+    /// The open entries of the navigator's contents (LAY-12): they stay open across a search
+    /// and a closed sheet for as long as the document is open, not in the companion file.
+    var expandedOutlineEntries: Set<OutlineEntry.ID> = []
     /// Draw mode and the drawings of all pages (DRAW-01 to DRAW-08).
     let drawing = DrawingModel()
     /// Which pages are build steps of one slide, and the page labels (NAV-10).

@@ -77,8 +77,11 @@ private struct CompanionFileModifier: ViewModifier {
                     companion.updateSettings { $0.layout = layout }
                 }
             }
-            // The navigator is a per-document setting (SET-02, LAY-06).
+            // The navigator is a per-document setting (SET-02, LAY-06). The compact sheet is
+            // not: it would cover the slides when the document opens, and the sidebar keeps
+            // its own stored state.
             .onChange(of: session.isNavigatorDisplayed) { _, isDisplayed in
+                guard !session.navigatorUsesSheet else { return }
                 companion.updateSettings { $0.isNavigatorDisplayed = isDisplayed }
             }
             // So are the pointer's display state and appearance (PTR-07).
@@ -168,7 +171,8 @@ extension PresentationSession {
         if let layout = settings.layout {
             self.layout.applyStoredLayout(layout)
         }
-        if let isNavigatorDisplayed = settings.isNavigatorDisplayed {
+        // Only for the sidebar: a sheet over the slides right after opening helps nobody.
+        if let isNavigatorDisplayed = settings.isNavigatorDisplayed, !navigatorUsesSheet {
             self.isNavigatorDisplayed = isNavigatorDisplayed
         }
         if let isPointerDisplayed = settings.isPointerDisplayed {
