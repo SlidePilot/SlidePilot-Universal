@@ -110,9 +110,16 @@ extension AudienceZoom.Direction {
 struct ZoomMenuItems: View {
     @FocusedValue(\.slideNavigation) private var session
     @FocusedValue(\.remoteSlideNavigation) private var remote
+    /// Only while the notes of the focused window are edited: a click into the Mac
+    /// presentation window leaves the presenter's notes in edit state (NAV-01).
+    @FocusedValue(\.notesTextActions) private var notesActions
 
     var body: some View {
-        ZoomCommandButtons(target: session ?? remote.flatMap { $0.canZoom ? $0 : nil }, hasShortcuts: true)
+        ZoomCommandButtons(
+            target: session ?? remote.flatMap { $0.canZoom ? $0 : nil },
+            hasShortcuts: true,
+            notesHaveSizeKeys: notesActions != nil
+        )
     }
 }
 
@@ -121,10 +128,12 @@ struct ZoomCommandButtons: View {
     let target: (any AudienceZoomTarget)?
     /// Only the menu bar shows the shortcuts; a second set would clash.
     let hasShortcuts: Bool
+    /// While the notes of the focused window are edited, ⌘+ and ⌘- change their size
+    /// (NOTES-05).
+    var notesHaveSizeKeys = false
 
     var body: some View {
-        // While the notes are edited, ⌘+ and ⌘- change their size (NOTES-05).
-        let hasSizeShortcuts = hasShortcuts && target?.isEditingNotes != true
+        let hasSizeShortcuts = hasShortcuts && !notesHaveSizeKeys
         let isZoomed = target?.audienceZoom.isZoomed == true
         // Zoom In and Out stay on at their limits: a disabled item would hand ⌘+ and ⌘- to
         // the notes' Bigger and Smaller.

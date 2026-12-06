@@ -5,12 +5,26 @@ extension View {
     /// The "." shortcut for the black screen (CUR-01); presentation
     /// clickers send it. A key press instead of a menu item, since SwiftUI cannot hide a
     /// menu item and keep its shortcut. Must wrap `slideNavigationKeys(_:)`, which holds
-    /// the keyboard focus.
-    func blackCurtainKey(_ session: PresentationSession) -> some View {
-        onKeyPress(keys: ["."]) { press in
-            // Plain "." only; ⌘. and other combinations stay with the system.
-            // Typed into the notes while they are edited (NOTES-04).
-            guard press.modifiers.isEmpty, !session.notes.isEditing else { return .ignored }
+    /// the keyboard focus. `windowHasNotes` is false for the Mac presentation window.
+    func blackCurtainKey(_ session: PresentationSession, windowHasNotes: Bool = true) -> some View {
+        modifier(BlackCurtainKey(session: session, windowHasNotes: windowHasNotes))
+    }
+}
+
+private struct BlackCurtainKey: ViewModifier {
+    let session: PresentationSession
+    let windowHasNotes: Bool
+    @FocusedValue(\.isEditingText) private var isEditingText
+    @FocusedValue(\.hasAttachedModal) private var hasAttachedModal
+
+    func body(content: Content) -> some View {
+        content.onKeyPress(keys: ["."]) { press in
+            // Plain "." only; ⌘. and other combinations stay with the system. SwiftUI offers
+            // the press here before a text field inside: it is typed into the notes while
+            // they are edited (NOTES-04) and into the navigator's field (LAY-06). Off under
+            // a sheet, like the plain-letter shortcuts.
+            guard press.modifiers.isEmpty, !(windowHasNotes && session.notes.isEditing),
+                  !TextFieldTyping.isTyping(isEditingText), hasAttachedModal != true else { return .ignored }
             session.curtain.toggle(.black)
             return .handled
         }

@@ -80,9 +80,10 @@ extension PresentationSession {
 
 extension View {
     /// Slide change with the keys of NAV-01 in a presenter or presentation window, and the
-    /// session for the menu commands.
-    func slideNavigationKeys(_ session: PresentationSession) -> some View {
-        modifier(SlideNavigationKeys(session: session))
+    /// session for the menu commands. `windowHasNotes` is false for the Mac presentation
+    /// window, whose keys never go to the presenter's notes.
+    func slideNavigationKeys(_ session: PresentationSession, windowHasNotes: Bool = true) -> some View {
+        modifier(SlideNavigationKeys(session: session, windowHasNotes: windowHasNotes))
     }
 
     /// The presenter's Go Back toolbar button (NAV-03) and, on iPad, swipes to change slides (NAV-01).
@@ -167,6 +168,7 @@ enum SlideChangeKeys {
 /// Takes the keyboard for the presenter and changes slides with `SlideChangeKeys`.
 private struct SlideNavigationKeys: ViewModifier {
     let session: PresentationSession
+    let windowHasNotes: Bool
     @FocusState private var hasKeyboardFocus: Bool
     @FocusedValue(\.isEditingText) private var isEditingText
 
@@ -183,7 +185,7 @@ private struct SlideNavigationKeys: ViewModifier {
             // While nothing in the window has the keyboard, e.g. right after it opens,
             // the window takes these keys and the "." itself (#120).
             .background(WindowKeyboardAnchor { key in
-                guard !session.notes.isEditing else { return false }
+                guard !notesHaveTheKeys else { return false }
                 switch key {
                 case let .slide(key, shift): return session.slideKeyWasPressed(key, shift: shift)
                 case .period: session.curtain.toggle(.black)
@@ -207,19 +209,28 @@ private struct SlideNavigationKeys: ViewModifier {
             // SwiftUI offers key presses to this view before an AppKit/UIKit text view
             // inside it, so they are passed on while the notes are edited (NOTES-04).
             .onKeyPress(keys: SlideChangeKeys.all) { press in
-                guard !session.notes.isEditing, let (key, shift) = SlideChangeKeys.command(for: press),
-                      !(key.isTextKey && isTypingText)
+                guard !notesHaveTheKeys, let (key, shift) = SlideChangeKeys.command(for: press),
+                      !(key.staysInTextField(shift: shift) && TextFieldTyping.isTyping(isEditingText))
                 else { return .ignored }
                 return session.slideKeyWasPressed(key, shift: shift) ? .handled : .ignored
             }
     }
 
-    /// Text is typed in a field of the window (the navigator's page field): Space, Return,
-    /// Home and End stay with it. On the Mac that field has the keyboard whenever the
-    /// navigator is open, so there only typed text counts, like for the break keys.
-    private var isTypingText: Bool {
+    /// The notes of this window are edited. A Mac presentation window has none: the notes
+    /// of its presenter keep the keyboard of their own window only (NAV-01).
+    private var notesHaveTheKeys: Bool {
+        windowHasNotes && session.notes.isEditing
+    }
+}
+
+/// Whether text is typed in a field of the key window, such as the navigator's page field:
+/// Shift with the slide keys, Space, Return, Home, End and "." stay with it (NAV-10,
+/// CUR-01, LAY-06). On the Mac that field has the keyboard whenever the navigator is open,
+/// so there only typed text counts, like for the break keys.
+enum TextFieldTyping {
+    static func isTyping(_ isEditingText: Bool?) -> Bool {
         #if os(macOS)
-        // The notes view stays first responder after editing, but is then read-only.
+        // Only an editable view: the notes are read-only outside editing.
         guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.isEditable else { return false }
         return !editor.string.isEmpty
         #else
@@ -243,17 +254,13 @@ private struct SlideChangeKeysModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onKeyPress(keys: SlideChangeKeys.all) { press in
+                // Shift and the arrows select text in the page field; Space, Return, Home
+                // and End type or move in it.
                 guard let (key, shift) = SlideChangeKeys.command(for: press),
-                      !usesText(key, shift: shift)
+                      !(isEditingText == true && key.staysInTextField(shift: shift))
                 else { return .ignored }
                 return session.slideKeyWasPressed(key, shift: shift) ? .handled : .ignored
             }
-    }
-
-    /// Shift and the arrows select text in the page field; Space, Return, Home and End type
-    /// or move in it.
-    private func usesText(_ key: SlideKey, shift: Bool) -> Bool {
-        isEditingText == true && (shift || key.isTextKey)
     }
 }
 

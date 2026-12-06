@@ -48,6 +48,13 @@ import Testing
         #expect(SlideKey.allCases.filter(\.isTextKey) == [.space, .return, .home, .end])
     }
 
+    // NAV-10: a field with text keeps Shift with any slide key to select text; the plain
+    // arrows and page keys still change the slide.
+    @Test func textFieldKeepsShiftAndTextKeys() {
+        #expect(SlideKey.allCases.allSatisfy { $0.staysInTextField(shift: true) })
+        #expect(SlideKey.allCases.filter { $0.staysInTextField(shift: false) } == [.space, .return, .home, .end])
+    }
+
     // TIME-05: every next-slide key starts the time, Home, End and back do not.
     @Test func onlyNextStartsTheTime() {
         #expect(SlideKeyCommand(key: .space, shift: false)?.startsTime == true)

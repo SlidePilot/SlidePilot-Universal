@@ -48,7 +48,7 @@ private struct AudienceZoomInput<Target: AudienceZoomTarget>: ViewModifier {
                 AudienceZoomButton(target: target)
                     .padding(8)
             }
-            .background { AudienceZoomKeys(target: target) }
+            .background { AudienceZoomKeys(target: target, notesHaveTheKeys: target.isEditingNotes) }
     }
 }
 
@@ -65,7 +65,8 @@ private struct PresentationZoomInput: ViewModifier {
                 target: session, isEnabled: session.curtain == .none && !session.curtainState.isFrozen,
                 pansWithDrag: true, swipesWithTwoFingers: false
             ))
-            .background { AudienceZoomKeys(target: session) }
+            // The presentation window has no notes; the presenter's stay in their window.
+            .background { AudienceZoomKeys(target: session, notesHaveTheKeys: false) }
         #else
         content
         #endif
@@ -150,6 +151,7 @@ private struct AudienceZoomButton<Target: AudienceZoomTarget>: View {
 /// not for VoiceOver.
 private struct AudienceZoomKeys<Target: AudienceZoomTarget>: View {
     let target: Target
+    let notesHaveTheKeys: Bool
 
     var body: some View {
         Group {
@@ -161,7 +163,7 @@ private struct AudienceZoomKeys<Target: AudienceZoomTarget>: View {
                 .keyboardShortcut("-", modifiers: .command)
         }
         // While the notes are edited, the keys belong to the notes (NOTES-05).
-        .disabled(target.isEditingNotes)
+        .disabled(notesHaveTheKeys)
         .opacity(0)
         .frame(width: 0, height: 0)
         .allowsHitTesting(false)
