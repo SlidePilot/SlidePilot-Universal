@@ -24,7 +24,7 @@ PRODUCT_BUNDLE_IDENTIFIER = $(BUNDLE_ID_PREFIX).SlidePilot$(SLIDEPILOT_BUNDLE_ID
 // Config/SlidePilot.storekit and App Store Connect use the same ID. The .storekit file
 // cannot read build settings: a fork with its own BUNDLE_ID_PREFIX changes the ID there too.
 SLIDEPILOT_PRO_PRODUCT_ID = $(BUNDLE_ID_PREFIX).SlidePilot.pro
-MARKETING_VERSION = 2.0
+MARKETING_VERSION = 2.1
 CURRENT_PROJECT_VERSION = 1
 
 // Empty for every real build. Debug test builds may set SLIDEPILOT_PRO_UNLOCKED to start
