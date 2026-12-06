@@ -9,8 +9,8 @@ import SlidePilotCore
 public enum LegacyNotesTransfer {
     /// The notes of a legacy notes file, for a PDF with `pageCount` pages.
     ///
-    /// Missing pages are filled with empty ones and extra pages are kept, like the old
-    /// loader. A file without any page separator is rejected instead of replacing the notes
+    /// Missing pages are filled with empty ones and extra pages are kept, so notes beyond
+    /// the PDF's last page are not lost. A file without any page separator is rejected instead of replacing the notes
     /// with empty ones. Throws instead of returning partial notes, so the caller keeps the
     /// current notes.
     public static func notes(fromLegacyRTF data: Data, pageCount: Int) throws(LegacyNotesRTFError) -> CompanionNotes {

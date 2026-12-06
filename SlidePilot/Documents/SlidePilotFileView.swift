@@ -46,7 +46,7 @@ struct SlidePilotFileView: View {
     #endif
 
     private var fileName: String {
-        fileURL?.lastPathComponent ?? SlidePilotFile.exportName(forPDFNamed: nil)
+        fileURL?.lastPathComponent ?? ExportFileName.slidePilotFile(forPDFNamed: nil)
     }
 
     private var savesDrawings: Bool { settings?.savesDrawings ?? false }
