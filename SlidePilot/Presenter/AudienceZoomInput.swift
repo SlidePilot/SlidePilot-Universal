@@ -1,32 +1,18 @@
 import SlidePilotCore
 import SwiftUI
 
-/// Where the zoomed slide is shown, which decides what a drag on it means (PRE-03).
-enum AudienceZoomSurface {
-    /// The presenter's current slide.
-    case presenter
-    /// The current slide in draw mode: a drag draws.
-    case drawing
-    /// The Mac presentation window; an external display of an iPad takes no input.
-    case presentation
-}
-
 extension View {
-    /// Zooms and pans the current slide with touch, trackpad, mouse and VoiceOver (PRE-03).
-    /// Apply it to the `SlideSurface` itself, so locations are relative to the slide.
+    /// Zooms and pans a slide that shows the zoom of `target` with touch, trackpad, mouse and
+    /// VoiceOver (PRE-03): the presenter's current slide, the Mac presentation window or a
+    /// remote's current slide (REM-07). What each gesture does on `surface` is
+    /// `SlideGestures`. Apply it to the slide itself, so locations are relative to the slide.
     @ViewBuilder
-    func audienceZoomInput(_ session: PresentationSession, in surface: AudienceZoomSurface) -> some View {
+    func audienceZoomInput(_ target: some AudienceZoomTarget, on surface: SlideGestures.Surface) -> some View {
         if surface == .presentation {
-            modifier(PresentationZoomInput(session: session))
+            modifier(PresentationZoomInput(target: target))
         } else {
-            modifier(AudienceZoomInput(target: session, pansWithDrag: surface != .drawing, swipesWithTwoFingers: true))
+            modifier(AudienceZoomInput(target: target, surface: surface))
         }
-    }
-
-    /// The same input, button and keys on a slide that shows the zoom of `target`, such as
-    /// a remote's current slide (REM-07). A drag pans while zoomed.
-    func audienceZoomInput(_ target: some AudienceZoomTarget) -> some View {
-        modifier(AudienceZoomInput(target: target, pansWithDrag: true, swipesWithTwoFingers: false))
     }
 }
 
@@ -34,38 +20,30 @@ extension View {
 /// keys and VoiceOver.
 private struct AudienceZoomInput<Target: AudienceZoomTarget>: ViewModifier {
     let target: Target
-    let pansWithDrag: Bool
-    /// The presenter's slide also takes two-finger swipes (NAV-10), so a pinch waits for them.
-    let swipesWithTwoFingers: Bool
+    let surface: SlideGestures.Surface
 
     func body(content: Content) -> some View {
         content
-            .modifier(AudienceZoomGestures(
-                target: target, isEnabled: true, pansWithDrag: pansWithDrag, swipesWithTwoFingers: swipesWithTwoFingers
-            ))
+            .modifier(AudienceZoomGestures(target: target, surface: surface))
             .audienceZoomAccessibility(target)
             .overlay(alignment: .topTrailing) {
                 AudienceZoomButton(target: target)
                     .padding(8)
             }
-            .background { AudienceZoomKeys(target: target) }
+            .background { AudienceZoomKeys(target: target, notesHaveTheKeys: target.isEditingNotes) }
     }
 }
 
 /// The Mac presentation window; an external display of an iPad takes no input.
-private struct PresentationZoomInput: ViewModifier {
-    let session: PresentationSession
+private struct PresentationZoomInput<Target: AudienceZoomTarget>: ViewModifier {
+    let target: Target
 
     func body(content: Content) -> some View {
         #if os(macOS)
-        // A curtain covers the slide and a freeze holds it (CUR-05); zooming below them
-        // would surprise the audience later.
         content
-            .modifier(AudienceZoomGestures(
-                target: session, isEnabled: session.curtain == .none && !session.curtainState.isFrozen,
-                pansWithDrag: true, swipesWithTwoFingers: false
-            ))
-            .background { AudienceZoomKeys(target: session) }
+            .modifier(AudienceZoomGestures(target: target, surface: .presentation))
+            // The presentation window has no notes; the presenter's stay in their window.
+            .background { AudienceZoomKeys(target: target, notesHaveTheKeys: false) }
         #else
         content
         #endif
@@ -75,9 +53,7 @@ private struct PresentationZoomInput: ViewModifier {
 /// Pinch, smart zoom, scrolling, dragging and the hover location for the keyboard.
 private struct AudienceZoomGestures<Target: AudienceZoomTarget>: ViewModifier {
     let target: Target
-    let isEnabled: Bool
-    let pansWithDrag: Bool
-    let swipesWithTwoFingers: Bool
+    let surface: SlideGestures.Surface
     @State private var size = CGSize.zero
 
     private var zoom: AudienceZoom { target.audienceZoom }
@@ -95,10 +71,12 @@ private struct AudienceZoomGestures<Target: AudienceZoomTarget>: ViewModifier {
             }
             .onDisappear { zoom.hoverLocation = nil }
             #if os(macOS)
-            .audienceZoomMouse(target, size: size, isEnabled: isEnabled, pansWithDrag: pansWithDrag)
+            .audienceZoomMouse(target, on: surface, size: size)
             #else
-            .audienceZoomTouch(zoom, size: size, pansWithDrag: pansWithDrag, waitsForSwipe: swipesWithTwoFingers) { [target] in
-                target.pansZoomWithDrag
+            .audienceZoomTouch(
+                zoom, size: size, dragCanMoveZoomedSlide: target.dragCanMoveZoomedSlide(on: surface)
+            ) { [target, surface] isZoomed in
+                target.slideGestures(on: surface, isZoomed: isZoomed)
             }
             #endif
     }
@@ -150,6 +128,7 @@ private struct AudienceZoomButton<Target: AudienceZoomTarget>: View {
 /// not for VoiceOver.
 private struct AudienceZoomKeys<Target: AudienceZoomTarget>: View {
     let target: Target
+    let notesHaveTheKeys: Bool
 
     var body: some View {
         Group {
@@ -161,7 +140,7 @@ private struct AudienceZoomKeys<Target: AudienceZoomTarget>: View {
                 .keyboardShortcut("-", modifiers: .command)
         }
         // While the notes are edited, the keys belong to the notes (NOTES-05).
-        .disabled(target.isEditingNotes)
+        .disabled(notesHaveTheKeys)
         .opacity(0)
         .frame(width: 0, height: 0)
         .allowsHitTesting(false)

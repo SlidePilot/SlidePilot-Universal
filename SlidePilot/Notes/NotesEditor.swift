@@ -30,8 +30,6 @@ struct NotesEditor: View {
                 }
                 #endif
                 .focusedSceneValue(\.notesTextActions, notes.isEditing ? actions : nil)
-                // The plain-letter shortcuts are off while typing notes.
-                .focusedSceneValue(\.isEditingText, notes.isEditing ? true : nil)
         }
     }
 }
@@ -122,8 +120,13 @@ struct NotesFormatCommands: Commands {
 }
 
 private struct NotesFormatMenuItems: View {
-    @FocusedValue(\.notesTextActions) private var actions
-    @FocusedValue(\.slideNavigation) private var session
+    @FocusedValue(\.notesTextActions) private var textActions
+    @FocusedValue(\.windowCommands) private var commands
+
+    /// The text view's actions while the notes are edited (NOTES-04).
+    private var actions: NotesTextActions? {
+        commands?.isEnabled(.notesFormatting) == true ? textActions : nil
+    }
 
     var body: some View {
         Menu("Font") {
@@ -163,13 +166,13 @@ private struct NotesFormatMenuItems: View {
         #endif
     }
 
-    /// Also off in draw mode, which disables the notes commands (DRAW-05).
+    /// Off in draw mode, which locks the notes (DRAW-05), and under a sheet.
     private var canChangeFontSize: Bool {
-        session?.notes.isAvailable == true && session?.drawing.isActive != true
+        commands?.session(for: .notesSize)?.notes.isAvailable == true
     }
 
     private func changeFontSize(by delta: CGFloat) {
-        guard let session else { return }
+        guard let session = commands?.session(for: .notesSize) else { return }
         session.notes.changeFontSize(by: delta, onPage: session.currentPage)
     }
 }

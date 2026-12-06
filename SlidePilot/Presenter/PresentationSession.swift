@@ -27,10 +27,13 @@ final class PresentationSession: Identifiable {
     /// Temporary files of the videos stored inside the PDF, shared by the caches of all
     /// versions of the PDF; removed when the document closes (#142).
     @ObservationIgnored private let embeddedFiles = EmbeddedFileStore()
-    /// Whether two fingers were on the current slide since the last touch sequence began; the
-    /// one-finger swipe, which also follows one of them, then leaves that movement to the
-    /// two-finger swipe (NAV-01, NAV-10). Not state that views show.
+    /// Whether two fingers were on the current slide since the last touch sequence began,
+    /// wherever it began; the one-finger swipe, which also follows one of them, then leaves
+    /// that movement to the two-finger swipe (NAV-01, NAV-10). Not state that views show.
     @ObservationIgnored var touchesHadTwoFingers = false
+    /// Whether the touch on the current slide is the second touch of a double tap, which may
+    /// still point: a zoomed slide does not move with it (PTR-01, PRE-03).
+    @ObservationIgnored var touchIsSecondOfDoubleTap = false
     private(set) var position: DeckPosition {
         didSet {
             // Another slide is shown whole (PRE-03).
@@ -86,8 +89,14 @@ final class PresentationSession: Identifiable {
     /// Whether the slide navigator sidebar is shown (LAY-06); hidden when a document opens,
     /// unless the document's settings say otherwise (SET-02).
     var isNavigatorDisplayed = false
+    /// Whether the navigator is a sheet over the slides (compact sizes on iPhone and iPad)
+    /// instead of a sidebar. Set by `SlideNavigatorSplitView`.
+    var navigatorUsesSheet = false
     /// The navigator's page field and text search (LAY-06, #169).
     let navigatorSearch = NavigatorSearch()
+    /// The open entries of the navigator's contents (LAY-12): they stay open across a search
+    /// and a closed sheet for as long as the document is open, not in the companion file.
+    var expandedOutlineEntries: Set<OutlineEntry.ID> = []
     /// Draw mode and the drawings of all pages (DRAW-01 to DRAW-08).
     let drawing = DrawingModel()
     /// Which pages are build steps of one slide, and the page labels (NAV-10).

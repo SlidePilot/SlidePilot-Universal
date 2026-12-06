@@ -5,19 +5,19 @@ import SlidePilotCore
 import SwiftUI
 
 extension View {
-    /// Trackpad pinch, smart zoom, scrolling and dragging (PRE-03).
+    /// Trackpad pinch, smart zoom, scrolling and dragging (PRE-03), as `SlideGestures` says
+    /// for `surface`: a mouse drag is the one-finger drag, a trackpad pinch the pinch.
     func audienceZoomMouse(
-        _ target: some AudienceZoomTarget, size: CGSize, isEnabled: Bool, pansWithDrag: Bool
+        _ target: some AudienceZoomTarget, on surface: SlideGestures.Surface, size: CGSize
     ) -> some View {
-        modifier(AudienceZoomMouse(target: target, size: size, isEnabled: isEnabled, pansWithDrag: pansWithDrag))
+        modifier(AudienceZoomMouse(target: target, surface: surface, size: size))
     }
 }
 
 private struct AudienceZoomMouse<Target: AudienceZoomTarget>: ViewModifier {
     let target: Target
+    let surface: SlideGestures.Surface
     let size: CGSize
-    let isEnabled: Bool
-    let pansWithDrag: Bool
     /// The translation of the running drag that was already applied.
     @State private var applied: CGSize?
 
@@ -27,7 +27,12 @@ private struct AudienceZoomMouse<Target: AudienceZoomTarget>: ViewModifier {
     private var zoom: AudienceZoom { target.audienceZoom }
 
     func body(content: Content) -> some View {
-        let isPannable = isEnabled && pansWithDrag && zoom.isZoomed
+        // Without the second touch, which is asked per change: turning the drag off would
+        // cancel it.
+        let isPannable = target.slideGestures(on: surface, isZoomed: zoom.isZoomed, isSecondTouch: false)
+            .oneFingerDrag == .moveZoomedSlide
+        // The trackpad zooms and scrolling pans where a pinch zooms, e.g. not under a curtain.
+        let readsTrackpad = target.slideGestures(on: surface).pinch != .nothing
         content
             // Simultaneous, so clicks still reach links and videos, and the pointer follows
             // the mouse while it is shown (PTR-01).
@@ -37,7 +42,9 @@ private struct AudienceZoomMouse<Target: AudienceZoomTarget>: ViewModifier {
                         if applied == nil { startedOnVideo = Self.isOnVideo(NSApp.currentEvent) }
                         let last = applied ?? .zero
                         applied = value.translation
-                        guard !startedOnVideo, target.pansZoomWithDrag, size.width > 0, size.height > 0 else { return }
+                        // A remote's double click and drag points instead (REM-07).
+                        guard !startedOnVideo, target.slideGestures(on: surface).oneFingerDrag == .moveZoomedSlide,
+                              size.width > 0, size.height > 0 else { return }
                         zoom.pan(by: CGSize(
                             width: (value.translation.width - last.width) / size.width,
                             height: (value.translation.height - last.height) / size.height
@@ -50,7 +57,7 @@ private struct AudienceZoomMouse<Target: AudienceZoomTarget>: ViewModifier {
             // The shown pointer keeps its own look (PTR-06).
             .pointerStyle(isPannable && !target.isPointerShown ? (applied == nil ? .grabIdle : .grabActive) : nil)
             .background {
-                if isEnabled {
+                if readsTrackpad {
                     ZoomEventReader(zoom: zoom)
                 }
             }
@@ -157,7 +164,8 @@ private struct ZoomEventReader: NSViewRepresentable {
                 zoom.magnify(by: exp(forward * unit * AudienceZoomScroll.zoomPerPoint), at: point)
                 return true
             }
-            // At 100 % scrolling is free for the window, e.g. to change slides (#174).
+            // At 100 % plain scrolling does nothing to the slide (PRE-03); the window may
+            // use it.
             guard zoom.current.isZoomed else { return false }
             zoom.pan(by: CGSize(
                 width: event.scrollingDeltaX * unit / bounds.width,

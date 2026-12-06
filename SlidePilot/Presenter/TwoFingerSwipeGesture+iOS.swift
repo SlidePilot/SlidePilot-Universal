@@ -13,11 +13,12 @@ import UIKit
 /// is never prevented, and it never prevents or delays anything itself.
 struct TwoFingerSwipeArea: UIViewRepresentable {
     let isEnabled: Bool
-    /// Asked when the second finger lands and when the swipe ends: a zoomed slide moves
-    /// instead of swiping.
-    let isZoomed: @MainActor () -> Bool
-    /// `true` once two fingers are on the slide, `false` when a new touch sequence begins: the
-    /// one-finger swipe leaves a movement with two fingers alone, until all fingers lifted.
+    /// Asked when the second finger lands and when the swipe ends: e.g. a zoomed slide
+    /// moves instead of swiping (`SlideGestures.twoFingerSwipe`).
+    let canSwipe: @MainActor () -> Bool
+    /// `true` once two fingers are on the slide; `false` when the next touch sequence begins
+    /// anywhere in the window, and when the area goes away. The one-finger swipe leaves a
+    /// movement with two fingers alone, until all fingers lifted (NAV-01, NAV-10).
     let touchesHadTwoFingers: @MainActor (Bool) -> Void
     /// Changes session state only: tearing down the view hierarchy synchronously would remove
     /// the recognizer inside its own touch callback.
@@ -35,7 +36,7 @@ struct TwoFingerSwipeArea: UIViewRepresentable {
 
     private func update(_ view: TwoFingerSwipeAnchorView) {
         let recognizer = view.recognizer
-        recognizer.isZoomed = isZoomed
+        recognizer.canSwipe = canSwipe
         recognizer.touchesHadTwoFingers = touchesHadTwoFingers
         recognizer.swiped = swiped
         if recognizer.isEnabled != isEnabled {
@@ -75,6 +76,18 @@ final class TwoFingerSwipeAnchorView: UIView, UIGestureRecognizerDelegate {
 
     func detach() {
         recognizer.view?.removeGestureRecognizer(recognizer)
+        // It sees no more touches, so it cannot clear the mark later.
+        recognizer.touchesHadTwoFingers(false)
+    }
+
+    /// Asked for every touch in the window, also beside the slide: a new touch sequence ends
+    /// the mark of the last one wherever it begins, so a one-finger swipe on another slot
+    /// works again (NAV-01).
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive event: UIEvent) -> Bool {
+        if event.type == .touches, !recognizer.isFollowingFingers, TwoFingerSwipeRecognizer.isNewSequence(event) {
+            recognizer.touchesHadTwoFingers(false)
+        }
+        return true
     }
 
     /// Only fingers that land on the slide count: inside its area and on the slide's own views,
@@ -108,7 +121,7 @@ final class TwoFingerSwipeAnchorView: UIView, UIGestureRecognizerDelegate {
 /// Follows exactly two fingers and swipes when the first of them lifts. A third finger
 /// anywhere (the system's undo and redo) makes it fail; Pencil touches are ignored.
 final class TwoFingerSwipeRecognizer: UIGestureRecognizer {
-    var isZoomed: @MainActor () -> Bool = { false }
+    var canSwipe: @MainActor () -> Bool = { false }
     var touchesHadTwoFingers: @MainActor (Bool) -> Void = { _ in }
     var swiped: @MainActor (TwoFingerSwipe.Direction) -> Void = { _ in }
     private var fingers: [UITouch] = []
@@ -127,8 +140,11 @@ final class TwoFingerSwipeRecognizer: UIGestureRecognizer {
     override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
     override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
 
+    /// Whether it follows fingers of the current touch sequence.
+    var isFollowingFingers: Bool { !fingers.isEmpty }
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        if isNewSequence(touches, event) { touchesHadTwoFingers(false) }
+        if fingers.isEmpty, Self.isNewSequence(event) { touchesHadTwoFingers(false) }
         fingers.append(contentsOf: touches)
         guard fingers.count <= 2, !hasThirdFinger(event) else {
             state = .failed
@@ -136,7 +152,7 @@ final class TwoFingerSwipeRecognizer: UIGestureRecognizer {
         }
         if fingers.count == 2 {
             let (first, second) = locations()
-            swipe = TwoFingerSwipe(first, second, slideIsZoomed: isZoomed())
+            swipe = TwoFingerSwipe(first, second, canSwipe: canSwipe())
             touchesHadTwoFingers(true)
         }
     }
@@ -161,7 +177,7 @@ final class TwoFingerSwipeRecognizer: UIGestureRecognizer {
         let (first, second) = locations()
         swipe?.moved(first, second)
         // A pinch that zoomed on the way was no swipe.
-        if let direction = swipe?.direction, !isZoomed() {
+        if let direction = swipe?.direction, canSwipe() {
             state = .ended
             swiped(direction)
         } else {
@@ -186,10 +202,11 @@ final class TwoFingerSwipeRecognizer: UIGestureRecognizer {
         return (down?.count ?? 0) > 2
     }
 
-    /// The first finger of a new touch sequence: no other finger is down anywhere.
-    private func isNewSequence(_ touches: Set<UITouch>, _ event: UIEvent) -> Bool {
+    /// The first fingers of a new touch sequence: every finger that is down anywhere just
+    /// touched down.
+    static func isNewSequence(_ event: UIEvent) -> Bool {
         let down = event.allTouches?.filter { $0.phase != .ended && $0.phase != .cancelled } ?? []
-        return down.allSatisfy { touches.contains($0) }
+        return !down.isEmpty && down.allSatisfy { $0.phase == .began }
     }
 
     private func locations() -> (CGPoint, CGPoint) {

@@ -4,12 +4,13 @@ import SlidePilotRendering
 import SwiftUI
 
 /// What the frames are found in: a version of the PDF and the half the audience sees.
-struct FrameSource: Equatable {
+/// Nonisolated, so the navigator's field state in Core can compare it (`NavigatorDeck`).
+nonisolated struct FrameSource: Equatable, Sendable {
     private let session: UUID
     private let pdfVersion: Int
     let notesPosition: NotesPosition
 
-    init(_ session: PresentationSession) {
+    @MainActor init(_ session: PresentationSession) {
         self.session = session.id
         pdfVersion = session.pdfVersion
         notesPosition = session.notesDisplay.position
@@ -66,8 +67,8 @@ extension View {
         modifier(FrameDetectionModifier(session: session))
     }
 
-    /// The menu shortcuts ⇧← and ⇧→. Off while a text field has the keyboard, where they
-    /// select text (like `plainKeyShortcut(_:)`).
+    /// The menu shortcuts ⇧← and ⇧→. The command rules turn the items off while a text field
+    /// has the keyboard, where they select text, and while a sheet is attached.
     fileprivate func frameShortcut(_ key: KeyEquivalent?) -> some View {
         modifier(FrameShortcut(key: key))
     }
@@ -95,12 +96,9 @@ private struct FrameDetectionModifier: ViewModifier {
 
 private struct FrameShortcut: ViewModifier {
     let key: KeyEquivalent?
-    @FocusedValue(\.isEditingText) private var isEditingText
 
     func body(content: Content) -> some View {
-        content
-            .keyboardShortcut(key.map { KeyboardShortcut($0, modifiers: .shift) })
-            .disabled(key != nil && isEditingText == true)
+        content.keyboardShortcut(key.map { KeyboardShortcut($0, modifiers: .shift) })
     }
 }
 
@@ -118,7 +116,8 @@ struct FrameMenuItems: View {
             Button { session?.nextFrameCommand() } label: { label("Next Frame", "forward.end") }
                 .frameShortcut(assignsShortcuts ? .rightArrow : nil)
         }
-        // Off while slide changes are blocked.
+        // `allowsPageSwitching` is the one place a future rule would block slide changes;
+        // draw mode does not (NAV-04).
         .disabled(session?.allowsPageSwitching != true)
         #if os(iOS)
         // Several frames in a row without opening the toolbar menu again.

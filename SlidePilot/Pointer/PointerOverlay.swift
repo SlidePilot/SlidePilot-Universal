@@ -98,6 +98,9 @@ private struct PresenterPointer: ViewModifier {
     @State private var size = CGSize.zero
     #if os(iOS)
     @State private var linkTaps = LinkTaps()
+    /// Whether the current double tap toggles the curtain, decided when its first tap began:
+    /// one that finished editing the notes does not (NOTES-04).
+    @State private var doubleTapTogglesCurtain = true
     private let tip = TouchPointerTip()
     #endif
 
@@ -116,20 +119,31 @@ private struct PresenterPointer: ViewModifier {
             }
             #if os(iOS)
             // Double tap and hold or drag points, whether or not the pointer is shown; a plain
-            // double tap toggles the curtain (CUR-06); a one-finger swipe always changes slides.
-            // Off in draw mode, where a finger draws.
+            // double tap toggles the curtain (CUR-06). Off where `SlideGestures` says so, e.g.
+            // in draw mode, where a finger draws.
             .gesture(
                 TouchPointerGesture(
-                    isEnabled: !isDrawing,
-                    secondTouchBegan: { linkTaps.secondTouchBegan() },
+                    isEnabled: session.slideGestures(on: .currentSlide).doubleTapAndHoldPoints,
+                    touchBegan: { isSecondTouch in
+                        // Set on every touch, so a gesture removed mid-touch leaves no stale value.
+                        session.touchIsSecondOfDoubleTap = isSecondTouch
+                        if isSecondTouch {
+                            linkTaps.secondTouchBegan()
+                        } else {
+                            doubleTapTogglesCurtain = session.slideGestures(on: .currentSlide).doubleTapTogglesCurtain
+                        }
+                    },
+                    touchesFinished: { session.touchIsSecondOfDoubleTap = false },
                     began: { linkTaps.pointingBegan() },
                     moved: { pointer.touchMoved(to: $0, inSlideOfSize: size) },
                     ended: { wasDoubleTap in
                         linkTaps.pointingEnded()
                         pointer.touchEnded()
                         if wasDoubleTap {
-                            // Its first tap followed a link: the link wins (CUR-06).
-                            if !linkTaps.followedLinkDuringDoubleTap {
+                            // Its first tap followed a link: the link wins (CUR-06). Its
+                            // first tap finished editing the notes: that was all it was
+                            // for, the audience screen stays as it is (NOTES-04).
+                            if !linkTaps.followedLinkDuringDoubleTap, doubleTapTogglesCurtain {
                                 session.toggleCurtainByDoubleTap()
                             }
                         } else {
@@ -142,6 +156,7 @@ private struct PresenterPointer: ViewModifier {
             .environment(\.linkTaps, linkTaps)
             .onDisappear {
                 pointer.touchEnded()
+                session.touchIsSecondOfDoubleTap = false
             }
             // iPad has no cursor image to swap (PTR-06), so the presenter sees the pointer
             // drawn under the finger, Pencil or trackpad pointer.

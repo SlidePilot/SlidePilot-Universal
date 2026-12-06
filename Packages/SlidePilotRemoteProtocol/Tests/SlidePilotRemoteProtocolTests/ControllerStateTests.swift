@@ -1,4 +1,5 @@
 import Foundation
+import SlidePilotCore
 import Testing
 @testable import SlidePilotRemoteProtocol
 
@@ -228,6 +229,19 @@ struct GestureInterpreterTests {
         #expect(interpreter.ended(start: origin, location: Point(x: 200, y: 90), time: 0.2) == [.previousSlide])
     }
 
+    /// The presenter's swipe distance (`SlideGestures.swipeDistance`), sideways only.
+    @Test func swipeNeedsThePresentersDistance() {
+        var interpreter = RemoteGestureInterpreter()
+        let distance = SlideGestures.swipeDistance
+        _ = interpreter.moved(start: origin, location: origin, time: 0, slidePosition: middle)
+        #expect(interpreter.ended(start: origin, location: Point(x: origin.x - distance + 0.5, y: origin.y), time: 0.2).isEmpty)
+        _ = interpreter.moved(start: origin, location: origin, time: 1, slidePosition: middle)
+        #expect(interpreter.ended(start: origin, location: Point(x: origin.x - distance, y: origin.y), time: 1.2) == [.nextSlide])
+        // Diagonal: as far down as sideways.
+        _ = interpreter.moved(start: origin, location: origin, time: 2, slidePosition: middle)
+        #expect(interpreter.ended(start: origin, location: Point(x: origin.x + 60, y: origin.y + 60), time: 2.2).isEmpty)
+    }
+
     @Test func shortOrVerticalMovesDoNothing() {
         var interpreter = RemoteGestureInterpreter()
         _ = interpreter.moved(start: origin, location: origin, time: 0, slidePosition: middle)
@@ -249,6 +263,43 @@ struct GestureInterpreterTests {
         #expect(interpreter.isMovingPointer)
         #expect(interpreter.ended(start: second, location: Point(x: 400, y: 98), time: 0.6) == [.pointerFinished])
         #expect(!interpreter.isMovingPointer)
+    }
+
+    @Test func secondTouchIsKnownBeforeItPoints() {
+        var interpreter = RemoteGestureInterpreter()
+        // A single drag is no second touch: it moves a zoomed slide.
+        _ = interpreter.moved(start: origin, location: Point(x: 103, y: 100), time: 0, slidePosition: middle)
+        #expect(!interpreter.isSecondTouch)
+        _ = interpreter.ended(start: origin, location: Point(x: 103, y: 100), time: 0.1)
+        tap(&interpreter, at: origin, time: 1)
+        // Touched down, not yet moved far enough to point.
+        _ = interpreter.moved(start: origin, location: Point(x: 105, y: 100), time: 1.25, slidePosition: middle)
+        #expect(interpreter.isSecondTouch)
+        #expect(!interpreter.isMovingPointer)
+        _ = interpreter.moved(start: origin, location: Point(x: 150, y: 100), time: 1.3, slidePosition: middle)
+        #expect(interpreter.isSecondTouch)
+        _ = interpreter.ended(start: origin, location: Point(x: 150, y: 100), time: 1.4)
+        #expect(!interpreter.isSecondTouch)
+    }
+
+    @Test func cancelledSecondTouchIsNoSecondTouch() {
+        var interpreter = RemoteGestureInterpreter()
+        tap(&interpreter, at: origin, time: 0)
+        _ = interpreter.moved(start: origin, location: origin, time: 0.25, slidePosition: middle)
+        #expect(interpreter.isSecondTouch)
+        _ = interpreter.cancel()
+        #expect(!interpreter.isSecondTouch)
+        #expect(!interpreter.isTouching)
+    }
+
+    @Test func touchIsKnownByItsStart() {
+        var interpreter = RemoteGestureInterpreter()
+        _ = interpreter.moved(start: origin, location: origin, time: 0, slidePosition: middle)
+        #expect(interpreter.isTouch(startedAt: origin))
+        #expect(!interpreter.isTouch(startedAt: Point(x: 300, y: 300)))
+        _ = interpreter.ended(start: origin, location: origin, time: 0.1)
+        // An ended touch is no longer the current one.
+        #expect(!interpreter.isTouch(startedAt: origin))
     }
 
     @Test func doubleTapAndHoldStartsThePointer() {

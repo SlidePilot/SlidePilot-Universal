@@ -1,35 +1,6 @@
 import SlidePilotCore
 import SwiftUI
 
-extension View {
-    /// The "." shortcut for the black screen (CUR-01); presentation
-    /// clickers send it. A key press instead of a menu item, since SwiftUI cannot hide a
-    /// menu item and keep its shortcut. Must wrap `slideNavigationKeys(_:)`, which holds
-    /// the keyboard focus.
-    func blackCurtainKey(_ session: PresentationSession) -> some View {
-        onKeyPress(keys: ["."]) { press in
-            // Plain "." only; ⌘. and other combinations stay with the system.
-            // Typed into the notes while they are edited (NOTES-04).
-            guard press.modifiers.isEmpty, !session.notes.isEditing else { return .ignored }
-            session.curtain.toggle(.black)
-            return .handled
-        }
-    }
-}
-
-extension View {
-    /// Plain F freezes the audience screen or ends the freeze in the Mac presentation window
-    /// (CUR-05), where the Presentation menu's items are off; the presenter uses the menu's
-    /// shortcut.
-    func freezeKey(_ session: PresentationSession) -> some View {
-        onKeyPress(keys: ["f"]) { press in
-            guard press.modifiers.isEmpty else { return .ignored }
-            session.toggleFreeze()
-            return .handled
-        }
-    }
-}
-
 /// The Curtain button in the presenter's and the remote's toolbar (CUR-01, CUR-05, REM-07;
 /// changed 2026-12-03): a click or tap turns the curtain or the freeze on or off, its menu
 /// only chooses the kind, with a checkmark on the current one. Its symbol shows whether the

@@ -2,16 +2,14 @@ import SlidePilotCore
 import SwiftUI
 
 /// Black Curtain (B), White Curtain (W) and Freeze Screen (F) in the Presentation menu (CUR-01,
-/// CUR-05). The "." alternate for the black screen is a key press of the presenter and the
-/// presentation, see `blackCurtainKey(_:)`.
+/// CUR-05), also while the Mac presentation window is key. The "." alternate for the black
+/// screen is a key of the presenter and the presentation (`KeyRules`).
 struct CurtainMenuItems: View {
-    @FocusedValue(\.slideNavigation) private var session
-    // `nil` while the Set Timer sheet is open, so typing B or W there does not toggle the
-    // curtain (the same rule as the timer's plain-letter shortcuts).
-    @FocusedValue(\.presenterTimer) private var timer
+    @FocusedValue(\.windowCommands) private var commands
 
     var body: some View {
-        let session = timer == nil ? nil : session
+        // Off while text is typed or a sheet is open (`CommandRules`).
+        let session = commands?.session(for: .curtain)
         CurtainToggle(curtain: .black, session: session)
             .plainKeyShortcut("b")
         CurtainToggle(curtain: .white, session: session)

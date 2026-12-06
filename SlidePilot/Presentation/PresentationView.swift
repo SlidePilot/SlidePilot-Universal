@@ -35,11 +35,9 @@ struct PresentationView: View {
         // The same players as the presenter, so the videos play mirrored (NAV-07).
         .environment(session.linkedFiles)
         #if os(macOS)
-        // A click makes the presentation window key; the keys keep working there (NAV-01).
-        .slideNavigationKeys(session)
-        .blackCurtainKey(session)
-        .freezeKey(session)
-        .breakEndKeys(session)
+        // A click makes the presentation window key; the keys keep working there (NAV-01),
+        // also while the presenter's notes are left in edit state. F is the menu's.
+        .presenterKeys(session, in: .presentation)
         #endif
     }
 
@@ -69,7 +67,7 @@ struct PresentationView: View {
             // With each slide image, so it changes and fades with its slide (LAY-07).
             drawings: drawings
         )
-        .audienceZoomInput(session, in: .presentation)
+        .audienceZoomInput(session, on: .presentation)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { slideFrame = $0 }
         .environment(linkedFiles)
     }
