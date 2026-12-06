@@ -27,6 +27,9 @@ final class NavigatorSearch {
     /// Set by Search Slides; the navigator puts the keyboard into its field and clears it,
     /// also when it only appears because of it (the iPad sheet).
     var isFocusRequested = false
+    /// Counts up whenever the navigator is done with its field; the presenter then takes the
+    /// keyboard, so the slide keys work again (LAY-06, NAV-01).
+    private(set) var keyboardHandBacks = 0
 
     /// What `texts` was read from; a search waits until it is the open PDF's.
     private(set) var textSource: FrameSource?
@@ -54,6 +57,18 @@ final class NavigatorSearch {
     /// The match that Return shows, if the field holds a search that found it.
     func highlightedMatch(in session: PresentationSession) -> Int? {
         isUpToDate(in: session) ? highlight : nil
+    }
+
+    /// Gives the keyboard back to the slides.
+    func handKeyboardBack() {
+        keyboardHandBacks += 1
+    }
+
+    /// Forgets the last search once the field holds none, so a new one never shows the
+    /// matches or the count of an earlier one while it runs.
+    func clearResult() {
+        result = nil
+        highlight = nil
     }
 
     /// Reads the slide text of the open PDF, unless it was already read. Does not depend on

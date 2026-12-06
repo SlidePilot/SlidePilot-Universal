@@ -206,6 +206,17 @@ private struct SlideNavigationKeys: ViewModifier {
                     hasKeyboardFocus = true
                 }
             }
+            // So does the navigator when it is done with its field: after Return on a page,
+            // a chosen thumbnail or when it closes (LAY-06). On iPad and iPhone nothing would
+            // have the keyboard then, and the arrow keys would not change slides. Not on any
+            // lost focus: Tab from the field moves on to the next control.
+            .task(id: session.navigatorSearch.keyboardHandBacks) {
+                // Once the field has given it up; not when the window opens.
+                guard session.navigatorSearch.keyboardHandBacks > 0 else { return }
+                await Task.yield()
+                guard !Task.isCancelled, !notesHaveTheKeys, !session.drawing.isActive else { return }
+                hasKeyboardFocus = true
+            }
             // SwiftUI offers key presses to this view before an AppKit/UIKit text view
             // inside it, so they are passed on while the notes are edited (NOTES-04).
             .onKeyPress(keys: SlideChangeKeys.all) { press in
@@ -226,7 +237,7 @@ private struct SlideNavigationKeys: ViewModifier {
 /// Whether text is typed in a field of the key window, such as the navigator's page field:
 /// Shift with the slide keys, Space, Return, Home, End and "." stay with it (NAV-10,
 /// CUR-01, LAY-06). On the Mac that field has the keyboard whenever the navigator is open,
-/// so there only typed text counts, like for the break keys.
+/// so there only typed text counts. The break keys follow it too (CUR-04).
 enum TextFieldTyping {
     static func isTyping(_ isEditingText: Bool?) -> Bool {
         #if os(macOS)
