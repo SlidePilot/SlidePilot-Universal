@@ -162,8 +162,9 @@ public enum KeyAction: Sendable, Hashable {
 /// this and does only what it answers; nothing else decides whether text is typed.
 ///
 /// The rules in short:
-/// - A sheet has every key. The notes keep every key while edited, Esc included, which
-///   finishes editing (NOTES-04).
+/// - A sheet has every key except the arrows and the page keys without Shift, which still
+///   change the slide like Previous and Next Slide in the menu, so a clicker keeps working.
+///   The notes keep every key while edited, Esc included, which finishes editing (NOTES-04).
 /// - A text field keeps the plain letters (menu shortcuts, `CommandRules`) and, while it can
 ///   take text, the period, Shift with every slide key (it selects, NAV-10), Space, Return,
 ///   Home and End. On iPad and iPhone a focused field can take text; on the Mac, where the
@@ -234,7 +235,7 @@ public struct KeyRules: Sendable, Hashable {
     /// What `key` does here; `nil` leaves it to others (the field, the notes, a sheet, the
     /// menus).
     public func action(for key: InputKey) -> KeyAction? {
-        guard text != .sheet else { return nil }
+        if text == .sheet { return actionUnderSheet(for: key) }
         if window == .remote { return remoteAction(for: key) }
         // The notes finish editing on Esc themselves (NOTES-04).
         guard text != .notes else { return nil }
@@ -270,6 +271,15 @@ public struct KeyRules: Sendable, Hashable {
             return .stepMatch(forward: key == .down)
         }
         if isBreakRunning, key.endsBreak { return .endBreak }
+        return .slide(command)
+    }
+
+    /// Only Previous and Next Slide, like the menu under a sheet (`CommandRules`): the arrows
+    /// and the page keys without Shift. Space, Return, Home, End, Shift, ".", the letters and
+    /// Esc stay with the sheet and its fields.
+    private func actionUnderSheet(for key: InputKey) -> KeyAction? {
+        guard isConnected, case let .slide(slideKey, shift) = key, !shift, !slideKey.isTextKey,
+              let command = SlideKeyCommand(key: slideKey, shift: false) else { return nil }
         return .slide(command)
     }
 

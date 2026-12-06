@@ -79,8 +79,8 @@ import Testing
         #expect(Self.row(rules()) == [Self.next, Self.next, Self.previous, Self.nextFrame, Self.next, Self.previous, Self.next, Self.first, Self.black, nil, nil])
         // Notes edited: the notes have every key (NOTES-04).
         #expect(Self.row(rules(.notes)) == Array(repeating: nil, count: Self.keys.count))
-        // A sheet has every key.
-        #expect(Self.row(rules(.sheet, breakRunning: true, navigator: true)) == Array(repeating: nil, count: Self.keys.count))
+        // A sheet has every key but the slide steps of the arrows and page keys.
+        #expect(Self.row(rules(.sheet, breakRunning: true, navigator: true, search: true)) == [Self.next, Self.next, Self.previous, nil, nil, nil, nil, nil, nil, nil, nil])
         // Draw mode: slides change (NAV-04), Esc ends draw mode.
         #expect(Self.row(rules(drawing: true)) == [Self.next, Self.next, Self.previous, Self.nextFrame, Self.next, Self.previous, Self.next, Self.first, Self.black, .finishDrawing, nil])
         // Break: Space and Return end it first (CUR-04), the arrows change the hidden slide.
@@ -138,8 +138,9 @@ import Testing
         let reconnecting = KeyRules(platform: .mac, window: .remote, isConnected: false)
         #expect(Self.row(reconnecting) == [nil, nil, nil, nil, nil, nil, nil, nil, nil, .leaveRemote, nil])
         #expect(KeyRules(platform: .mac, window: .presenter, isConnected: false).isConnected)
-        // Its Set Timer sheet has the keys.
-        #expect(Self.row(KeyRules(platform: .mac, window: .remote, text: .sheet)) == Array(repeating: nil, count: Self.keys.count))
+        // Its Set Timer sheet has the keys but the slide steps.
+        #expect(Self.row(KeyRules(platform: .mac, window: .remote, text: .sheet)) == [Self.next, Self.next, Self.previous, nil, nil, nil, nil, nil, nil, nil, nil])
+        #expect(Self.row(KeyRules(platform: .mac, window: .remote, text: .sheet, isConnected: false)) == Array(repeating: nil, count: Self.keys.count))
     }
 
     // MARK: - Every combination
@@ -170,10 +171,19 @@ import Testing
     static let allKeys: [InputKey] = SlideKey.allCases.flatMap { [InputKey.slide($0, shift: false), .slide($0, shift: true)] }
         + [.period, .escape] + CurtainChoice.allCases.map(InputKey.curtain)
 
-    // Nothing acts under a sheet.
+    // Under a sheet only the arrows and page keys without Shift act, as Previous and Next
+    // Slide (the menu keeps these on too); the sheet has every other key.
     @Test(arguments: allRules.filter { $0.text == .sheet })
-    func sheetHasEveryKey(_ rules: KeyRules) {
-        #expect(Self.allKeys.allSatisfy { rules.action(for: $0) == nil })
+    func sheetKeepsAllButSlideSteps(_ rules: KeyRules) {
+        for key in Self.allKeys {
+            let expected: KeyAction? =
+                if case let .slide(slideKey, false) = key, !slideKey.isTextKey {
+                    SlideKeyCommand(key: slideKey, shift: false).map(KeyAction.slide)
+                } else {
+                    nil
+                }
+            #expect(rules.action(for: key) == expected)
+        }
     }
 
     // A field that takes text keeps Space, Return, Home, End, Shift and "." (NAV-10, CUR-01).

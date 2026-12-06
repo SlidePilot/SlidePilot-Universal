@@ -2,7 +2,7 @@
 title: Keyboard Shortcuts
 ---
 
-The single-letter shortcuts, the period and Space, ↩, Home and End work while you are not typing in the notes or in the slide navigator's search field. The single-letter shortcuts and the period are also off while a sheet, an alert or a file panel such as Export is open over the presenter, so typing a file name never changes the presentation; of the menu commands only the slide changes, Go Back and the zoom stay on then. On iPad and iPhone they work with a hardware keyboard; hold ⌘ to see the list. Esc ends a running break first, then draw mode, then a search in the navigator, then the navigator (in the Mac presentation window Esc only ends a break).
+The single-letter shortcuts, the period and Space, ↩, Home and End work while you are not typing in the notes or in the slide navigator's search field. The single-letter shortcuts and the period are also off while a sheet, an alert or a file panel such as Export is open over the presenter, so typing a file name never changes the presentation; of the menu commands only the slide changes, Go Back and the zoom stay on then, and of the keys only the arrows and Page Up and Page Down, so a clicker keeps changing slides. On iPad and iPhone they work with a hardware keyboard; hold ⌘ to see the list. Esc ends a running break first, then draw mode, then a search in the navigator, then the navigator (in the Mac presentation window Esc only ends a break).
 
 ## Slides
 
