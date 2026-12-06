@@ -23,8 +23,6 @@ public struct RemoteGestureInterpreter: Sendable {
         var cgPoint: CGPoint { CGPoint(x: x, y: y) }
     }
 
-    /// The shortest horizontal movement that counts as a swipe.
-    public static let swipeDistance = 50.0
     /// A touch that moves less than this is a tap.
     public static let tapMovement = DoubleTapHoldGesture.tapMovement
 
@@ -90,13 +88,13 @@ public struct RemoteGestureInterpreter: Sendable {
         if wasPointing {
             return [.pointerFinished]
         }
-        let dx = location.x - start.x
-        let dy = location.y - start.y
-        if abs(dx) >= Self.swipeDistance, abs(dx) > abs(dy) {
-            // Swiping to the left brings the next slide, like turning a page.
-            return [dx < 0 ? .nextSlide : .previousSlide]
+        // The same distance as the presenter's swipe (`SlideGestures.swipeDistance`).
+        switch SlideGestures.swipeDirection(dx: location.x - start.x, dy: location.y - start.y) {
+        // Swiping to the left brings the next slide, like turning a page.
+        case .forward: return [.nextSlide]
+        case .backward: return [.previousSlide]
+        case nil: return []
         }
-        return []
     }
 
     /// A pinch started: the current touch is neither a swipe nor a tap. A pointer it moved

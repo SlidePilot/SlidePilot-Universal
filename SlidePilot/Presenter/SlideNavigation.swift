@@ -91,17 +91,18 @@ extension View {
         modifier(PresenterNavigation(session: session))
     }
 
-    /// Two-finger swipes on the presenter's current slide (iPad and iPhone): the next or
-    /// previous frame (NAV-10), and in draw mode, where one finger draws, the next or
-    /// previous slide (NAV-01). A zoomed slide moves instead (PRE-03).
+    /// Two-finger swipes on the presenter's current slide (iPad and iPhone): what they do
+    /// is `SlideGestures.twoFingerSwipe`, the next or previous frame (NAV-10), and in draw
+    /// mode, where one finger draws, the next or previous slide (NAV-01).
     @ViewBuilder
     func twoFingerSwipes(_ session: PresentationSession) -> some View {
         #if os(iOS)
         background {
             TwoFingerSwipeArea(
-                isEnabled: !session.notes.isEditing,
-                // Where a running zoom animation ends, so a swipe right after zooming out counts.
-                isZoomed: { session.zoom.target.isZoomed },
+                // On while zoomed, where two fingers move the slide: it still marks a touch
+                // with two fingers for the one-finger swipe.
+                isEnabled: session.slideGestures(on: .currentSlide, isZoomed: false).twoFingerSwipe != .nothing,
+                canSwipe: { session.twoFingerSwipeAction != .nothing },
                 touchesHadTwoFingers: { session.touchesHadTwoFingers = $0 },
                 swiped: { session.twoFingerSwipe($0) }
             )
@@ -113,14 +114,21 @@ extension View {
 }
 
 extension PresentationSession {
+    /// What a two-finger swipe on the current slide does now. The zoom is taken where a
+    /// running zoom animation ends, so a swipe right after zooming out counts.
+    var twoFingerSwipeAction: SlideGestures.Swipe {
+        slideGestures(on: .currentSlide, isZoomed: zoom.target.isZoomed).twoFingerSwipe
+    }
+
     /// Goes the way of a two-finger swipe through the same commands as the menu and keys,
     /// so Go Back and the timer's auto-start behave alike (NAV-03, TIME-05).
     func twoFingerSwipe(_ direction: TwoFingerSwipe.Direction) {
-        switch (drawing.isActive, direction) {
-        case (false, .forward): nextFrameCommand()
-        case (false, .backward): showPreviousFrame()
-        case (true, .forward): nextSlideCommand()
-        case (true, .backward): showPreviousPage()
+        switch (twoFingerSwipeAction, direction) {
+        case (.changeFrame, .forward): nextFrameCommand()
+        case (.changeFrame, .backward): showPreviousFrame()
+        case (.changeSlide, .forward): nextSlideCommand()
+        case (.changeSlide, .backward): showPreviousPage()
+        case (.nothing, _): return
         }
         // The pinch that ran along may have nudged the zoom, e.g. on the last slide where
         // nothing changes; the swipe started on the whole slide (PRE-03).
@@ -327,27 +335,27 @@ private struct PresenterNavigation: ViewModifier {
         content
             #if os(iOS)
             .contentShape(.rect)
-            // Off while the notes are edited, so dragging in the text never changes slides.
-            // In draw mode the canvas keeps its own touches, so a swipe changes slides only
-            // outside it (NAV-04, #297).
-            .gesture(swipe, isEnabled: !session.notes.isEditing)
+            // The window-wide swipe follows the `.otherSlots` rules: off while the notes are
+            // edited, so dragging in the text never changes slides. On the current slide its
+            // own recognizers (zoomed drag, touch pointer, drawing canvas) take the touch
+            // first, as `SlideGestures` says for `.currentSlide` (NAV-04, #297, PRE-03).
+            .gesture(swipe, isEnabled: session.slideGestures(on: .otherSlots).oneFingerDrag == .changeSlide)
             #endif
     }
 
     #if os(iOS)
     /// A horizontal swipe changes the slide like turning a page: left shows the next slide.
     private var swipe: some Gesture {
-        DragGesture(minimumDistance: 40)
+        DragGesture(minimumDistance: SlideGestures.swipeDistance)
             .onEnded { value in
-                let distance = value.translation
-                guard abs(distance.width) > abs(distance.height) else { return }
+                guard let direction = SlideGestures.swipeDirection(dx: value.translation.width, dy: value.translation.height)
+                else { return }
                 // One of two fingers: the two-finger swipe decides (NAV-10).
                 guard !session.touchesHadTwoFingers else { return }
-                if distance.width < 0 {
-                    // Starts the time like the key: a phone usually has no keyboard (TIME-05).
-                    session.nextSlideCommand()
-                } else {
-                    session.showPreviousPage()
+                switch direction {
+                // Starts the time like the key: a phone usually has no keyboard (TIME-05).
+                case .forward: session.nextSlideCommand()
+                case .backward: session.showPreviousPage()
                 }
             }
     }

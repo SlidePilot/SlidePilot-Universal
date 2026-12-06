@@ -238,7 +238,7 @@ private struct RemoteCurrentSlide: View {
         Group {
             // A host older than 2.1 cannot zoom.
             if control.canZoom {
-                slide.audienceZoomInput(control)
+                slide.audienceZoomInput(control, on: .remoteSlide)
             } else {
                 slide
             }
@@ -381,10 +381,11 @@ private extension View {
         simultaneousGesture(
             DragGesture(minimumDistance: RemoteGestureInterpreter.tapMovement)
                 .onEnded { value in
-                    let dx = value.translation.width
-                    guard abs(dx) >= RemoteGestureInterpreter.swipeDistance,
-                          abs(dx) > abs(value.translation.height) else { return }
-                    control.perform(dx < 0 ? .nextSlide : .previousSlide)
+                    switch SlideGestures.swipeDirection(dx: value.translation.width, dy: value.translation.height) {
+                    case .forward: control.perform(.nextSlide)
+                    case .backward: control.perform(.previousSlide)
+                    case nil: break
+                    }
                 }
         )
     }

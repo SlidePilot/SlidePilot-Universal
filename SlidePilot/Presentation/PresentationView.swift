@@ -70,7 +70,7 @@ struct PresentationView: View {
             // With each slide image, so it changes and fades with its slide (LAY-07).
             drawings: drawings
         )
-        .audienceZoomInput(session, in: .presentation)
+        .audienceZoomInput(session, on: .presentation)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { slideFrame = $0 }
         .environment(linkedFiles)
     }

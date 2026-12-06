@@ -13,9 +13,9 @@ import UIKit
 /// is never prevented, and it never prevents or delays anything itself.
 struct TwoFingerSwipeArea: UIViewRepresentable {
     let isEnabled: Bool
-    /// Asked when the second finger lands and when the swipe ends: a zoomed slide moves
-    /// instead of swiping.
-    let isZoomed: @MainActor () -> Bool
+    /// Asked when the second finger lands and when the swipe ends: e.g. a zoomed slide
+    /// moves instead of swiping (`SlideGestures.twoFingerSwipe`).
+    let canSwipe: @MainActor () -> Bool
     /// `true` once two fingers are on the slide; `false` when the next touch sequence begins
     /// anywhere in the window, and when the area goes away. The one-finger swipe leaves a
     /// movement with two fingers alone, until all fingers lifted (NAV-01, NAV-10).
@@ -36,7 +36,7 @@ struct TwoFingerSwipeArea: UIViewRepresentable {
 
     private func update(_ view: TwoFingerSwipeAnchorView) {
         let recognizer = view.recognizer
-        recognizer.isZoomed = isZoomed
+        recognizer.canSwipe = canSwipe
         recognizer.touchesHadTwoFingers = touchesHadTwoFingers
         recognizer.swiped = swiped
         if recognizer.isEnabled != isEnabled {
@@ -121,7 +121,7 @@ final class TwoFingerSwipeAnchorView: UIView, UIGestureRecognizerDelegate {
 /// Follows exactly two fingers and swipes when the first of them lifts. A third finger
 /// anywhere (the system's undo and redo) makes it fail; Pencil touches are ignored.
 final class TwoFingerSwipeRecognizer: UIGestureRecognizer {
-    var isZoomed: @MainActor () -> Bool = { false }
+    var canSwipe: @MainActor () -> Bool = { false }
     var touchesHadTwoFingers: @MainActor (Bool) -> Void = { _ in }
     var swiped: @MainActor (TwoFingerSwipe.Direction) -> Void = { _ in }
     private var fingers: [UITouch] = []
@@ -152,7 +152,7 @@ final class TwoFingerSwipeRecognizer: UIGestureRecognizer {
         }
         if fingers.count == 2 {
             let (first, second) = locations()
-            swipe = TwoFingerSwipe(first, second, slideIsZoomed: isZoomed())
+            swipe = TwoFingerSwipe(first, second, canSwipe: canSwipe())
             touchesHadTwoFingers(true)
         }
     }
@@ -177,7 +177,7 @@ final class TwoFingerSwipeRecognizer: UIGestureRecognizer {
         let (first, second) = locations()
         swipe?.moved(first, second)
         // A pinch that zoomed on the way was no swipe.
-        if let direction = swipe?.direction, !isZoomed() {
+        if let direction = swipe?.direction, canSwipe() {
             state = .ended
             swiped(direction)
         } else {

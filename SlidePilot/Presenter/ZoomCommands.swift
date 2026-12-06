@@ -17,16 +17,40 @@ protocol AudienceZoomTarget: AnyObject {
     var isEditingNotes: Bool { get }
     /// While the pointer is shown, the mouse pointer over the slide keeps its look (PTR-06).
     var isPointerShown: Bool { get }
-    /// While false, a drag does not move the zoomed slide, e.g. while it moves the remote's
-    /// pointer (REM-07). Asked when a drag begins.
-    var pansZoomWithDrag: Bool { get }
+    /// What the gesture rules need to know besides the zoom (`SlideGestures`).
+    var isDrawing: Bool { get }
+    /// Whether the current touch is the second touch of a double tap (PTR-01, REM-07).
+    var isSecondTouch: Bool { get }
+    /// Whether a curtain covers the audience's slide or a freeze holds it (CUR-05).
+    var isCovered: Bool { get }
 }
 
 extension PresentationSession: AudienceZoomTarget {
     var isEditingNotes: Bool { notes.isEditing }
     var isPointerShown: Bool { pointer.isShown }
     var audienceZoom: AudienceZoom { zoom }
-    var pansZoomWithDrag: Bool { !touchIsSecondOfDoubleTap }
+    var isDrawing: Bool { drawing.isActive }
+    var isSecondTouch: Bool { touchIsSecondOfDoubleTap }
+    var isCovered: Bool { curtain != .none || curtainState.isFrozen }
+}
+
+extension AudienceZoomTarget {
+    /// What each gesture on `surface` does now (`SlideGestures`). `isZoomed` and
+    /// `isSecondTouch` default to what the slide shows and the touch is.
+    func slideGestures(
+        on surface: SlideGestures.Surface, isZoomed: Bool? = nil, isSecondTouch: Bool? = nil
+    ) -> SlideGestures {
+        SlideGestures(on: surface, SlideGestures.State(
+            isZoomed: isZoomed ?? audienceZoom.current.isZoomed, isEditingNotes: isEditingNotes,
+            isDrawing: isDrawing, isSecondTouch: isSecondTouch ?? self.isSecondTouch, isCovered: isCovered
+        ))
+    }
+
+    /// Whether a one-finger drag on `surface` can move the slide once it is zoomed. The
+    /// recognizer stays on for the whole touch; the second touch is asked when a drag begins.
+    func dragCanMoveZoomedSlide(on surface: SlideGestures.Surface) -> Bool {
+        slideGestures(on: surface, isZoomed: true, isSecondTouch: false).oneFingerDrag == .moveZoomedSlide
+    }
 }
 
 extension AudienceZoomTarget {
