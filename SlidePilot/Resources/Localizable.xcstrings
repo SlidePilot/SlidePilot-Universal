@@ -4806,7 +4806,7 @@
       }
     },
     "SlidePilot – Trial Version" : {
-      "comment" : "Banner on the audience screen while the 3-minute trial of SlidePilot Pro runs.",
+      "comment" : "Banner on the audience screen while the 5-minute trial of SlidePilot Pro runs.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5175,34 +5175,34 @@
         }
       }
     },
-    "The 3 minutes of presenting are over. Unlock SlidePilot Pro to present without a time limit." : {
+    "The 5 minutes of presenting are over. Unlock SlidePilot Pro to present without a time limit." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die 3 Minuten Präsentation sind vorbei. Schalte SlidePilot Pro frei, um ohne Zeitlimit zu präsentieren."
+            "value" : "Die 5 Minuten Präsentation sind vorbei. Schalte SlidePilot Pro frei, um ohne Zeitlimit zu präsentieren."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les 3 minutes de présentation sont écoulées. Débloquez SlidePilot Pro pour présenter sans limite de temps."
+            "value" : "Les 5 minutes de présentation sont écoulées. Débloquez SlidePilot Pro pour présenter sans limite de temps."
           }
         }
       }
     },
-    "The 3 minutes of remote control are over. Unlock SlidePilot Pro to control without a time limit." : {
+    "The 5 minutes of remote control are over. Unlock SlidePilot Pro to control without a time limit." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die 3 Minuten Fernsteuerung sind vorbei. Schalte SlidePilot Pro frei, um ohne Zeitlimit zu steuern."
+            "value" : "Die 5 Minuten Fernsteuerung sind vorbei. Schalte SlidePilot Pro frei, um ohne Zeitlimit zu steuern."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les 3 minutes de contrôle à distance sont écoulées. Débloquez SlidePilot Pro pour contrôler sans limite de temps."
+            "value" : "Les 5 minutes de contrôle à distance sont écoulées. Débloquez SlidePilot Pro pour contrôler sans limite de temps."
           }
         }
       }
@@ -5931,36 +5931,36 @@
         }
       }
     },
-    "Trial Version – Presenting and remote limited to 3 minutes." : {
+    "Trial Version – Presenting and remote limited to 5 minutes." : {
       "comment" : "Trial hint at the top of the document browser; the Unlock Pro button is below the app name.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Probeversion – Präsentieren und Fernsteuerung auf 3 Minuten begrenzt."
+            "value" : "Probeversion – Präsentieren und Fernsteuerung auf 5 Minuten begrenzt."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Version d’essai – Présentation et contrôle à distance limités à 3 minutes."
+            "value" : "Version d’essai – Présentation et contrôle à distance limités à 5 minutes."
           }
         }
       }
     },
-    "Trial Version – Presenting and remote limited to 3 minutes. %@" : {
+    "Trial Version – Presenting and remote limited to 5 minutes. %@" : {
       "comment" : "Trial hint at the top of the presenter; the argument is the link-styled \"Unlock Pro\".",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Probeversion – Präsentieren und Fernsteuerung auf 3 Minuten begrenzt. %@"
+            "value" : "Probeversion – Präsentieren und Fernsteuerung auf 5 Minuten begrenzt. %@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Version d’essai – Présentation et contrôle à distance limités à 3 minutes. %@"
+            "value" : "Version d’essai – Présentation et contrôle à distance limités à 5 minutes. %@"
           }
         }
       }
@@ -6306,34 +6306,34 @@
         }
       }
     },
-    "Without SlidePilot Pro, each remote connection lasts 3 minutes." : {
+    "Without SlidePilot Pro, each remote connection lasts 5 minutes." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ohne SlidePilot Pro dauert jede Fernsteuerungsverbindung 3 Minuten."
+            "value" : "Ohne SlidePilot Pro dauert jede Fernsteuerungsverbindung 5 Minuten."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sans SlidePilot Pro, chaque connexion de contrôle à distance dure 3 minutes."
+            "value" : "Sans SlidePilot Pro, chaque connexion de contrôle à distance dure 5 minutes."
           }
         }
       }
     },
-    "Without SlidePilot Pro, the audience sees the slides for 3 minutes each time you start presenting." : {
+    "Without SlidePilot Pro, the audience sees the slides for 5 minutes each time you start presenting." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ohne SlidePilot Pro sieht das Publikum die Folien bei jedem Präsentationsstart 3 Minuten lang."
+            "value" : "Ohne SlidePilot Pro sieht das Publikum die Folien bei jedem Präsentationsstart 5 Minuten lang."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sans SlidePilot Pro, le public voit les diapositives pendant 3 minutes à chaque début de présentation."
+            "value" : "Sans SlidePilot Pro, le public voit les diapositives pendant 5 minutes à chaque début de présentation."
           }
         }
       }

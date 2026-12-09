@@ -2,9 +2,9 @@
 title: FAQ
 ---
 
-## Why does the presentation stop after 3 minutes?
+## Why does the presentation stop after 5 minutes?
 
-Without [SlidePilot Pro](/pro/), the presentation for the audience and remote control are trials of 3 minutes. Everything on your own screen keeps working without a limit.
+Without [SlidePilot Pro](/pro/), the presentation for the audience and remote control are trials of 5 minutes. Everything on your own screen keeps working without a limit.
 
 ## How do I restore my purchase?
 

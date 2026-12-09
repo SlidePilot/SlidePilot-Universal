@@ -54,7 +54,7 @@ private struct TrialBanner: View {
     @ScaledMetric(relativeTo: .title) private var topPadding = 16
 
     var body: some View {
-        Text("SlidePilot – Trial Version", comment: "Banner on the audience screen while the 3-minute trial of SlidePilot Pro runs.")
+        Text("SlidePilot – Trial Version", comment: "Banner on the audience screen while the 5-minute trial of SlidePilot Pro runs.")
             .font(.title.weight(.semibold))
             .foregroundStyle(.primary)
             .padding(.horizontal, horizontalPadding)

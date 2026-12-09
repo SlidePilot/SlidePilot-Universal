@@ -23,7 +23,7 @@ A free download with an in-app purchase keeps the record structure of ADR 0011: 
 - Remote control in both directions: controlling another device and being controlled.
 
 **Trial**
-- At most **3 minutes** per session. A session is one audience output (from connecting the display, or on the Mac from opening the presentation window) or one remote connection.
+- At most **5 minutes** per session. A session is one audience output (from connecting the display, or on the Mac from opening the presentation window) or one remote connection.
 - During the trial the audience screen shows a permanent banner "SlidePilot – Trial Version".
 - When the time is up, the output stops showing the deck and the remote connection closes. The device shows "Trial Ended" with the purchase offer.
 - A new trial starts only after connecting again: reconnecting the display, starting the presentation again on the Mac, or connecting the remote again. Automatic reconnects (for example of trusted remote devices) do not start a new trial.
@@ -31,7 +31,7 @@ A free download with an in-app purchase keeps the record structure of ADR 0011: 
 - Each App Store installation checks only its own Pro status. Nothing about it is sent over the remote protocol (ADR 0017 stays unchanged). A remote connection is therefore a trial on every App Store installation without Pro that takes part, also when the other side is the free Mac download or has Pro.
 
 **Hint and purchase offer**
-- While Pro is missing, a subtle native hint sits at the top of the library and of the presenter view: "Trial Version – Presenting and remote limited to 3 minutes. Unlock Pro". It opens the purchase offer and disappears after the purchase.
+- While Pro is missing, a subtle native hint sits at the top of the library and of the presenter view: "Trial Version – Presenting and remote limited to 5 minutes. Unlock Pro". It opens the purchase offer and disappears after the purchase.
 - The purchase offer uses StoreKit's own views (`ProductView` or `StoreView`, ADR 0010). It appears when an external display connects or a presentation window opens, when remote mode starts or this device is first controlled, at the end of a trial, and in Settings. Settings also has "Restore Purchases".
 
 **Free Mac download** (build configuration `FreeDownload`, ADR 0011)
@@ -44,5 +44,5 @@ A free download with an in-app purchase keeps the record structure of ADR 0011: 
 - App Store Connect needs the in-app purchase with a review screenshot, the free price and the Paid Apps agreement (see `docs/release.md`). The first version with the purchase must submit it together with the app version.
 - Users of the free Mac download keep everything. To control their Mac from an iPhone or iPad they now install the free App Store app and buy Pro there (replaces that sentence of ADR 0015).
 - Two App Store installations of the same user share Pro through the same Apple Account (and Family Sharing); an installation signed in with another account without Pro stays a trial on its side of a remote connection.
-- A rehearsal with the Mac presentation window on a single screen is also limited to 3 minutes without Pro; the presenter view itself never is.
+- A rehearsal with the Mac presentation window on a single screen is also limited to 5 minutes without Pro; the presenter view itself never is.
 - If the model changes again (for example a different price or a subscription), only the in-app purchase and this ADR change; the app record stays.

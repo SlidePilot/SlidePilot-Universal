@@ -11,7 +11,7 @@ enum ProOfferReason: Hashable, Sendable, Identifiable {
     case audienceOutputStarted
     /// Remote mode started or this device is controlled for the first time (PRO-04).
     case remoteControlStarted
-    /// A trial session reached its 3 minutes (PRO-03, PRO-04).
+    /// A trial session reached its 5 minutes (PRO-03, PRO-04).
     case trialEnded(LimitedFeature)
 
     var id: Self { self }
@@ -28,13 +28,13 @@ enum ProOfferReason: Hashable, Sendable, Identifiable {
     var message: Text {
         switch self {
         case .audienceOutputStarted:
-            Text("Without SlidePilot Pro, the audience sees the slides for 3 minutes each time you start presenting.")
+            Text("Without SlidePilot Pro, the audience sees the slides for 5 minutes each time you start presenting.")
         case .remoteControlStarted:
-            Text("Without SlidePilot Pro, each remote connection lasts 3 minutes.")
+            Text("Without SlidePilot Pro, each remote connection lasts 5 minutes.")
         case .trialEnded(.audienceOutput):
-            Text("The 3 minutes of presenting are over. Unlock SlidePilot Pro to present without a time limit.")
+            Text("The 5 minutes of presenting are over. Unlock SlidePilot Pro to present without a time limit.")
         case .trialEnded(.remoteControl):
-            Text("The 3 minutes of remote control are over. Unlock SlidePilot Pro to control without a time limit.")
+            Text("The 5 minutes of remote control are over. Unlock SlidePilot Pro to control without a time limit.")
         }
     }
 }
@@ -296,7 +296,7 @@ private struct TrialHintButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text("Trial Version – Presenting and remote limited to 3 minutes. \(Text("Unlock Pro").foregroundStyle(.tint))", comment: "Trial hint at the top of the presenter; the argument is the link-styled \"Unlock Pro\".")
+            Text("Trial Version – Presenting and remote limited to 5 minutes. \(Text("Unlock Pro").foregroundStyle(.tint))", comment: "Trial hint at the top of the presenter; the argument is the link-styled \"Unlock Pro\".")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -346,7 +346,7 @@ struct LibraryTrialHint: View {
     var body: some View {
         VStack {
             if pro.status.showsTrialHint {
-                Text("Trial Version – Presenting and remote limited to 3 minutes.", comment: "Trial hint at the top of the document browser; the Unlock Pro button is below the app name.")
+                Text("Trial Version – Presenting and remote limited to 5 minutes.", comment: "Trial hint at the top of the document browser; the Unlock Pro button is below the app name.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

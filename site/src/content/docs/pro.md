@@ -11,10 +11,10 @@ SlidePilot is free to download from the App Store. Everything on your own device
 
 ## Trying it
 
-Without Pro, each of these runs as a trial of 3 minutes:
+Without Pro, each of these runs as a trial of 5 minutes:
 
-- The audience screen shows **SlidePilot – Trial Version** during the trial. After 3 minutes it shows **Trial Ended** instead of the slides. Start the presentation or connect the display again for another trial.
-- A remote connection ends after 3 minutes. Connect again for another trial.
+- The audience screen shows **SlidePilot – Trial Version** during the trial. After 5 minutes it shows **Trial Ended** instead of the slides. Start the presentation or connect the display again for another trial.
+- A remote connection ends after 5 minutes. Connect again for another trial.
 
 ## Buying and restoring
 

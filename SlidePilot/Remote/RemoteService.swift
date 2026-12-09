@@ -17,7 +17,7 @@ import SlidePilotRemoteProtocol
 /// The protocol and socket I/O run in `RemoteSession` actors; this class keeps the state
 /// the UI shows and carries out the host state's actions.
 ///
-/// Without Pro, being controlled is a 3-minute trial per controller (PRO-04): `hostTrials`
+/// Without Pro, being controlled is a 5-minute trial per controller (PRO-04): `hostTrials`
 /// decides which connection continues a trial and which one must close.
 @MainActor
 @Observable

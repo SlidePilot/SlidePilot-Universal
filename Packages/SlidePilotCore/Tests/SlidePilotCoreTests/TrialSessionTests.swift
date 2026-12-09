@@ -13,9 +13,9 @@ struct TrialSessionTests {
         TrialSession(feature: feature, status: .locked, at: at(0))
     }
 
-    // PRO-01: a trial lasts 3 minutes.
-    @Test func limitIsThreeMinutes() {
-        #expect(TrialSession.limit == .seconds(180))
+    // PRO-01: a trial lasts 5 minutes.
+    @Test func limitIsFiveMinutes() {
+        #expect(TrialSession.limit == .seconds(300))
     }
 
     @Test(arguments: LimitedFeature.allCases)
@@ -25,26 +25,26 @@ struct TrialSessionTests {
         #expect(session.startedAt == at(0))
         #expect(session.phase == .running)
         #expect(session.showsBanner)
-        #expect(session.deadline == at(180))
-        #expect(session.remainingTime(at: at(0)) == .seconds(180))
-        #expect(session.remainingTime(at: at(61.5)) == .seconds(118.5))
+        #expect(session.deadline == at(300))
+        #expect(session.remainingTime(at: at(0)) == .seconds(300))
+        #expect(session.remainingTime(at: at(61.5)) == .seconds(238.5))
     }
 
-    @Test func runsUntilJustBeforeThreeMinutes() {
+    @Test func runsUntilJustBeforeFiveMinutes() {
         var session = lockedSession()
-        session.update(status: .locked, at: at(179.999))
+        session.update(status: .locked, at: at(299.999))
         #expect(session.phase == .running)
-        #expect(session.remainingTime(at: at(179.999))! > .zero)
+        #expect(session.remainingTime(at: at(299.999))! > .zero)
     }
 
-    // PRO-01: the trial ends at exactly 3:00.
-    @Test func endsAtExactlyThreeMinutes() {
+    // PRO-01: the trial ends at exactly 5:00.
+    @Test func endsAtExactlyFiveMinutes() {
         var session = lockedSession()
-        session.update(status: .locked, at: at(180))
+        session.update(status: .locked, at: at(300))
         #expect(session.phase == .ended)
         #expect(!session.showsBanner)
         #expect(session.deadline == nil)
-        #expect(session.remainingTime(at: at(180)) == nil)
+        #expect(session.remainingTime(at: at(300)) == nil)
     }
 
     @Test func endsWhenFirstCheckedLate() {
@@ -56,7 +56,7 @@ struct TrialSessionTests {
     // PRO-01: the end is final; time going on (or back) never restarts the trial.
     @Test func endedStaysEnded() {
         var session = lockedSession()
-        session.update(status: .locked, at: at(180))
+        session.update(status: .locked, at: at(300))
         session.update(status: .locked, at: at(10_000))
         session.update(status: .locked, at: at(5))
         session.update(status: .unknown, at: at(5))
@@ -68,11 +68,11 @@ struct TrialSessionTests {
     // PRO-01: a new trial needs a new session (a new connection).
     @Test func newSessionStartsNewTrial() {
         var first = lockedSession()
-        first.update(status: .locked, at: at(200))
-        let second = TrialSession(feature: .audienceOutput, status: .locked, at: at(200))
+        first.update(status: .locked, at: at(320))
+        let second = TrialSession(feature: .audienceOutput, status: .locked, at: at(320))
         #expect(first.phase == .ended)
         #expect(second.phase == .running)
-        #expect(second.deadline == at(380))
+        #expect(second.deadline == at(620))
     }
 
     // PRO-01: buying Pro during a trial lifts the limit at once.
@@ -90,8 +90,8 @@ struct TrialSessionTests {
     // Buying Pro from the "Trial Ended" offer brings the output back without reconnecting.
     @Test func unlockingAfterEndLiftsLimit() {
         var session = lockedSession()
-        session.update(status: .locked, at: at(180))
-        session.update(status: .unlocked, at: at(240))
+        session.update(status: .locked, at: at(300))
+        session.update(status: .unlocked, at: at(360))
         #expect(session.phase == .unlimited)
     }
 
@@ -116,7 +116,7 @@ struct TrialSessionTests {
     @Test(arguments: LimitedFeature.allCases)
     func freeDownloadNeverLimited(_ feature: LimitedFeature) {
         var session = TrialSession(feature: feature, status: .unlimited, at: at(0))
-        for seconds in [0.0, 179, 180, 181, 86_400] {
+        for seconds in [0.0, 299, 300, 301, 86_400] {
             session.update(status: .unlimited, at: at(seconds))
             #expect(session.phase == .unlimited)
         }
@@ -128,44 +128,44 @@ struct TrialSessionTests {
         var session = TrialSession(feature: .audienceOutput, status: .unknown, at: at(0))
         #expect(session.phase == .running)
         #expect(!session.showsBanner)
-        #expect(session.remainingTime(at: at(30)) == .seconds(150))
-        #expect(session.latestEnd == at(210))
-        session.update(status: .unknown, at: at(209.999))
+        #expect(session.remainingTime(at: at(30)) == .seconds(270))
+        #expect(session.latestEnd == at(330))
+        session.update(status: .unknown, at: at(329.999))
         #expect(session.phase == .running)
-        #expect(session.remainingTime(at: at(200)) == .zero)
+        #expect(session.remainingTime(at: at(320)) == .zero)
     }
 
     // A status check that never answers cannot lift the limit: the end comes after the grace.
     @Test func unknownEndsAfterGrace() {
         #expect(TrialSession.unknownStatusGrace == .seconds(30))
         var session = TrialSession(feature: .remoteControl, status: .unknown, at: at(0))
-        session.update(status: .unknown, at: at(210))
+        session.update(status: .unknown, at: at(330))
         #expect(session.phase == .ended)
     }
 
     @Test func unknownPastDeadlineEndsOnceLocked() {
         var session = TrialSession(feature: .audienceOutput, status: .unknown, at: at(0))
-        session.update(status: .unknown, at: at(200))
-        #expect(session.latestEnd == at(210))
-        session.update(status: .locked, at: at(201))
+        session.update(status: .unknown, at: at(320))
+        #expect(session.latestEnd == at(330))
+        session.update(status: .locked, at: at(321))
         #expect(session.phase == .ended)
     }
 
     @Test func unknownPastDeadlineLiftedOnceUnlocked() {
         var session = TrialSession(feature: .audienceOutput, status: .unknown, at: at(0))
-        session.update(status: .unknown, at: at(200))
-        session.update(status: .unlocked, at: at(201))
+        session.update(status: .unknown, at: at(320))
+        session.update(status: .unlocked, at: at(321))
         #expect(session.phase == .unlimited)
     }
 
-    // The time before the status is known counts toward the 3 minutes.
+    // The time before the status is known counts toward the 5 minutes.
     @Test func unknownTimeCountsTowardTrial() {
         var session = TrialSession(feature: .audienceOutput, status: .unknown, at: at(0))
         session.update(status: .locked, at: at(60))
         #expect(session.showsBanner)
-        #expect(session.latestEnd == at(180))
-        #expect(session.remainingTime(at: at(60)) == .seconds(120))
-        session.update(status: .locked, at: at(180))
+        #expect(session.latestEnd == at(300))
+        #expect(session.remainingTime(at: at(60)) == .seconds(240))
+        session.update(status: .locked, at: at(300))
         #expect(session.phase == .ended)
     }
 }
@@ -238,18 +238,18 @@ struct TrialCoordinatorTests {
         #expect(trial.session.startedAt == start)
         #expect(trial.session.feature == .remoteControl)
         clock.now = at(45)
-        #expect(trial.remainingTime() == .seconds(135))
-        #expect(trial.session.deadline == at(180))
+        #expect(trial.remainingTime() == .seconds(255))
+        #expect(trial.session.deadline == at(300))
         #expect(trial.showsBanner)
     }
 
     @Test func refreshEndsAtDeadline() {
         let clock = FakeClock(start)
         let trial = coordinator(status: .locked, clock: clock)
-        clock.now = at(179)
+        clock.now = at(299)
         trial.refresh()
         #expect(trial.phase == .running)
-        clock.now = at(180)
+        clock.now = at(300)
         trial.refresh()
         #expect(trial.phase == .ended)
     }
@@ -269,7 +269,7 @@ struct TrialCoordinatorTests {
         let trial = coordinator(status: .locked, clock: clock)
         clock.now = at(30)
         await trial.run()
-        #expect(clock.sleptUntil == [at(180)])
+        #expect(clock.sleptUntil == [at(300)])
         #expect(trial.phase == .ended)
     }
 
@@ -286,7 +286,7 @@ struct TrialCoordinatorTests {
         let clock = FakeClock(start)
         let trial = coordinator(status: .unknown, clock: clock)
         await trial.run()
-        #expect(clock.sleptUntil == [at(210)])
+        #expect(clock.sleptUntil == [at(330)])
         #expect(trial.phase == .ended)
     }
 
@@ -296,7 +296,7 @@ struct TrialCoordinatorTests {
         var started = sleeper.started.makeAsyncIterator()
         let trial = waitingCoordinator(status: .locked, sleeper: sleeper)
         let task = Task { await trial.run() }
-        #expect(await started.next() == at(180))
+        #expect(await started.next() == at(300))
         trial.statusChanged(.unlocked)
         await task.value
         #expect(trial.phase == .unlimited)
@@ -309,9 +309,9 @@ struct TrialCoordinatorTests {
         var started = sleeper.started.makeAsyncIterator()
         let trial = waitingCoordinator(status: .unknown, sleeper: sleeper)
         let task = Task { await trial.run() }
-        #expect(await started.next() == at(210))
+        #expect(await started.next() == at(330))
         trial.statusChanged(.locked)
-        #expect(await started.next() == at(180))
+        #expect(await started.next() == at(300))
         #expect(trial.phase == .running)
         task.cancel()
         await task.value

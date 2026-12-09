@@ -36,14 +36,14 @@ struct RemoteTrialBookTests {
         #expect(book.nextEnd != nil)
     }
 
-    // PRO-04: the connection closes after 3 minutes.
-    @Test func trialEndsAfterThreeMinutesAndIsReportedOnce() {
+    // PRO-04: the connection closes after 5 minutes.
+    @Test func trialEndsAfterFiveMinutesAndIsReportedOnce() {
         var book = hostBook()
         _ = book.connectionOpened(by: "iPhone", at: at(0))
-        #expect(book.nextEnd == at(180))
-        #expect(book.check(at: at(179)).isEmpty)
-        #expect(book.check(at: at(180)) == ["iPhone"])
-        #expect(book.check(at: at(181)).isEmpty)
+        #expect(book.nextEnd == at(300))
+        #expect(book.check(at: at(299)).isEmpty)
+        #expect(book.check(at: at(300)) == ["iPhone"])
+        #expect(book.check(at: at(301)).isEmpty)
         #expect(book.phase(of: "iPhone") == .ended)
         #expect(book.nextEnd == nil)
     }
@@ -52,10 +52,10 @@ struct RemoteTrialBookTests {
         var book = hostBook()
         _ = book.connectionOpened(by: "iPhone", at: at(0))
         #expect(book.connectionOpened(by: "iPad", at: at(60)) == .newTrial)
-        #expect(book.nextEnd == at(180))
-        #expect(book.check(at: at(180)) == ["iPhone"])
-        #expect(book.nextEnd == at(240))
-        #expect(book.check(at: at(240)) == ["iPad"])
+        #expect(book.nextEnd == at(300))
+        #expect(book.check(at: at(300)) == ["iPhone"])
+        #expect(book.nextEnd == at(360))
+        #expect(book.check(at: at(360)) == ["iPad"])
     }
 
     // PRO-04: an automatic reconnect continues the trial; it does not start a new one.
@@ -64,16 +64,16 @@ struct RemoteTrialBookTests {
         _ = book.connectionOpened(by: "iPhone", at: at(0))
         book.connectionClosed(by: "iPhone", at: at(100))
         #expect(book.connectionOpened(by: "iPhone", at: at(110)) == .continued)
-        #expect(book.nextEnd == at(180))
+        #expect(book.nextEnd == at(300))
     }
 
     // PRO-04: after the end, the remote's retries are refused and keep the end in place.
     @Test func hostRefusesRetriesAfterEnd() {
         var book = hostBook()
         _ = book.connectionOpened(by: "iPhone", at: at(0))
-        _ = book.check(at: at(180))
-        book.connectionClosed(by: "iPhone", at: at(180))
-        for second in stride(from: 182.0, through: 300, by: 2) {
+        _ = book.check(at: at(300))
+        book.connectionClosed(by: "iPhone", at: at(300))
+        for second in stride(from: 302.0, through: 420, by: 2) {
             #expect(book.connectionOpened(by: "iPhone", at: at(second)) == .refused)
         }
     }
@@ -82,11 +82,11 @@ struct RemoteTrialBookTests {
     @Test func hostStartsNewTrialAfterPause() {
         var book = hostBook()
         _ = book.connectionOpened(by: "iPhone", at: at(0))
-        _ = book.check(at: at(180))
-        book.connectionClosed(by: "iPhone", at: at(180))
-        #expect(book.connectionOpened(by: "iPhone", at: at(185)) == .refused)
-        #expect(book.connectionOpened(by: "iPhone", at: at(196)) == .newTrial)
-        #expect(book.nextEnd == at(376))
+        _ = book.check(at: at(300))
+        book.connectionClosed(by: "iPhone", at: at(300))
+        #expect(book.connectionOpened(by: "iPhone", at: at(305)) == .refused)
+        #expect(book.connectionOpened(by: "iPhone", at: at(316)) == .newTrial)
+        #expect(book.nextEnd == at(616))
     }
 
     // PRO-04: a running trial is never shortened or restarted by a pause (e.g. a locked
@@ -96,25 +96,25 @@ struct RemoteTrialBookTests {
         _ = book.connectionOpened(by: "iPhone", at: at(0))
         book.connectionClosed(by: "iPhone", at: at(30))
         #expect(book.connectionOpened(by: "iPhone", at: at(150)) == .continued)
-        #expect(book.nextEnd == at(180))
+        #expect(book.nextEnd == at(300))
     }
 
     @Test func hostRefusesAfterEndReachedWhileAway() {
         var book = hostBook()
         _ = book.connectionOpened(by: "iPhone", at: at(0))
         book.connectionClosed(by: "iPhone", at: at(30))
-        #expect(book.check(at: at(180)) == ["iPhone"])
-        #expect(book.connectionOpened(by: "iPhone", at: at(185)) == .refused)
+        #expect(book.check(at: at(300)) == ["iPhone"])
+        #expect(book.connectionOpened(by: "iPhone", at: at(305)) == .refused)
         // Seen after the end: a pause after that attempt counts as connecting again.
-        #expect(book.connectionOpened(by: "iPhone", at: at(194)) == .refused)
-        #expect(book.connectionOpened(by: "iPhone", at: at(205)) == .newTrial)
+        #expect(book.connectionOpened(by: "iPhone", at: at(314)) == .refused)
+        #expect(book.connectionOpened(by: "iPhone", at: at(325)) == .newTrial)
     }
 
     @Test func hostRefusesRemoteThatWasAwayLongAtTheEnd() {
         var book = hostBook()
         _ = book.connectionOpened(by: "iPhone", at: at(0))
         book.connectionClosed(by: "iPhone", at: at(100))
-        _ = book.check(at: at(180))
+        _ = book.check(at: at(300))
         #expect(book.connectionOpened(by: "iPhone", at: at(3_600)) == .refused)
     }
 
@@ -134,7 +134,7 @@ struct RemoteTrialBookTests {
         _ = book.connectionOpened(by: "iPhone", at: at(0))
         #expect(book.connectionOpened(by: "iPhone", at: at(150)) == .continued)
         book.connectionClosed(by: "iPhone", at: at(160))
-        #expect(book.check(at: at(180)) == ["iPhone"])
+        #expect(book.check(at: at(300)) == ["iPhone"])
         #expect(book.phase(of: "iPhone") == .ended)
     }
 
@@ -143,15 +143,15 @@ struct RemoteTrialBookTests {
         var book = controllerBook()
         _ = book.connectionOpened(by: "Mac", at: at(0))
         book.connectionClosed(by: "Mac", at: at(60))
-        #expect(book.check(at: at(180)) == ["Mac"])
+        #expect(book.check(at: at(300)) == ["Mac"])
     }
 
     // While the host cannot be reached (app in the background), the remote's pause does not count.
     @Test func hostUnreachableTimeDoesNotCountAsPause() {
         var book = hostBook()
         _ = book.connectionOpened(by: "iPhone", at: at(0))
-        _ = book.check(at: at(180))
-        book.connectionClosed(by: "iPhone", at: at(180))
+        _ = book.check(at: at(300))
+        book.connectionClosed(by: "iPhone", at: at(300))
         book.becameReachable(at: at(600))
         #expect(book.connectionOpened(by: "iPhone", at: at(605)) == .refused)
     }
@@ -162,8 +162,8 @@ struct RemoteTrialBookTests {
         _ = book.connectionOpened(by: "Mac", at: at(0))
         book.connectionClosed(by: "Mac", at: at(10))
         #expect(book.connectionOpened(by: "Mac", at: at(170)) == .continued)
-        _ = book.check(at: at(180))
-        book.connectionClosed(by: "Mac", at: at(180))
+        _ = book.check(at: at(300))
+        book.connectionClosed(by: "Mac", at: at(300))
         #expect(book.connectionOpened(by: "Mac", at: at(900)) == .refused)
     }
 
@@ -171,10 +171,10 @@ struct RemoteTrialBookTests {
     @Test func controllerStartOverStartsNewTrial() {
         var book = controllerBook()
         _ = book.connectionOpened(by: "Mac", at: at(0))
-        _ = book.check(at: at(180))
+        _ = book.check(at: at(300))
         book.startOver(with: "Mac")
         #expect(book.phase(of: "Mac") == nil)
-        #expect(book.connectionOpened(by: "Mac", at: at(181)) == .newTrial)
+        #expect(book.connectionOpened(by: "Mac", at: at(301)) == .newTrial)
     }
 
     // PRO-04: buying Pro during the trial lifts the limit at once.
@@ -191,9 +191,9 @@ struct RemoteTrialBookTests {
     @Test func unlockingAfterEndAdmitsAgain() {
         var book = hostBook()
         _ = book.connectionOpened(by: "iPhone", at: at(0))
-        _ = book.check(at: at(180))
-        _ = book.update(status: .unlocked, at: at(185))
-        #expect(book.connectionOpened(by: "iPhone", at: at(186)) == .unlimited)
+        _ = book.check(at: at(300))
+        _ = book.update(status: .unlocked, at: at(305))
+        #expect(book.connectionOpened(by: "iPhone", at: at(306)) == .unlimited)
     }
 
     // PRO-01: a lifted limit stays lifted for that session, also if the status locks again.
@@ -206,13 +206,13 @@ struct RemoteTrialBookTests {
         #expect(book.connectionOpened(by: "iPad", at: at(501)) == .newTrial)
     }
 
-    // PRO-01: an unknown status waits for StoreKit at most 30 seconds past 3:00.
+    // PRO-01: an unknown status waits for StoreKit at most 30 seconds past 5:00.
     @Test func unknownStatusEndsAfterGrace() {
         var book = hostBook(.unknown)
         _ = book.connectionOpened(by: "iPhone", at: at(0))
-        #expect(book.nextEnd == at(210))
-        #expect(book.check(at: at(200)).isEmpty)
-        #expect(book.update(status: .locked, at: at(200)) == ["iPhone"])
+        #expect(book.nextEnd == at(330))
+        #expect(book.check(at: at(320)).isEmpty)
+        #expect(book.update(status: .locked, at: at(320)) == ["iPhone"])
     }
 }
 
@@ -259,8 +259,8 @@ struct RemoteTrialsTests {
 
         #expect(trials.connectionOpened(by: "Mac") == .newTrial)
         // Woken by the new trial, it waits for its end.
-        #expect(await slept.next() == at(180))
-        clock.now = at(180)
+        #expect(await slept.next() == at(300))
+        clock.now = at(300)
         trials.statusChanged(.locked)
         var ends = reports.makeAsyncIterator()
         #expect(await ends.next() == ["Mac"])
@@ -280,7 +280,7 @@ struct RemoteTrialsTests {
         defer { task.cancel() }
 
         _ = trials.connectionOpened(by: "Mac")
-        #expect(await slept.next() == at(180))
+        #expect(await slept.next() == at(300))
         trials.statusChanged(.unlocked)
         clock.now = at(500)
         trials.statusChanged(.unlocked)
