@@ -35,4 +35,4 @@ Several PDFs can be open at the same time, each in its own window. When you reco
 | [Beamer and LaTeX](/features/beamer/) | Notes on the second screen, videos and links in your deck |
 | [Keyboard Shortcuts](/features/shortcuts/) | Every shortcut on one page |
 
-SlidePilot is free. Presenting to an audience and remote control are unlimited with [SlidePilot Pro](/pro/) and can be tried for 3 minutes at a time without it.
+SlidePilot is free. Presenting to an audience and remote control are unlimited with [SlidePilot Pro](/pro/) and can be tried for 5 minutes at a time without it.

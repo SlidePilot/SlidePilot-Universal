@@ -1,5 +1,5 @@
 /// The trials of the remote connections on one side of the remote (PRO-04, ADR 0020): which
-/// connection starts a new 3-minute trial, which one continues a running trial, and which one
+/// connection starts a new 5-minute trial, which one continues a running trial, and which one
 /// must close because its trial has ended.
 ///
 /// A trial belongs to the other device (`Peer`), not to one network connection: the remote

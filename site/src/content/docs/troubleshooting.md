@@ -6,7 +6,7 @@ title: Troubleshooting
 
 - **Mac**: click **Start Presentation** in the toolbar (⌥⌘P). If the presentation is on the wrong screen, move it there with Mission Control, or disconnect and reconnect the screen.
 - **iPad and iPhone**: check that the display is connected or that Screen Mirroring is on in Control Center. With AirPlay, SlidePilot must be in the foreground.
-- Without SlidePilot Pro, the presentation ends after 3 minutes; see [SlidePilot Pro](/pro/).
+- Without SlidePilot Pro, the presentation ends after 5 minutes; see [SlidePilot Pro](/pro/).
 
 ## A video does not play, or a link to a file does nothing
 
