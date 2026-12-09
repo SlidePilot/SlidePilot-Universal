@@ -4,7 +4,7 @@ import Observation
 public enum AudienceTrialOffer: Sendable, Equatable {
     /// The output started while Pro is missing; offered once per session.
     case started
-    /// The 3 minutes are over; offered once per session.
+    /// The 5 minutes are over; offered once per session.
     case ended
 }
 

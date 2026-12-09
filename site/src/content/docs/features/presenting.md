@@ -25,7 +25,7 @@ Connect a display with a cable, or choose an AirPlay receiver (Apple TV, a smart
 - AirPlay shows the presentation only while SlidePilot is in the foreground; otherwise it mirrors your screen again.
 - As long as no display is connected, the **Present on a second screen** button in the toolbar explains how to connect one.
 
-Without SlidePilot Pro, the presentation on a second screen can be tried for 3 minutes at a time; see [SlidePilot Pro](/pro/).
+Without SlidePilot Pro, the presentation on a second screen can be tried for 5 minutes at a time; see [SlidePilot Pro](/pro/).
 
 ## Changing slides
 

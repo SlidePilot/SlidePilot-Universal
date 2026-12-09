@@ -55,14 +55,14 @@ struct AudienceOutputTrialTests {
         #expect(trial.pendingOffer == nil)
     }
 
-    // PRO-03: the banner shows while the trial runs; the deck disappears at 3:00.
+    // PRO-03: the banner shows while the trial runs; the deck disappears at 5:00.
     @Test func lockedTrialShowsBannerThenHidesOutput() {
         let trial = trial()
         trial.start(status: .locked)
         #expect(trial.phase == .running)
         #expect(trial.showsBanner)
         #expect(!trial.hidesOutput)
-        advance(trial, to: 180)
+        advance(trial, to: 300)
         #expect(trial.phase == .ended)
         #expect(!trial.showsBanner)
         #expect(trial.hidesOutput)
@@ -76,7 +76,7 @@ struct AudienceOutputTrialTests {
             await Task.yield()
         }
         #expect(trial.hidesOutput)
-        #expect(clock.now == clock.at(180))
+        #expect(clock.now == clock.at(300))
     }
 
     // PRO-03, ADR 0020: no change for Pro and the free Mac download.
@@ -93,7 +93,7 @@ struct AudienceOutputTrialTests {
 
     // PRO-03: buying Pro during the trial lifts the banner and the limit at once, and also
     // after the end.
-    @Test(arguments: [0.0, 200.0])
+    @Test(arguments: [0.0, 320.0])
     func buyingProLiftsTheLimit(at seconds: Double) {
         let trial = trial()
         trial.start(status: .locked)
@@ -112,7 +112,7 @@ struct AudienceOutputTrialTests {
         #expect(trial.pendingOffer == .started)
         trial.offerShown(.started)
         #expect(trial.pendingOffer == nil)
-        advance(trial, to: 180)
+        advance(trial, to: 300)
         #expect(trial.pendingOffer == .ended)
         trial.offerShown(.ended)
         #expect(trial.pendingOffer == nil)
@@ -121,7 +121,7 @@ struct AudienceOutputTrialTests {
     @Test func endOfferWinsOverAnUnshownStartOffer() {
         let trial = trial()
         trial.start(status: .locked)
-        advance(trial, to: 180)
+        advance(trial, to: 300)
         #expect(trial.pendingOffer == .ended)
         trial.offerShown(.ended)
         #expect(trial.pendingOffer == nil)
@@ -143,16 +143,16 @@ struct AudienceOutputTrialTests {
         let trial = trial()
         trial.start(status: .locked)
         trial.offerShown(.started)
-        advance(trial, to: 180)
+        advance(trial, to: 300)
         trial.offerShown(.ended)
         let ended = trial.coordinator
         trial.start(status: .locked)
         #expect(trial.coordinator !== ended)
         #expect(trial.phase == .running)
         #expect(trial.pendingOffer == .started)
-        advance(trial, to: 359)
+        advance(trial, to: 599)
         #expect(trial.phase == .running)
-        advance(trial, to: 360)
+        advance(trial, to: 600)
         #expect(trial.phase == .ended)
     }
 
@@ -182,7 +182,7 @@ struct AudienceOutputTrialTests {
         trial.connect("b", status: .locked)
         trial.disconnect("a")
         #expect(trial.coordinator === session)
-        advance(trial, to: 180)
+        advance(trial, to: 300)
         #expect(trial.hidesOutput)
     }
 
@@ -190,10 +190,10 @@ struct AudienceOutputTrialTests {
     @Test func reconnectWithinGraceKeepsTheEndedSession() {
         let trial = trial()
         trial.connect("a", status: .locked)
-        advance(trial, to: 180)
+        advance(trial, to: 300)
         trial.offerShown(.ended)
         trial.disconnect("a")
-        advance(trial, to: 189.9)
+        advance(trial, to: 309.9)
         trial.connect("b", status: .locked)
         #expect(trial.hidesOutput)
         #expect(trial.pendingOffer == nil)
@@ -203,13 +203,13 @@ struct AudienceOutputTrialTests {
     @Test func reconnectAfterGraceStartsANewTrial() {
         let trial = trial()
         trial.connect("a", status: .locked)
-        advance(trial, to: 180)
+        advance(trial, to: 300)
         trial.disconnect("a")
-        advance(trial, to: 190)
+        advance(trial, to: 310)
         trial.connect("a", status: .locked)
         #expect(trial.phase == .running)
         #expect(trial.pendingOffer == .started)
-        #expect(trial.coordinator?.session.startedAt == clock.at(190))
+        #expect(trial.coordinator?.session.startedAt == clock.at(310))
     }
 
     @Test func unknownSceneDisconnectIsIgnored() {
@@ -238,7 +238,7 @@ struct AudienceOutputTrialTests {
 
     // Mac, single screen: the presenter is hidden while presenting, so the offer it could
     // not show survives the end of the session.
-    @Test(arguments: [(0.0, AudienceTrialOffer.started), (200.0, AudienceTrialOffer.ended)])
+    @Test(arguments: [(0.0, AudienceTrialOffer.started), (320.0, AudienceTrialOffer.ended)])
     func stopCanKeepTheOfferNotShownYet(seconds: Double, offer: AudienceTrialOffer) {
         let trial = trial()
         trial.start(status: .locked)
@@ -250,11 +250,11 @@ struct AudienceOutputTrialTests {
         #expect(trial.pendingOffer == nil)
     }
 
-    // The 3 minutes are over but the timer has not fired yet: the end offer is still owed.
+    // The 5 minutes are over but the timer has not fired yet: the end offer is still owed.
     @Test func stopKeepsTheEndOfferWhenTheTimerIsLate() {
         let trial = trial()
         trial.start(status: .locked)
-        clock.advance(to: 200)
+        clock.advance(to: 320)
         trial.stop(keepingPendingOffer: true)
         #expect(trial.pendingOffer == .ended)
     }
@@ -277,7 +277,7 @@ struct AudienceOutputTrialTests {
     @Test func keptOfferEndsWithANewSessionOrPro() {
         let trial = trial()
         trial.start(status: .locked)
-        advance(trial, to: 200)
+        advance(trial, to: 320)
         trial.stop(keepingPendingOffer: true)
         trial.start(status: .locked)
         #expect(trial.pendingOffer == .started)

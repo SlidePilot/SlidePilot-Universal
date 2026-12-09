@@ -13,7 +13,7 @@ import SwiftUI
 /// to send. While the window is open, a lost connection is retried, so the controller
 /// reconnects when both apps are active again (REM-02).
 ///
-/// Without Pro, each connection the user starts is a 3-minute trial (PRO-04); the retries
+/// Without Pro, each connection the user starts is a 5-minute trial (PRO-04); the retries
 /// continue it, and when it ends remote mode goes back to the device list with the offer.
 @MainActor
 @Observable

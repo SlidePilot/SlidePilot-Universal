@@ -65,7 +65,7 @@ Rules for the texts:
 > • English, German and French
 >
 > SLIDEPILOT PRO
-> SlidePilot is free to download. Everything on your own screen is unlimited: opening PDFs, the presenter view, notes, timer, pointer and drawing. Presenting to an audience screen and remote control can be tried for 3 minutes at a time. The one-time in-app purchase SlidePilot Pro unlocks them without limits on all your devices, also for your family through Family Sharing.
+> SlidePilot is free to download. Everything on your own screen is unlimited: opening PDFs, the presenter view, notes, timer, pointer and drawing. Presenting to an audience screen and remote control can be tried for 5 minutes at a time. The one-time in-app purchase SlidePilot Pro unlocks them without limits on all your devices, also for your family through Family Sharing.
 >
 > SlidePilot is open source. No account, no tracking, no data collected.
 
@@ -120,7 +120,7 @@ Rules for the texts:
 > • Deutsch, Englisch und Französisch
 >
 > SLIDEPILOT PRO
-> SlidePilot ist kostenlos. Alles auf deinem eigenen Bildschirm ist unbegrenzt: PDFs öffnen, Referentenansicht, Notizen, Timer, Zeiger und Zeichnen. Präsentieren auf einem Bildschirm für das Publikum und die Fernsteuerung kannst du jeweils 3 Minuten lang testen. Der einmalige In-App-Kauf SlidePilot Pro schaltet sie unbegrenzt auf allen deinen Geräten frei, über die Familienfreigabe auch für deine Familie.
+> SlidePilot ist kostenlos. Alles auf deinem eigenen Bildschirm ist unbegrenzt: PDFs öffnen, Referentenansicht, Notizen, Timer, Zeiger und Zeichnen. Präsentieren auf einem Bildschirm für das Publikum und die Fernsteuerung kannst du jeweils 5 Minuten lang testen. Der einmalige In-App-Kauf SlidePilot Pro schaltet sie unbegrenzt auf allen deinen Geräten frei, über die Familienfreigabe auch für deine Familie.
 >
 > SlidePilot ist Open Source. Kein Konto, kein Tracking, keine Datenerfassung.
 
@@ -175,7 +175,7 @@ Rules for the texts:
 > • Français, anglais et allemand
 >
 > SLIDEPILOT PRO
-> SlidePilot est gratuit. Tout ce qui se passe sur votre propre écran est illimité : ouvrir des PDF, la vue présentateur, les notes, le minuteur, le pointeur et le dessin. La présentation sur un écran pour le public et la télécommande peuvent être essayées 3 minutes à chaque fois. L'achat intégré unique SlidePilot Pro les débloque sans limite sur tous vos appareils, et pour votre famille grâce au partage familial.
+> SlidePilot est gratuit. Tout ce qui se passe sur votre propre écran est illimité : ouvrir des PDF, la vue présentateur, les notes, le minuteur, le pointeur et le dessin. La présentation sur un écran pour le public et la télécommande peuvent être essayées 5 minutes à chaque fois. L'achat intégré unique SlidePilot Pro les débloque sans limite sur tous vos appareils, et pour votre famille grâce au partage familial.
 >
 > SlidePilot est open source. Pas de compte, pas de suivi, aucune donnée collectée.
 
@@ -219,7 +219,7 @@ From the [accessibility audit](accessibility-audit.md), for macOS and iOS (iPad 
 
 **Notes for App Review** (English only):
 > SlidePilot is a presenter for PDF slides. Open any PDF to see the presenter view (current slide, next slide, notes, timer).
-> Audience output: connect an external display or use AirPlay (iPad, iPhone); on the Mac, choose Presentation ▸ Start Presentation. Without the in-app purchase "SlidePilot Pro" this output and remote control run as a 3-minute trial with a "SlidePilot – Trial Version" banner; afterwards the purchase offer appears. The offer is also in Settings ▸ SlidePilot Pro, with Restore Purchases.
+> Audience output: connect an external display or use AirPlay (iPad, iPhone); on the Mac, choose Presentation ▸ Start Presentation. Without the in-app purchase "SlidePilot Pro" this output and remote control run as a 5-minute trial with a "SlidePilot – Trial Version" banner; afterwards the purchase offer appears. The offer is also in Settings ▸ SlidePilot Pro, with Restore Purchases.
 > Remote control needs a second device with SlidePilot on the same network: Settings ▸ Remote on both devices, then confirm the same 6-digit code on both. The app uses the local network only for this; there is no server.
 
 ## Screenshots

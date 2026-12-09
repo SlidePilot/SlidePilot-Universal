@@ -25,8 +25,8 @@ public enum TrialPhase: Sendable, Equatable {
 public struct TrialSession: Sendable, Equatable {
     public typealias Instant = ContinuousClock.Instant
 
-    /// The longest a trial lasts: 3 minutes.
-    public static let limit: Duration = .seconds(180)
+    /// The longest a trial lasts: 5 minutes.
+    public static let limit: Duration = .seconds(300)
     /// How long past the deadline a still unknown status may hold off the end. StoreKit answers
     /// within moments; this only keeps a check that never answers from lifting the limit.
     public static let unknownStatusGrace: Duration = .seconds(30)
@@ -75,7 +75,7 @@ public struct TrialSession: Sendable, Equatable {
     ///
     /// - An unlocking status lifts the limit at once, also after the end; it stays lifted for
     ///   this session.
-    /// - A locked status ends the trial at exactly 3:00; the end is final.
+    /// - A locked status ends the trial at exactly 5:00; the end is final.
     /// - An unknown status keeps the clock running; the end waits for the status, at most
     ///   `unknownStatusGrace` past the deadline.
     public mutating func update(status: ProStatus, at now: Instant) {
