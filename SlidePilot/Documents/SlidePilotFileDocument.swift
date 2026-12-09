@@ -43,6 +43,11 @@ nonisolated struct SlidePilotFileDocument: FileDocument {
         }
     }
 
+    /// A document that already holds a decoded file, for the Mac snapshots.
+    init(file: SlidePilotFile) {
+        content = .success(file)
+    }
+
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
         guard case .success(let file) = content else { throw CocoaError(.fileWriteUnknown) }
         return FileWrapper(regularFileWithContents: try SlidePilotFileFormat.encode(file))
