@@ -46,22 +46,24 @@ struct SlideNavigationMenuItems: View {
 extension PresentationSession {
     /// "Next slide" of the presenter (keyboard, menu, swipe, VoiceOver's adjustable action)
     /// and of a remote controller (REM-05). Only this and `nextFrameCommand()` may start the
-    /// timer on the first use (NAV-09, TIME-05). Links and the navigator call `showNextPage()`
-    /// or `show(page:)` directly.
+    /// timer on the first use, after Reset Time only from the first page (NAV-09, TIME-05).
+    /// Links and the navigator call `showNextPage()` or `show(page:)` directly.
     func nextSlideCommand() {
         guard !endFinishedBreak() else { return }
         // A blocked slide change does not start the timer either (NAV-04).
         guard allowsPageSwitching else { return }
+        let page = currentPage
         showNextPage()
-        timer.nextSlideCommandWasUsed()
+        timer.nextSlideCommandWasUsed(fromPage: page)
     }
 
     /// The presenter's own "next frame" (NAV-10); starts the timer like "next slide".
     func nextFrameCommand() {
         guard !endFinishedBreak() else { return }
         guard allowsPageSwitching else { return }
+        let page = currentPage
         showNextFrame()
-        timer.nextSlideCommandWasUsed()
+        timer.nextSlideCommandWasUsed(fromPage: page)
     }
 }
 

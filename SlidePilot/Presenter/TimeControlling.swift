@@ -28,7 +28,7 @@ extension PresentationSession: TimeControlling {
     var breakSession: PresentationSession? { self }
     var hostTimerWarnings: TimerWarningThresholds? { nil }
     func toggleTime() { timer.toggle() }
-    func resetTime() { timer.reset() }
+    func resetTime() { timer.resetTime() }
     func setTimer(seconds: Int) { timer.setTimer(seconds: seconds) }
     func turnOffTimer() { timer.turnOffTimer() }
 }
