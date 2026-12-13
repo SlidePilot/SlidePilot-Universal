@@ -8,6 +8,16 @@ public enum TimeMode: String, Sendable, CaseIterable {
     case timer
 }
 
+/// When a "next slide" starts the presentation time by itself (TIME-05).
+public enum AutoStart: Sendable, Equatable {
+    /// Started or stopped by hand, or a mirrored time: no slide change starts it.
+    case off
+    /// After opening a document: the first "next slide" starts it, on any page.
+    case onAnyNextSlide
+    /// After Reset Time: only a "next slide" from the first page starts it.
+    case onNextSlideFromFirstPage
+}
+
 /// The stopwatch and timer of one presentation (TIME-02 to TIME-05, TIME-07).
 ///
 /// The time is measured from the start instants, not by counting ticks, so it does not
@@ -20,8 +30,11 @@ public struct PresentationTimer: Sendable, Equatable {
     /// The time the timer counts down from, in whole seconds (TIME-03). Kept while the timer
     /// is off, so Set Timer offers it again.
     public private(set) var timerDuration: Int = 0
-    /// Whether the first "next slide" (keyboard, menu, swipe, VoiceOver, remote) still starts the time (TIME-05).
-    public private(set) var startsOnNextSlide = true
+    /// When a "next slide" (keyboard, menu, swipe, VoiceOver, remote) still starts the time (TIME-05).
+    public private(set) var autoStart: AutoStart = .onAnyNextSlide
+
+    /// Whether a "next slide" can still start the time, on any page or only on the first (TIME-05).
+    public var startsOnNextSlide: Bool { autoStart != .off }
 
     /// Time measured in earlier runs since the last reset.
     private var accumulated: TimeInterval = 0
@@ -36,7 +49,7 @@ public struct PresentationTimer: Sendable, Equatable {
     public init(mode: TimeMode, timerDuration: Int, elapsed: TimeInterval, isRunning: Bool, at now: Date = Date()) {
         self.mode = mode
         self.timerDuration = max(timerDuration, 0)
-        startsOnNextSlide = false
+        autoStart = .off
         let elapsed = elapsed.isFinite ? max(elapsed, 0) : 0
         if isRunning {
             runningSince = now.addingTimeInterval(-elapsed)
@@ -82,7 +95,7 @@ public struct PresentationTimer: Sendable, Equatable {
     /// Start/Stop Time pressed by the presenter (TIME-02). A manual start or stop turns
     /// off the auto-start (TIME-05).
     public mutating func toggle(at now: Date = Date()) {
-        startsOnNextSlide = false
+        autoStart = .off
         if isRunning {
             stop(at: now)
         } else {
@@ -94,7 +107,7 @@ public struct PresentationTimer: Sendable, Equatable {
     /// command (e.g. from a remote controller, REM-05) does not undo itself. Turns off the
     /// auto-start like a manual start or stop (TIME-05).
     public mutating func setRunning(_ running: Bool, at now: Date = Date()) {
-        startsOnNextSlide = false
+        autoStart = .off
         if running {
             start(at: now)
         } else if isRunning {
@@ -102,15 +115,29 @@ public struct PresentationTimer: Sendable, Equatable {
         }
     }
 
-    /// Starts the time on the first "next slide" (keyboard, menu, swipe, VoiceOver, remote) of a
-    /// document (TIME-05, NAV-09). Later calls do nothing.
-    public mutating func nextSlideCommandWasUsed(at now: Date = Date()) {
-        guard startsOnNextSlide else { return }
-        startsOnNextSlide = false
+    /// A "next slide" (keyboard, menu, swipe, VoiceOver, remote) was used on the zero-based
+    /// `page` shown before the move. Starts the time on the first one of a document, and after
+    /// Reset Time on the first one from the first page (TIME-05, NAV-09). Later calls do nothing.
+    public mutating func nextSlideCommandWasUsed(fromPage page: Int, at now: Date = Date()) {
+        switch autoStart {
+        case .off: return
+        case .onAnyNextSlide: break
+        case .onNextSlideFromFirstPage: guard page == 0 else { return }
+        }
+        autoStart = .off
         start(at: now)
     }
 
+    /// Reset Time pressed by the presenter or a remote controller (TIME-02, TIME-05): resets
+    /// and arms the auto-start again, but only from the first page, so a reset in the middle
+    /// of the deck does not start the time on the next click.
+    public mutating func resetTime() {
+        reset()
+        autoStart = .onNextSlideFromFirstPage
+    }
+
     /// Stops and goes back to zero (stopwatch) or to the set time (timer) (TIME-02, TIME-03).
+    /// Leaves the auto-start as it is; Set Timer and Turn Off Timer use it.
     public mutating func reset() {
         runningSince = nil
         accumulated = 0
