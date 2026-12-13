@@ -57,18 +57,20 @@ After the upload, App Store Connect processes the build (usually 10–30 minutes
 The free download (ADR 0011) is the build configuration `FreeDownload` of the same target, built with the scheme `SlidePilot Free Download`. `Config/FreeDownload.xcconfig` gives it its own bundle ID (`$(BUNDLE_ID_PREFIX).SlidePilot.FreeDownload`), limits it to macOS and sets the flag `SLIDEPILOT_FREE_DOWNLOAD`, which turns on the donation hint (DROP-03) and compiles out StoreKit and the SlidePilot Pro trial (ADR 0020), so everything is unlimited. It has no update mechanism.
 
 ### Release with the script (default)
-Run this in a terminal from the repository root, on `main` after the release's version bump is merged:
+Run this in a terminal from the repository root, after the release's version bump is merged into `main`:
 
 ```sh
-git pull origin main --ff-only
 scripts/release-free-download.sh
 ```
 
-The script reads `MARKETING_VERSION`, archives the scheme, exports it with Developer ID, waits for Apple's notarization (usually a few minutes, at most about 30), checks signature, stapled ticket and Gatekeeper, and zips the app as `SlidePilot-<version>-macOS.zip` (for example `SlidePilot-2.0-macOS.zip`) in `./build/release-free-download/`. It then creates a **draft** GitHub release `v<version>` (for example `v2.0`) at the current commit, with notes generated from the merged pull requests and the zip's SHA-256. Review the notes on GitHub and publish the release there.
+The script lists the latest commits of `origin/main` with their date and version; pick one with the arrow keys (Enter takes the newest), or choose "Other commit" to type a SHA or tag. It shows commit, version, tag and zip, and starts after you confirm. It checks the commit out into a temporary worktree under `./build/release-free-download/`, so the current checkout may be on any branch and have uncommitted changes. Then it archives the scheme, exports it with Developer ID, waits for Apple's notarization (usually a few minutes, at most about 30), checks signature, stapled ticket and Gatekeeper, and zips the app as `SlidePilot-<version>-macOS.zip` (for example `SlidePilot-2.0-macOS.zip`). Last, it creates a **draft** GitHub release `v<version>` (for example `v2.0`) at that commit, with notes generated from the merged pull requests and the zip's SHA-256. Review the notes on GitHub and publish the release there; the tag `v<version>` is created on publishing.
 
+- `--commit <SHA or tag>` releases that commit without the list (for example a commit that was tested, while `main` has moved on).
 - `--publish` publishes the release right away instead of as a draft.
-- `--no-release` only builds and checks the zip (for example to test it before tagging).
-- It stops before building if the working tree is not clean, `main` differs from `origin/main`, `gh` is not signed in, or the tag or release already exists.
+- `--no-release` only builds and checks the zip (for example to test it before tagging); it also builds commits that are not on `main`.
+- `--yes` skips the confirmation.
+- Version, tag and export options come from the chosen commit; a git-ignored `Config/Local.xcconfig` of the current checkout is copied into the temporary worktree.
+- It stops before building if the commit is not on `origin/main`, its `MARKETING_VERSION` is not a version like 2.0 or 2.0.1, `gh` is not signed in, or the tag or release already exists. On a failure it shows the error lines and keeps the logs in `./build/release-free-download/logs/`.
 - It needs the Developer ID signing of the Xcode account, the network and `gh`, so it cannot run inside the Claude Code sandbox.
 
 ### Manual steps (fallback)
