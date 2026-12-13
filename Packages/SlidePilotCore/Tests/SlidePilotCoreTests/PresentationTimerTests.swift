@@ -193,11 +193,12 @@ struct PresentationTimerTests {
     @Test func firstNextSlideStartsTime() {
         var timer = PresentationTimer()
         #expect(timer.startsOnNextSlide)
-        timer.nextSlideCommandWasUsed(at: at(0))
+        #expect(timer.autoStart == .onAnyNextSlide)
+        timer.nextSlideCommandWasUsed(fromPage: 0, at: at(0))
         #expect(timer.isRunning)
         #expect(!timer.startsOnNextSlide)
         timer.toggle(at: at(5))
-        timer.nextSlideCommandWasUsed(at: at(6))
+        timer.nextSlideCommandWasUsed(fromPage: 0, at: at(6))
         #expect(!timer.isRunning)
     }
 
@@ -207,20 +208,94 @@ struct PresentationTimerTests {
         timer.toggle(at: at(0))
         timer.toggle(at: at(1))
         #expect(!timer.startsOnNextSlide)
-        timer.nextSlideCommandWasUsed(at: at(2))
+        timer.nextSlideCommandWasUsed(fromPage: 0, at: at(2))
         #expect(!timer.isRunning)
     }
 
-    // Reset and mode changes do not turn the auto-start back on or off.
-    @Test func resetAndModeChangeKeepAutoStart() {
+    // TIME-05: after opening a document the first "next slide" starts the time on any page.
+    @Test func afterOpeningNextSlideStartsAnywhere() {
+        var timer = PresentationTimer()
+        timer.nextSlideCommandWasUsed(fromPage: 7, at: at(0))
+        #expect(timer.isRunning)
+        #expect(timer.autoStart == .off)
+    }
+
+    // Set Timer and Turn Off Timer keep the auto-start as it is.
+    @Test func modeChangesKeepAutoStart() {
         var timer = PresentationTimer()
         timer.reset()
         timer.setTimer(seconds: 60)
         timer.turnOffTimer()
         timer.setTimer(seconds: 60)
-        #expect(timer.startsOnNextSlide)
-        timer.nextSlideCommandWasUsed(at: at(0))
+        #expect(timer.autoStart == .onAnyNextSlide)
+        timer.nextSlideCommandWasUsed(fromPage: 3, at: at(0))
         #expect(timer.isRunning)
+    }
+
+    // TIME-05: Reset Time arms the auto-start again, but only from the first page.
+    @Test func resetTimeStartsOnlyFromFirstPage() {
+        var timer = PresentationTimer()
+        timer.nextSlideCommandWasUsed(fromPage: 0, at: at(0))
+        timer.resetTime()
+        #expect(!timer.isRunning)
+        #expect(timer.autoStart == .onNextSlideFromFirstPage)
+        #expect(timer.startsOnNextSlide)
+
+        // A next slide in the middle of the deck leaves the time at zero and stays armed.
+        timer.nextSlideCommandWasUsed(fromPage: 3, at: at(10))
+        #expect(!timer.isRunning)
+        #expect(timer.displayedSeconds(at: at(20)) == 0)
+        #expect(timer.autoStart == .onNextSlideFromFirstPage)
+
+        timer.nextSlideCommandWasUsed(fromPage: 0, at: at(30))
+        #expect(timer.isRunning)
+        #expect(timer.autoStart == .off)
+        #expect(timer.displayedSeconds(at: at(35)) == 5)
+    }
+
+    // TIME-05: Reset Time also arms it after a manual start, and in timer mode.
+    @Test func resetTimeRearmsAfterManualStartInTimerMode() {
+        var timer = PresentationTimer()
+        timer.setTimer(seconds: 600)
+        timer.toggle(at: at(0))
+        timer.resetTime()
+        #expect(timer.displayedSeconds(at: at(5)) == 600)
+        timer.nextSlideCommandWasUsed(fromPage: 0, at: at(10))
+        #expect(timer.displayedSeconds(at: at(15)) == 595)
+    }
+
+    // TIME-05: Set Timer and Turn Off Timer do not arm the auto-start again.
+    @Test func setAndTurnOffTimerDoNotRearm() {
+        var timer = PresentationTimer()
+        timer.toggle(at: at(0))
+        timer.setTimer(seconds: 60)
+        #expect(timer.autoStart == .off)
+        timer.turnOffTimer()
+        #expect(timer.autoStart == .off)
+        timer.nextSlideCommandWasUsed(fromPage: 0, at: at(1))
+        #expect(!timer.isRunning)
+    }
+
+    // TIME-05: after Reset Time, a manual Start/Stop turns the auto-start off again.
+    @Test func manualStartStopAfterResetDisablesAutoStart() {
+        var timer = PresentationTimer()
+        timer.resetTime()
+        timer.toggle(at: at(0))
+        timer.toggle(at: at(1))
+        #expect(timer.autoStart == .off)
+        timer.resetTime()
+        timer.setRunning(false, at: at(2))
+        #expect(timer.autoStart == .off)
+        timer.nextSlideCommandWasUsed(fromPage: 0, at: at(3))
+        #expect(!timer.isRunning)
+    }
+
+    // The plain reset (used by Set Timer and Turn Off Timer) keeps the auto-start.
+    @Test func plainResetKeepsAutoStart() {
+        var timer = PresentationTimer()
+        timer.toggle(at: at(0))
+        timer.reset()
+        #expect(timer.autoStart == .off)
     }
 }
 
@@ -358,7 +433,7 @@ struct RemotePresentationTimerTests {
     @Test func doesNotStartOnTheNextSlide() {
         var timer = PresentationTimer(mode: .stopwatch, timerDuration: 0, elapsed: 0, isRunning: false, at: received)
         #expect(!timer.startsOnNextSlide)
-        timer.nextSlideCommandWasUsed(at: received)
+        timer.nextSlideCommandWasUsed(fromPage: 0, at: received)
         #expect(!timer.isRunning)
     }
 

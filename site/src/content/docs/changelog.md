@@ -17,6 +17,7 @@ title: Changelog
 - **Drawing**: drawings are kept by default, slides change while you draw, and the white canvas keeps the strokes of the slide and its own.
 - **Two-finger swipes** on iPad and iPhone: go to the next or previous frame, and change slides while you draw.
 - **Crossfade slides** now fades each slide in over the previous one, without a white flash, in 0.4 seconds, and drawings fade with their slide.
+- **After Reset Time** the stopwatch or timer starts by itself again when you go to the next slide from the first page.
 
 ## SlidePilot 2.0
 

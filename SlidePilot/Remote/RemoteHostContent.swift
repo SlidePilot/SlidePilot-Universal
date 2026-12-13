@@ -38,7 +38,7 @@ extension PresentationSession {
         case .pointerMoved(let position): remotePointerLocation = CGPoint(x: position.x, y: position.y)
         case .pointerFinished: remotePointerLocation = nil
         case .setTimeRunning(let running): timer.setRunning(running)
-        case .resetTime: timer.reset()
+        case .resetTime: timer.resetTime()
         // Limited to what Set Timer offers (23:59:59).
         case .setTimer(let seconds): timer.setTimer(seconds: TimerDurationComponents(totalSeconds: seconds).totalSeconds)
         case .turnOffTimer: timer.turnOffTimer()
