@@ -34,12 +34,15 @@ public enum RenderError: Error, Sendable, Equatable {
 /// Renders pages of its own `PDFDocument`.
 ///
 /// Every worker opens the PDF data itself and keeps it for the session, so no `PDFPage`
-/// is ever shared between threads. Pages are only read, never modified: the
-/// region is selected with a transform instead of changing the crop box.
+/// is ever shared between threads. The region is selected with a transform instead of
+/// changing the crop box. Pages are changed only in memory, and only by this actor, which
+/// owns the document: sticky notes are hidden before a page is first drawn (NOTES-15).
 actor SlideRasterizer {
     private let data: Data
     /// Opened on the first render, so creating a cache costs nothing until it is used.
     private lazy var document: PDFDocument? = PDFDocument(data: data)
+    /// Pages whose sticky notes are already hidden (NOTES-15).
+    private var pagesWithoutNotes: Set<Int> = []
 
     init(data: Data) {
         self.data = data
@@ -93,6 +96,9 @@ actor SlideRasterizer {
         // Queued jobs for pages the presenter has left are cancelled before they start.
         try Task.checkCancellation()
         guard let page = document?.page(at: index) else { throw RenderError.pageNotFound }
+        if pagesWithoutNotes.insert(index).inserted {
+            page.hideTextNotes()
+        }
 
         let mediaBox = page.bounds(for: .mediaBox)
         let rotation = page.rotation

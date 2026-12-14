@@ -72,6 +72,9 @@ private struct CompanionFileModifier: ViewModifier {
                 guard !Task.isCancelled else { return }
                 if let settings {
                     session.applyStoredSettings(settings)
+                } else {
+                    // Text notes stay in view over embedded ones (NOTES-15).
+                    session.applyStoredNotesDisplay(mode: nil, position: nil)
                 }
                 session.layout.onChange = { [companion] layout in
                     companion.updateSettings { $0.layout = layout }

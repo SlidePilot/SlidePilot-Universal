@@ -136,6 +136,14 @@ public struct TextNotes: Sendable, Equatable {
         }
     }
 
+    /// Plain text as RTF in the system body font, for the remote: it shows embedded notes
+    /// like text notes (NOTES-15, REM-04). `nil` for empty text.
+    public static func plainTextRTF(_ text: String) -> Data? {
+        guard !text.isEmpty else { return nil }
+        let attributed = NSAttributedString(string: text, attributes: [.font: NotesFont.preferredFont(forTextStyle: .body)])
+        return try? encode(attributed)
+    }
+
     static func decode(_ data: Data) throws(LegacyNotesRTFError) -> NSAttributedString {
         guard !data.isEmpty else { return NSAttributedString() }
         do {

@@ -19,11 +19,11 @@ struct NotesModeMenuItems: View {
 }
 
 /// What the notes slot shows, as one choice named Notes (NOTES-01, NOTES-02; product-owner
-/// decision 2026-12-03, #302): Text Notes, or the notes half of each PDF page. It replaces
-/// the separate Notes Mode and Split Position menus.
+/// decision 2026-12-03, #302): Text Notes, Embedded Notes (NOTES-15) or the notes half of
+/// each PDF page. It replaces the separate Notes Mode and Split Position menus.
 struct NotesSourcePicker: View {
     let session: PresentationSession?
-    /// Only the menu bar declares ⌥⌘0…4, so the shortcuts exist once.
+    /// Only the menu bar declares ⌥⌘0…5, so the shortcuts exist once.
     var assignsShortcuts = false
     /// In the toolbar's Notes menu the choices are listed right away, not in a submenu
     /// that is called Notes too.
@@ -39,7 +39,9 @@ struct NotesSourcePicker: View {
 
     private var picker: some View {
         Picker(selection: source) {
-            ForEach(NotesSource.allCases, id: \.self) { source in
+            // Embedded Notes is left out for a PDF without text annotations, unless it is the
+            // choice (NOTES-15): a menu picker on the Mac cannot disable a single choice.
+            ForEach(NotesSource.allCases.filter { $0 != .embedded || canShowEmbeddedNotes }, id: \.self) { source in
                 if source == .right {
                     Divider()
                 }
@@ -56,6 +58,11 @@ struct NotesSourcePicker: View {
             Label("Notes", systemImage: "note.text")
             Text(source.wrappedValue.title)
         }
+    }
+
+    private var canShowEmbeddedNotes: Bool {
+        guard let session else { return false }
+        return !session.embeddedNotes.isEmpty || session.notesDisplay.showsEmbeddedNotes
     }
 
     private var source: Binding<NotesSource> {
@@ -81,6 +88,7 @@ extension NotesSource {
     var title: LocalizedStringKey {
         switch self {
         case .text: "Text Notes"
+        case .embedded: "Embedded Notes"
         case .right: "Right Half"
         case .left: "Left Half"
         case .bottom: "Bottom Half"
@@ -91,6 +99,7 @@ extension NotesSource {
     var systemImage: String {
         switch self {
         case .text: "text.alignleft"
+        case .embedded: "doc.text"
         case .right: "rectangle.righthalf.inset.filled"
         case .left: "rectangle.lefthalf.inset.filled"
         case .bottom: "rectangle.bottomhalf.inset.filled"
@@ -118,7 +127,7 @@ struct NotesToolbarMenu: View {
                 Button("Smaller", systemImage: "textformat.size.smaller") { changeFontSize(by: -1) }
             }
             // Only text notes have a text size.
-            .disabled(!session.notes.isAvailable || session.splitNotesRegion != nil)
+            .disabled(!session.notes.isAvailable || !session.showsTextNotes)
             // Several steps in a row without opening the menu again.
             .menuActionDismissBehavior(.disabled)
         } label: {

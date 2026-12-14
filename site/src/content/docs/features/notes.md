@@ -5,6 +5,7 @@ title: Notes
 Show or hide the notes with **N** or the toolbar's **Layout** menu. Choose what the notes show in **Notes** (Mac: **View ▸ Notes**; iPad and iPhone: the **Notes** menu in the toolbar):
 
 - **Text Notes**: notes you type, one page of notes per slide. Works with any PDF.
+- **Embedded Notes**: notes stored inside the PDF as comments ("sticky notes"). Listed when the PDF has some.
 - **Right, Left, Bottom or Top Half**: the notes are part of the PDF pages, as Beamer creates them with `show notes on second screen`. You see the notes half; the audience sees the slide half.
 
 ## Text notes
@@ -27,6 +28,31 @@ All [build steps](/features/beamer/#frames-and-build-steps) of a slide share one
 
 If you turn off **Group Build Steps** (next to it in the same menu), every PDF page has its own note.
 
+## Notes embedded in the PDF
+
+Some tools store notes inside the PDF as text comments, also called sticky notes: the LaTeX packages `pdfpc` and `pdfcomment`, Ipe, and comments added in Preview or Adobe Acrobat. **Notes ▸ Embedded Notes** (⌥⌘5) shows them:
+
+- All comments of the slide, in the order the PDF stores them, separated by a blank line. Hidden comments, as `pdfpc` writes them, are included.
+- As plain text: formatting such as Markdown is shown as typed. You can select and copy the text, but not change it; edit the notes where you wrote them and recompile. SlidePilot never changes the PDF.
+- Every build step shows the comments of its own PDF page.
+- When the PDF changes on disk, the notes are read again.
+- Remote devices show them like text notes.
+
+A PDF with such comments opens in Embedded Notes the first time, unless it has text notes or a [Beamer keyword](/features/beamer/#notes-on-the-second-screen). Importing a notes file switches to Text Notes. Your choice is remembered for each PDF. For a PDF without comments, Embedded Notes is not in the menu.
+
+The comment icons are never drawn on the slides, so the audience does not see them. Other comment types, such as highlights or text boxes, are not shown as notes.
+
+With `pdfpc`, write the notes with `\pdfpcnote{…}` in the frame:
+
+```latex
+\usepackage{pdfpc}
+…
+\begin{frame}{Results}
+  \pdfpcnote{Mention the second experiment.}
+  …
+\end{frame}
+```
+
 ## Split notes from Beamer
 
 With `\setbeameroption{show notes on second screen=right}`, every PDF page holds the slide and its notes side by side. Choose where the notes are in **Notes**:
@@ -34,6 +60,7 @@ With `\setbeameroption{show notes on second screen=right}`, every PDF page holds
 | Notes | Shortcut |
 |---|---|
 | Text Notes (no split) | ⌥⌘0 |
+| Embedded Notes (no split) | ⌥⌘5 |
 | Right Half | ⌥⌘1 |
 | Left Half | ⌥⌘2 |
 | Bottom Half | ⌥⌘3 |

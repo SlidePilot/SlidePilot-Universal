@@ -1801,6 +1801,28 @@
         }
       }
     },
+    "Embedded Notes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingebettete Notizen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes intégrées"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "嵌入式备注"
+          }
+        }
+      }
+    },
     "End Break" : {
       "localizations" : {
         "de" : {
@@ -2701,6 +2723,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diapositive suivante : fin de la présentation"
+          }
+        }
+      }
+    },
+    "No Embedded Notes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine eingebetteten Notizen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune note intégrée"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无嵌入式备注"
           }
         }
       }
@@ -5733,6 +5777,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce PDF contient des vidéos ou des liens vers des fichiers situés à côté. Pour les lire et les ouvrir, choisissez le dossier qui contient le PDF. SlidePilot s’en souvient pour tous les PDF de ce dossier."
+          }
+        }
+      }
+    },
+    "This PDF has no notes stored as text annotations." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses PDF enthält keine als Textanmerkungen gespeicherten Notizen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce PDF ne contient aucune note enregistrée sous forme d’annotation de texte."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 PDF 不含以文本注释形式存储的备注。"
+          }
+        }
+      }
+    },
+    "This slide has no notes in the PDF." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Folie hat keine Notizen im PDF."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette diapositive n’a pas de notes dans le PDF."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此幻灯片在 PDF 中没有备注。"
           }
         }
       }

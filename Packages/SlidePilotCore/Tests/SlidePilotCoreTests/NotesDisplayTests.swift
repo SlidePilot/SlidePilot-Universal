@@ -155,9 +155,10 @@ import Testing
         #expect(NotesDisplay(mode: .split, position: .none).source == .text)
     }
 
-    // ⌥⌘0 to ⌥⌘4 keep the old Split Position order (NOTES-02).
+    // ⌥⌘0 to ⌥⌘4 keep the old Split Position order (NOTES-02); Embedded Notes, listed after
+    // Text Notes, is ⌥⌘5 (NOTES-15).
     @Test func shortcutsKeepTheOldOrder() {
-        #expect(NotesSource.allCases.map(\.shortcutDigit) == [0, 1, 2, 3, 4])
-        #expect(NotesSource.allCases.map(\.position) == [.none, .right, .left, .bottom, .top])
+        #expect(NotesSource.allCases.map(\.shortcutDigit) == [0, 5, 1, 2, 3, 4])
+        #expect(NotesSource.allCases.map(\.position) == [.none, .none, .right, .left, .bottom, .top])
     }
 }
