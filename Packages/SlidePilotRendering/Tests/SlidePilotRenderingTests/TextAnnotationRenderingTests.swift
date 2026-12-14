@@ -40,15 +40,28 @@ private func isWhite(_ image: CGImage, rect: CGRect, pageSize: CGSize) -> Bool {
     return true
 }
 
-/// The RGBA bytes of an image, to compare two renders.
-private func pixels(of image: CGImage) -> [UInt8] {
-    var buffer = [UInt8](repeating: 0, count: image.width * image.height * 4)
-    guard let context = CGContext(
-        data: &buffer, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
-        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-    ) else { return [] }
-    context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-    return buffer
+/// How many pixels of two images of the same size differ by more than a glyph edge would.
+private func strongDifferences(_ first: CGImage, _ second: CGImage) -> Int {
+    guard first.width == second.width, first.height == second.height else { return Int.max }
+    func bytes(_ image: CGImage) -> [UInt8] {
+        var buffer = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        guard let context = CGContext(
+            data: &buffer, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return [] }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return buffer
+    }
+    let a = bytes(first), b = bytes(second)
+    guard a.count == b.count, !a.isEmpty else { return Int.max }
+    var count = 0
+    for offset in stride(from: 0, to: a.count, by: 4) {
+        let red = abs(Int(a[offset]) - Int(b[offset]))
+        let green = abs(Int(a[offset + 1]) - Int(b[offset + 1]))
+        let blue = abs(Int(a[offset + 2]) - Int(b[offset + 2]))
+        if max(red, green, blue) > 128 { count += 1 }
+    }
+    return count
 }
 
 @Suite struct TextAnnotationRenderingTests {
@@ -68,20 +81,24 @@ private func pixels(of image: CGImage) -> [UInt8] {
         }
     }
 
-    /// The same on the rotated page 6: the rendered page equals one drawn without its notes.
+    /// The same on the rotated page 6 (`/Rotate 90`), whose notes lie over the slide text:
+    /// the page looks like a copy of the PDF without them. The copy is written anew, so the
+    /// renders may differ slightly at glyph edges; an icon changes hundreds of pixels.
     @Test func noteIconsAreNotDrawnOnRotatedPages() async throws {
         let data = try fixtureData("text-annotations.pdf")
         let info = try PDFInspector.inspect(data)
-        let box = PixelSize(width: 800, height: 800)
+        let box = PixelSize(width: 1089, height: 1452)
         let rendered = try await RenderCache(data: data, info: info).image(page: 5, region: .full, fitting: box)
-        // A copy of the PDF without the page's text annotations, as the reference.
         let document = try #require(PDFDocument(data: data))
         let page = try #require(document.page(at: 5))
         #expect(page.rotation == 90)
         for note in page.annotations where note.type == "Text" { page.removeAnnotation(note) }
         let stripped = try #require(document.dataRepresentation())
-        let reference = try await RenderCache(data: stripped, info: PDFInspector.inspect(stripped)).image(page: 5, region: .full, fitting: box)
-        #expect(pixels(of: rendered.image) == pixels(of: reference.image))
+        let reference = try await RenderCache(data: stripped, info: PDFInspector.inspect(stripped))
+            .image(page: 5, region: .full, fitting: box)
+        // Compare counts only: a failed `==` on the pixel arrays would print all of them.
+        let differing = strongDifferences(rendered.image, reference.image)
+        #expect(differing < 50, "\(differing) pixels differ")
     }
 
     /// Other annotation types are still drawn: the fixture's square on page 7.
