@@ -4,6 +4,8 @@ public enum NotesMode: String, Codable, Sendable, CaseIterable {
     case text
     /// Notes are half of each PDF page, as Beamer's "show notes on second screen" puts them.
     case split
+    /// The PDF's own text annotations, read-only (NOTES-15).
+    case embedded
 }
 
 /// Which half of each PDF page holds the notes in a split-notes deck (NOTES-02). The audience
@@ -29,15 +31,16 @@ public enum NotesPosition: String, Codable, Sendable, CaseIterable {
 }
 
 /// What the notes slot shows, as one choice in the menus (NOTES-01, NOTES-02): the text
-/// notes, or the notes half of each PDF page. It replaces the separate Notes Mode and Split
-/// Position menus; the stored mode and position stay as they are (SET-02, REM-07).
+/// notes, the notes embedded in the PDF (NOTES-15), or the notes half of each PDF page. It
+/// replaces the separate Notes Mode and Split Position menus; the stored mode and position
+/// stay as they are (SET-02, REM-07).
 public enum NotesSource: Sendable, Hashable, CaseIterable {
-    case text, right, left, bottom, top
+    case text, embedded, right, left, bottom, top
 
-    /// The half of the page with the notes; `none` for text notes.
+    /// The half of the page with the notes; `none` for text and embedded notes.
     public var position: NotesPosition {
         switch self {
-        case .text: .none
+        case .text, .embedded: .none
         case .right: .right
         case .left: .left
         case .bottom: .bottom
@@ -45,10 +48,12 @@ public enum NotesSource: Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// ⌥⌘0 to ⌥⌘4, in the old Split Position menu's order (NOTES-02).
-    public var shortcutDigit: Int {
+    /// ⌥⌘0 to ⌥⌘4, in the old Split Position menu's order (NOTES-02). Embedded Notes has
+    /// no shortcut (NOTES-15, product-owner decision).
+    public var shortcutDigit: Int? {
         switch self {
         case .text: 0
+        case .embedded: nil
         case .right: 1
         case .left: 2
         case .bottom: 3
@@ -60,10 +65,10 @@ public enum NotesSource: Sendable, Hashable, CaseIterable {
 /// The notes mode and split position of a document (NOTES-01 to NOTES-03).
 ///
 /// The two depend on each other only while the notes slot is shown:
-/// choosing Split sets the position Right if it was None, choosing Text sets None, and
-/// choosing None switches to Text. Choosing a half always switches to Split.
-/// With the notes slot hidden, Text can keep a position, which still decides which half
-/// the audience sees.
+/// choosing Split sets the position Right if it was None, choosing Text or Embedded sets
+/// None, and choosing None switches to Text. Choosing a half always switches to Split.
+/// With the notes slot hidden, Text and Embedded can keep a position, which still decides
+/// which half the audience sees.
 public struct NotesDisplay: Sendable, Equatable {
     public private(set) var mode: NotesMode
     public private(set) var position: NotesPosition
@@ -76,14 +81,24 @@ public struct NotesDisplay: Sendable, Equatable {
         self.position = position
     }
 
-    /// The state when a PDF opens (NOTES-03): Split at the keyword's position, or the default.
-    /// Stored per-document settings are applied afterwards and win (SET-02).
-    public init(pdfKeywords keywords: [String]) {
+    /// The state when a PDF opens (NOTES-03): Split at the keyword's position, else Embedded
+    /// Notes if the PDF has any (NOTES-15), else the default. Stored per-document settings are
+    /// applied afterwards and win (SET-02); text notes keep Text (`keepsTextNotes()`).
+    public init(pdfKeywords keywords: [String], hasEmbeddedNotes: Bool = false) {
         if let position = NotesPosition(pdfKeywords: keywords) {
             self.init(mode: .split, position: position)
+        } else if hasEmbeddedNotes {
+            self.init(mode: .embedded, position: .none)
         } else {
             self = .default
         }
+    }
+
+    /// Call after opening when the document had no stored notes mode: a document with text
+    /// notes stays on Text Notes even if its PDF has embedded notes, so its notes stay in
+    /// view (NOTES-15).
+    public mutating func keepsTextNotes() {
+        if mode == .embedded { mode = .text }
     }
 
     /// Whether the notes slot shows half of the page (NOTES-01, NOTES-02).
@@ -91,8 +106,13 @@ public struct NotesDisplay: Sendable, Equatable {
         mode == .split && position != .none
     }
 
-    /// The choice the menus show: a half only while Split has one, text notes otherwise.
+    /// Whether the notes slot shows the PDF's text annotations (NOTES-15).
+    public var showsEmbeddedNotes: Bool { mode == .embedded }
+
+    /// The choice the menus show: a half only while Split has one, embedded notes in
+    /// Embedded mode, text notes otherwise.
     public var source: NotesSource {
+        if mode == .embedded { return .embedded }
         guard mode == .split else { return .text }
         return switch position {
         case .none: .text
@@ -103,10 +123,14 @@ public struct NotesDisplay: Sendable, Equatable {
         }
     }
 
-    /// Text notes on whole pages, or Split at the chosen half, whether or not the notes slot
-    /// is shown: one choice sets both, so they never disagree.
+    /// Text or embedded notes on whole pages, or Split at the chosen half, whether or not the
+    /// notes slot is shown: one choice sets both, so they never disagree.
     public mutating func setSource(_ source: NotesSource) {
-        mode = source == .text ? .text : .split
+        mode = switch source {
+        case .text: .text
+        case .embedded: .embedded
+        case .right, .left, .bottom, .top: .split
+        }
         position = source.position
     }
 
@@ -114,7 +138,7 @@ public struct NotesDisplay: Sendable, Equatable {
         mode = newMode
         guard notesShown else { return }
         switch newMode {
-        case .text: position = .none
+        case .text, .embedded: position = .none
         case .split where position == .none: position = .right
         case .split: break
         }

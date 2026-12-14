@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import SlidePilotCore
 import SlidePilotRemoteProtocol
 import SlidePilotRendering
@@ -13,7 +14,7 @@ extension PresentationSession {
             slideIndex: currentPage,
             slideCount: position.pageCount,
             curtain: RemoteCurtain(curtainState),
-            notesRTF: notes.rtf(forPage: currentPage),
+            notesRTF: remoteNotesRTF,
             contentVersion: contentVersion,
             // Only committed strokes: a stroke in progress is not streamed, the images are
             // resent once it ends.
@@ -25,6 +26,13 @@ extension PresentationSession {
             zoom: zoom.target,
             timerWarnings: timerWarnings
         )
+    }
+
+    /// The notes the controller shows as text: the embedded notes in Embedded mode
+    /// (NOTES-15), the text notes otherwise.
+    private var remoteNotesRTF: Data? {
+        guard notesDisplay.showsEmbeddedNotes else { return notes.rtf(forPage: currentPage) }
+        return embeddedNotesRTF(forPage: currentPage)
     }
 
     /// Applies a command of a verified controller (REM-05). "Next slide" starts the time on
