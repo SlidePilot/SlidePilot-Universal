@@ -9,7 +9,7 @@
 
 % A visible sticky note: a 20 pt note icon at the current position, unless the viewer hides it.
 \newcommand{\visiblenote}[1]{\pdfannot width 20pt height 20pt depth 0pt {/Subtype /Text /Name /Note /Open false /Contents (#1)}}
-% A hidden note like pdfpc writes it: zero size, flags Print and Hidden (/F 6).
+% A hidden note: zero size, flags Print and Hidden (/F 6).
 \newcommand{\hiddennote}[1]{\pdfannot width 0pt height 0pt depth 0pt {/Subtype /Text /F 6 /Contents (#1)}}
 % The same with the contents as a UTF-16 string (hex), for text outside PDFDocEncoding.
 \newcommand{\hiddenhexnote}[1]{\pdfannot width 0pt height 0pt depth 0pt {/Subtype /Text /F 6 /Contents <#1>}}
@@ -34,7 +34,7 @@
 \end{frame}
 
 \begin{frame}{A hidden note}
-  \hiddennote{Hidden note on page 3, like pdfpc writes it.}%
+  \hiddennote{Hidden note on page 3.}%
   \hiddenhexnote{FEFF00480069006400640065006E0020005500540046002D003100360020006E006F00740065003A00200047007200FC00DF0065002C002000E9007400E9002C002067714EAC002E}%
   Two hidden notes. The second one is UTF-16 text with accents.
 \end{frame}

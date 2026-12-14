@@ -1,7 +1,7 @@
 import Foundation
 
 /// Notes stored in the PDF itself as text annotations ("sticky notes", `/Text`), whichever
-/// tool wrote them: Ipe, the LaTeX packages pdfpc and pdfcomment, Preview, Acrobat
+/// tool wrote them, with no tool-specific handling
 /// (NOTES-15). Read-only: SlidePilot never writes to the PDF.
 public struct EmbeddedNotes: Sendable, Equatable {
     /// The notes of every page in PDF order, cleaned up; empty for pages without notes.

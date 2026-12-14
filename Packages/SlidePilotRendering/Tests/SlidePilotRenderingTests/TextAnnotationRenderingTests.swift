@@ -106,7 +106,7 @@ private func pixels(of image: CGImage) -> [UInt8] {
         #expect(notes.text(forPage: 0) == nil)
         #expect(notes.pages[1] == ["First visible note on page 2.", "Second visible note on page 2.\nIt has a second line."])
         #expect(notes.text(forPage: 1) == "First visible note on page 2.\n\nSecond visible note on page 2.\nIt has a second line.")
-        #expect(notes.pages[2] == ["Hidden note on page 3, like pdfpc writes it.", "Hidden UTF-16 note: Grüße, été, 東京."])
+        #expect(notes.pages[2] == ["Hidden note on page 3.", "Hidden UTF-16 note: Grüße, été, 東京."])
         // Build steps of one frame show the notes of their own page (NOTES-14).
         #expect(notes.pages[3] == ["Step 1 of the frame on page 4."])
         #expect(notes.pages[4] == ["Step 2 of the frame on page 5.", "A visible note after it on step 2."])
