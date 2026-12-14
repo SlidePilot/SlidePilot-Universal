@@ -1,8 +1,25 @@
-# SlidePilot Universal
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/design/brand/icon-dark.svg">
+    <img src="docs/design/brand/icon-light.svg" alt="SlidePilot app icon" width="160" height="160">
+  </picture>
+</p>
 
-[![CI](https://github.com/SlidePilot/SlidePilot-Universal/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SlidePilot/SlidePilot-Universal/actions/workflows/ci.yml)
+<h1 align="center">SlidePilot</h1>
 
-PDF presenter made for LaTeX Beamer slides: presenter and presentation views, notes, timer, pointer, drawing, curtain and remote control. One SwiftUI app for **macOS 26**, **iPadOS 26** and **iOS 26** (iPhone).
+<p align="center">
+  PDF presenter made for LaTeX Beamer slides: presenter and presentation views,<br>
+  notes, timer, pointer, drawing, curtain and remote control.<br>
+  One SwiftUI app for <b>macOS 26</b>, <b>iPadOS 26</b> and <b>iOS 26</b> (iPhone).
+</p>
+
+<p align="center">
+  <a href="https://docs.slidepilotapp.com"><b>User documentation</b></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/SlidePilot/SlidePilot-Universal/actions/workflows/ci.yml"><img src="https://github.com/SlidePilot/SlidePilot-Universal/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+</p>
 
 ## Documentation
 - [Feature catalog](docs/features.md): the app's features and their IDs
