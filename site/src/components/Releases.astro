@@ -1,0 +1,73 @@
+---
+// The published GitHub releases, newest first, fetched while the site is built (ADR 0023).
+// docs-on-release.yml starts a new build whenever a release is published, edited or removed.
+const repository = 'SlidePilot/SlidePilot-Universal';
+const releasesPage = `https://github.com/${repository}/releases`;
+
+interface Release {
+  name: string | null;
+  tag_name: string;
+  body_html?: string;
+  draft: boolean;
+  prerelease: boolean;
+  published_at: string | null;
+}
+
+async function fetchReleases(): Promise<Release[]> {
+  // The HTML media type makes GitHub render and sanitize the release notes.
+  const headers: Record<string, string> = {
+    Accept: 'application/vnd.github.html+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+  };
+  // The workflow passes its token; without one GitHub allows 60 requests an hour.
+  if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  const releases: Release[] = [];
+  for (let page = 1; ; page++) {
+    const url = `https://api.github.com/repos/${repository}/releases?per_page=100&page=${page}`;
+    const response = await fetch(url, { headers });
+    if (!response.ok) throw new Error(`GitHub answered ${response.status} ${response.statusText}`);
+    const batch = (await response.json()) as Release[];
+    releases.push(...batch);
+    if (batch.length < 100) return releases;
+  }
+}
+
+let releases: Release[] | undefined;
+try {
+  releases = (await fetchReleases())
+    .filter((release) => !release.draft && !release.prerelease && release.published_at)
+    .sort((a, b) => b.published_at!.localeCompare(a.published_at!));
+} catch (error) {
+  // CI must not deploy a changelog without its releases; a local build goes on with a link.
+  if (process.env.CI) throw new Error(`Could not load the GitHub releases: ${error}`);
+  console.warn(`Changelog: could not load the GitHub releases (${error}); showing a link instead.`);
+}
+
+const dateFormat = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' });
+---
+
+{
+  releases === undefined || releases.length === 0 ? (
+    <p>
+      See the releases on <a href={releasesPage}>GitHub</a>.
+    </p>
+  ) : (
+    releases.map((release) => (
+      <section>
+        <h2 id={release.tag_name.replaceAll('.', '-')}>{release.name || release.tag_name}</h2>
+        <p class="released">
+          <time datetime={release.published_at!}>{dateFormat.format(new Date(release.published_at!))}</time>
+        </p>
+        {/* Written by the maintainers in GitHub and sanitized by GitHub, so it is safe to insert. */}
+        <Fragment set:html={release.body_html ?? ''} />
+      </section>
+    ))
+  )
+}
+
+<style>
+  .released {
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-sm);
+  }
+</style>
