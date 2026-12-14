@@ -1,9 +1,9 @@
 import SlidePilotCore
 import SwiftUI
 
-/// Previous Slide, Next Slide, the frame commands and Go Back in the Presentation menu
-/// (NAV-02, NAV-03, NAV-10).
-/// The ⌃⌘←/→ items are visible, since SwiftUI cannot hide a menu item and keep its
+/// Previous Slide, Next Slide, First and Last Slide, the frame commands and Go Back in the
+/// Presentation menu (NAV-02, NAV-03, NAV-10).
+/// The ⌃⌘ arrow items are visible, since SwiftUI cannot hide a menu item and keep its
 /// shortcut. Plain arrows stay out of the menu: as key equivalents
 /// they would win over text fields such as the notes editor.
 struct SlideNavigationMenuItems: View {
@@ -29,6 +29,7 @@ struct SlideNavigationMenuItems: View {
         }
             .keyboardShortcut(.rightArrow, modifiers: [.control, .command])
             .disabled(!isEnabled(.nextSlide))
+        SlideJumpMenuItems(session: commands?.session(for: .firstLastSlide), assignsShortcuts: true)
         FrameMenuItems(session: commands?.session(for: .frame), assignsShortcuts: true)
         Button("Go Back") { commands?.session(for: .goBack)?.goBack() }
             .keyboardShortcut("g", modifiers: .control)
@@ -40,6 +41,40 @@ struct SlideNavigationMenuItems: View {
     private func isEnabled(_ command: CommandRules.Command) -> Bool {
         if let session = commands?.session(for: command) { return session.allowsPageSwitching }
         return commands?.remote(for: command) != nil
+    }
+}
+
+/// First Slide and Last Slide (NAV-02): the menu bar's way to Home and End, which many
+/// keyboards lack, and on iPhone and iPad also part of the toolbar's Navigation menu. Jumps that
+/// count for Go Back and never start the timer, like Home and End (NAV-03, TIME-05).
+struct SlideJumpMenuItems: View {
+    let session: PresentationSession?
+    /// Only the menu bar declares the shortcuts, so they exist once.
+    var assignsShortcuts = false
+
+    var body: some View {
+        Button { session?.showFirstPage() } label: { label("First Slide", "arrow.backward.to.line") }
+            .shortcut(assignsShortcuts ? .upArrow : nil)
+            .disabled(session?.allowsPageSwitching != true || session?.position.isOnFirstPage != false)
+        Button { session?.showLastPage() } label: { label("Last Slide", "arrow.forward.to.line") }
+            .shortcut(assignsShortcuts ? .downArrow : nil)
+            .disabled(session?.allowsPageSwitching != true || session?.position.isOnLastPage != false)
+    }
+
+    /// No symbols in the menu bar, where the slide items have none either.
+    @ViewBuilder private func label(_ title: LocalizedStringKey, _ systemImage: String) -> some View {
+        if assignsShortcuts { Text(title) } else { Label(title, systemImage: systemImage) }
+    }
+}
+
+private extension View {
+    /// ⌃⌘↑ and ⌃⌘↓, beside ⌃⌘← and ⌃⌘→ of Previous and Next Slide.
+    @ViewBuilder func shortcut(_ key: KeyEquivalent?) -> some View {
+        if let key {
+            keyboardShortcut(key, modifiers: [.control, .command])
+        } else {
+            self
+        }
     }
 }
 
@@ -119,8 +154,8 @@ extension PresentationSession {
 }
 
 /// The toolbar's back button (NAV-03), in `PresenterToolbar`. On iPhone and iPad it is a
-/// Navigation menu whose tap goes back and that also holds the frame commands (NAV-10), which
-/// have no menu bar there (#302).
+/// Navigation menu whose tap goes back and that also holds First and Last Slide (NAV-02) and
+/// the frame commands (NAV-10), which have no menu bar there (#302, #365).
 struct GoBackButton: View {
     let session: PresentationSession
     /// In the bar the button's tap goes back, so it shows the back symbol; in the overflow
@@ -132,6 +167,8 @@ struct GoBackButton: View {
         Menu {
             Button("Go Back", systemImage: Self.symbol) { session.goBack() }
                 .disabled(!session.canGoBack)
+            Divider()
+            SlideJumpMenuItems(session: session)
             Divider()
             FrameMenuItems(session: session)
             GroupBuildStepsToggle(session: session)
@@ -148,7 +185,7 @@ struct GoBackButton: View {
         }
         .help(Text("Go back to the previously viewed slide"))
         // The menu stays available when there is nothing to go back to.
-        .accessibilityHint(Text("Goes back to the previously viewed slide. The menu has the frame commands."))
+        .accessibilityHint(Text("Goes back to the previously viewed slide. The menu has First Slide, Last Slide and the frame commands."))
         // A menu cannot look disabled, so VoiceOver says when there is nothing to go back to.
         .accessibilityValue(session.canGoBack ? Text(verbatim: "") : Text("Nothing to go back to"))
         #else

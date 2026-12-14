@@ -29,7 +29,8 @@ import Testing
         #expect(Self.enabled(CommandRules(window: .presenter, isDrawing: true))
             == Self.all.subtracting(Self.drawModeLock).subtracting([.notesFormatting]))
         // A sheet: only the slide and the zoom (decided in the review of #336).
-        #expect(Self.enabled(CommandRules(window: .presenter, text: .sheet, isDrawing: true)) == [.previousSlide, .nextSlide, .goBack, .zoom])
+        #expect(Self.enabled(CommandRules(window: .presenter, text: .sheet, isDrawing: true))
+            == [.previousSlide, .nextSlide, .firstLastSlide, .goBack, .zoom])
     }
 
     // TIME-03, CUR-04, LAY-06: the sheets and the sidebar belong to the presenter. Its notes
@@ -46,7 +47,16 @@ import Testing
         #expect(CommandRules(window: .presentation, isDrawing: true).isEnabled(.drawingTools))
     }
 
+    // NAV-02: First and Last Slide follow Previous and Next Slide in the presenter and the
+    // presentation window, also while the notes are edited and in draw mode (#365).
+    @Test(arguments: allRules.filter { $0.window != .remote })
+    func firstLastSlideLikePreviousNext(_ rules: CommandRules) {
+        #expect(rules.isEnabled(.firstLastSlide) == rules.isEnabled(.nextSlide))
+        #expect(rules.isEnabled(.firstLastSlide))
+    }
+
     // REM-07, TIME-09: slides, zoom, time and layout; reconnecting keeps only the layout.
+    // The remote protocol has no first or last slide message (NAV-02).
     @Test func remote() {
         #expect(Self.enabled(CommandRules(window: .remote, text: .notes, isDrawing: true))
             == [.previousSlide, .nextSlide, .zoom, .startStopTime, .resetTime, .setTimer, .turnOffTimer, .arrangement, .slotToggles])
@@ -83,7 +93,7 @@ import Testing
     // what lies under it (decided in the review of #336).
     @Test(arguments: allRules.filter { $0.text == .sheet })
     func sheetLeavesSlidesAndZoom(_ rules: CommandRules) {
-        #expect(Self.enabled(rules).isSubset(of: [.previousSlide, .nextSlide, .goBack, .zoom]))
+        #expect(Self.enabled(rules).isSubset(of: [.previousSlide, .nextSlide, .firstLastSlide, .goBack, .zoom]))
         #expect(rules.isEnabled(.nextSlide) == rules.isConnected)
     }
 

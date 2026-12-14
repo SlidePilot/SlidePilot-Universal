@@ -47,4 +47,9 @@ extension DeckPosition {
     public var isOnLastPage: Bool {
         page == pageCount - 1
     }
+
+    /// The current page is the deck's first one; First Slide is off there (NAV-02).
+    public var isOnFirstPage: Bool {
+        page == 0
+    }
 }

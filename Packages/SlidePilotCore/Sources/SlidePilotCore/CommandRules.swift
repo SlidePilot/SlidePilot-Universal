@@ -6,8 +6,8 @@
 /// - Plain-letter shortcuts (B W F C D S R T A P N O) and ⇧← ⇧→ are off whenever text can
 ///   be typed or a sheet is open (`TextInput.blocksPlainKeys`): a typed letter never changes
 ///   the presentation, and Shift with an arrow selects text (NAV-10, CUR-01, LAY-06).
-/// - Under a sheet, an alert or a file panel only Previous and Next Slide, Go Back and the
-///   zoom stay on: nothing opens another sheet or changes what lies under the open one.
+/// - Under a sheet, an alert or a file panel only the slide commands (Previous, Next, First
+///   and Last Slide, Go Back) and the zoom stay on: nothing opens another sheet or changes what lies under the open one.
 /// - Draw mode locks the navigator, the layout, the Notes choice and the notes size
 ///   (DRAW-05). Clear Drawing and White Canvas need draw mode.
 /// - The Format menu needs the notes in edit state; while they are, ⌘+ and ⌘- change their
@@ -27,6 +27,8 @@ public struct CommandRules: Sendable, Hashable {
     public enum Command: Sendable, Hashable, CaseIterable {
         /// ⌃⌘← and ⌃⌘→ (NAV-02).
         case previousSlide, nextSlide
+        /// First and Last Slide, ⌃⌘↑ and ⌃⌘↓; the remote has no message for them (NAV-02).
+        case firstLastSlide
         /// Previous and Next Frame, ⇧← and ⇧→ (NAV-10).
         case frame
         /// ⌃G (NAV-03).
@@ -88,7 +90,7 @@ public struct CommandRules: Sendable, Hashable {
         /// What stays on under a sheet: the audience's slide and zoom (NAV-02, PRE-03).
         public var staysOnUnderSheet: Bool {
             switch self {
-            case .previousSlide, .nextSlide, .goBack, .zoom: true
+            case .previousSlide, .nextSlide, .firstLastSlide, .goBack, .zoom: true
             default: false
             }
         }

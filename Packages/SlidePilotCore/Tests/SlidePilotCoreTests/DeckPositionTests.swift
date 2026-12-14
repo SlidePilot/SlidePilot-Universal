@@ -159,4 +159,17 @@ struct DeckPositionTests {
         position.showLast()
         #expect(position.previousPage == 0)
     }
+
+    // NAV-02: First Slide is off on the first slide, Last Slide on the last one (#365).
+    @Test func firstAndLastPageFlags() {
+        var position = DeckPosition(page: 0, pageCount: 3)
+        #expect(position.isOnFirstPage && !position.isOnLastPage)
+        position.showNext()
+        #expect(!position.isOnFirstPage && !position.isOnLastPage)
+        position.showLast()
+        #expect(!position.isOnFirstPage && position.isOnLastPage)
+        // A one-page deck is both.
+        let single = DeckPosition(pageCount: 1)
+        #expect(single.isOnFirstPage && single.isOnLastPage)
+    }
 }

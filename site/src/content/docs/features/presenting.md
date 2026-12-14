@@ -34,6 +34,7 @@ Without SlidePilot Pro, the presentation on a second screen can be tried for 5 m
 | Next slide | → ↓ Page Down, a presentation clicker, or swipe left on the presenter view |
 | Previous slide | ← ↑ Page Up, or swipe right |
 | Next or previous frame | ⇧ and the arrow keys, or swipe left or right with two fingers on the current slide; on iPad and iPhone also in the menu of **Go Back** |
+| First or last slide | Home / End, **Presentation ▸ First Slide** and **Last Slide** (⌃⌘↑ / ⌃⌘↓), or on iPad and iPhone in the menu of **Go Back**; **Go Back** returns |
 | Previously viewed slide | **Go Back** in the toolbar or ⌃G; press it again to return |
 | Any slide | The [slide navigator](/features/layout/#slide-navigator) |
 
