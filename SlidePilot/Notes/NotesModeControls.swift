@@ -9,7 +9,7 @@ struct NotesModeMenuItems: View {
 
     var body: some View {
         let notesSession = commands?.session(for: .notesChoice)
-        NotesSourcePicker(session: notesSession, assignsShortcuts: true)
+        NotesSourceChoices(session: notesSession, assignsShortcuts: true)
             .disabled(notesSession == nil)
         FrameNotesMenuItems(session: notesSession)
         // Build steps concern the slides too, not only the notes.
@@ -26,7 +26,7 @@ struct NotesModeMenuItems: View {
 /// the Mac cannot disable a single choice, and Embedded Notes is shown disabled for a PDF
 /// without text annotations (NOTES-15), its shortcut included. VoiceOver still reads which
 /// choice is selected.
-struct NotesSourcePicker: View {
+struct NotesSourceChoices: View {
     let session: PresentationSession?
     /// Only the menu bar declares ⌥⌘0…5, so the shortcuts exist once.
     var assignsShortcuts = false
@@ -130,7 +130,7 @@ struct NotesToolbarMenu: View {
 
     var body: some View {
         Menu {
-            NotesSourcePicker(session: session, isInline: true)
+            NotesSourceChoices(session: session, isInline: true)
             Divider()
             FrameNotesMenuItems(session: session)
             Section("Text Size") {
