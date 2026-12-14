@@ -1814,12 +1814,6 @@
             "state" : "translated",
             "value" : "Notes intégrées"
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "嵌入式备注"
-          }
         }
       }
     },
@@ -2739,12 +2733,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucune note intégrée"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无嵌入式备注"
           }
         }
       }
@@ -5794,12 +5782,6 @@
             "state" : "translated",
             "value" : "Ce PDF ne contient aucune note enregistrée sous forme d’annotation de texte."
           }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此 PDF 不含以文本注释形式存储的备注。"
-          }
         }
       }
     },
@@ -5815,12 +5797,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cette diapositive n’a pas de notes dans le PDF."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此幻灯片在 PDF 中没有备注。"
           }
         }
       }

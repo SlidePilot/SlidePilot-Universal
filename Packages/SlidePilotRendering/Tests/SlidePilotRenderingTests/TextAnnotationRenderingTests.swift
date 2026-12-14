@@ -83,7 +83,7 @@ private func strongDifferences(_ first: CGImage, _ second: CGImage) -> Int {
 
     /// The same on the rotated page 6 (`/Rotate 90`), whose notes lie over the slide text:
     /// the page looks like a copy of the PDF without them. The copy is written anew, so the
-    /// renders may differ slightly at glyph edges; an icon changes hundreds of pixels.
+    /// renders differ at glyph edges (about 70 pixels on macOS 26); an icon changes thousands.
     @Test func noteIconsAreNotDrawnOnRotatedPages() async throws {
         let data = try fixtureData("text-annotations.pdf")
         let info = try PDFInspector.inspect(data)
@@ -98,7 +98,7 @@ private func strongDifferences(_ first: CGImage, _ second: CGImage) -> Int {
             .image(page: 5, region: .full, fitting: box)
         // Compare counts only: a failed `==` on the pixel arrays would print all of them.
         let differing = strongDifferences(rendered.image, reference.image)
-        #expect(differing < 50, "\(differing) pixels differ")
+        #expect(differing < 1_000, "\(differing) pixels differ")
     }
 
     /// Other annotation types are still drawn: the fixture's square on page 7.
