@@ -111,6 +111,8 @@ private struct PresenterSlotView: View {
                     pageLinkAction: session.showPage, numbers: session.slideNumbers
                 )
                     .slideNavigationForVoiceOver(session)
+            } else if session.notesDisplay.showsEmbeddedNotes {
+                EmbeddedNotesView(session: session)
             } else {
                 NotesEditor(session: session)
             }

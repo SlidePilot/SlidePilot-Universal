@@ -9,7 +9,7 @@ struct NotesModeMenuItems: View {
 
     var body: some View {
         let notesSession = commands?.session(for: .notesChoice)
-        NotesSourcePicker(session: notesSession, assignsShortcuts: true)
+        NotesSourceChoices(session: notesSession, assignsShortcuts: true)
             .disabled(notesSession == nil)
         FrameNotesMenuItems(session: notesSession)
         // Build steps concern the slides too, not only the notes.
@@ -19,9 +19,14 @@ struct NotesModeMenuItems: View {
 }
 
 /// What the notes slot shows, as one choice named Notes (NOTES-01, NOTES-02; product-owner
-/// decision 2026-12-03, #302): Text Notes, or the notes half of each PDF page. It replaces
-/// the separate Notes Mode and Split Position menus.
-struct NotesSourcePicker: View {
+/// decision 2026-12-03, #302): Text Notes, Embedded Notes (NOTES-15) or the notes half of
+/// each PDF page. It replaces the separate Notes Mode and Split Position menus.
+///
+/// Each choice is a toggle with a checkmark rather than a `Picker` option: a menu picker on
+/// the Mac cannot disable a single choice, and Embedded Notes is shown disabled for a PDF
+/// without text annotations (NOTES-15). VoiceOver still reads which
+/// choice is selected.
+struct NotesSourceChoices: View {
     let session: PresentationSession?
     /// Only the menu bar declares ⌥⌘0…4, so the shortcuts exist once.
     var assignsShortcuts = false
@@ -31,38 +36,53 @@ struct NotesSourcePicker: View {
 
     var body: some View {
         if isInline {
-            picker.pickerStyle(.inline)
+            choices
         } else {
-            picker.pickerStyle(.menu)
-        }
-    }
-
-    private var picker: some View {
-        Picker(selection: source) {
-            ForEach(NotesSource.allCases, id: \.self) { source in
-                if source == .right {
-                    Divider()
-                }
-                Label(source.title, systemImage: source.systemImage)
-                    .tag(source)
-                    .keyboardShortcut(
-                        assignsShortcuts
-                            ? KeyboardShortcut(KeyEquivalent(Character("\(source.shortcutDigit)")), modifiers: [.command, .option])
-                            : nil
-                    )
+            Menu {
+                choices
+            } label: {
+                // The subtitle shows the choice without opening the submenu, like the slot pickers.
+                Label("Notes", systemImage: "note.text")
+                Text(current.title)
             }
-        } label: {
-            // The subtitle shows the choice without opening the submenu, like the slot pickers.
-            Label("Notes", systemImage: "note.text")
-            Text(source.wrappedValue.title)
         }
     }
 
-    private var source: Binding<NotesSource> {
+    @ViewBuilder private var choices: some View {
+        ForEach(NotesSource.allCases, id: \.self) { source in
+            if source == .right {
+                Divider()
+            }
+            Toggle(isOn: isOn(source)) {
+                Label(source.title, systemImage: source.systemImage)
+            }
+            .keyboardShortcut(shortcut(for: source))
+            .disabled(source == .embedded && !canShowEmbeddedNotes)
+        }
+    }
+
+    private func shortcut(for source: NotesSource) -> KeyboardShortcut? {
+        guard assignsShortcuts, let digit = source.shortcutDigit else { return nil }
+        return KeyboardShortcut(KeyEquivalent(Character("\(digit)")), modifiers: [.command, .option])
+    }
+
+    private var current: NotesSource {
+        session?.notesDisplay.source ?? .text
+    }
+
+    /// Embedded Notes stays on while it is the choice, so the checkmark never sits on a
+    /// disabled item.
+    private var canShowEmbeddedNotes: Bool {
+        guard let session else { return false }
+        return !session.embeddedNotes.isEmpty || session.notesDisplay.showsEmbeddedNotes
+    }
+
+    /// Choosing the selected item again keeps it, like a picker.
+    private func isOn(_ source: NotesSource) -> Binding<Bool> {
         Binding {
-            session?.notesDisplay.source ?? .text
-        } set: {
-            session?.setNotesSource($0)
+            current == source
+        } set: { isOn in
+            if isOn { session?.setNotesSource(source) }
         }
     }
 }
@@ -81,6 +101,7 @@ extension NotesSource {
     var title: LocalizedStringKey {
         switch self {
         case .text: "Text Notes"
+        case .embedded: "Embedded Notes"
         case .right: "Right Half"
         case .left: "Left Half"
         case .bottom: "Bottom Half"
@@ -91,6 +112,7 @@ extension NotesSource {
     var systemImage: String {
         switch self {
         case .text: "text.alignleft"
+        case .embedded: "doc.text"
         case .right: "rectangle.righthalf.inset.filled"
         case .left: "rectangle.lefthalf.inset.filled"
         case .bottom: "rectangle.bottomhalf.inset.filled"
@@ -109,7 +131,7 @@ struct NotesToolbarMenu: View {
 
     var body: some View {
         Menu {
-            NotesSourcePicker(session: session, isInline: true)
+            NotesSourceChoices(session: session, isInline: true)
             Divider()
             FrameNotesMenuItems(session: session)
             Section("Text Size") {
@@ -118,7 +140,7 @@ struct NotesToolbarMenu: View {
                 Button("Smaller", systemImage: "textformat.size.smaller") { changeFontSize(by: -1) }
             }
             // Only text notes have a text size.
-            .disabled(!session.notes.isAvailable || session.splitNotesRegion != nil)
+            .disabled(!session.notes.isAvailable || !session.showsTextNotes)
             // Several steps in a row without opening the menu again.
             .menuActionDismissBehavior(.disabled)
         } label: {

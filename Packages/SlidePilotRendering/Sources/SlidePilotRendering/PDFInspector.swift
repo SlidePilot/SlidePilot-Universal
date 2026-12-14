@@ -14,12 +14,18 @@ public struct PDFDocumentInfo: Sendable, Equatable {
     /// The bookmarks, for the navigator's contents (LAY-12).
     public let outline: DocumentOutline
 
+    /// The notes stored as text annotations (NOTES-15), read again on every reload.
+    public let embeddedNotes: EmbeddedNotes
+
     public var pageCount: Int { pageSizes.count }
 
-    public init(pageSizes: [CGSize], keywords: [String] = [], outline: DocumentOutline = .empty) {
+    public init(
+        pageSizes: [CGSize], keywords: [String] = [], outline: DocumentOutline = .empty, embeddedNotes: EmbeddedNotes = .none
+    ) {
         self.pageSizes = pageSizes
         self.keywords = keywords
         self.outline = outline
+        self.embeddedNotes = embeddedNotes
     }
 }
 
@@ -35,7 +41,8 @@ public enum PDFOpenError: Error, Sendable, Equatable {
 
 /// Checks that opened file data is a PDF that can be presented.
 public enum PDFInspector {
-    /// Parses `data` and returns its page sizes, keywords and outline, or the reason it cannot be presented.
+    /// Parses `data` and returns its page sizes, keywords, outline and embedded notes, or the
+    /// reason it cannot be presented.
     ///
     /// Runs on any thread: it only reads a `PDFDocument` it owns and lets it go before returning.
     public static func inspect(_ data: Data) throws(PDFOpenError) -> PDFDocumentInfo {
@@ -49,7 +56,8 @@ public enum PDFInspector {
         return PDFDocumentInfo(
             pageSizes: sizes,
             keywords: keywords(of: document),
-            outline: PDFOutlineReader.outline(of: document)
+            outline: PDFOutlineReader.outline(of: document),
+            embeddedNotes: document.documentRef.map(EmbeddedNotesReader.notes(of:)) ?? .none
         )
     }
 

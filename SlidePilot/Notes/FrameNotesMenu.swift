@@ -15,7 +15,7 @@ struct FrameNotesMenuItems: View {
     private var page: Int { session?.currentPage ?? 0 }
 
     private var notes: NotesModel? {
-        guard let session, session.layout.isVisible(.notes), session.splitNotesRegion == nil,
+        guard let session, session.layout.isVisible(.notes), session.showsTextNotes,
               !session.drawing.isActive
         else { return nil }
         return session.notes

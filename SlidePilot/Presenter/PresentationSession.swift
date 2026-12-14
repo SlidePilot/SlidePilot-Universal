@@ -106,8 +106,9 @@ final class PresentationSession: Identifiable {
     /// The zoom of the current slide, for the presenter and the audience (PRE-03).
     let zoom = AudienceZoom()
 
-    /// Text or split notes and the split position (NOTES-01 to NOTES-03). Starts from the
-    /// PDF's keywords; stored per-document settings replace it once loaded (SET-02).
+    /// Text, embedded or split notes and the split position (NOTES-01 to NOTES-03,
+    /// NOTES-15). Starts from the PDF's keywords and text annotations; stored per-document
+    /// settings replace it once loaded (SET-02).
     private(set) var notesDisplay: NotesDisplay {
         didSet {
             // The remote's slide images show other halves now (REM-04).
@@ -135,7 +136,7 @@ final class PresentationSession: Identifiable {
         // Cheap to create: the cache opens the PDF on its first render.
         cache = RenderCache(data: data, info: info, embeddedFiles: embeddedFiles)
         position = DeckPosition(page: page, pageCount: info.pageCount)
-        notesDisplay = NotesDisplay(pdfKeywords: info.keywords)
+        notesDisplay = NotesDisplay(pdfKeywords: info.keywords, hasEmbeddedNotes: !info.embeddedNotes.isEmpty)
         notes.frames = { [weak self] in
             self.flatMap { $0.frameModel.knowsFrames(pageCount: $0.position.pageCount) ? $0.frames : nil }
         }
@@ -236,24 +237,45 @@ final class PresentationSession: Identifiable {
         notesDisplay.showsSplitNotes ? .notes(notesDisplay.position) : nil
     }
 
+    /// The notes stored in the PDF as text annotations, read again on every reload (NOTES-15).
+    var embeddedNotes: EmbeddedNotes { cache.info.embeddedNotes }
+
+    /// The last page's embedded notes as RTF for the remote, which asks for them on every
+    /// change it observes, such as each frame of a zoom.
+    @ObservationIgnored private var embeddedNotesRTFCache: (pdfVersion: Int, page: Int, rtf: Data?)?
+
+    /// The embedded notes of a page as RTF, for the remote (NOTES-15, REM-04).
+    func embeddedNotesRTF(forPage page: Int) -> Data? {
+        if let cached = embeddedNotesRTFCache, cached.pdfVersion == pdfVersion, cached.page == page {
+            return cached.rtf
+        }
+        let rtf = embeddedNotes.text(forPage: page).flatMap(TextNotes.plainTextRTF)
+        embeddedNotesRTFCache = (pdfVersion, page, rtf)
+        return rtf
+    }
+
+    /// Whether the notes slot shows the editable text notes, not a half of the page or the
+    /// PDF's embedded notes.
+    var showsTextNotes: Bool { !notesDisplay.showsSplitNotes && !notesDisplay.showsEmbeddedNotes }
+
     private var areNotesShown: Bool { layout.isVisible(.notes) }
 
     /// Notes ▸ Notes Mode (NOTES-01).
     func setNotesMode(_ mode: NotesMode) {
         notesDisplay.setMode(mode, notesShown: areNotesShown)
-        if notesDisplay.showsSplitNotes { notes.finishEditing() }
+        if !showsTextNotes { notes.finishEditing() }
     }
 
     /// View ▸ Notes: text notes or a half of the PDF (NOTES-01, NOTES-02).
     func setNotesSource(_ source: NotesSource) {
         notesDisplay.setSource(source)
-        if notesDisplay.showsSplitNotes { notes.finishEditing() }
+        if !showsTextNotes { notes.finishEditing() }
     }
 
     /// Notes ▸ Split Position (NOTES-02).
     func setNotesPosition(_ position: NotesPosition) {
         notesDisplay.setPosition(position, notesShown: areNotesShown)
-        if notesDisplay.showsSplitNotes { notes.finishEditing() }
+        if !showsTextNotes { notes.finishEditing() }
     }
 
     /// Call when the notes slot appears (NOTES-02).
@@ -262,10 +284,13 @@ final class PresentationSession: Identifiable {
     }
 
     /// Applies stored per-document settings (SET-02); they win over the keywords. Position
-    /// first, then mode, with the usual coupling (`NotesDisplay`).
+    /// first, then mode, with the usual coupling (`NotesDisplay`). Without a stored mode, a
+    /// document with text notes keeps showing them, even if its PDF has embedded notes
+    /// (NOTES-15).
     func applyStoredNotesDisplay(mode: NotesMode?, position: NotesPosition?) {
         notesDisplay.applyStored(mode: mode, position: position, notesShown: areNotesShown)
-        if notesDisplay.showsSplitNotes { notes.finishEditing() }
+        if mode == nil, !notes.isEmpty { notesDisplay.keepsTextNotes() }
+        if !showsTextNotes { notes.finishEditing() }
     }
 
     /// Removes the copies of embedded videos right away when the window closes (#142);

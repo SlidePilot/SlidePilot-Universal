@@ -1,0 +1,67 @@
+% Notes stored in the PDF as text annotations (/Text, "sticky notes"), the way Ipe,
+% pdfcomment, Preview or Acrobat keep them (NOTES-15). Written with pdfTeX's \pdfannot,
+% so the fixture needs no extra LaTeX package. The text of each note says what to expect.
+\documentclass{beamer}
+\input{common/preamble}
+\title{Text Annotations}
+\subtitle{SlidePilot test fixture}
+\hypersetup{pdftitle={Text Annotations}}
+
+% A visible sticky note: a 20 pt note icon at the current position, unless the viewer hides it.
+\newcommand{\visiblenote}[1]{\pdfannot width 20pt height 20pt depth 0pt {/Subtype /Text /Name /Note /Open false /Contents (#1)}}
+% A hidden note: zero size, flags Print and Hidden (/F 6).
+\newcommand{\hiddennote}[1]{\pdfannot width 0pt height 0pt depth 0pt {/Subtype /Text /F 6 /Contents (#1)}}
+% The same with the contents as a UTF-16 string (hex), for text outside PDFDocEncoding.
+\newcommand{\hiddenhexnote}[1]{\pdfannot width 0pt height 0pt depth 0pt {/Subtype /Text /F 6 /Contents <#1>}}
+
+% Sets /Rotate for the pages shipped out from here on.
+\newcommand{\pagerotation}[1]{\global\pdfpageattr{/Rotate #1}}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+  % Page 1 has no text annotations: the notes slot shows the empty state.
+\end{frame}
+
+\begin{frame}{Two visible notes}
+  % The icons must not be drawn on the slide: the area to their right stays white.
+  \visiblenote{First visible note on page 2.}\hfill
+  \visiblenote{Second visible note on page 2.\string\r It has a second line.}
+
+  \bigskip
+  Two sticky notes in the top corners. No note icon may show on this slide.
+\end{frame}
+
+\begin{frame}{A hidden note}
+  \hiddennote{Hidden note on page 3.}%
+  \hiddenhexnote{FEFF00480069006400640065006E0020005500540046002D003100360020006E006F00740065003A00200047007200FC00DF0065002C002000E9007400E9002C002067714EAC002E}%
+  Two hidden notes. The second one is UTF-16 text with accents.
+\end{frame}
+
+\begin{frame}{Build steps}
+  \only<1>{\hiddennote{Step 1 of the frame on page 4.}}%
+  \only<2>{\hiddennote{Step 2 of the frame on page 5.}\visiblenote{A visible note after it on step 2.}}%
+  \begin{itemize}
+    \item<1-> First point
+    \item<2-> Second point
+  \end{itemize}
+\end{frame}
+
+\pagerotation{90}
+\begin{frame}{Rotated page}
+  \hiddennote{Note on the rotated page 6.}%
+  \visiblenote{Visible note on the rotated page 6.}
+  This page has /Rotate 90.
+\end{frame}
+\pagerotation{0}
+
+\begin{frame}{Other annotations}
+  % A square annotation with contents and an empty text annotation: both are left out.
+  \pdfannot width 40pt height 20pt depth 0pt {/Subtype /Square /C [1 0 0] /Contents (A square annotation that is not a note.)}%
+  \hiddennote{}%
+  \hiddennote{Only this note shows on page 7.}
+  A square annotation, an empty note and one note.
+\end{frame}
+
+\end{document}
