@@ -13,8 +13,8 @@
 # the newest). The commit is checked out into a temporary worktree, so the current checkout
 # may be on any branch and have uncommitted changes. The version, tag "<version>" and
 # release come from that commit. Releases are only made from commits on origin/main.
-# The release notes start from a template; once published they appear in the changelog of
-# the user documentation (ADR 0023).
+# The draft's notes come from docs/release-notes/<version>.md of that commit, or a template;
+# once published they appear in the changelog of the user documentation (ADR 0023).
 #
 # Needs the signing identity of the Xcode account, the network and a signed-in gh, so run
 # it in your own terminal, not in the Claude Code sandbox. See docs/release.md.
@@ -278,6 +278,7 @@ version=$(version_at "$commit")
 [[ $version =~ '^[0-9]+(\.[0-9]+){0,2}$' ]] \
     || fail "MARKETING_VERSION '${version}' at $short is not a version like 2.0 or 2.0.1."
 tag=$version
+prepared_notes="docs/release-notes/$version.md"
 zip="$out/SlidePilot-$version-macOS.zip"
 
 if $create_release; then
@@ -301,7 +302,13 @@ field "Version" "$version"
 if $create_release; then
     field "Tag" "$tag (new, at $short)"
     $publish && field "Release" "published right away" || field "Release" "draft, you publish it on GitHub"
-    [[ -n $notes_file ]] && field "Notes" "$notes_file" || field "Notes" "template, you write them in the draft"
+    if [[ -n $notes_file ]]; then
+        field "Notes" "$notes_file"
+    elif git cat-file -e "$commit:$prepared_notes" 2>/dev/null; then
+        field "Notes" "$prepared_notes, you finish them in the draft"
+    else
+        field "Notes" "template, you write them in the draft"
+    fi
 else
     field "Release" "none (--no-release)"
 fi
@@ -314,13 +321,16 @@ if $interactive && ! $assume_yes; then
     print
 fi
 
-# The draft's notes. The comment does not show on GitHub or in the changelog.
+# The draft's notes: the prepared notes of the commit (without their HTML comments) or a
+# placeholder, then the download section. Comments do not show on GitHub or in the changelog.
 write_notes_template() {
+    print '<!-- Finish the notes of this release here. Once you publish it, they appear in the changelog at https://docs.slidepilotapp.com/changelog/ -->'
+    if git cat-file -e "$commit:$prepared_notes" 2>/dev/null; then
+        git show "$commit:$prepared_notes" | sed '/^<!--.*-->$/d'
+    else
+        print -- '- **Main change**: what it means for the presenter.'
+    fi
     cat <<'TEMPLATE'
-<!-- Write the notes of this release here. Once you publish it, they appear in the changelog at https://docs.slidepilotapp.com/changelog/ -->
-Summary of this release in one or two sentences.
-
-- **Main change**: what it means for the presenter.
 
 ### Download
 SlidePilot for Mac is free to download. To support its development, get [SlidePilot Pro](https://docs.slidepilotapp.com/pro/) in the App Store, with automatic updates and on iPad and iPhone, or [donate](https://slidepilotapp.com/donate).
