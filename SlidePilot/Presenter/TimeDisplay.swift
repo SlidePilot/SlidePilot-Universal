@@ -39,14 +39,30 @@ struct TimeDisplay: View {
     }
 
     /// TIME-01: the wall clock with seconds in the user's locale (12 or 24 h).
-    private var clock: some View {
+    @ViewBuilder private var clock: some View {
+        #if DEBUG
+        if let date = DemoClock.fixedDate {
+            clockText(date)
+        } else {
+            liveClock
+        }
+        #else
+        liveClock
+        #endif
+    }
+
+    private var liveClock: some View {
         // Refreshes on every whole wall-clock second.
         TimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: 0), by: 1)) { context in
-            let time = Text(context.date, format: .dateTime.hour().minute().second())
-            time
-                .accessibilityLabel(Text("Clock"))
-                .accessibilityValue(time)
+            clockText(context.date)
         }
+    }
+
+    private func clockText(_ date: Date) -> some View {
+        let time = Text(date, format: .dateTime.hour().minute().second())
+        return time
+            .accessibilityLabel(Text("Clock"))
+            .accessibilityValue(time)
     }
 
     @ViewBuilder private var timerValue: some View {

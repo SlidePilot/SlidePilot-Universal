@@ -1,0 +1,19 @@
+{
+  "base": "F6F7F9",
+  "palette": {
+    "background": [0.965, 0.969, 0.976],
+    "low": [0.945, 0.894, 0.796],
+    "mid": [0.863, 0.757, 0.596],
+    "high": [0.725, 0.576, 0.361],
+    "tip": [0.616, 0.737, 0.953]
+  },
+  "scale": 0.62,
+  "centerY": 0.72,
+  "time": 10,
+  "grain": 1,
+  "gain": 1.25,
+  "panorama": true,
+  "ink": "1D1D1F",
+  "secondaryInk": "3A3A3C",
+  "accent": "0A84FF"
+}

@@ -1,0 +1,32 @@
+{
+  "presenter": {
+    "headline": "Dein Vortrag.\nAlles im Blick.",
+    "subline": "Aktuelle Folie, Notizen und Zeit – das Publikum sieht nur die Folie."
+  },
+  "remote": {
+    "headline": "Dein iPhone wird\nzur Fernbedienung.",
+    "subline": "Einmal mit einem Code koppeln – die Verbindung ist verschlüsselt."
+  },
+  "pointer": {
+    "headline": "Zeig, worauf\nes ankommt.",
+    "subline": "Doppeltippen und halten – das Publikum sieht den Zeiger."
+  },
+  "draw": {
+    "headline": "Zeichne direkt\nauf die Folie.",
+    "subline": "Kreise ein, unterstreiche, erkläre – das Publikum sieht es sofort."
+  },
+  "beamer": {
+    "headline": "Gemacht für\nLaTeX Beamer.",
+    "subline": "Notizen auf der halben Seite: Das Publikum sieht die Folie, du deine Notizen.",
+    "labels": {
+      "slide": "Folie",
+      "notes": "Notizen",
+      "audience": "Publikum",
+      "you": "Du"
+    }
+  },
+  "navigator": {
+    "headline": "Jede Folie\nsofort gefunden.",
+    "subline": "Folienübersicht als Liste oder Raster, mit Suche im Folientext."
+  }
+}

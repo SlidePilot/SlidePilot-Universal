@@ -1,0 +1,32 @@
+{
+  "presenter": {
+    "headline": "Your talk.\nAll in view.",
+    "subline": "Current slide, notes and time – the audience sees only the slide."
+  },
+  "remote": {
+    "headline": "Your iPhone becomes\na remote.",
+    "subline": "Pair once with a code – the connection is encrypted."
+  },
+  "pointer": {
+    "headline": "Point out\nwhat matters.",
+    "subline": "Double-tap and hold – the audience sees the pointer."
+  },
+  "draw": {
+    "headline": "Draw right\non the slide.",
+    "subline": "Circle, underline, explain – the audience sees it instantly."
+  },
+  "beamer": {
+    "headline": "Made for\nLaTeX Beamer.",
+    "subline": "Notes on half the page: the audience sees the slide, you see your notes.",
+    "labels": {
+      "slide": "Slide",
+      "notes": "Notes",
+      "audience": "Audience",
+      "you": "You"
+    }
+  },
+  "navigator": {
+    "headline": "Find any slide\nin a moment.",
+    "subline": "Slide overview as a list or grid, with search in the slide text."
+  }
+}

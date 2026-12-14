@@ -1,0 +1,32 @@
+{
+  "presenter": {
+    "headline": "Votre exposé.\nTout sous les yeux.",
+    "subline": "Diapositive actuelle, notes et temps – le public ne voit que la diapositive."
+  },
+  "remote": {
+    "headline": "Votre iPhone devient\nune télécommande.",
+    "subline": "Associez-le une fois avec un code – la connexion est chiffrée."
+  },
+  "pointer": {
+    "headline": "Montrez\nl’essentiel.",
+    "subline": "Touchez deux fois et maintenez – le public voit le pointeur."
+  },
+  "draw": {
+    "headline": "Dessinez directement\nsur la diapositive.",
+    "subline": "Entourez, soulignez, expliquez – le public le voit aussitôt."
+  },
+  "beamer": {
+    "headline": "Conçu pour\nLaTeX Beamer.",
+    "subline": "Notes sur la moitié de la page : le public voit la diapositive, vous vos notes.",
+    "labels": {
+      "slide": "Diapositive",
+      "notes": "Notes",
+      "audience": "Public",
+      "you": "Vous"
+    }
+  },
+  "navigator": {
+    "headline": "Chaque diapositive\ntrouvée en un instant.",
+    "subline": "Aperçu des diapositives en liste ou en grille, avec recherche dans le texte."
+  }
+}
