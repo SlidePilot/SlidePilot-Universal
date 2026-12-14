@@ -54,7 +54,7 @@ const dateFormat = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 
   ) : (
     releases.map((release) => (
       <section>
-        <h2 id={release.tag_name.replaceAll('.', '-')}>{release.name || release.tag_name}</h2>
+        <h2 id={`version-${release.tag_name.replace(/^v/, '').replaceAll('.', '-')}`}>{release.name || release.tag_name}</h2>
         <p class="released">
           <time datetime={release.published_at!}>{dateFormat.format(new Date(release.published_at!))}</time>
         </p>
