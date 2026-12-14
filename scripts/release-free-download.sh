@@ -4,7 +4,8 @@
 # Usage (from any checkout of the repository; the build uses a clean copy of the commit):
 #   scripts/release-free-download.sh                  # pick a commit of main, create a draft release
 #   scripts/release-free-download.sh --commit ba323ec # release this commit (no list to pick from)
-#   scripts/release-free-download.sh --publish        # publish the release right away
+#   scripts/release-free-download.sh --notes notes.md # use these release notes instead of the template
+#   scripts/release-free-download.sh --notes notes.md --publish  # publish the release right away
 #   scripts/release-free-download.sh --no-release     # only build the notarized zip
 #   scripts/release-free-download.sh --yes            # skip the confirmation
 #
@@ -12,6 +13,8 @@
 # the newest). The commit is checked out into a temporary worktree, so the current checkout
 # may be on any branch and have uncommitted changes. The version, tag "v<version>" and
 # release come from that commit. Releases are only made from commits on origin/main.
+# The release notes start from a template; once published they appear in the changelog of
+# the user documentation (ADR 0023).
 #
 # Needs the signing identity of the Xcode account, the network and a signed-in gh, so run
 # it in your own terminal, not in the Claude Code sandbox. See docs/release.md.
@@ -21,6 +24,8 @@ setopt no_bg_nice
 
 script=${0:A}
 root=${script:h:h}
+# --notes takes a path relative to where the script was started.
+start_dir=$PWD
 cd "$root"
 
 scheme="SlidePilot Free Download"
@@ -43,6 +48,7 @@ publish=false
 create_release=true
 assume_yes=false
 commit_ref=""
+notes_file=""
 while (( $# )); do
     case $1 in
         --publish) publish=true ;;
@@ -50,7 +56,9 @@ while (( $# )); do
         -y|--yes) assume_yes=true ;;
         --commit) (( $# > 1 )) || { print -u2 "--commit needs a commit"; exit 64 }; commit_ref=$2; shift ;;
         --commit=*) commit_ref=${1#--commit=} ;;
-        -h|--help) sed -n '2,17p' "$script" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --notes) (( $# > 1 )) || { print -u2 "--notes needs a file"; exit 64 }; notes_file=$2; shift ;;
+        --notes=*) notes_file=${1#--notes=} ;;
+        -h|--help) sed -n '2,20p' "$script" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) print -u2 "Unknown option: $1 (see --help)"; exit 64 ;;
     esac
     shift
@@ -278,6 +286,13 @@ if $create_release; then
             "Raise MARKETING_VERSION in Config/Shared.xcconfig and release a newer commit."
     fi
     gh release view "$tag" >/dev/null 2>&1 && fail "A GitHub release $tag already exists."
+    if [[ -n $notes_file ]]; then
+        [[ $notes_file == /* ]] || notes_file="$start_dir/$notes_file"
+        [[ -s $notes_file ]] || fail "No release notes in $notes_file."
+    elif $publish; then
+        # Published notes go straight into the changelog of the documentation.
+        fail "--publish needs --notes with the release notes." "Or leave out --publish and write them in the draft."
+    fi
 fi
 
 section "Release"
@@ -286,6 +301,7 @@ field "Version" "$version"
 if $create_release; then
     field "Tag" "$tag (new, at $short)"
     $publish && field "Release" "published right away" || field "Release" "draft, you publish it on GitHub"
+    [[ -n $notes_file ]] && field "Notes" "$notes_file" || field "Notes" "template, you write them in the draft"
 else
     field "Release" "none (--no-release)"
 fi
@@ -297,6 +313,19 @@ if $interactive && ! $assume_yes; then
     read -q "?  Start? [y/N] " || { print "\n\nCancelled."; exit 0 }
     print
 fi
+
+# The draft's notes. The comment does not show on GitHub or in the changelog.
+write_notes_template() {
+    cat <<'TEMPLATE'
+<!-- Write the notes of this release here. Once you publish it, they appear in the changelog at https://docs.slidepilotapp.com/changelog/ -->
+Summary of this release in one or two sentences.
+
+- **Main change**: what it means for the presenter.
+
+### Download
+SlidePilot for Mac is free to download. To support its development, get [SlidePilot Pro](https://docs.slidepilotapp.com/pro/) in the App Store, with automatic updates and on iPad and iPhone, or [donate](https://slidepilotapp.com/donate).
+TEMPLATE
+}
 
 # --- Build --------------------------------------------------------------------------------
 
@@ -359,9 +388,12 @@ if $create_release; then
     step "Creating the GitHub release $tag"
     draft_flag=(--draft)
     $publish && draft_flag=()
+    if [[ -z $notes_file ]]; then
+        notes_file="$out/release-notes.md"
+        write_notes_template >"$notes_file"
+    fi
     run "Release $tag at $short" release gh release create "$tag" "$zip" "${draft_flag[@]}" \
-        --target "$commit" --title "SlidePilot $version" --generate-notes \
-        --notes "Free download for macOS 26. SHA-256 of the zip: $checksum" \
+        --target "$commit" --title "SlidePilot $version" --notes-file "$notes_file" \
         || fail "Creating the release failed." "The zip is ready: ${zip#$root/}"
     release_url=$(tail -n 1 "$logs/release.log")
 fi
@@ -382,6 +414,6 @@ field "Zip" "${zip#$root/} ($size)"
 field "SHA-256" "$checksum"
 field "Commit" "$(commit_line "$commit")"
 if $create_release && ! $publish; then
-    field "Next" "Review the notes on GitHub, then publish the release there."
+    field "Next" "Write the notes in the draft on GitHub, then publish it; the docs update by themselves."
 fi
 print
