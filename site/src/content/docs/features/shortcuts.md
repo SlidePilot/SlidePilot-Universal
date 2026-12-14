@@ -43,7 +43,6 @@ The single-letter shortcuts, the period and Space, ↩, Home and End work while 
 | P | Show or hide the next slide |
 | N | Show or hide the notes |
 | ⌥⌘0 … ⌥⌘4 | Notes: Text Notes, Right, Left, Bottom or Top Half |
-| ⌥⌘5 | Notes: Embedded Notes |
 | ⇧⌘O | Import ▸ Notes… |
 | ⇧⌘E | Export ▸ Notes… |
 | ⌘↩ or Esc | Finish editing the notes |

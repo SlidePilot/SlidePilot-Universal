@@ -48,12 +48,12 @@ public enum NotesSource: Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// ⌥⌘0 to ⌥⌘4, in the old Split Position menu's order (NOTES-02); Embedded Notes,
-    /// added later, is ⌥⌘5 (NOTES-15).
-    public var shortcutDigit: Int {
+    /// ⌥⌘0 to ⌥⌘4, in the old Split Position menu's order (NOTES-02). Embedded Notes has
+    /// no shortcut (NOTES-15, product-owner decision).
+    public var shortcutDigit: Int? {
         switch self {
         case .text: 0
-        case .embedded: 5
+        case .embedded: nil
         case .right: 1
         case .left: 2
         case .bottom: 3

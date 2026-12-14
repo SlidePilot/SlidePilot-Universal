@@ -24,11 +24,11 @@ struct NotesModeMenuItems: View {
 ///
 /// Each choice is a toggle with a checkmark rather than a `Picker` option: a menu picker on
 /// the Mac cannot disable a single choice, and Embedded Notes is shown disabled for a PDF
-/// without text annotations (NOTES-15), its shortcut included. VoiceOver still reads which
+/// without text annotations (NOTES-15). VoiceOver still reads which
 /// choice is selected.
 struct NotesSourceChoices: View {
     let session: PresentationSession?
-    /// Only the menu bar declares ⌥⌘0…5, so the shortcuts exist once.
+    /// Only the menu bar declares ⌥⌘0…4, so the shortcuts exist once.
     var assignsShortcuts = false
     /// In the toolbar's Notes menu the choices are listed right away, not in a submenu
     /// that is called Notes too.
@@ -56,13 +56,14 @@ struct NotesSourceChoices: View {
             Toggle(isOn: isOn(source)) {
                 Label(source.title, systemImage: source.systemImage)
             }
-            .keyboardShortcut(
-                assignsShortcuts
-                    ? KeyboardShortcut(KeyEquivalent(Character("\(source.shortcutDigit)")), modifiers: [.command, .option])
-                    : nil
-            )
+            .keyboardShortcut(shortcut(for: source))
             .disabled(source == .embedded && !canShowEmbeddedNotes)
         }
+    }
+
+    private func shortcut(for source: NotesSource) -> KeyboardShortcut? {
+        guard assignsShortcuts, let digit = source.shortcutDigit else { return nil }
+        return KeyboardShortcut(KeyEquivalent(Character("\(digit)")), modifiers: [.command, .option])
     }
 
     private var current: NotesSource {

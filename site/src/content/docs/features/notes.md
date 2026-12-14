@@ -30,7 +30,7 @@ If you turn off **Group Build Steps** (next to it in the same menu), every PDF p
 
 ## Notes embedded in the PDF
 
-Some tools store notes inside the PDF as text comments, also called sticky notes: LaTeX packages, presentation tools, and comments added in Preview or Adobe Acrobat. **Notes ▸ Embedded Notes** (⌥⌘5) shows them:
+Some tools store notes inside the PDF as text comments, also called sticky notes: LaTeX packages, presentation tools, and comments added in Preview or Adobe Acrobat. **Notes ▸ Embedded Notes** shows them:
 
 - All comments of the slide, in the order the PDF stores them, separated by a blank line. Hidden comments are included.
 - As plain text: formatting such as Markdown is shown as typed. You can select and copy the text, but not change it; edit the notes where you wrote them and recompile. SlidePilot never changes the PDF.
@@ -38,7 +38,7 @@ Some tools store notes inside the PDF as text comments, also called sticky notes
 - When the PDF changes on disk, the notes are read again.
 - Remote devices show them like text notes.
 
-A PDF with such comments opens in Embedded Notes the first time, unless it has text notes or a [Beamer keyword](/features/beamer/#notes-on-the-second-screen). Importing a notes file switches to Text Notes. Your choice is remembered for each PDF. For a PDF without comments, Embedded Notes is grayed out and ⌥⌘5 does nothing.
+A PDF with such comments opens in Embedded Notes the first time, unless it has text notes or a [Beamer keyword](/features/beamer/#notes-on-the-second-screen). Importing a notes file switches to Text Notes. Your choice is remembered for each PDF. For a PDF without comments, Embedded Notes is grayed out.
 
 The comment icons are never drawn on the slides, so the audience does not see them. Other comment types, such as highlights or text boxes, are not shown as notes.
 
@@ -49,7 +49,7 @@ With `\setbeameroption{show notes on second screen=right}`, every PDF page holds
 | Notes | Shortcut |
 |---|---|
 | Text Notes (no split) | ⌥⌘0 |
-| Embedded Notes (no split) | ⌥⌘5 |
+| Embedded Notes (no split) | – |
 | Right Half | ⌥⌘1 |
 | Left Half | ⌥⌘2 |
 | Bottom Half | ⌥⌘3 |

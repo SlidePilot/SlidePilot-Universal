@@ -55,7 +55,7 @@ import Testing
         display.setSource(.text)
         #expect(display.source == .text)
         #expect(!display.showsEmbeddedNotes)
-        #expect(NotesSource.embedded.shortcutDigit == 5)
+        #expect(NotesSource.embedded.shortcutDigit == nil)
         #expect(NotesSource.embedded.position == .none)
     }
 
