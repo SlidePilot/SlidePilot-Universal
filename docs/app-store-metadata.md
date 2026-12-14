@@ -224,7 +224,7 @@ From the [accessibility audit](accessibility-audit.md), for macOS and iOS (iPad 
 
 ## Screenshots
 
-Made from the fixtures only, in each language, light mode, kept outside the repository. Required sets (App Store Connect screenshot specifications, checked 2026-11-25; up to 10 per size and language, PNG or JPEG without alpha):
+Made from the fixtures only, in each language, light mode. The images are rendered from versioned captions, background and layouts and are not committed; see [`store-screenshots.md`](store-screenshots.md). Required sets (App Store Connect screenshot specifications, checked 2026-11-25; up to 10 per size and language, PNG or JPEG without alpha):
 
 | Device | Size (pixels) | Required |
 |---|---|---|

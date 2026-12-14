@@ -223,6 +223,7 @@ SlidePilotMacSnapshots/ macOS-only test target that renders Mac screenshots (see
 scripts/                snapshot export, screen capture guard, simulator fixture copy, Mac test host client,
                         free download release
 Tools/TestHost/         SlidePilot Test Host: the only process allowed to capture and drive the Mac test build (ADR 0018)
+Tools/StoreScreenshots/ App Store screenshot composer: captions, background, layouts, render.sh (docs/store-screenshots.md)
 Config/                 xcconfig files
 Packages/               SlidePilotCore, SlidePilotRendering, SlidePilotRemoteProtocol
 Fixtures/               sample Beamer PDFs + .tex sources, SlidePilot 1 notes files, test video (see its README)

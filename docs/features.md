@@ -186,6 +186,17 @@ ADR 0020. Applies to the App Store build on Mac, iPad and iPhone; the free Mac d
 | PRO-04 | Trial of remote control in both directions: the connection closes after 5 minutes with "Trial Ended" and the offer. A trial belongs to the other device, not to a connection (`RemoteTrialBook`, Core): on the controller, picking the device starts a new trial and retries continue it; on the host every connection during the trial continues it, and after the end only a pause of more than 10 seconds counts as a new connection (time in the background does not count). The offer appears when remote mode starts or the device is first controlled, and when the trial ends | done |
 | PRO-05 | While Pro is missing (locked, not unknown) a subtle hint "Trial Version – Presenting and remote limited to 5 minutes. Unlock Pro" at the top of the presenter (hidden while drawing) and of the iPad launch screen (there a text line, with Unlock Pro as the launch screen's primary action) opens the purchase offer. Settings has a Pro section first (Mac: General tab) with the offer, the unlocked state and Restore Purchases. One shared offer sheet with StoreKit views: `.proOffer(isPresented:reason:)` / `.proOffer(reason:)` | done |
 
+## 14. App Store screenshots
+
+Release tooling, not part of the shipped app. How to change texts or the background: [`store-screenshots.md`](store-screenshots.md).
+
+| ID | Feature | Status |
+|---|---|---|
+| STORE-01 | One command (`Tools/StoreScreenshots/render.sh`) renders the App Store screenshots from versioned inputs: captions per language (`captions/<lang>.json`), the "dune lights" background (`background.json`) and the devices with what each frame shows (`layouts.json`). 6 frames (presenter, remote, pointer, drawing, LaTeX Beamer, navigator) for iPhone 6.9 and 6.3 inch, iPhone Duo outer and inner display, iPad 13 inch and Mac, in en, de and fr: 108 PNGs without alpha in `build/store-screenshots/`. Swift with AppKit and Core Graphics, no dependencies. Raw captures are read from a folder and never committed | done |
+| STORE-02 | Debug and test builds only: `-SlidePilotDemoClock 9:41` (or the build flag `SLIDEPILOT_DEMO_CLOCK` for the Mac test host, which passes no arguments) fixes the presenter clock, so raw captures need no code changes. Code: `FixedClockTime` (Core), `DemoClock` (app) | done |
+| STORE-03 | Raw captures generated on demand by tests (iOS simulator, Mac snapshots in all three languages) in a manually started workflow, with raw captures and images kept as workflow artifacts. Planned in #375 | planned |
+| STORE-04 | Upload of the rendered screenshots through the App Store Connect API from a manually started workflow. Planned in #376 | planned |
+
 ---
 
 ## Keyboard shortcuts

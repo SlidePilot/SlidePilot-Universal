@@ -1,0 +1,97 @@
+{
+  "frames": ["presenter", "remote", "pointer", "draw", "beamer", "navigator"],
+  "shared": {
+    "remote": { "code": "428 913" },
+    "pointer": {
+      "pointerAt": [0.62, 0.42],
+      "phoneSlideRect": [0.0693, 0.2825, 0.8615, 0.2226]
+    }
+  },
+  "devices": [
+    {
+      "folder": "iphone",
+      "prefix": "iphone",
+      "width": 1320,
+      "height": 2868,
+      "frames": {
+        "presenter": { "kind": "phone", "shots": ["{raw}/iphone-{lang}-presenter.png"] },
+        "remote": { "kind": "pairing", "shots": ["{fixtures}/store-{lang}.pdf#3L", "{raw}/iphone-{lang}-remote.png"] },
+        "pointer": { "kind": "pointer", "shots": ["{fixtures}/store-{lang}.pdf#3L", "{raw}/iphone-{lang}-remote.png"] },
+        "draw": { "kind": "draw", "shots": ["{raw}/iphone-{lang}-draw.png@crop:0.0712,0.4426,0.8576,0.2200", "{raw}/iphone-{lang}-draw.png"] },
+        "beamer": { "kind": "beamer", "shots": ["{fixtures}/store-{lang}.pdf#3", "{fixtures}/store-{lang}.pdf#3L", "{raw}/iphone-{lang}-presenter.png"] },
+        "navigator": { "kind": "phone", "shots": ["{raw}/iphone-{lang}-navigator.png"] }
+      }
+    },
+    {
+      "folder": "iphone63",
+      "prefix": "iphone63",
+      "width": 1206,
+      "height": 2622,
+      "frames": {
+        "presenter": { "kind": "phone", "shots": ["{raw}/iphone-{lang}-presenter.png"] },
+        "remote": { "kind": "pairing", "shots": ["{fixtures}/store-{lang}.pdf#3L", "{raw}/iphone-{lang}-remote.png"] },
+        "pointer": { "kind": "pointer", "shots": ["{fixtures}/store-{lang}.pdf#3L", "{raw}/iphone-{lang}-remote.png"] },
+        "draw": { "kind": "draw", "shots": ["{raw}/iphone-{lang}-draw.png@crop:0.0712,0.4426,0.8576,0.2200", "{raw}/iphone-{lang}-draw.png"] },
+        "beamer": { "kind": "beamer", "shots": ["{fixtures}/store-{lang}.pdf#3", "{fixtures}/store-{lang}.pdf#3L", "{raw}/iphone-{lang}-presenter.png"] },
+        "navigator": { "kind": "phone", "shots": ["{raw}/iphone-{lang}-navigator.png"] }
+      }
+    },
+    {
+      "folder": "duoout",
+      "prefix": "duo-out",
+      "width": 1398,
+      "height": 2034,
+      "frames": {
+        "presenter": { "kind": "phone", "shots": ["{raw}/duo-out-{lang}-presenter.png"] },
+        "remote": { "kind": "pairing", "shots": ["{fixtures}/store-{lang}.pdf#3L", "{raw}/iphone-{lang}-remote.png"] },
+        "pointer": { "kind": "pointer", "shots": ["{fixtures}/store-{lang}.pdf#3L", "{raw}/iphone-{lang}-remote.png"] },
+        "draw": { "kind": "draw", "shots": ["{raw}/duo-out-{lang}-draw.png@crop:0.0652,0.4172,0.6895,0.2652", "{raw}/duo-out-{lang}-draw.png"] },
+        "beamer": { "kind": "beamer", "shots": ["{fixtures}/store-{lang}.pdf#3", "{fixtures}/store-{lang}.pdf#3L", "{raw}/iphone-{lang}-presenter.png"] },
+        "navigator": { "kind": "phone", "shots": ["{raw}/duo-out-{lang}-navigator.png"] }
+      }
+    },
+    {
+      "folder": "duoin",
+      "prefix": "duo-in",
+      "width": 2007,
+      "height": 2853,
+      "frames": {
+        "presenter": { "kind": "phone", "shots": ["{raw}/duo-in-{lang}-presenter.png"] },
+        "remote": { "kind": "pairing", "shots": ["{fixtures}/store-{lang}.pdf#3L", "{raw}/iphone-{lang}-remote.png"] },
+        "pointer": { "kind": "pointer", "shots": ["{fixtures}/store-{lang}.pdf#3L", "{raw}/iphone-{lang}-remote.png"] },
+        "draw": { "kind": "draw", "shots": ["{raw}/duo-in-{lang}-draw.png@crop:0.0455,0.3562,0.9091,0.3592", "{raw}/duo-in-{lang}-draw.png"] },
+        "beamer": { "kind": "beamer", "shots": ["{fixtures}/store-{lang}.pdf#3", "{fixtures}/store-{lang}.pdf#3L", "{raw}/iphone-{lang}-presenter.png"] },
+        "navigator": { "kind": "phone", "shots": ["{raw}/duo-in-{lang}-navigator.png"] }
+      }
+    },
+    {
+      "folder": "ipad",
+      "prefix": "ipad",
+      "width": 2752,
+      "height": 2064,
+      "frames": {
+        "presenter": { "kind": "pad", "shots": ["{raw}/ipad-{lang}-presenter.png@crop:0,0.026,1,0.974@clear:0.975,0.962,0.025,0.038"] },
+        "remote": { "kind": "pairing", "bigPad": true, "shots": ["{raw}/ipad-{lang}-presenter.png@crop:0,0.026,1,0.974@clear:0.975,0.962,0.025,0.038", "{raw}/iphone-{lang}-remote.png"] },
+        "pointer": { "kind": "pointer", "shots": ["{fixtures}/store-{lang}.pdf#3L", "{raw}/iphone-{lang}-remote.png"] },
+        "draw": { "kind": "draw", "shots": ["{raw}/ipad-{lang}-draw.png@crop:0.0221,0.1838,0.9558,0.7153", "{raw}/ipad-{lang}-draw.png@crop:0,0.026,1,0.974@clear:0.975,0.962,0.025,0.038"] },
+        "beamer": { "kind": "beamer", "shots": ["{fixtures}/store-{lang}.pdf#3", "{fixtures}/store-{lang}.pdf#3L", "{raw}/ipad-{lang}-presenter.png@crop:0,0.026,1,0.974@clear:0.975,0.962,0.025,0.038"] },
+        "navigator": { "kind": "pad", "shots": ["{raw}/ipad-{lang}-navigator.png@crop:0,0.026,1,0.974@clear:0.975,0.962,0.025,0.038"] }
+      }
+    },
+    {
+      "folder": "mac",
+      "prefix": "mac",
+      "width": 2880,
+      "height": 1800,
+      "screenFill": "FFFFFF",
+      "frames": {
+        "presenter": { "kind": "mac", "shots": ["{raw}/mac-{lang}-presenter.png"] },
+        "remote": { "kind": "pairing", "shots": ["{raw}/mac-{lang}-presenter.png", "{raw}/iphone-{lang}-remote.png"] },
+        "pointer": { "kind": "pointer", "shots": ["{fixtures}/store-{lang}.pdf#3L", "{raw}/iphone-{lang}-remote.png"] },
+        "draw": { "kind": "mac", "shots": ["{raw}/mac-{lang}-draw.png"] },
+        "beamer": { "kind": "beamer", "shots": ["{fixtures}/store-{lang}.pdf#3", "{fixtures}/store-{lang}.pdf#3L", "{raw}/mac-{lang}-presenter.png"] },
+        "navigator": { "kind": "mac", "shots": ["{raw}/mac-{lang}-navigator.png"] }
+      }
+    }
+  ]
+}
