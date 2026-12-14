@@ -21,6 +21,11 @@ struct NotesModeMenuItems: View {
 /// What the notes slot shows, as one choice named Notes (NOTES-01, NOTES-02; product-owner
 /// decision 2026-12-03, #302): Text Notes, Embedded Notes (NOTES-15) or the notes half of
 /// each PDF page. It replaces the separate Notes Mode and Split Position menus.
+///
+/// Each choice is a toggle with a checkmark rather than a `Picker` option: a menu picker on
+/// the Mac cannot disable a single choice, and Embedded Notes is shown disabled for a PDF
+/// without text annotations (NOTES-15), its shortcut included. VoiceOver still reads which
+/// choice is selected.
 struct NotesSourcePicker: View {
     let session: PresentationSession?
     /// Only the menu bar declares ⌥⌘0…5, so the shortcuts exist once.
@@ -31,45 +36,52 @@ struct NotesSourcePicker: View {
 
     var body: some View {
         if isInline {
-            picker.pickerStyle(.inline)
+            choices
         } else {
-            picker.pickerStyle(.menu)
-        }
-    }
-
-    private var picker: some View {
-        Picker(selection: source) {
-            // Embedded Notes is left out for a PDF without text annotations, unless it is the
-            // choice (NOTES-15): a menu picker on the Mac cannot disable a single choice.
-            ForEach(NotesSource.allCases.filter { $0 != .embedded || canShowEmbeddedNotes }, id: \.self) { source in
-                if source == .right {
-                    Divider()
-                }
-                Label(source.title, systemImage: source.systemImage)
-                    .tag(source)
-                    .keyboardShortcut(
-                        assignsShortcuts
-                            ? KeyboardShortcut(KeyEquivalent(Character("\(source.shortcutDigit)")), modifiers: [.command, .option])
-                            : nil
-                    )
+            Menu {
+                choices
+            } label: {
+                // The subtitle shows the choice without opening the submenu, like the slot pickers.
+                Label("Notes", systemImage: "note.text")
+                Text(current.title)
             }
-        } label: {
-            // The subtitle shows the choice without opening the submenu, like the slot pickers.
-            Label("Notes", systemImage: "note.text")
-            Text(source.wrappedValue.title)
         }
     }
 
+    @ViewBuilder private var choices: some View {
+        ForEach(NotesSource.allCases, id: \.self) { source in
+            if source == .right {
+                Divider()
+            }
+            Toggle(isOn: isOn(source)) {
+                Label(source.title, systemImage: source.systemImage)
+            }
+            .keyboardShortcut(
+                assignsShortcuts
+                    ? KeyboardShortcut(KeyEquivalent(Character("\(source.shortcutDigit)")), modifiers: [.command, .option])
+                    : nil
+            )
+            .disabled(source == .embedded && !canShowEmbeddedNotes)
+        }
+    }
+
+    private var current: NotesSource {
+        session?.notesDisplay.source ?? .text
+    }
+
+    /// Embedded Notes stays on while it is the choice, so the checkmark never sits on a
+    /// disabled item.
     private var canShowEmbeddedNotes: Bool {
         guard let session else { return false }
         return !session.embeddedNotes.isEmpty || session.notesDisplay.showsEmbeddedNotes
     }
 
-    private var source: Binding<NotesSource> {
+    /// Choosing the selected item again keeps it, like a picker.
+    private func isOn(_ source: NotesSource) -> Binding<Bool> {
         Binding {
-            session?.notesDisplay.source ?? .text
-        } set: {
-            session?.setNotesSource($0)
+            current == source
+        } set: { isOn in
+            if isOn { session?.setNotesSource(source) }
         }
     }
 }

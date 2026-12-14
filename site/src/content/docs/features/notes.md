@@ -5,7 +5,7 @@ title: Notes
 Show or hide the notes with **N** or the toolbar's **Layout** menu. Choose what the notes show in **Notes** (Mac: **View ▸ Notes**; iPad and iPhone: the **Notes** menu in the toolbar):
 
 - **Text Notes**: notes you type, one page of notes per slide. Works with any PDF.
-- **Embedded Notes**: notes stored inside the PDF as comments ("sticky notes"). Listed when the PDF has some.
+- **Embedded Notes**: notes stored inside the PDF as comments ("sticky notes"). Grayed out when the PDF has none.
 - **Right, Left, Bottom or Top Half**: the notes are part of the PDF pages, as Beamer creates them with `show notes on second screen`. You see the notes half; the audience sees the slide half.
 
 ## Text notes
@@ -38,7 +38,7 @@ Some tools store notes inside the PDF as text comments, also called sticky notes
 - When the PDF changes on disk, the notes are read again.
 - Remote devices show them like text notes.
 
-A PDF with such comments opens in Embedded Notes the first time, unless it has text notes or a [Beamer keyword](/features/beamer/#notes-on-the-second-screen). Importing a notes file switches to Text Notes. Your choice is remembered for each PDF. For a PDF without comments, Embedded Notes is not in the menu.
+A PDF with such comments opens in Embedded Notes the first time, unless it has text notes or a [Beamer keyword](/features/beamer/#notes-on-the-second-screen). Importing a notes file switches to Text Notes. Your choice is remembered for each PDF. For a PDF without comments, Embedded Notes is grayed out and ⌥⌘5 does nothing.
 
 The comment icons are never drawn on the slides, so the audience does not see them. Other comment types, such as highlights or text boxes, are not shown as notes.
 
