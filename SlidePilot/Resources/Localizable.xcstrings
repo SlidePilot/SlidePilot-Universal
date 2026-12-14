@@ -1947,6 +1947,22 @@
         }
       }
     },
+    "First Slide" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erste Folie"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Première diapositive"
+          }
+        }
+      }
+    },
     "First warning" : {
       "localizations" : {
         "de" : {
@@ -2072,6 +2088,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aller à la diapositive %lld"
+          }
+        }
+      }
+    },
+    "Goes back to the previously viewed slide. The menu has First Slide, Last Slide and the frame commands." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geht zur zuletzt angezeigten Folie zurück. Das Menü enthält „Erste Folie“, „Letzte Folie“ und die Frame-Befehle."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revient à la diapositive affichée précédemment. Le menu contient « Première diapositive », « Dernière diapositive » et les commandes de frame."
           }
         }
       }
@@ -2362,6 +2394,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dernière ouverture le %@"
+          }
+        }
+      }
+    },
+    "Last Slide" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte Folie"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dernière diapositive"
           }
         }
       }
@@ -6983,22 +7031,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pendant qu’une présentation est affichée, l’écran reste toujours allumé. Cette option le garde aussi allumé le reste du temps."
-          }
-        }
-      }
-    },
-    "Goes back to the previously viewed slide. The menu has the frame commands." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geht zur zuletzt angezeigten Folie zurück. Das Menü enthält die Frame-Befehle."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Revient à la diapositive affichée précédemment. Le menu contient les commandes de frame."
           }
         }
       }

@@ -12,6 +12,7 @@ The single-letter shortcuts, the period and Space, ↩, Home and End work while 
 | ← ↑ Page Up ⇧Space | Previous slide |
 | Home / End | First / last slide |
 | ⌃⌘→ / ⌃⌘← | Next / previous slide, also while typing notes |
+| ⌃⌘↑ / ⌃⌘↓ | First / last slide, also while typing notes |
 | ⌃G | Go back to the previously viewed slide |
 | ⇧→ / ⇧← | Next / previous [frame](/features/beamer/#frames-and-build-steps) (also ⇧ with ↓ ↑ Page Down Page Up); in a field with text they select text |
 | O | Show the slide navigator (Esc closes it) |
