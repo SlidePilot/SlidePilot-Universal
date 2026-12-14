@@ -11,7 +11,7 @@
 #
 # Without --commit it lists the latest commits of origin/main to choose from (Enter takes
 # the newest). The commit is checked out into a temporary worktree, so the current checkout
-# may be on any branch and have uncommitted changes. The version, tag "v<version>" and
+# may be on any branch and have uncommitted changes. The version, tag "<version>" and
 # release come from that commit. Releases are only made from commits on origin/main.
 # The release notes start from a template; once published they appear in the changelog of
 # the user documentation (ADR 0023).
@@ -277,7 +277,7 @@ version=$(version_at "$commit")
 # Apple allows one to three period-separated integers (2.0, 2.0.1); the tag uses it as is.
 [[ $version =~ '^[0-9]+(\.[0-9]+){0,2}$' ]] \
     || fail "MARKETING_VERSION '${version}' at $short is not a version like 2.0 or 2.0.1."
-tag="v$version"
+tag=$version
 zip="$out/SlidePilot-$version-macOS.zip"
 
 if $create_release; then
@@ -393,7 +393,7 @@ if $create_release; then
         write_notes_template >"$notes_file"
     fi
     run "Release $tag at $short" release gh release create "$tag" "$zip" "${draft_flag[@]}" \
-        --target "$commit" --title "SlidePilot $version" --notes-file "$notes_file" \
+        --target "$commit" --title "$version" --notes-file "$notes_file" \
         || fail "Creating the release failed." "The zip is ready: ${zip#$root/}"
     release_url=$(tail -n 1 "$logs/release.log")
 fi
