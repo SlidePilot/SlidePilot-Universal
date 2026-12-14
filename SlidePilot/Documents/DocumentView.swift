@@ -32,6 +32,13 @@ struct DocumentView: View {
         ))
     }
 
+    /// A document window on a prepared session, e.g. with a timer or drawings set, for the
+    /// Mac snapshots and store captures (STORE-03).
+    init(session: PresentationSession, fileURL: URL? = nil) {
+        self.fileURL = fileURL
+        _session = State(initialValue: session)
+    }
+
     var body: some View {
         // The navigator sidebar (LAY-06) next to the slides.
         SlideNavigatorSplitView(
