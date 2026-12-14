@@ -1,0 +1,27 @@
+name: Docs on release
+
+# The changelog of the user documentation lists the published GitHub releases (ADR 0023).
+# A release event runs on its tag, which may not deploy to GitHub Pages, so this workflow
+# starts the Docs workflow on main instead. Runs started with GITHUB_TOKEN by
+# workflow_dispatch are allowed, unlike most events it causes.
+on:
+  release:
+    types: [published, edited, unpublished, deleted]
+
+permissions:
+  contents: read
+
+jobs:
+  rebuild-docs:
+    name: Rebuild the docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Editing a draft changes nothing in the docs.
+    if: github.event.action != 'edited' || !github.event.release.draft
+    permissions:
+      actions: write
+    steps:
+      - name: Start the Docs workflow on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run docs.yml --repo "$GITHUB_REPOSITORY" --ref main
