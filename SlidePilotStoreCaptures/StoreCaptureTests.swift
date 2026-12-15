@@ -101,6 +101,11 @@ final class StoreCaptureTests: XCTestCase {
 
     @MainActor private func launch(scene: String?, layout: String?, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
+        // After a stop (e.g. a landscape Duo) the other tests of this run would fail the same way:
+        // fail at once instead of launching the app again.
+        if let reason = Self.stopReason {
+            XCTFail("Not run: \(reason)")
+        }
         let region = ["en": "US", "de": "DE", "fr": "FR"][language] ?? "US"
         app.launchArguments += [
             "-AppleLanguages", "(\(language))", "-AppleLocale", "\(language)_\(region)",
@@ -160,9 +165,14 @@ final class StoreCaptureTests: XCTestCase {
         stop("store-\(language).pdf was not found in the document browser (see the not-found screenshot and not-found.txt in the raw folder).")
     }
 
-    /// Fails the test and leaves the reason in `capture-error.txt` of the raw folder, which
-    /// capture-ios.sh prints: xcodebuild -quiet names only the failing test.
+    /// The reason of a stop in this test run (one test plan configuration).
+    @MainActor private static var stopReason: String?
+
+    /// Fails the test, makes the following tests of this run fail at once, and leaves the reason
+    /// in `capture-error.txt` of the raw folder, which capture-ios.sh prints: xcodebuild -quiet
+    /// names only the failing test.
     @MainActor private func stop(_ reason: String) {
+        Self.stopReason = reason
         if let folder = Self.rawFolder {
             try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
             try? (reason + "\n").write(toFile: folder + "/capture-error.txt", atomically: true, encoding: .utf8)

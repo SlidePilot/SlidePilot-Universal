@@ -4,16 +4,15 @@ The App Store screenshots (STORE-01) are rendered by one command from files in [
 
 ## Quick guide: all 108 images on your Mac
 
-Run from the repository root, with the Mac unlocked. Find the simulator UDIDs with `xcrun simctl list devices available`. Each command takes a few minutes and ends with the status of all raws and the next command.
+From the repository root, with the Mac unlocked:
 
-1. `Tools/StoreScreenshots/capture-mac.sh`
-2. `Tools/StoreScreenshots/capture-ios.sh <UDID of a 6.9-inch iPhone, e.g. iPhone 17 Pro Max>`
-3. `Tools/StoreScreenshots/capture-ios.sh <iPad Pro 13-inch (M5) UDID>`
-4. In Simulator, fold the iPhone Duo and turn it to portrait, then `Tools/StoreScreenshots/capture-ios.sh <iPhone Duo UDID>`
-5. Unfold the iPhone Duo and turn it to portrait, then run the same command again.
-6. `Tools/StoreScreenshots/render.sh`: the images land in `build/store-screenshots/`.
+```sh
+Tools/StoreScreenshots/make-screenshots.sh
+```
 
-If a step stops with a hint (for example "Turn it to portrait"), do what it says and run the same command again. `Tools/StoreScreenshots/check-raws.sh` shows the status at any time. Without the Duo, the workflow does steps 1–3 and 6 on GitHub (see "Workflow").
+The script shows which raws exist and asks whether to capture only the missing ones, everything or chosen devices. It picks the simulators (and asks if there are several), then captures the Mac, iPhone and iPad raws on its own. For the iPhone Duo it asks you to fold it in Simulator, then to unfold it, and goes on by itself once it sees the right display lit. If the Duo is landscape, it asks you to turn it to portrait and press Enter. At the end it renders the images into `build/store-screenshots/`. Run it again any time: it keeps what is complete.
+
+The single steps (`capture-mac.sh`, `capture-ios.sh`, `check-raws.sh`, `render.sh`) are described below; the workflow does the Mac, iPhone and iPad steps on GitHub (see "Workflow").
 
 ## What to edit
 

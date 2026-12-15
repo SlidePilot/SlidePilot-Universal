@@ -3,9 +3,12 @@
 # and, for each device with missing ones, what to run next. Exits 1 if any is missing.
 #
 # Usage, from the repository root:
-#   Tools/StoreScreenshots/check-raws.sh [<raw folder>]      (default build/store-raw)
+#   Tools/StoreScreenshots/check-raws.sh [--complete] [<raw folder>]      (default build/store-raw)
+# --complete prints only the complete devices (mac iphone ipad duo-out duo-in), one per line.
 set -euo pipefail
 
+list=0
+if [[ ${1:-} == --complete ]]; then list=1; shift; fi
 raw=${1:-build/store-raw}
 typeset -A frames next
 frames=(
@@ -23,7 +26,7 @@ next=(
   duo-in  "Unfold the iPhone Duo in Simulator, then: Tools/StoreScreenshots/capture-ios.sh <UDID of the iPhone Duo>"
 )
 
-print "Raw captures in $raw (3 languages each):"
+(( list )) || print "Raw captures in $raw (3 languages each):"
 incomplete=0
 for device in mac iphone ipad duo-out duo-in; do
   integer found=0 total=0
@@ -34,6 +37,10 @@ for device in mac iphone ipad duo-out duo-in; do
       if [[ -f $raw/$device-$lang-$frame.png ]]; then (( ++found )); else absent+=($lang-$frame); fi
     done
   done
+  if (( list )); then
+    (( found == total )) && print $device
+    continue
+  fi
   if (( found == total )); then
     printf '  OK       %-8s %2d/%d\n' $device $found $total
   else
@@ -44,6 +51,7 @@ for device in mac iphone ipad duo-out duo-in; do
   fi
 done
 
+(( list )) && exit 0
 if (( incomplete )); then
   print "Not complete yet. render.sh can render the complete devices only, e.g. without the Duo:"
   print "  Tools/StoreScreenshots/render.sh --raw $raw --device iphone --device iphone63 --device ipad --device mac"
