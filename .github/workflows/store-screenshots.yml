@@ -4,7 +4,7 @@ name: Store screenshots
 # "capture" takes new raw screenshots on the Mac and in the simulators, then renders; "render"
 # reuses the raws of the last successful run (or of raw_run_id) when only captions, the
 # background or the layouts changed. Raws and the final images are kept as artifacts for 90
-# days; nothing is committed and nothing is uploaded to App Store Connect. The runners have no
+# days; nothing is committed. store-upload.yml uploads the images to App Store Connect. The runners have no
 # iPhone Duo simulator, so a run renders 72 of the 90 images; capture-ios.sh adds the Duo locally.
 on:
   workflow_dispatch:

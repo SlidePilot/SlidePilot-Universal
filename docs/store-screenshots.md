@@ -1,6 +1,6 @@
 # App Store screenshots
 
-The App Store screenshots (STORE-01) are rendered by one command from files in [`Tools/StoreScreenshots/`](../Tools/StoreScreenshots/): 6 frames × 5 device sizes × 3 languages = 90 PNGs without alpha. Neither the raw captures nor the rendered images are committed.
+The App Store screenshots (STORE-01) are rendered by one command from files in [`Tools/StoreScreenshots/`](../Tools/StoreScreenshots/): 6 frames × 5 device sizes × 3 languages = 90 PNGs without alpha. Neither the raw captures nor the rendered images are committed; a manually started workflow uploads them to App Store Connect (see "Upload to App Store Connect").
 
 ## Quick guide: all 90 images on your Mac
 
@@ -22,6 +22,7 @@ The single steps (`capture-mac.sh`, `capture-ios.sh`, `check-raws.sh`, `render.s
 | The background or the text colors | `background.json` |
 | Devices, sizes, frame order or what a frame shows | `layouts.json` |
 | The drawing itself (device frames, spacing, fonts) | `Sources/*.swift` |
+| The App Store Connect slot and locale of a device | `layouts.json` (`appStore`, `appStoreLocales`) |
 
 Captions are JSON: each frame ID (`presenter`, `remote`, `pointer`, `draw`, `beamer`, `navigator`) has a `headline`, a `subline` and, for `beamer`, `labels`. Write `\n` for a line break in a headline. A caption is shared by all six devices of its language, so changing one renders six images anew and leaves the others as they were.
 
@@ -79,4 +80,38 @@ The manually started workflow [Store screenshots](../.github/workflows/store-scr
 - `capture`: captures the Mac, iPhone and iPad raws on runners, renders, and keeps `store-raw` and `store-screenshots` as artifacts for 90 days.
 - `render`: renders again from the raws of the last successful run (or `raw_run_id`), for changes of captions, background or layouts only.
 
-The runners have no iPhone Duo simulator, so the workflow renders 72 images (all devices but the Duo). All 90 come from a local run of both capture scripts and `render.sh`. Uploading to App Store Connect is planned in #376.
+The runners have no iPhone Duo simulator, so the workflow renders 72 images (all devices but the Duo). All 90 come from a local run of both capture scripts and `render.sh`.
+
+## Upload to App Store Connect (STORE-04)
+
+The manually started workflow [Store upload](../.github/workflows/store-upload.yml) uploads the images of a Store screenshots run through the App Store Connect API. It never runs on its own.
+
+1. Check the images of the run you want (artifact `store-screenshots`).
+2. Create the new version in App Store Connect for iOS and for macOS, if it does not exist yet. The workflow only changes a version that is still editable (e.g. "Prepare for Submission").
+3. Start **Store upload** with `dry_run` on (the default). Its log lists the versions it found and, per set, how many screenshots it would replace with how many.
+4. Start it again with `dry_run` off. For each device and language it deletes the screenshots of the set, uploads the six new ones in App Store order and waits until App Store Connect has processed them.
+
+Inputs: `run_id` picks the Store screenshots run (default the last successful one), `devices` narrows the upload (e.g. `mac ipad`). A failed run can simply be started again: it replaces each set anew.
+
+What goes where comes from `layouts.json`: a device's `appStore` entry names the platform (`IOS`, `MAC_OS`) and the API's display type, `appStoreLocales` maps `en`, `de`, `fr` to `en-US`, `de-DE`, `fr-FR`.
+
+| Folder | Display type | Version |
+|---|---|---|
+| `iphone` | `APP_IPHONE_67` (6.9 inch) | iOS |
+| `iphone63` | `APP_IPHONE_61` (6.3 inch) | iOS |
+| `ipad` | `APP_IPAD_PRO_3GEN_129` (13 inch) | iOS |
+| `mac` | `APP_DESKTOP` | macOS |
+
+Before changing anything, the uploader checks every image (six per set, pixel size of the device, no alpha) and finds the app by the bundle ID in `Config/Shared.xcconfig`, the editable version per platform, the locales and the sets; anything missing stops the run. Devices without an `appStore` entry or without images stay untouched.
+
+**iPhone Duo:** its 18 images are still uploaded by hand in the browser, from a local run (`build/store-screenshots/duo-<lang>/`). The API documents no display type for the Duo yet, and the runners render no Duo images. Planned in #388 (STORE-05).
+
+**API key:** an App Store Connect team key with the App Manager role (Users and Access ▸ Integrations ▸ App Store Connect API). It lives only in three repository secrets, never in the repository:
+
+| Secret | Value |
+|---|---|
+| `ASC_KEY_ID` | the key ID |
+| `ASC_ISSUER_ID` | the issuer ID shown above the keys |
+| `ASC_PRIVATE_KEY` | the whole content of the downloaded `AuthKey_<key ID>.p8` file |
+
+`Tools/StoreScreenshots/upload.sh --check` checks the images of `build/store-screenshots` (or `--images <folder>`) without any network access.
