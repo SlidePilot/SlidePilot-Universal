@@ -141,8 +141,24 @@ final class StoreCaptureTests: XCTestCase {
         let onMyDevice = app.cells.matching(NSPredicate(format: "identifier CONTAINS 'LocalStorage'")).firstMatch
         let back = app.buttons["BackButton"].firstMatch
         let anyPDF = app.cells.matching(NSPredicate(format: "identifier ENDSWITH ', pdf'")).firstMatch
+        // The browser may open in Recents, which can list other PDFs: go to Browse first. Its tab
+        // button shows a folder symbol; the back button can be labeled "Browse" too.
+        let browse = app.buttons.containing(NSPredicate(format: "identifier BEGINSWITH 'folder'"))
+            .matching(NSPredicate(format: "identifier != 'BackButton'")).firstMatch
+        // Last resort, e.g. when the browser starts in an unexpected folder: its search.
+        let search = app.buttons.matching(NSPredicate(format: "label IN %@", ["Search", "Suchen", "Rechercher"])).firstMatch
+        // The browser can start in the app's own, empty "SlidePilot" folder, where Back does
+        // nothing: its title menu leads up to On My iPhone/iPad.
+        let titleMenu = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"].buttons
+            .matching(NSPredicate(format: "label BEGINSWITH 'SlidePilot,'")).firstMatch
+        let parents = ["On My iPhone", "Auf meinem iPhone", "Sur mon iPhone", "On My iPad", "Auf meinem iPad", "Sur mon iPad"]
+        let parent = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", parents))
+            .matching(NSPredicate(format: "elementType == %d OR elementType == %d", XCUIElement.ElementType.button.rawValue,
+                                  XCUIElement.ElementType.menuItem.rawValue)).firstMatch
+        var swipes = 0
+        var searched = false
         progress("Looking for store-\(language).pdf in the document browser")
-        for _ in 0..<12 {
+        for attempt in 0..<14 {
             // Tap only above the tab bar, which covers the bottom of the folder.
             // Tap the thumbnail at the top of the cell, once it is clear of the phone's tab bar.
             let tabBar: CGFloat = UIDevice.current.userInterfaceIdiom == .phone ? 130 : 0
@@ -153,10 +169,24 @@ final class StoreCaptureTests: XCTestCase {
                 if file.waitForNonExistence(timeout: 5) { return }
                 continue
             }
-            if anyPDF.exists {
+            if attempt >= 6, !searched, search.exists {
+                progress("Searching for store-\(language) in the document browser")
+                searched = true
+                search.tap()
+                let field = app.searchFields.firstMatch
+                if field.waitForExistence(timeout: 5) {
+                    field.tap()
+                    field.typeText("store-\(language)")
+                }
+            } else if browse.exists, !browse.isSelected, !searched {
+                progress("Switching to Browse in the document browser")
+                browse.tap()
+                swipes = 0
+            } else if anyPDF.exists, swipes < 3 {
                 // Inside the fixtures folder: the file is further down.
                 progress("Scrolling to store-\(language).pdf")
                 app.collectionViews.firstMatch.swipeUp()
+                swipes += 1
                 Thread.sleep(forTimeInterval: 1)
             } else if folder.exists {
                 progress("Opening the SlidePilot Fixtures folder")
@@ -164,6 +194,15 @@ final class StoreCaptureTests: XCTestCase {
             } else if onMyDevice.exists {
                 progress("Opening On My \(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone")")
                 onMyDevice.tap()
+            } else if titleMenu.exists {
+                progress("Going up to On My \(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone")")
+                titleMenu.tap()
+                if parent.waitForExistence(timeout: 3) {
+                    parent.tap()
+                } else {
+                    // No such entry: close the menu by tapping the title area above the browser.
+                    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+                }
             } else if back.exists {
                 progress("Going back in the document browser")
                 back.tap()
