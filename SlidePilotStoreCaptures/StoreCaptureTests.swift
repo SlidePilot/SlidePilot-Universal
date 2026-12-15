@@ -93,17 +93,25 @@ final class StoreCaptureTests: XCTestCase {
         control.tap()
         progress("Connecting to the demo iPad")
         let demoDevice = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'iPad Pro 13-inch'")).firstMatch
-        XCTAssertTrue(demoDevice.waitForExistence(timeout: 10))
-        demoDevice.tap()
-        // A new pairing shows the code; the demo device accepted it already.
-        let alert = app.alerts.firstMatch
-        if alert.waitForExistence(timeout: 5) {
-            alert.buttons.element(boundBy: alert.buttons.count - 1).tap()
+        // The app reconnects to the device it controlled last: then the remote shows without the list.
+        // The remote names the device it controls in a text, not a button.
+        let remote = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label BEGINSWITH 'iPad Pro 13-inch' AND elementType != %d", XCUIElement.ElementType.button.rawValue)).firstMatch
+        let deadline = Date.now.addingTimeInterval(10)
+        while !demoDevice.exists, !remote.exists, Date.now < deadline { _ = remote.waitForExistence(timeout: 1) }
+        XCTAssertTrue(demoDevice.exists || remote.exists)
+        if demoDevice.exists {
+            demoDevice.tap()
+            // A new pairing shows the code; the demo device accepted it already.
+            let alert = app.alerts.firstMatch
+            if alert.waitForExistence(timeout: 5) {
+                alert.buttons.element(boundBy: alert.buttons.count - 1).tap()
+            }
+            // The device lists its open presentations; open the store fixture.
+            let presentation = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "store-\(language)")).firstMatch
+            progress("Opening store-\(language) on the demo iPad")
+            if presentation.waitForExistence(timeout: 10) { presentation.tap() }
         }
-        // The device lists its open presentations; open the store fixture.
-        let presentation = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "store-\(language)")).firstMatch
-        progress("Opening store-\(language) on the demo iPad")
-        if presentation.waitForExistence(timeout: 10) { presentation.tap() }
         capture(app, frame: "remote", wait: 6)
     }
 
@@ -131,8 +139,15 @@ final class StoreCaptureTests: XCTestCase {
         // Simulator ignores the orientation above on the iPhone Duo: the unfolded one must be
         // landscape, the folded one portrait. Stop with what to do instead of capturing the wrong layout.
         progress("Checking the orientation")
-        let window = app.windows.firstMatch.frame
-        let device = device(of: screenshot())
+        let shot = screenshot()
+        let device = device(of: shot)
+        // The app can keep a window on the Duo's other display: check the one on the lit display,
+        // whose size (either way round) is the screenshot's.
+        let lit = shot.image.size
+        let window = app.windows.allElementsBoundByIndex.map(\.frame).first {
+            let (a, b) = (min($0.width, $0.height), max($0.width, $0.height))
+            return abs(a - min(lit.width, lit.height)) < 4 && abs(b - max(lit.width, lit.height)) < 4
+        } ?? app.windows.firstMatch.frame
         if device.hasPrefix("duo-"), (window.width > window.height) != (device == "duo-in") {
             let (state, want) = device == "duo-in" ? ("unfolded", "landscape") : ("folded", "portrait")
             stop("The \(state) iPhone Duo is not \(want). Turn it to \(want) in Device Hub (Rotate Left or Right), then run again.")

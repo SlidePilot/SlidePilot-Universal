@@ -45,7 +45,7 @@
       "frames": {
         "presenter": { "kind": "pad", "shots": ["{raw}/duo-in-{lang}-presenter.png"] },
         "remote": { "kind": "pairing", "shots": ["{fixtures}/store-{lang}.pdf#3L", "{raw}/duo-out-{lang}-remote.png"] },
-        "pointer": { "kind": "pointer", "shots": ["{fixtures}/store-{lang}.pdf#3L", "{raw}/duo-out-{lang}-remote.png"] },
+        "pointer": { "kind": "pointer", "phoneSlideRect": [0.0837, 0.2797, 0.6531, 0.2517], "shots": ["{fixtures}/store-{lang}.pdf#3L", "{raw}/duo-out-{lang}-remote.png"] },
         "draw": { "kind": "draw", "shots": ["{raw}/duo-in-{lang}-draw.png@crop:0.0328,0.2136,0.8463,0.6749", "{raw}/duo-in-{lang}-draw.png"] },
         "beamer": { "kind": "beamer", "shots": ["{fixtures}/store-{lang}.pdf#3", "{fixtures}/store-{lang}.pdf#3L", "{raw}/duo-in-{lang}-presenter.png"] },
         "navigator": { "kind": "pad", "shots": ["{raw}/duo-in-{lang}-navigator.png"] }
