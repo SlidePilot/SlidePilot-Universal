@@ -4,10 +4,10 @@
 # choice: what to capture, which simulator, and what to do after a failure. It captures with
 # capture-mac.sh and capture-ios.sh (one language per run, with a time limit and one retry,
 # because the test runner can hang when switching languages) and renders with render.sh.
-# The manual steps are on the iPhone Duo: fold or unfold it in Simulator (the script sees which
+# The manual steps are on the iPhone Duo: fold or unfold it in Device Hub, which the script opens on the Duo (it sees which
 # display is lit and goes on by itself) and turn it to portrait if it is landscape.
 #
-# Usage, from the repository root (Mac unlocked; windows and Simulator come to the front):
+# Usage, from the repository root (Mac unlocked; Mac capture windows and, for the Duo, Device Hub come to the front):
 #   Tools/StoreScreenshots/make-screenshots.sh [--raw <folder>]      (default build/store-raw)
 # Logs of every step: build/store-logs/. See docs/store-screenshots.md.
 emulate -L zsh
@@ -433,13 +433,19 @@ lit_display() {
   esac
 }
 
+# Opens Device Hub (Xcode's app for simulators and devices) on the simulator $1, which otherwise
+# runs without a window. A Device Hub that does not know the URL still comes to the front.
+show_device() {
+  open "devices://open?deviceIdentifiers=$1" 2>/dev/null || open -b com.apple.dt.Devices 2>/dev/null
+}
+
 # Waits until the Duo shows the display for $2 (in/out); Enter goes on anyway, s skips.
 wait_for_posture() {
   local want=$2 key verb
   [[ $want == out ]] && verb=Fold || verb=Unfold
   [[ $(lit_display $1) == $want ]] && return 0
-  open -a Simulator 2>/dev/null
-  message="  ${YELLOW}${BOLD}→ $verb the iPhone Duo in Simulator and turn it to portrait.${RESET}\n    ${DIM}Waiting until it is ${(L)verb}ed… (Enter: go on anyway, s: skip)${RESET}"
+  show_device $1
+  message="  ${YELLOW}${BOLD}→ $verb the iPhone Duo in Device Hub and turn it to portrait.${RESET}\n    ${DIM}Waiting until it is ${(L)verb}ed… (Enter: go on anyway, s: skip)${RESET}"
   nnote[$step]="waiting for you"
   draw
   while true; do
@@ -515,7 +521,8 @@ for device in $ios; do
         hangs=1; nnote[$step]="the test runner hung, trying again"; draw; sleep 2; nnote[$step]=""; continue
       fi
       if [[ $reason == *landscape* ]]; then
-        message="  ${YELLOW}${BOLD}→ Turn the iPhone Duo to portrait in Simulator (Device › Rotate Left or Right).${RESET}\n    ${DIM}Then press Enter (s: skip)${RESET}"
+        show_device $udid
+        message="  ${YELLOW}${BOLD}→ Turn the iPhone Duo to portrait in Device Hub (Rotate Left or Right).${RESET}\n    ${DIM}Then press Enter (s: skip)${RESET}"
         nnote[$step]="waiting for you"; current_log=""; draw
         read -s -k 1 key; message=""; nnote[$step]=""
         if [[ $key == [sS] ]]; then finish skipped; failed+=("${label[$device]} ${language[$lang]}"); break; fi

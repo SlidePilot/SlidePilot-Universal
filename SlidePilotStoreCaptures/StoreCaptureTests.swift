@@ -128,7 +128,7 @@ final class StoreCaptureTests: XCTestCase {
         let device = device(of: screenshot())
         if device.hasPrefix("duo-"), window.width > window.height {
             let state = device == "duo-in" ? "unfolded" : "folded"
-            stop("The \(state) iPhone Duo is landscape. Turn it to portrait in Simulator (Device › Rotate Left or Right), then run again.")
+            stop("The \(state) iPhone Duo is landscape. Turn it to portrait in Device Hub (Rotate Left or Right), then run again.")
         }
         return app
     }

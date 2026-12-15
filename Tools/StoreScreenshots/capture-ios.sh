@@ -12,7 +12,7 @@
 # The script boots the simulator, prepares its Files storage, copies the fixtures and sets the
 # status bar to 9:41. The tests turn the device themselves (iPad landscape, iPhone portrait).
 # iPhone Duo: run the script twice, once folded (outer display, duo-out) and once unfolded
-# (inner display, duo-in). Fold or unfold it and turn it to portrait in Simulator before each
+# (inner display, duo-in). Fold or unfold it and turn it to portrait in Device Hub before each
 # run: neither simctl nor XCTest can set the hinge, and Simulator ignores the tests' rotation on
 # the Duo. The tests stop with a hint if it is landscape.
 set -euo pipefail
@@ -42,7 +42,7 @@ name=$(xcrun simctl list devices | sed -n "s/^ *\(.*\) ($udid).*/\1/p")
 print "Capturing store raws on $name into $raw"
 if [[ $name == *Duo* ]]; then
   print "iPhone Duo: the tests capture the lit display, folded duo-out and unfolded duo-in, in portrait."
-  print "Fold or unfold it and turn it to portrait in Simulator first; then run again for the other one."
+  print "Fold or unfold it and turn it to portrait in Device Hub first; then run again for the other one."
 fi
 
 step "1/4 Booting the simulator"
