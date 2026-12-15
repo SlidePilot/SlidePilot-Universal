@@ -240,8 +240,69 @@ final class StoreCaptureTests: XCTestCase {
 
     /// The PNG of a screenshot as the screen shows it: in landscape, screenshots keep the
     /// device's portrait pixels with the status bar on the right, so turn them a quarter.
-    @MainActor private static func upright(_ screenshot: XCUIScreenshot) -> Data {
+    /// Whether a screenshot shows the app upside down. The iPhone Duo keeps the orientation set
+    /// in Device Hub: turned upside down, its screenshots come out upside down although the app
+    /// stays upright, and XCUIDevice still reports portrait. So look where the icon buttons' ink is:
+    /// at their frames, or half a turn away.
+    @MainActor private static func isUpsideDown(_ screenshot: XCUIScreenshot, app: XCUIApplication) -> Bool {
+        guard let cgImage = screenshot.image.cgImage, let root = try? app.snapshot() else { return false }
+        let bounds = root.frame
+        let width = cgImage.width / 4, height = cgImage.height / 4
+        guard width > 0, height > 0, bounds.width > 0, bounds.height > 0 else { return false }
+        var pixels = [UInt8](repeating: 255, count: width * height)
+        let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(
+                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
+            ) else { return false }
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { return false }
+        let scaleX = Double(width) / bounds.width, scaleY = Double(height) / bounds.height
+        // Row 0 of the bitmap is the top of the image.
+        func ink(_ rect: CGRect) -> Int {
+            let x0 = max(0, Int(rect.minX * scaleX)), x1 = min(width, Int(rect.maxX * scaleX))
+            let y0 = max(0, Int(rect.minY * scaleY)), y1 = min(height, Int(rect.maxY * scaleY))
+            guard x0 < x1, y0 < y1 else { return 0 }
+            var sum = 0
+            // Count dark pixels only: a dimmed (gray) background must not count as ink.
+            for y in y0..<y1 { for x in x0..<x1 where pixels[y * width + x] < 96 { sum += 1 } }
+            return sum
+        }
+        var buttons: [CGRect] = []
+        func collect(_ element: XCUIElementSnapshot) {
+            let frame = element.frame.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
+            // Only icon buttons: slide thumbnails are buttons too and carry ink wherever they sit.
+            if element.elementType == .button, !frame.isEmpty, frame.width <= 80, frame.height <= 80 { buttons.append(frame) }
+            element.children.forEach(collect)
+        }
+        collect(root)
+        var atFrames = 0, turned = 0
+        for frame in buttons {
+            atFrames += ink(frame)
+            turned += ink(CGRect(x: bounds.width - frame.maxX, y: bounds.height - frame.maxY,
+                                 width: frame.width, height: frame.height))
+        }
+        return turned > atFrames * 2
+    }
+
+    @MainActor private static func upright(_ screenshot: XCUIScreenshot, upsideDown: Bool = false) -> Data {
         let image = screenshot.image
+        if upsideDown, let cgImage = image.cgImage {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            format.opaque = true
+            let size = CGSize(width: cgImage.width, height: cgImage.height)
+            return UIGraphicsImageRenderer(size: size, format: format).pngData { context in
+                // UIKit's context is flipped against Core Graphics: drawing the image unflipped
+                // turns it by half a turn together with the mirror below.
+                let cg = context.cgContext
+                cg.translateBy(x: size.width, y: 0)
+                cg.scaleBy(x: -1, y: 1)
+                cg.draw(cgImage, in: CGRect(origin: .zero, size: size))
+            }
+        }
         guard UIDevice.current.userInterfaceIdiom == .pad, XCUIDevice.shared.orientation.isLandscape, let cgImage = image.cgImage,
               cgImage.width < cgImage.height else { return screenshot.pngRepresentation }
         let format = UIGraphicsImageRendererFormat()
@@ -264,7 +325,8 @@ final class StoreCaptureTests: XCTestCase {
         progress("Waiting for the \(frame) scene to render")
         Thread.sleep(forTimeInterval: wait)
         progress("Saving the \(frame) capture")
-        save(screenshot(), frame: frame)
+        let shot = screenshot()
+        save(shot, frame: frame, upsideDown: device(of: shot).hasPrefix("duo-") && Self.isUpsideDown(shot, app: app))
     }
 
     /// Tells make-screenshots.sh what the test is doing: it shows `capture-activity.txt` of the
@@ -284,7 +346,7 @@ final class StoreCaptureTests: XCTestCase {
 
     /// Writes `<device>-<lang>-<frame>.png` into `STORE_RAW` (set by the test plan) and
     /// attaches it to the result.
-    @MainActor private func save(_ screenshot: XCUIScreenshot, frame: String) {
+    @MainActor private func save(_ screenshot: XCUIScreenshot, frame: String, upsideDown: Bool = false) {
         let name = "\(device(of: screenshot))-\(language)-\(frame)"
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
@@ -293,6 +355,6 @@ final class StoreCaptureTests: XCTestCase {
         guard let folder = Self.rawFolder else { return }
         let url = URL(fileURLWithPath: folder, isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        try? Self.upright(screenshot).write(to: url.appendingPathComponent("\(name).png"))
+        try? Self.upright(screenshot, upsideDown: upsideDown).write(to: url.appendingPathComponent("\(name).png"))
     }
 }
