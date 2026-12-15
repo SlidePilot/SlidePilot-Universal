@@ -9,8 +9,19 @@ extension RemoteService {
     /// The service of the running app: its stored instance ID, the device name, the
     /// Keychain trust store, the open documents and the Pro status.
     static func live(settings: AppSettings, registry: SessionRegistry, pro: ProStore) -> RemoteService {
+        let identity = liveIdentity()
+        #if DEBUG
+        // The demo device of the App Store screenshots, with trust kept in memory (STORE-03).
+        let demoTrust = InMemoryTrustStore()
+        if let demoHost = RemoteDemoHost.fromLaunchArguments(appIdentity: identity, appTrustStore: demoTrust) {
+            let service = RemoteService(settings: settings, identity: identity, trustStore: demoTrust, registry: registry, pro: pro)
+            service.demoHost = demoHost
+            service.fallbackAlerts = RemoteFallbackAlertPresenter(remote: service)
+            return service
+        }
+        #endif
         let service = RemoteService(
-            settings: settings, identity: liveIdentity(), trustStore: liveTrustStore(), registry: registry, pro: pro
+            settings: settings, identity: identity, trustStore: liveTrustStore(), registry: registry, pro: pro
         )
         service.fallbackAlerts = RemoteFallbackAlertPresenter(remote: service)
         return service

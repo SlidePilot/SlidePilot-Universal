@@ -1,3 +1,5 @@
+// StoreDemoScene exists in debug builds only, like every store capture path (STORE-03).
+#if DEBUG
 import AppKit
 import PDFKit
 import SlidePilotCore
@@ -18,70 +20,38 @@ struct StoreCaptures {
         Bundle.main.preferredLocalizations.first.map { String($0.prefix(2)) } ?? "en"
     }
 
-    // The presenter on slide 3: current slide large on the left, next slide and split
-    // notes on the right, a 20-minute timer and the clock at 9:41.
     @Test func presenter() async throws {
-        let session = try makeSession()
-        try await capture(session, name: "presenter")
+        try await capture(.presenter)
     }
 
-    // Draw mode on slide 3 with two circles, current slide only.
     @Test func draw() async throws {
-        let session = try makeSession(arrangement: .single)
-        session.drawing.start()
-        session.drawing.drawings.selectColor(.magenta)
-        // Page coordinates: the slide is the left half of the store fixture's notes pages.
-        let strokes = [
-            Self.circle(center: RelativePoint(x: 0.182, y: 0.322), radius: (0.0354, 0.100)),
-            Self.circle(center: RelativePoint(x: 0.317, y: 0.398), radius: (0.0413, 0.088)),
-        ]
-        session.drawing.replaceStrokes(strokes, onPage: session.currentPage)
-        try await capture(session, name: "draw")
+        try await capture(.draw, layout: PresenterLayout(arrangement: .single))
     }
 
-    // The navigator sidebar next to the presenter, with slide 3 selected.
     @Test func navigator() async throws {
-        let session = try makeSession()
-        session.isNavigatorDisplayed = true
         // The grid, as in 2.1. The test runs in the app's own defaults, so put the choice back.
         let defaults = UserDefaults.standard
         let stored = defaults.string(forKey: NavigatorStyle.storageKey)
         defaults.set(NavigatorStyle.grid.rawValue, forKey: NavigatorStyle.storageKey)
         defer { defaults.set(stored, forKey: NavigatorStyle.storageKey) }
-        try await capture(session, name: "navigator")
+        try await capture(.navigator)
     }
 
     // MARK: - Helpers
 
     private static let windowSize = CGSize(width: 1400, height: 900)
+    /// Current slide alone on the left, next slide above the notes on the right.
+    private static let presenterLayout = PresenterLayout(arrangement: .tripleLeft, slots: [.next, .notes, .current])
 
-    private func makeSession(arrangement: PresenterArrangement = .tripleLeft) throws -> PresentationSession {
+    private func capture(_ scene: StoreDemoScene, layout: PresenterLayout = presenterLayout) async throws {
         let data = try Fixture.data("store-\(language).pdf")
         let document = try PDFFileDocument(data: data)
-        // Current slide alone on the left, next slide above the notes on the right.
-        let layout = PresenterLayout(arrangement: arrangement, slots: [.next, .notes, .current])
-        let store = InMemoryPresenterLayoutStore(layout: layout)
         let session = PresentationSession(
-            data: document.data, title: "store-\(language)", info: document.info, page: 2,
-            layoutStore: store, companionStore: nil
+            data: document.data, title: "store-\(language)", info: document.info,
+            layoutStore: InMemoryPresenterLayoutStore(), companionStore: nil
         )
-        session.setNotesPosition(.right)
-        session.timer.setTimer(seconds: 20 * 60)
-        return session
-    }
-
-    /// A hand-drawn circle like the one the 2.1 captures used: a bit more than one turn,
-    /// slightly wobbling and drifting upward.
-    private static func circle(center: RelativePoint, radius: (x: Double, y: Double)) -> DrawingStroke {
-        let points = (0..<80).map { i -> RelativePoint in
-            let angle = -Double(i) * 2 * .pi / 72
-            let wobble = 1 + 0.04 * sin(Double(i) / 72 * 2 * .pi * 1.3)
-            return RelativePoint(
-                x: center.x + radius.x * wobble * cos(angle),
-                y: center.y + radius.y * wobble * sin(angle) - Double(i) * 0.0001
-            )
-        }
-        return DrawingStroke(color: .magenta, points: points)
+        scene.apply(to: session, layout: layout)
+        try await capture(session, name: scene.rawValue)
     }
 
     private func capture(_ session: PresentationSession, name: String) async throws {
@@ -122,3 +92,4 @@ private final class StoreWindow: NSWindow {
         return window
     }
 }
+#endif

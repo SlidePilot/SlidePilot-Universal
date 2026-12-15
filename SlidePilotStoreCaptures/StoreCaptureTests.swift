@@ -1,0 +1,199 @@
+import XCTest
+
+/// Raw iPhone and iPad captures for the App Store screenshots (STORE-03), in the language
+/// of the test plan configuration. Each test opens the store fixture from the document
+/// browser ("On My iPhone/iPad › SlidePilot Fixtures", copied by `scripts/sim-copy-fixtures.sh`)
+/// in a debug scene (`StoreDemoScene`) and attaches a screenshot named `<device>-<lang>-<frame>`.
+/// `Tools/StoreScreenshots/capture-ios.sh` runs them per device and exports the images.
+///
+/// UI tests need XCTest: Swift Testing cannot drive an app.
+final class StoreCaptureTests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    /// The device prefix of the raw captures, from the screen's pixel size: iphone, duo-out,
+    /// duo-in or ipad.
+    @MainActor private func device(of screenshot: XCUIScreenshot) -> String {
+        let image = screenshot.image
+        let pixels = Set([Int(image.size.width * image.scale), Int(image.size.height * image.scale)])
+        if pixels == [1398, 2034] { return "duo-out" }
+        if pixels == [2007, 2853] || pixels == [2006, 2852] { return "duo-in" }
+        return UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+    }
+
+    /// A screenshot of the lit screen: the iPhone Duo has two, and the folded one stays black.
+    @MainActor private func screenshot() -> XCUIScreenshot {
+        let shots = XCUIScreen.screens.map { $0.screenshot() }
+        return shots.max { Self.brightness(of: $0) < Self.brightness(of: $1) } ?? XCUIScreen.main.screenshot()
+    }
+
+    @MainActor private static func brightness(of screenshot: XCUIScreenshot) -> Int {
+        guard let cgImage = screenshot.image.cgImage else { return 0 }
+        var pixels = [UInt8](repeating: 0, count: 8 * 8 * 4)
+        let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(
+                data: buffer.baseAddress, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 32,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+            ) else { return false }
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: 8, height: 8))
+            return true
+        }
+        return drawn ? pixels.reduce(0) { $0 + Int($1) } : 0
+    }
+
+    private var language: String {
+        String((Locale.preferredLanguages.first ?? "en").prefix(2))
+    }
+
+    /// The presenter layout of each device, as in 2.1.
+    @MainActor private var presenterLayout: String {
+        switch device(of: screenshot()) {
+        case "iphone": "double:current,notes,next"
+        case "duo-out", "duo-in": "tripleLeft:notes,next,current"
+        default: "tripleLeft:next,notes,current"
+        }
+    }
+
+    @MainActor func testPresenter() throws {
+        let app = launch(scene: "presenter", layout: presenterLayout)
+        try openStoreFixture(in: app)
+        capture(app, frame: "presenter")
+    }
+
+    @MainActor func testDraw() throws {
+        let app = launch(scene: "draw", layout: "single")
+        try openStoreFixture(in: app)
+        capture(app, frame: "draw")
+    }
+
+    @MainActor func testNavigator() throws {
+        let app = launch(scene: "navigator", layout: presenterLayout, extra: ["-navigatorStyle", "grid"])
+        try openStoreFixture(in: app)
+        capture(app, frame: "navigator")
+    }
+
+    /// The remote on the iPhone, controlling the demo device of `RemoteDemoHost`.
+    @MainActor func testRemote() throws {
+        try XCTSkipUnless(device(of: screenshot()) == "iphone", "The remote frame uses the iPhone capture only.")
+        let pdf = try XCTUnwrap(Bundle(for: Self.self).path(forResource: "store-\(language)", ofType: "pdf", inDirectory: "Fixtures"))
+        let app = launch(scene: nil, layout: nil, extra: ["-SlidePilotDemoRemote", pdf])
+        // "Control Another Device…" in the browser, in the app's three languages.
+        let titles = ["Control Another Device…", "Anderes Gerät steuern\u{00A0}…", "Contrôler un autre appareil…"]
+        let control = app.buttons.matching(NSPredicate(format: "label IN %@", titles)).firstMatch
+        XCTAssertTrue(control.waitForExistence(timeout: 10))
+        control.tap()
+        let demoDevice = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'iPad Pro 13-inch'")).firstMatch
+        XCTAssertTrue(demoDevice.waitForExistence(timeout: 10))
+        demoDevice.tap()
+        // A new pairing shows the code; the demo device accepted it already.
+        let alert = app.alerts.firstMatch
+        if alert.waitForExistence(timeout: 5) {
+            alert.buttons.element(boundBy: alert.buttons.count - 1).tap()
+        }
+        // The device lists its open presentations; open the store fixture.
+        let presentation = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "store-\(language)")).firstMatch
+        if presentation.waitForExistence(timeout: 10) { presentation.tap() }
+        capture(app, frame: "remote", wait: 6)
+    }
+
+    // MARK: - Helpers
+
+    @MainActor private func launch(scene: String?, layout: String?, extra: [String] = []) -> XCUIApplication {
+        let app = XCUIApplication()
+        let region = ["en": "US", "de": "DE", "fr": "FR"][language] ?? "US"
+        app.launchArguments += [
+            "-AppleLanguages", "(\(language))", "-AppleLocale", "\(language)_\(region)",
+            "-SlidePilotDemoClock", "9:41", "-SlidePilotProStatus", "unlocked",
+        ]
+        if let scene { app.launchArguments += ["-SlidePilotDemoScene", scene] }
+        if let layout { app.launchArguments += ["-SlidePilotDemoLayout", layout] }
+        app.launchArguments += extra
+        // The iPad captures are landscape, as in 2.1.
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            XCUIDevice.shared.orientation = .landscapeLeft
+        }
+        app.launch()
+        return app
+    }
+
+    /// Opens `store-<lang>.pdf` from wherever the document browser shows: the fixtures
+    /// folder, its parent or a location list.
+    @MainActor private func openStoreFixture(in app: XCUIApplication) throws {
+        let file = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH %@", "store-\(language),")).firstMatch
+        let folder = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH 'SlidePilot Fixtures,'")).firstMatch
+        let onMyDevice = app.cells.matching(NSPredicate(format: "identifier CONTAINS 'LocalStorage'")).firstMatch
+        let back = app.buttons["BackButton"].firstMatch
+        let anyPDF = app.cells.matching(NSPredicate(format: "identifier ENDSWITH ', pdf'")).firstMatch
+        for _ in 0..<12 {
+            // Tap only above the tab bar, which covers the bottom of the folder.
+            // Tap the thumbnail at the top of the cell, once it is clear of the phone's tab bar.
+            let tabBar: CGFloat = UIDevice.current.userInterfaceIdiom == .phone ? 130 : 0
+            if file.waitForExistence(timeout: 3), file.frame.minY + file.frame.height * 0.25 < app.frame.maxY - tabBar {
+                file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+                // A tap while the folder still scrolls only stops it; then tap again.
+                if file.waitForNonExistence(timeout: 5) { return }
+                continue
+            }
+            if anyPDF.exists {
+                // Inside the fixtures folder: the file is further down.
+                app.collectionViews.firstMatch.swipeUp()
+                Thread.sleep(forTimeInterval: 1)
+            } else if folder.exists {
+                folder.tap()
+            } else if onMyDevice.exists {
+                onMyDevice.tap()
+            } else if back.exists {
+                back.tap()
+            }
+        }
+        save(screenshot(), frame: "not-found")
+        if let folder = ProcessInfo.processInfo.environment["STORE_RAW"] {
+            try? app.debugDescription.write(toFile: folder + "/not-found.txt", atomically: true, encoding: .utf8)
+        }
+        XCTFail("store-\(language).pdf not found in the document browser: \(app.debugDescription)")
+    }
+
+    /// The PNG of a screenshot as the screen shows it: in landscape, screenshots keep the
+    /// device's portrait pixels with the status bar on the right, so turn them a quarter.
+    @MainActor private static func upright(_ screenshot: XCUIScreenshot) -> Data {
+        let image = screenshot.image
+        guard UIDevice.current.userInterfaceIdiom == .pad, XCUIDevice.shared.orientation.isLandscape, let cgImage = image.cgImage,
+              cgImage.width < cgImage.height else { return screenshot.pngRepresentation }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let size = CGSize(width: cgImage.height, height: cgImage.width)
+        return UIGraphicsImageRenderer(size: size, format: format).pngData { context in
+            let cg = context.cgContext
+            // Counterclockwise: the right edge (the status bar) becomes the top.
+            cg.translateBy(x: 0, y: size.height)
+            cg.rotate(by: -.pi / 2)
+            cg.translateBy(x: 0, y: CGFloat(cgImage.height))
+            cg.scaleBy(x: 1, y: -1)
+            cg.draw(cgImage, in: CGRect(x: 0, y: 0, width: cgImage.width, height: cgImage.height))
+        }
+    }
+
+    @MainActor private func capture(_ app: XCUIApplication, frame: String, wait: TimeInterval = 4) {
+        // The scene is applied a second after the document opens; let the slides render.
+        Thread.sleep(forTimeInterval: wait)
+        save(screenshot(), frame: frame)
+    }
+
+    /// Writes `<device>-<lang>-<frame>.png` into `STORE_RAW` (set by the test plan) and
+    /// attaches it to the result.
+    @MainActor private func save(_ screenshot: XCUIScreenshot, frame: String) {
+        let name = "\(device(of: screenshot))-\(language)-\(frame)"
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        // capture-ios.sh passes its raw folder as TEST_RUNNER_STORE_RAW_DIR; the test plan has a default.
+        let environment = ProcessInfo.processInfo.environment
+        guard let folder = environment["STORE_RAW_DIR"] ?? environment["STORE_RAW"], !folder.isEmpty else { return }
+        let url = URL(fileURLWithPath: folder, isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        try? Self.upright(screenshot).write(to: url.appendingPathComponent("\(name).png"))
+    }
+}

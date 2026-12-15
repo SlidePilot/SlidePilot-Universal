@@ -1,0 +1,183 @@
+name: Store screenshots
+
+# Renders the App Store screenshots (STORE-03, docs/store-screenshots.md). Started by hand:
+# "capture" takes new raw screenshots on the Mac and in the simulators, then renders; "render"
+# reuses the raws of the last successful run (or of raw_run_id) when only captions, the
+# background or the layouts changed. Raws and the final images are kept as artifacts for 90
+# days; nothing is committed and nothing is uploaded to App Store Connect. The runners have no
+# iPhone Duo simulator, so a run renders 90 of the 108 images; capture-ios.sh adds the Duo locally.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: capture new raws, or render the last raws again
+        type: choice
+        options: [capture, render]
+        default: capture
+      raw_run_id:
+        description: run whose raws "render" uses (default the last successful run)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  # Keep in line with ci.yml; update together with the runner image.
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+  IOS_VERSION: "26.5"
+
+jobs:
+  mac:
+    name: Mac raws
+    if: inputs.mode == 'capture'
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Capture
+        run: Tools/StoreScreenshots/capture-mac.sh --raw build/store-raw CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: store-raw-mac
+          path: build/store-raw
+          retention-days: 90
+          if-no-files-found: error
+
+  ios:
+    name: ${{ matrix.name }} raws
+    if: inputs.mode == 'capture'
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: iPhone 17 Pro Max
+            artifact: iphone
+          - name: iPad Pro 13-inch (M5)
+            artifact: ipad
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # As in ios-tests.yml: wait for the runtime, create the device if the image lacks it, boot it.
+      - name: Prepare simulator
+        id: simulator
+        env:
+          DEVICE_NAME: ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          query='[.runtimes[]
+            | select(.platform == "iOS" and (.version == $os or (.version | startswith($os + "."))))
+            | {rt: .identifier, dt: ([.supportedDeviceTypes[]? | select(.name == $name)][0].identifier)}
+            | select(.dt != null)][0] // empty | "\(.rt) \(.dt)"'
+          match=""
+          for attempt in $(seq 1 30); do
+            match=$(xcrun simctl list runtimes available -j \
+              | jq -r --arg os "${IOS_VERSION}" --arg name "${DEVICE_NAME}" "${query}")
+            [ -n "${match}" ] && break
+            echo "iOS ${IOS_VERSION} runtime for ${DEVICE_NAME} not available yet (attempt ${attempt}/30)"
+            sleep 10
+          done
+          if [ -z "${match}" ]; then
+            echo "::error::No iOS ${IOS_VERSION} simulator runtime with ${DEVICE_NAME} on this runner."
+            xcrun simctl list runtimes
+            exit 1
+          fi
+          read -r runtime device_type <<< "${match}"
+          udid=$(xcrun simctl list devices available -j \
+            | jq -r --arg rt "${runtime}" --arg name "${DEVICE_NAME}" \
+              '[.devices[$rt][]? | select(.name == $name)][0].udid // empty')
+          if [ -z "${udid}" ]; then
+            udid=$(xcrun simctl create "${DEVICE_NAME}" "${device_type}" "${runtime}")
+          fi
+          xcrun simctl bootstatus "${udid}" -b
+          # The Files app creates its local storage, which the fixtures are copied into.
+          xcrun simctl launch "${udid}" com.apple.DocumentsApp || true
+          sleep 5
+          echo "udid=${udid}" >> "${GITHUB_OUTPUT}"
+      - name: Capture
+        run: Tools/StoreScreenshots/capture-ios.sh "${{ steps.simulator.outputs.udid }}" --raw build/store-raw CODE_SIGNING_ALLOWED=NO
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: store-raw-${{ matrix.artifact }}
+          path: build/store-raw
+          retention-days: 90
+          if-no-files-found: error
+
+  render:
+    name: Render
+    needs: [mac, ios]
+    # Runs after the captures, or alone in "render" mode.
+    if: ${{ !cancelled() && (inputs.mode == 'render' || (needs.mac.result == 'success' && needs.ios.result == 'success')) }}
+    runs-on: macos-26
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Raws of this run
+        if: inputs.mode == 'capture'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: store-raw-*
+          path: build/store-raw
+          merge-multiple: true
+      # "render" mode takes the raws of the last successful run, or of raw_run_id.
+      - name: Raws of an earlier run
+        if: inputs.mode == 'render'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RAW_RUN_ID: ${{ inputs.raw_run_id }}
+        run: |
+          set -euo pipefail
+          run_id=${RAW_RUN_ID}
+          if [ -z "${run_id}" ]; then
+            run_id=$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow store-screenshots.yml \
+              --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          fi
+          if [ -z "${run_id}" ]; then
+            echo "::error::render mode needs the raws of an earlier successful run."
+            exit 1
+          fi
+          gh run download "${run_id}" --repo "${GITHUB_REPOSITORY}" --name store-raw --dir build/store-raw
+      - name: Render
+        run: |
+          set -euo pipefail
+          devices=()
+          if ! ls build/store-raw/duo-*.png > /dev/null 2>&1; then
+            # No runner has an iPhone Duo simulator; its 36 images come from a local run.
+            echo "::warning::No iPhone Duo raws: rendering the other devices (90 images)."
+            devices=(--device iphone --device iphone63 --device ipad --device mac)
+          fi
+          Tools/StoreScreenshots/render.sh --raw build/store-raw ${devices[@]+"${devices[@]}"}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: store-raw
+          path: build/store-raw
+          retention-days: 90
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: store-screenshots
+          path: build/store-screenshots
+          retention-days: 90
+          if-no-files-found: error
+      - name: Check the image count
+        run: |
+          set -euo pipefail
+          count=$(find build/store-screenshots -name '*.png' | wc -l | tr -d ' ')
+          expected=90
+          if ls build/store-raw/duo-*.png > /dev/null 2>&1; then expected=108; fi
+          echo "${count} images, expected ${expected}"
+          [ "${count}" = "${expected}" ] || { echo "::error::Expected ${expected} images, got ${count}."; ls build/store-raw; exit 1; }

@@ -38,4 +38,31 @@ The composer needs these files in the raw folder (`<lang>` is `en`, `de`, `fr`):
 
 They show only the store fixtures (`Fixtures/store-<lang>.pdf`) with the clock at 9:41. Debug and test builds fix the app's clock with the launch argument `-SlidePilotDemoClock 9:41`, or with the build flag `SLIDEPILOT_DEBUG_FLAGS=SLIDEPILOT_DEMO_CLOCK` for the Mac test host, which passes no arguments (STORE-02). On iOS the status bar is set with `xcrun simctl status_bar <device> override --time 9:41`.
 
-Capturing them with tests in a manually started workflow, which keeps the raw captures and the images as workflow artifacts, is planned in #375; the upload to App Store Connect in #376.
+## Capture the raws (STORE-03)
+
+Tests capture the raws; nothing is committed. From the repository root:
+
+```sh
+# Mac: presenter, draw, navigator in en, de, fr (Mac snapshot target, no screen capture)
+Tools/StoreScreenshots/capture-mac.sh
+# iPhone 6.9 inch, iPad 13 inch, iPhone Duo: once per booted simulator
+Tools/StoreScreenshots/capture-ios.sh <simulator UDID>
+```
+
+Both write into `build/store-raw` (`--raw <folder>` for another one).
+
+- `capture-mac.sh` runs the `StoreCaptures` suite of `SlidePilotMacSnapshots` with `StoreCaptures.xctestplan` (one configuration per language). It hosts a document window on the store fixture, paints the active window buttons into the bitmap and exports `mac-<lang>-<frame>.png`.
+- `capture-ios.sh` copies the fixtures into the simulator, sets the status bar to 9:41 and runs the UI tests of `SlidePilotStoreCaptures` (`StoreCapturesIOS.xctestplan`, en, de, fr). Each test opens `store-<lang>.pdf` from the document browser. The debug-only launch arguments `-SlidePilotDemoScene presenter|draw|navigator` and `-SlidePilotDemoLayout` then set slide 3, the 20-minute timer, the layout, the drawing or the navigator (`StoreDemoScene`). The device prefix comes from the screen size; the iPad is captured in landscape.
+- The remote frame (iPhone only) connects to a demo device: with `-SlidePilotDemoRemote <PDF>` the debug build lists "iPad Pro 13-inch (M5)", which presents the PDF inside the app over an in-memory connection (`RemoteDemoHost`). No network, no Keychain.
+- iPhone Duo: run the script twice, folded (outer display, `duo-out`) and unfolded and turned to portrait (inner display, `duo-in`). Set posture and rotation in Simulator first; the tests capture the lit display.
+
+All demo code is compiled into debug builds only.
+
+## Workflow
+
+The manually started workflow [Store screenshots](../.github/workflows/store-screenshots.yml) has two modes:
+
+- `capture`: captures the Mac, iPhone and iPad raws on runners, renders, and keeps `store-raw` and `store-screenshots` as artifacts for 90 days.
+- `render`: renders again from the raws of the last successful run (or `raw_run_id`), for changes of captions, background or layouts only.
+
+The runners have no iPhone Duo simulator, so the workflow renders 90 images (all devices but the Duo). All 108 come from a local run of both capture scripts and `render.sh`. Uploading to App Store Connect is planned in #376.

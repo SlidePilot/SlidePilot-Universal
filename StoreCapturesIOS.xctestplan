@@ -1,0 +1,51 @@
+{
+  "configurations": [
+    {
+      "id": "8D2E3F40-5B6C-4D7E-9F80-A1B2C3D4E561",
+      "name": "en",
+      "options": {
+        "language": "en",
+        "region": "US"
+      }
+    },
+    {
+      "id": "8D2E3F40-5B6C-4D7E-9F80-A1B2C3D4E562",
+      "name": "de",
+      "options": {
+        "language": "de",
+        "region": "DE"
+      }
+    },
+    {
+      "id": "8D2E3F40-5B6C-4D7E-9F80-A1B2C3D4E563",
+      "name": "fr",
+      "options": {
+        "language": "fr",
+        "region": "FR"
+      }
+    }
+  ],
+  "defaultOptions": {
+    "targetForVariableExpansion": {
+      "containerPath": "container:SlidePilot.xcodeproj",
+      "identifier": "5A0000000000000000000501",
+      "name": "SlidePilot"
+    },
+    "environmentVariableEntries": [
+      {
+        "key": "STORE_RAW",
+        "value": "$(SRCROOT)/build/store-raw"
+      }
+    ]
+  },
+  "testTargets": [
+    {
+      "target": {
+        "containerPath": "container:SlidePilot.xcodeproj",
+        "identifier": "5A0000000000000000000503",
+        "name": "SlidePilotStoreCaptures"
+      }
+    }
+  ],
+  "version": 1
+}
