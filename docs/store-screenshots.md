@@ -49,12 +49,13 @@ Tools/StoreScreenshots/capture-mac.sh
 Tools/StoreScreenshots/capture-ios.sh <simulator UDID>
 ```
 
-Both write into `build/store-raw` (`--raw <folder>` for another one).
+Both write into `build/store-raw` (`--raw <folder>` for another one), print each step and end with the status of all raws: which devices are complete, what is missing and what to run next. `Tools/StoreScreenshots/check-raws.sh [<raw folder>]` prints the same status on its own, and `render.sh` runs it first when no `--device`, `--lang` or `--frame` narrows the run.
 
 - `capture-mac.sh` runs the `StoreCaptures` suite of `SlidePilotMacSnapshots` with `StoreCaptures.xctestplan` (one configuration per language). It hosts a document window on the store fixture, paints the active window buttons into the bitmap and exports `mac-<lang>-<frame>.png`.
-- `capture-ios.sh` copies the fixtures into the simulator, sets the status bar to 9:41 and runs the UI tests of `SlidePilotStoreCaptures` (`StoreCapturesIOS.xctestplan`, en, de, fr). Each test opens `store-<lang>.pdf` from the document browser. The debug-only launch arguments `-SlidePilotDemoScene presenter|draw|navigator` and `-SlidePilotDemoLayout` then set slide 3, the 20-minute timer, the layout, the drawing or the navigator (`StoreDemoScene`). The device prefix comes from the screen size; the iPad is captured in landscape.
+- `capture-ios.sh` boots the simulator, opens the Files app once if its local storage is missing, copies the fixtures, sets the status bar to 9:41 and runs the UI tests of `SlidePilotStoreCaptures` (`StoreCapturesIOS.xctestplan`, en, de, fr). Each test opens `store-<lang>.pdf` from the document browser. The debug-only launch arguments `-SlidePilotDemoScene presenter|draw|navigator` and `-SlidePilotDemoLayout` then set slide 3, the 20-minute timer, the layout, the drawing or the navigator (`StoreDemoScene`). The device prefix comes from the screen size; the iPad is captured in landscape.
 - The remote frame (iPhone only) connects to a demo device: with `-SlidePilotDemoRemote <PDF>` the debug build lists "iPad Pro 13-inch (M5)", which presents the PDF inside the app over an in-memory connection (`RemoteDemoHost`). No network, no Keychain.
-- iPhone Duo: run the script twice, folded (outer display, `duo-out`) and unfolded and turned to portrait (inner display, `duo-in`). Set posture and rotation in Simulator first; the tests capture the lit display.
+- The tests turn the iPad to landscape and the iPhone to portrait themselves. If a test fails, the script prints the reason (the tests leave it in `capture-error.txt` of the raw folder, because `xcodebuild -quiet` names only the failing test).
+- iPhone Duo: run the script twice, folded (outer display, `duo-out`) and unfolded (inner display, `duo-in`); the tests capture the lit display. Folding is the one manual step: neither `simctl` nor XCTest can set the hinge, so fold or unfold the Duo in Simulator before each run. Simulator also ignores the tests' rotation on the Duo, and the Duo is often landscape after folding or unfolding: the tests then stop with "Turn it to portrait in Simulator (Device › Rotate Left or Right)".
 
 All demo code is compiled into debug builds only.
 

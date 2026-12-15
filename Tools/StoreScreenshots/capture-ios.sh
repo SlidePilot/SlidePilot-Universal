@@ -6,9 +6,13 @@
 #
 # Usage, from the repository root, once per simulator:
 #   Tools/StoreScreenshots/capture-ios.sh <simulator UDID> [--raw <folder>] [xcodebuild settings…]
-# The simulator must be booted. The script copies the fixtures and sets the status bar to 9:41.
-# iPhone Duo: run it twice, folded (duo-out) and unfolded in portrait (duo-in); set the posture
-# and rotation in Simulator first.
+# Find the UDID with: xcrun simctl list devices available
+# The script boots the simulator, prepares its Files storage, copies the fixtures and sets the
+# status bar to 9:41. The tests turn the device themselves (iPad landscape, iPhone portrait).
+# iPhone Duo: run the script twice, once folded (outer display, duo-out) and once unfolded
+# (inner display, duo-in). Fold or unfold it and turn it to portrait in Simulator before each
+# run: neither simctl nor XCTest can set the hinge, and Simulator ignores the tests' rotation on
+# the Duo. The tests stop with a hint if it is landscape.
 set -euo pipefail
 
 udid=${1:?usage: capture-ios.sh <simulator UDID> [--raw <folder>] [xcodebuild settings…]}
@@ -18,13 +22,54 @@ if [[ ${1:-} == --raw ]]; then raw=$2; shift 2; fi
 mkdir -p "$raw"
 raw=${raw:A}
 
-scripts/sim-copy-fixtures.sh "$udid"
+step() { print "\n==> $*"; }
+
+name=$(xcrun simctl list devices | sed -n "s/^ *\(.*\) ($udid).*/\1/p")
+[[ -n $name ]] || { print -u2 "No simulator with UDID $udid. List them with: xcrun simctl list devices available"; exit 64; }
+print "Capturing store raws on $name into $raw"
+if [[ $name == *Duo* ]]; then
+  print "iPhone Duo: the tests capture the lit display, folded duo-out and unfolded duo-in, in portrait."
+  print "Fold or unfold it and turn it to portrait in Simulator first; then run again for the other one."
+fi
+
+step "1/4 Booting the simulator"
+xcrun simctl bootstatus "$udid" -b >/dev/null
+print "booted"
+
+step "2/4 Copying the fixtures"
+if ! scripts/sim-copy-fixtures.sh "$udid" 2>/dev/null; then
+  # The local Files storage exists only after the Files app ran once.
+  print "Opening the Files app once to create its storage…"
+  xcrun simctl launch "$udid" com.apple.DocumentsApp >/dev/null
+  sleep 8
+  xcrun simctl terminate "$udid" com.apple.DocumentsApp >/dev/null 2>&1 || true
+  scripts/sim-copy-fixtures.sh "$udid"
+fi
+
+step "3/4 Setting the status bar to 9:41"
 xcrun simctl status_bar "$udid" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 \
   --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+print "done"
 
+step "4/4 Running the UI tests in en, de and fr (a few minutes; the simulator shows each step)"
+marker=$(mktemp)
 result=build/StoreCapturesIOS-$udid.xcresult
-rm -rf "$result"
-TEST_RUNNER_STORE_RAW_DIR=$raw xcodebuild -project SlidePilot.xcodeproj -scheme SlidePilotStoreCaptures \
+rm -rf "$result" "$raw/capture-error.txt" "$raw/not-found.txt" "$raw"/*-not-found.png(N)
+if ! TEST_RUNNER_STORE_RAW_DIR=$raw xcodebuild -project SlidePilot.xcodeproj -scheme SlidePilotStoreCaptures \
   -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build/StoreCapturesIOS \
-  -resultBundlePath "$result" -quiet test "$@"
-ls "$raw"
+  -resultBundlePath "$result" -quiet test "$@"; then
+  print -u2 "\nThe UI tests failed."
+  if [[ -f $raw/capture-error.txt ]]; then
+    print -u2 "Reason: $(<$raw/capture-error.txt)"
+  else
+    print -u2 "Details: open $result in Xcode."
+  fi
+  exit 1
+fi
+
+step "Captured in this run"
+find "$raw" -name '*.png' -newer "$marker" -exec basename {} \; | sort | sed 's/^/  /'
+rm -f "$marker"
+
+step "Status of all raws"
+Tools/StoreScreenshots/check-raws.sh "$raw" || true

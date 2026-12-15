@@ -21,9 +21,16 @@ while (( $# )); do
     esac
 done
 
+# Without a filter, all 108 images need all raws: say which are missing before compiling.
+if (( ! $#args )); then
+    $tool/check-raws.sh $raw || exit 1
+fi
+
+print "Compiling the composer…"
 mkdir -p $work/tmp $work/module-cache
 # swiftc writes temporary files; keep them inside the repository (the system temp folder may be blocked).
 TMPDIR=$work/tmp swiftc -O -swift-version 6 -default-isolation MainActor -warnings-as-errors \
     -module-cache-path $work/module-cache -o $work/compose $tool/Sources/*.swift
 
+print "Rendering into $out…"
 $work/compose --root $tool --fixtures $repo/Fixtures --raw $raw --out $out $args

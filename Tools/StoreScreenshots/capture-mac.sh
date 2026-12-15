@@ -19,18 +19,29 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+step() { print "\n==> $*"; }
+
 if (( run )); then
+step "Rendering the Mac captures in en, de and fr (about a minute; windows open briefly)"
 rm -rf build/MacSnapshots.xcresult
 xcodebuild -project SlidePilot.xcodeproj -scheme SlidePilotMacSnapshots -testPlan StoreCaptures \
   -only-testing:SlidePilotMacSnapshots/StoreCaptures \
   -destination 'platform=macOS,arch=arm64' -resultBundlePath ./build/MacSnapshots.xcresult \
   -quiet test "$@"
 fi
-python3 -I scripts/export-mac-snapshots.py
-
+step "Exporting them into $raw"
+python3 -I scripts/export-mac-snapshots.py >/dev/null
+files=(.pr-screenshots/mac/mac-store-*.png(N))
+if (( ! $#files )); then
+  print -u2 "No store captures in build/MacSnapshots.xcresult. Run the script without --export-only."
+  exit 1
+fi
 mkdir -p "$raw"
-for file in .pr-screenshots/mac/mac-store-*.png; do
+for file in $files; do
   name=${file:t}
   cp "$file" "$raw/mac-${name#mac-store-}"
+  print "  mac-${name#mac-store-}"
 done
-ls "$raw"/mac-*.png
+
+step "Status of all raws"
+Tools/StoreScreenshots/check-raws.sh "$raw" || true

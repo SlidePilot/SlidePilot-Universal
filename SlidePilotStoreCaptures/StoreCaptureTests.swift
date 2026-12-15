@@ -109,11 +109,17 @@ final class StoreCaptureTests: XCTestCase {
         if let scene { app.launchArguments += ["-SlidePilotDemoScene", scene] }
         if let layout { app.launchArguments += ["-SlidePilotDemoLayout", layout] }
         app.launchArguments += extra
-        // The iPad captures are landscape, as in 2.1.
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            XCUIDevice.shared.orientation = .landscapeLeft
-        }
+        // The iPad captures are landscape and the iPhone ones portrait, as in 2.1.
+        XCUIDevice.shared.orientation = UIDevice.current.userInterfaceIdiom == .pad ? .landscapeLeft : .portrait
         app.launch()
+        // Simulator ignores the orientation above on the iPhone Duo, which can start wide after
+        // folding or unfolding: stop with what to do instead of capturing the wrong layout.
+        let window = app.windows.firstMatch.frame
+        let device = device(of: screenshot())
+        if device.hasPrefix("duo-"), window.width > window.height {
+            let state = device == "duo-in" ? "unfolded" : "folded"
+            stop("The \(state) iPhone Duo is landscape. Turn it to portrait in Simulator (Device › Rotate Left or Right), then run again.")
+        }
         return app
     }
 
@@ -148,10 +154,20 @@ final class StoreCaptureTests: XCTestCase {
             }
         }
         save(screenshot(), frame: "not-found")
-        if let folder = ProcessInfo.processInfo.environment["STORE_RAW"] {
+        if let folder = Self.rawFolder {
             try? app.debugDescription.write(toFile: folder + "/not-found.txt", atomically: true, encoding: .utf8)
         }
-        XCTFail("store-\(language).pdf not found in the document browser: \(app.debugDescription)")
+        stop("store-\(language).pdf was not found in the document browser (see the not-found screenshot and not-found.txt in the raw folder).")
+    }
+
+    /// Fails the test and leaves the reason in `capture-error.txt` of the raw folder, which
+    /// capture-ios.sh prints: xcodebuild -quiet names only the failing test.
+    @MainActor private func stop(_ reason: String) {
+        if let folder = Self.rawFolder {
+            try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            try? (reason + "\n").write(toFile: folder + "/capture-error.txt", atomically: true, encoding: .utf8)
+        }
+        XCTFail(reason)
     }
 
     /// The PNG of a screenshot as the screen shows it: in landscape, screenshots keep the
@@ -181,6 +197,13 @@ final class StoreCaptureTests: XCTestCase {
         save(screenshot(), frame: frame)
     }
 
+    /// capture-ios.sh passes its raw folder as TEST_RUNNER_STORE_RAW_DIR; the test plan has a default.
+    private static var rawFolder: String? {
+        let environment = ProcessInfo.processInfo.environment
+        guard let folder = environment["STORE_RAW_DIR"] ?? environment["STORE_RAW"], !folder.isEmpty else { return nil }
+        return folder
+    }
+
     /// Writes `<device>-<lang>-<frame>.png` into `STORE_RAW` (set by the test plan) and
     /// attaches it to the result.
     @MainActor private func save(_ screenshot: XCUIScreenshot, frame: String) {
@@ -189,9 +212,7 @@ final class StoreCaptureTests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
-        // capture-ios.sh passes its raw folder as TEST_RUNNER_STORE_RAW_DIR; the test plan has a default.
-        let environment = ProcessInfo.processInfo.environment
-        guard let folder = environment["STORE_RAW_DIR"] ?? environment["STORE_RAW"], !folder.isEmpty else { return }
+        guard let folder = Self.rawFolder else { return }
         let url = URL(fileURLWithPath: folder, isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         try? Self.upright(screenshot).write(to: url.appendingPathComponent("\(name).png"))
