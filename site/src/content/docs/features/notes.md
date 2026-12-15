@@ -26,7 +26,7 @@ All [build steps](/features/beamer/#frames-and-build-steps) of a slide share one
 - To write a note for each step, turn off **Notes ▸ Share Notes Between Build Steps** on that slide (Mac: **View ▸ Share Notes Between Build Steps**). Each step then starts with a copy of the note.
 - If the steps already have different notes, for example from an older version or an imported file, they stay as they are. Turning on **Share Notes Between Build Steps** combines them into one note, after asking.
 
-If you turn off **Group Build Steps** (next to it in the same menu), every PDF page has its own note.
+If you turn off [Group Build Steps](/features/beamer/#frames-and-build-steps), every PDF page has its own note.
 
 ## Notes embedded in the PDF
 
