@@ -14,8 +14,8 @@ extension View {
         modifier(AudienceTrialModifier(trial: trial))
     }
 
-    /// Shows the purchase offer on the presenter when the audience output starts and when its
-    /// trial ends, once per session each. `isShownHere` picks the one presenter window that
+    /// Shows the purchase offer on the presenter when the audience output starts (once per
+    /// launch) and when its trial ends (once per session). `isShownHere` picks the one presenter window that
     /// shows it when several documents are open.
     func audienceTrialOffer(_ trial: AudienceOutputTrial?, isShownHere: Bool = true) -> some View {
         modifier(AudienceTrialOfferModifier(trial: trial, isShownHere: isShownHere))

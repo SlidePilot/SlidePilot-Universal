@@ -21,7 +21,7 @@ You can change slides while drawing: with the arrow keys or a clicker, a swipe w
 
 ## Keeping drawings
 
-**Settings ▸ General ▸ Save drawings** is on unless you turned it off. Then SlidePilot:
+**Settings ▸ Presenter ▸ Save drawings** is on unless you turned it off. Then SlidePilot:
 
 - keeps each slide's drawing when you stop drawing,
 - stores the drawings with the PDF, so they are still there after reopening it.

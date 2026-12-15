@@ -7,9 +7,10 @@ import SwiftUI
 
 /// Why the purchase offer is shown; the offer puts it above the product.
 enum ProOfferReason: Hashable, Sendable, Identifiable {
-    /// An external display connected or a presentation window opened (PRO-03).
+    /// An external display connected or a presentation window opened, the first time in
+    /// this launch (PRO-03).
     case audienceOutputStarted
-    /// Remote mode started or this device is controlled for the first time (PRO-04).
+    /// Remote mode started, the first time in this launch (PRO-04).
     case remoteControlStarted
     /// A trial session reached its 5 minutes (PRO-03, PRO-04).
     case trialEnded(LimitedFeature)

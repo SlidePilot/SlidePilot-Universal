@@ -4,7 +4,7 @@ title: Troubleshooting
 
 ## The presentation does not appear on the second screen
 
-- **Mac**: click **Start Presentation** in the toolbar (⌥⌘P). If the presentation is on the wrong screen, move it there with Mission Control, or disconnect and reconnect the screen.
+- **Mac**: click **Presentation** in the toolbar or choose **Presentation ▸ Start Presentation** (⌥⌘P). If the presentation is on the wrong screen, choose the right one in **Presentation ▸ Presentation Display**; see [Presenting](/features/presenting/#on-the-mac).
 - **iPad and iPhone**: check that the display is connected or that Screen Mirroring is on in Control Center. With AirPlay, SlidePilot must be in the foreground.
 - Without SlidePilot Pro, the presentation ends after 5 minutes; see [SlidePilot Pro](/pro/).
 
@@ -14,7 +14,7 @@ SlidePilot needs access to the folder that contains the PDF and its files. Choos
 
 ## My drawings are gone after I stop drawing
 
-Turn on **Settings ▸ General ▸ Save drawings**. See [Drawing](/features/drawing/#keeping-drawings).
+Turn on **Settings ▸ Presenter ▸ Save drawings**. See [Drawing](/features/drawing/#keeping-drawings).
 
 ## The other device does not appear in the remote list
 
