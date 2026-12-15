@@ -2,7 +2,7 @@ import Observation
 
 /// Which purchase offer the presenter shows for an audience output's trial (PRO-03).
 public enum AudienceTrialOffer: Sendable, Equatable {
-    /// The output started while Pro is missing; offered once per session.
+    /// The output started while Pro is missing; offered once per launch (`TrialStartOffers`).
     case started
     /// The 5 minutes are over; offered once per session.
     case ended
@@ -12,7 +12,8 @@ public enum AudienceTrialOffer: Sendable, Equatable {
 /// document, or the external display (cable or AirPlay) of the iPad or iPhone.
 ///
 /// It owns the `TrialCoordinator` of the current session and the task that ends it in time,
-/// and tells the presenter which purchase offer to show, once per session each.
+/// and tells the presenter which purchase offer to show: the start once per launch, shared
+/// through `TrialStartOffers`, and the end once per session.
 ///
 /// - The Mac starts a new session with `start(status:)` whenever the user starts the
 ///   presentation, and ends it with `stop()` when the user closes the window. Reopening the
@@ -33,7 +34,8 @@ public final class AudienceOutputTrial {
 
     /// The current session's trial; `nil` while no session runs.
     public private(set) var coordinator: TrialCoordinator?
-    private var startOffered = false
+    /// The start offers of this launch, shared by every audience output of the app.
+    public let startOffers: TrialStartOffers
     private var endOffered = false
     /// The offer of a session that ended before the presenter could show it.
     private var keptOffer: AudienceTrialOffer?
@@ -47,12 +49,16 @@ public final class AudienceOutputTrial {
     @ObservationIgnored private let sleep: @MainActor (Instant) async throws -> Void
 
     /// - Parameters:
+    ///   - startOffers: the start offers of this launch; pass the app's shared instance when
+    ///     the app has more than one audience output trial (Mac: one per document).
     ///   - now: the clock; tests pass a fake one.
     ///   - sleep: waits until the given instant, passed to each `TrialCoordinator`.
     public init(
+        startOffers: TrialStartOffers = TrialStartOffers(),
         now: @escaping () -> Instant = { ContinuousClock.now },
         sleep: @escaping @MainActor (Instant) async throws -> Void = { try await Task.sleep(until: $0, clock: .continuous) }
     ) {
+        self.startOffers = startOffers
         self.now = now
         self.sleep = sleep
     }
@@ -71,27 +77,29 @@ public final class AudienceOutputTrial {
     /// because the trial is over.
     public var hidesOutput: Bool { phase == .ended }
 
-    /// The offer the presenter should show now, if any. The end wins over the start; each is
-    /// shown once per session (`offerShown(_:)`). The start offer waits until the status is
-    /// known to be locked, so a Pro user never sees it. After `stop(keepingPendingOffer:)`
-    /// this is the offer that session still owed.
+    /// The offer the presenter should show now, if any. The end wins over the start. The
+    /// start shows once per launch, the end once per session (`offerShown(_:)`). The start
+    /// offer waits until the status is known to be locked, so a Pro user never sees it. After
+    /// `stop(keepingPendingOffer:)` this is the offer that session still owed.
     public var pendingOffer: AudienceTrialOffer? {
-        guard let session = coordinator?.session else { return keptOffer }
+        let startIsDue = startOffers.isDue(.audienceOutput)
+        guard let session = coordinator?.session else {
+            // Another output may have shown the start since this one kept it.
+            return keptOffer == .started && !startIsDue ? nil : keptOffer
+        }
         switch session.phase {
         case .ended: return endOffered ? nil : .ended
-        case .running: return !startOffered && session.status.showsTrialHint ? .started : nil
+        case .running: return startIsDue && session.status.showsTrialHint ? .started : nil
         case .unlimited: return nil
         }
     }
 
-    /// Records that the presenter showed `offer`. Showing the end also covers the start.
+    /// Records that the presenter showed `offer`. Showing the end also covers the start, for
+    /// the rest of the launch.
     public func offerShown(_ offer: AudienceTrialOffer) {
         keptOffer = nil
-        switch offer {
-        case .started:
-            startOffered = true
-        case .ended:
-            startOffered = true
+        startOffers.markShown(.audienceOutput)
+        if offer == .ended {
             endOffered = true
         }
     }
@@ -101,7 +109,6 @@ public final class AudienceOutputTrial {
         runTask?.cancel()
         let coordinator = TrialCoordinator(feature: .audienceOutput, status: status, now: now, sleep: sleep)
         self.coordinator = coordinator
-        startOffered = false
         endOffered = false
         keptOffer = nil
         disconnectedAt = nil

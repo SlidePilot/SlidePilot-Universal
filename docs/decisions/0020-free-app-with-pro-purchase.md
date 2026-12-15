@@ -32,7 +32,8 @@ A free download with an in-app purchase keeps the record structure of ADR 0011: 
 
 **Hint and purchase offer**
 - While Pro is missing, a subtle native hint sits at the top of the library and of the presenter view: "Trial Version – Presenting and remote limited to 5 minutes. Unlock Pro". It opens the purchase offer and disappears after the purchase.
-- The purchase offer uses StoreKit's own views (`ProductView` or `StoreView`, ADR 0010). It appears when an external display connects or a presentation window opens, when remote mode starts or this device is first controlled, at the end of a trial, and in Settings. Settings also has "Restore Purchases".
+- The purchase offer uses StoreKit's own views (`ProductView` or `StoreView`, ADR 0010). It appears when an external display connects or a presentation window opens and when remote mode starts, each at most once per app launch; at the end of every trial; and in Settings. Settings also has "Restore Purchases".
+- A device that is being controlled shows no offer when the trial starts, only at its end: a sheet at that moment would interrupt the presenter, and the presenter's hint already says remote is limited. (Amended in #385: the start offer first showed on every new session and on both sides of a remote connection, up to six sheets per talk.)
 
 **Free Mac download** (build configuration `FreeDownload`, ADR 0011)
 - No limit at all: no trial, no hint, no purchase offer and no StoreKit code. The compile-time flag `SLIDEPILOT_FREE_DOWNLOAD` that already controls the donation hint excludes it.
