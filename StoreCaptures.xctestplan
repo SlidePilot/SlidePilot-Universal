@@ -1,0 +1,87 @@
+{
+  "configurations": [
+    {
+      "id": "7C1D2E3F-4A5B-4C6D-8E7F-901A2B3C4D51",
+      "name": "en",
+      "options": {
+        "language": "en",
+        "region": "US",
+        "commandLineArgumentEntries": [
+          {
+            "argument": "-AppleLanguages (en)"
+          },
+          {
+            "argument": "-AppleLocale en_US"
+          },
+          {
+            "argument": "-SlidePilotDemoClock 9:41"
+          },
+          {
+            "argument": "-SlidePilotStoreCaptures YES"
+          }
+        ]
+      }
+    },
+    {
+      "id": "7C1D2E3F-4A5B-4C6D-8E7F-901A2B3C4D52",
+      "name": "de",
+      "options": {
+        "language": "de",
+        "region": "DE",
+        "commandLineArgumentEntries": [
+          {
+            "argument": "-AppleLanguages (de)"
+          },
+          {
+            "argument": "-AppleLocale de_DE"
+          },
+          {
+            "argument": "-SlidePilotDemoClock 9:41"
+          },
+          {
+            "argument": "-SlidePilotStoreCaptures YES"
+          }
+        ]
+      }
+    },
+    {
+      "id": "7C1D2E3F-4A5B-4C6D-8E7F-901A2B3C4D53",
+      "name": "fr",
+      "options": {
+        "language": "fr",
+        "region": "FR",
+        "commandLineArgumentEntries": [
+          {
+            "argument": "-AppleLanguages (fr)"
+          },
+          {
+            "argument": "-AppleLocale fr_FR"
+          },
+          {
+            "argument": "-SlidePilotDemoClock 9:41"
+          },
+          {
+            "argument": "-SlidePilotStoreCaptures YES"
+          }
+        ]
+      }
+    }
+  ],
+  "defaultOptions": {
+    "targetForVariableExpansion": {
+      "containerPath": "container:SlidePilot.xcodeproj",
+      "identifier": "5A0000000000000000000501",
+      "name": "SlidePilot"
+    }
+  },
+  "testTargets": [
+    {
+      "target": {
+        "containerPath": "container:SlidePilot.xcodeproj",
+        "identifier": "5A0000000000000000000502",
+        "name": "SlidePilotMacSnapshots"
+      }
+    }
+  ],
+  "version": 1
+}

@@ -135,6 +135,10 @@ final class RemoteService {
     @ObservationIgnored private var trialTask: Task<Void, Never>?
     /// Controllers whose trial ended while they were away; their next attempt shows the end.
     @ObservationIgnored private var unannouncedTrialEnds: Set<InstanceID> = []
+    #if DEBUG
+    /// The demo device of the App Store screenshots (STORE-03), from the launch arguments.
+    @ObservationIgnored var demoHost: RemoteDemoHost?
+    #endif
 
     init(settings: AppSettings, identity: LocalIdentity, trustStore: any TrustStore, registry: SessionRegistry, pro: ProStore) {
         hostTrials = RemoteTrials(reconnects: .within(RemoteTrialBook<InstanceID>.hostReconnectGap), status: pro.status)
@@ -470,6 +474,10 @@ final class RemoteService {
     /// Nearby devices this instance can control in remote mode (REM-07), sorted by name.
     /// Never this instance itself.
     var controllableDevices: [Device] {
+        #if DEBUG
+        // The store screenshots list only the demo device, not simulators nearby.
+        if let demoHost { return [demoHost.device] }
+        #endif
         let trusted = Set(trustedDevices.map(\.instanceID))
         var seen = Set<InstanceID>()
         return nearbyHosts
@@ -481,6 +489,11 @@ final class RemoteService {
     /// A new controller session to a nearby device, or `nil` if it is not nearby. The
     /// caller runs it.
     func controllerSession(to id: InstanceID) -> ControllerSession? {
+        #if DEBUG
+        if let demoHost, id == RemoteDemoHost.instanceID {
+            return demoHost.controllerSession(local: identity, trustStore: trustStore)
+        }
+        #endif
         guard let host = nearbyHosts.first(where: { $0.instanceID == id }) else { return nil }
         let connection = RemoteNetwork.connection(to: host)
         return ControllerSession(local: identity, transport: NetworkTransport(connection: connection), trustStore: trustStore)

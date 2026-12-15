@@ -32,6 +32,13 @@ struct DocumentView: View {
         ))
     }
 
+    /// A document window on a prepared session, e.g. with a timer or drawings set, for the
+    /// Mac snapshots and store captures (STORE-03).
+    init(session: PresentationSession, fileURL: URL? = nil) {
+        self.fileURL = fileURL
+        _session = State(initialValue: session)
+    }
+
     var body: some View {
         // The navigator sidebar (LAY-06) next to the slides.
         SlideNavigatorSplitView(
@@ -71,6 +78,14 @@ struct DocumentView: View {
             .linkedFiles(session, fileURL: fileURL)
             // The presentation surfaces find the session in the registry (DOC-04).
             .onAppear { registry.register(session) }
+            #if DEBUG
+            // The App Store screenshot states (STORE-03), after the document's own settings.
+            .task {
+                guard let demo = StoreDemoScene.launchArguments else { return }
+                guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+                demo.scene.apply(to: session, layout: demo.layout)
+            }
+            #endif
             .onDisappear {
                 registry.unregister(session.id)
                 // The iPad keeps a closed document's state until the next one opens.

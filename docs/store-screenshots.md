@@ -1,6 +1,18 @@
 # App Store screenshots
 
-The App Store screenshots (STORE-01) are rendered by one command from files in [`Tools/StoreScreenshots/`](../Tools/StoreScreenshots/): 6 frames × 6 device sizes × 3 languages = 108 PNGs without alpha. Neither the raw captures nor the rendered images are committed.
+The App Store screenshots (STORE-01) are rendered by one command from files in [`Tools/StoreScreenshots/`](../Tools/StoreScreenshots/): 6 frames × 5 device sizes × 3 languages = 90 PNGs without alpha. Neither the raw captures nor the rendered images are committed.
+
+## Quick guide: all 90 images on your Mac
+
+From the repository root, with the Mac unlocked:
+
+```sh
+Tools/StoreScreenshots/make-screenshots.sh
+```
+
+The script shows a table of the raw captures per device and language that updates while it works, the folders it writes to (raws `build/store-raw/`, images `build/store-screenshots/`, logs `build/store-logs/`) and below it the steps as a tree that opens the running device down to its languages, with a live line of what happens right now (the UI test reports each action, e.g. opening the PDF in the document browser). It first asks which store devices to make (Mac, iPhone, iPad, iPhone Duo): all are selected, Space deselects one, Enter goes on, so it captures and renders only those. Then it asks with arrow-key menus what to capture (only what is missing, everything, or nothing and only render) and, if there are several, which simulator. For the iPhone Duo it opens Device Hub on it and asks you to fold it and turn it to portrait, then to unfold it and turn it to landscape, and goes on by itself once it sees the right display lit; if the Duo is turned the wrong way, the test stops and the script asks you to turn it and press Enter. Each language runs on its own with a time limit, and a hung test runner is retried once. At the end it renders the images. Run it again any time, also after Ctrl-C: it keeps what is complete, down to single languages.
+
+The single steps (`capture-mac.sh`, `capture-ios.sh`, `check-raws.sh`, `render.sh`) are described below; the workflow does the Mac, iPhone and iPad steps on GitHub (see "Workflow").
 
 ## What to edit
 
@@ -31,11 +43,40 @@ The images land in `build/store-screenshots/<device>-<lang>/`, named `<device>-<
 
 The composer needs these files in the raw folder (`<lang>` is `en`, `de`, `fr`):
 
-- iPhone 6.9 inch (also used for 6.3 inch, the remote and the Beamer frame of the Duo): `iphone-<lang>-presenter`, `-remote`, `-draw`, `-navigator`
-- iPhone Duo: `duo-out-<lang>-…` and `duo-in-<lang>-…` with `presenter`, `draw`, `navigator`
+- iPhone 6.9 inch (also used for 6.3 inch): `iphone-<lang>-presenter`, `-remote`, `-draw`, `-navigator`
+- iPhone Duo: `duo-out-<lang>-remote` (folded, portrait) and `duo-in-<lang>-presenter`, `-draw`, `-navigator` (unfolded, landscape)
 - iPad 13 inch: `ipad-<lang>-presenter`, `-draw`, `-navigator`
 - Mac: `mac-<lang>-presenter`, `-draw`, `-navigator`
 
 They show only the store fixtures (`Fixtures/store-<lang>.pdf`) with the clock at 9:41. Debug and test builds fix the app's clock with the launch argument `-SlidePilotDemoClock 9:41`, or with the build flag `SLIDEPILOT_DEBUG_FLAGS=SLIDEPILOT_DEMO_CLOCK` for the Mac test host, which passes no arguments (STORE-02). On iOS the status bar is set with `xcrun simctl status_bar <device> override --time 9:41`.
 
-Capturing them with tests in a manually started workflow, which keeps the raw captures and the images as workflow artifacts, is planned in #375; the upload to App Store Connect in #376.
+## Capture the raws (STORE-03)
+
+Tests capture the raws; nothing is committed. From the repository root:
+
+```sh
+# Mac: presenter, draw, navigator in en, de, fr (Mac snapshot target, no screen capture)
+Tools/StoreScreenshots/capture-mac.sh
+# iPhone 6.9 inch, iPad 13 inch, iPhone Duo: once per booted simulator
+Tools/StoreScreenshots/capture-ios.sh <simulator UDID>
+```
+
+Both write into `build/store-raw` (`--raw <folder>` for another one), print each step and end with the status of all raws: which devices are complete, what is missing and what to run next. `Tools/StoreScreenshots/check-raws.sh [<raw folder>]` prints the same status on its own, and `render.sh` runs it first when no `--device`, `--lang` or `--frame` narrows the run.
+
+- `capture-mac.sh` runs the `StoreCaptures` suite of `SlidePilotMacSnapshots` with `StoreCaptures.xctestplan` (one configuration per language). It hosts a document window on the store fixture, paints the active window buttons into the bitmap and exports `mac-<lang>-<frame>.png`.
+- `capture-ios.sh` boots the simulator, opens the Files app once if its local storage is missing, copies the fixtures, sets the status bar to 9:41 and runs the UI tests of `SlidePilotStoreCaptures` (`StoreCapturesIOS.xctestplan`, en, de, fr). Each test opens `store-<lang>.pdf` from the document browser. The debug-only launch arguments `-SlidePilotDemoScene presenter|draw|navigator` and `-SlidePilotDemoLayout` then set slide 3, the 20-minute timer, the layout, the drawing or the navigator (`StoreDemoScene`). The device prefix comes from the screen size; the iPad is captured in landscape.
+- The remote frame (iPhone and folded iPhone Duo) connects to a demo device: with `-SlidePilotDemoRemote <PDF>` the debug build lists "iPad Pro 13-inch (M5)", which presents the PDF inside the app over an in-memory connection (`RemoteDemoHost`). No network, no Keychain.
+- The tests turn the iPad to landscape and the iPhone to portrait themselves. If a test fails, the script prints the reason (the tests leave it in `capture-error.txt` of the raw folder, because `xcodebuild -quiet` names only the failing test).
+- iPhone Duo: run the script twice, folded in portrait (outer display, `duo-out`, only the remote) and unfolded in landscape (inner display, `duo-in`, the other frames); the tests capture the lit display. Folding and turning are the manual steps: neither `simctl` nor XCTest can set the hinge, and the simulator ignores the tests' rotation on the Duo, so fold or unfold and turn the Duo in Device Hub before each run. Turned the wrong way, the tests stop with what to do. When Device Hub has the Duo turned (e.g. upside down), its screenshots can come out turned although the app is upright; the tests find the app's buttons in the image and turn it back.
+- App Store Connect has one iPhone Duo slot that takes both displays' sizes. The store set is landscape at the inner display's size (2853 × 2007), and the composer draws the Duo: unfolded with its fold for presenter, drawing, Beamer and navigator, folded as the remote next to the laptop for remote and pointer.
+
+All demo code is compiled into debug builds only.
+
+## Workflow
+
+The manually started workflow [Store screenshots](../.github/workflows/store-screenshots.yml) has two modes:
+
+- `capture`: captures the Mac, iPhone and iPad raws on runners, renders, and keeps `store-raw` and `store-screenshots` as artifacts for 90 days.
+- `render`: renders again from the raws of the last successful run (or `raw_run_id`), for changes of captions, background or layouts only.
+
+The runners have no iPhone Duo simulator, so the workflow renders 72 images (all devices but the Duo). All 90 come from a local run of both capture scripts and `render.sh`. Uploading to App Store Connect is planned in #376.

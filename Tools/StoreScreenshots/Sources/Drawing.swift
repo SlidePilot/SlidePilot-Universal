@@ -8,6 +8,8 @@ struct Theme {
     var accent = color("0A84FF")
     /// Fill around a shot whose aspect differs from the laptop screen's.
     var screenFill = NSColor.black
+    /// The device's handhelds are the iPhone Duo: unfolded for wide shots, folded for tall ones.
+    var duo = false
 }
 
 var theme = Theme()
@@ -113,18 +115,100 @@ func drawHandheld(_ img: NSImage, screen: NSRect, bezel: CGFloat, screenRadius: 
     NSGraphicsContext.restoreGraphicsState()
 }
 
-/// A phone frame for tall shots.
+/// A phone frame for tall shots; the folded iPhone Duo on a Duo device.
 func drawPhone(_ img: NSImage, screen: NSRect) {
+    if theme.duo { drawDuoFolded(img, screen: screen); return }
     drawHandheld(img, screen: screen, bezel: screen.width * 0.035, screenRadius: screen.width * 0.13)
+}
+
+/// A tablet frame for wide shots; the unfolded iPhone Duo on a Duo device.
+func drawTablet(_ img: NSImage, screen: NSRect) {
+    if theme.duo { drawDuoOpen(img, screen: screen); return }
+    drawHandheld(img, screen: screen, bezel: screen.width * 0.022, screenRadius: screen.width * 0.025)
 }
 
 /// A handheld whose frame follows the shot: tablet proportions when wide, phone proportions when tall.
 func drawDevice(_ img: NSImage, screen: NSRect) {
-    if img.size.width > img.size.height {
-        drawHandheld(img, screen: screen, bezel: screen.width * 0.022, screenRadius: screen.width * 0.025)
-    } else {
-        drawPhone(img, screen: screen)
+    if img.size.width > img.size.height { drawTablet(img, screen: screen) } else { drawPhone(img, screen: screen) }
+}
+
+/// A rounded rect with its own corner radius on the left and on the right side.
+func sidedRect(_ r: NSRect, left: CGFloat, right: CGFloat) -> NSBezierPath {
+    let p = NSBezierPath()
+    p.move(to: NSPoint(x: r.minX + left, y: r.minY))
+    p.line(to: NSPoint(x: r.maxX - right, y: r.minY))
+    p.curve(to: NSPoint(x: r.maxX, y: r.minY + right), controlPoint1: NSPoint(x: r.maxX - right * 0.45, y: r.minY),
+            controlPoint2: NSPoint(x: r.maxX, y: r.minY + right * 0.45))
+    p.line(to: NSPoint(x: r.maxX, y: r.maxY - right))
+    p.curve(to: NSPoint(x: r.maxX - right, y: r.maxY), controlPoint1: NSPoint(x: r.maxX, y: r.maxY - right * 0.45),
+            controlPoint2: NSPoint(x: r.maxX - right * 0.45, y: r.maxY))
+    p.line(to: NSPoint(x: r.minX + left, y: r.maxY))
+    p.curve(to: NSPoint(x: r.minX, y: r.maxY - left), controlPoint1: NSPoint(x: r.minX + left * 0.45, y: r.maxY),
+            controlPoint2: NSPoint(x: r.minX, y: r.maxY - left * 0.45))
+    p.line(to: NSPoint(x: r.minX, y: r.minY + left))
+    p.curve(to: NSPoint(x: r.minX + left, y: r.minY), controlPoint1: NSPoint(x: r.minX, y: r.minY + left * 0.45),
+            controlPoint2: NSPoint(x: r.minX + left * 0.45, y: r.minY))
+    p.close()
+    return p
+}
+
+/// The iPhone Duo as Simulator shows it: a black bezel in a thin gray edge, the buttons on the
+/// top and right edges. `left`/`right` are the outer corner radii; `extra` draws between the
+/// shadowed body and the screen (the hinge).
+private func drawDuoBody(_ img: NSImage, screen: NSRect, bezel: CGFloat, left: CGFloat, right: CGFloat,
+                         topButtons: [(CGFloat, CGFloat)], sideButton: (CGFloat, CGFloat), behind: () -> Void = {}, extra: () -> Void = {}) {
+    let outer = screen.insetBy(dx: -bezel, dy: -bezel)
+    let edge = bezel * 0.2
+    let gray = color("5A5A5C")
+    // Buttons stand out of the edge; fractions of the frame's width (top) and height from the top (side).
+    gray.setFill()
+    for (a, b) in topButtons {
+        NSBezierPath(roundedRect: NSRect(x: outer.minX + a * outer.width, y: outer.maxY - edge, width: (b - a) * outer.width, height: edge * 2.2),
+                     xRadius: edge, yRadius: edge).fill()
     }
+    NSBezierPath(roundedRect: NSRect(x: outer.maxX - edge, y: outer.maxY - sideButton.1 * outer.height,
+                                     width: edge * 2.2, height: (sideButton.1 - sideButton.0) * outer.height), xRadius: edge, yRadius: edge).fill()
+    NSGraphicsContext.saveGraphicsState()
+    shadow(bezel * 3, bezel, 0.25)
+    behind()
+    gray.setFill()
+    sidedRect(outer, left: left, right: right).fill()
+    NSGraphicsContext.restoreGraphicsState()
+    NSColor.black.setFill()
+    sidedRect(outer.insetBy(dx: edge, dy: edge), left: max(0, left - edge), right: max(0, right - edge)).fill()
+    extra()
+    NSGraphicsContext.saveGraphicsState()
+    sidedRect(screen, left: max(0, left - bezel), right: max(0, right - bezel)).addClip()
+    img.draw(in: screen)
+    NSGraphicsContext.restoreGraphicsState()
+}
+
+/// The unfolded iPhone Duo lying wide, as in Simulator: the hinge only shows as a gap in the
+/// frame's edge at the middle of the top and bottom.
+func drawDuoOpen(_ img: NSImage, screen: NSRect) {
+    let bezel = screen.width * 0.021, radius = screen.width * 0.08
+    drawDuoBody(img, screen: screen, bezel: bezel, left: radius, right: radius,
+                topButtons: [(0.73, 0.79), (0.81, 0.875)], sideButton: (0.28, 0.44)) {
+        let outer = screen.insetBy(dx: -bezel, dy: -bezel)
+        let edge = bezel * 0.2, gap = bezel * 0.25
+        NSColor.black.setFill()
+        NSRect(x: outer.midX - gap / 2, y: outer.minY, width: gap, height: edge).fill()
+        NSRect(x: outer.midX - gap / 2, y: outer.maxY - edge, width: gap, height: edge).fill()
+    }
+}
+
+/// The folded iPhone Duo standing, as in Simulator: its outer display, square on the hinge side
+/// and round on the other, with the folded-back half showing behind the left edge.
+func drawDuoFolded(_ img: NSImage, screen: NSRect) {
+    let bezel = screen.width * 0.032
+    let outer = screen.insetBy(dx: -bezel, dy: -bezel)
+    drawDuoBody(img, screen: screen, bezel: bezel, left: screen.width * 0.015, right: screen.width * 0.186,
+                topButtons: [(0.453, 0.586), (0.614, 0.749)], sideButton: (0.287, 0.447), behind: {
+        color("464648").setFill()
+        let inset = outer.height * 0.012
+        sidedRect(NSRect(x: outer.minX - screen.width * 0.028, y: outer.minY + inset, width: outer.width * 0.5, height: outer.height - 2 * inset),
+                  left: screen.width * 0.02, right: 0).fill()
+    })
 }
 
 /// Fits a device of the image's aspect into a box.

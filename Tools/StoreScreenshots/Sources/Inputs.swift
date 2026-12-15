@@ -77,14 +77,16 @@ struct Layouts: Decodable {
     }
 
     struct Device: Decodable {
-        /// Output folder name before the language, e.g. `duoin` → `duoin-en/`.
+        /// Output folder name before the language, e.g. `duo` → `duo-en/`.
         var folder: String
-        /// File name prefix, e.g. `duo-in` → `duo-in-en-1-presenter.png`.
+        /// File name prefix, e.g. `duo` → `duo-en-1-presenter.png`.
         var prefix: String
         var width: Double
         var height: Double
         /// Hex color around a shot inside a laptop screen when the aspects differ. Default: black.
         var screenFill: String?
+        /// `duo`: the handhelds are the iPhone Duo, unfolded for wide shots and folded for tall ones.
+        var handheld: String?
         var frames: [String: Frame]
     }
 

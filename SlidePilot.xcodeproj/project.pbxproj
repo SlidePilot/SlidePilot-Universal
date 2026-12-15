@@ -11,10 +11,18 @@
 		5A0000000000000000000302 /* SlidePilotRendering in Frameworks */ = {isa = PBXBuildFile; productRef = 5A0000000000000000000902 /* SlidePilotRendering */; };
 		5A0000000000000000000303 /* SlidePilotRemoteProtocol in Frameworks */ = {isa = PBXBuildFile; productRef = 5A0000000000000000000903 /* SlidePilotRemoteProtocol */; };
 		5A0000000000000000000304 /* Fixtures in Resources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000108 /* Fixtures */; };
+		5A0000000000000000000305 /* Fixtures in Resources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000108 /* Fixtures */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
 		5A0000000000000000000B01 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5A0000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5A0000000000000000000501;
+			remoteInfo = SlidePilot;
+		};
+		5A0000000000000000000B02 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 5A0000000000000000000000 /* Project object */;
 			proxyType = 1;
@@ -34,6 +42,7 @@
 		5A0000000000000000000106 /* SlidePilotRemoteProtocol */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = SlidePilotRemoteProtocol; sourceTree = "<group>"; };
 		5A0000000000000000000107 /* SlidePilotMacSnapshots.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SlidePilotMacSnapshots.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5A0000000000000000000108 /* Fixtures */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Fixtures; sourceTree = "<group>"; };
+		5A000000000000000000010B /* SlidePilotStoreCaptures.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SlidePilotStoreCaptures.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -45,6 +54,11 @@
 		5A0000000000000000000202 /* SlidePilotMacSnapshots */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = SlidePilotMacSnapshots;
+			sourceTree = "<group>";
+		};
+		5A0000000000000000000203 /* SlidePilotStoreCaptures */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SlidePilotStoreCaptures;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -67,6 +81,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5A0000000000000000000407 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -75,6 +96,7 @@
 			children = (
 				5A0000000000000000000201 /* SlidePilot */,
 				5A0000000000000000000202 /* SlidePilotMacSnapshots */,
+				5A0000000000000000000203 /* SlidePilotStoreCaptures */,
 				5A0000000000000000000004 /* Packages */,
 				5A0000000000000000000108 /* Fixtures */,
 				5A0000000000000000000003 /* Config */,
@@ -87,6 +109,7 @@
 			children = (
 				5A0000000000000000000101 /* SlidePilot.app */,
 				5A0000000000000000000107 /* SlidePilotMacSnapshots.xctest */,
+				5A000000000000000000010B /* SlidePilotStoreCaptures.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -161,6 +184,27 @@
 			productReference = 5A0000000000000000000107 /* SlidePilotMacSnapshots.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		5A0000000000000000000503 /* SlidePilotStoreCaptures */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5A0000000000000000000804 /* Build configuration list for PBXNativeTarget "SlidePilotStoreCaptures" */;
+			buildPhases = (
+				5A0000000000000000000408 /* Sources */,
+				5A0000000000000000000407 /* Frameworks */,
+				5A0000000000000000000409 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5A0000000000000000000C02 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				5A0000000000000000000203 /* SlidePilotStoreCaptures */,
+			);
+			name = SlidePilotStoreCaptures;
+			productName = SlidePilotStoreCaptures;
+			productReference = 5A000000000000000000010B /* SlidePilotStoreCaptures.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -175,6 +219,10 @@
 						CreatedOnToolsVersion = 26.0;
 					};
 					5A0000000000000000000502 = {
+						CreatedOnToolsVersion = 26.0;
+						TestTargetID = 5A0000000000000000000501;
+					};
+					5A0000000000000000000503 = {
 						CreatedOnToolsVersion = 26.0;
 						TestTargetID = 5A0000000000000000000501;
 					};
@@ -203,6 +251,7 @@
 			targets = (
 				5A0000000000000000000501 /* SlidePilot */,
 				5A0000000000000000000502 /* SlidePilotMacSnapshots */,
+				5A0000000000000000000503 /* SlidePilotStoreCaptures */,
 			);
 		};
 /* End PBXProject section */
@@ -223,6 +272,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5A0000000000000000000409 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5A0000000000000000000305 /* Fixtures in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -240,6 +297,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5A0000000000000000000408 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -247,6 +311,11 @@
 			isa = PBXTargetDependency;
 			target = 5A0000000000000000000501 /* SlidePilot */;
 			targetProxy = 5A0000000000000000000B01 /* PBXContainerItemProxy */;
+		};
+		5A0000000000000000000C02 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5A0000000000000000000501 /* SlidePilot */;
+			targetProxy = 5A0000000000000000000B02 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -511,6 +580,54 @@
 			};
 			name = FreeDownload;
 		};
+		5A000000000000000000070A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 5A0000000000000000000102 /* Shared.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).SlidePilotStoreCaptures";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = SlidePilot;
+			};
+			name = Debug;
+		};
+		5A000000000000000000070B /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 5A0000000000000000000102 /* Shared.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).SlidePilotStoreCaptures";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = SlidePilot;
+			};
+			name = Release;
+		};
+		5A000000000000000000070C /* FreeDownload */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 5A0000000000000000000102 /* Shared.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).SlidePilotStoreCaptures";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = SlidePilot;
+			};
+			name = FreeDownload;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -540,6 +657,16 @@
 				5A0000000000000000000705 /* Debug */,
 				5A0000000000000000000706 /* Release */,
 				5A0000000000000000000709 /* FreeDownload */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5A0000000000000000000804 /* Build configuration list for PBXNativeTarget "SlidePilotStoreCaptures" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5A000000000000000000070A /* Debug */,
+				5A000000000000000000070B /* Release */,
+				5A000000000000000000070C /* FreeDownload */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

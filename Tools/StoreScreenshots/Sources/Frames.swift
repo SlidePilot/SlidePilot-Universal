@@ -44,8 +44,7 @@ func render(_ job: Job, background bg: Background) async throws -> CGImage {
         var sh = sw * img.size.height / img.size.width
         let avail = contentTop - u * 5
         if sh > avail { sh = avail; sw = sh * img.size.width / img.size.height }
-        let screen = NSRect(x: (W - sw) / 2, y: contentTop - sh, width: sw, height: sh)
-        drawHandheld(img, screen: screen, bezel: sw * 0.022, screenRadius: sw * 0.025)
+        drawTablet(img, screen: NSRect(x: (W - sw) / 2, y: contentTop - sh, width: sw, height: sh))
     case "mac":
         let img = shots[0]
         let avail = contentTop - u * 12
@@ -105,13 +104,23 @@ func drawPairing(big: NSImage, phone: NSImage, frame f: Layouts.Frame, W: CGFloa
         link(from: NSPoint(x: padRect.maxX + u * 4, y: padRect.midY), to: NSPoint(x: ph.minX - u * 4, y: padRect.midY), u: u, code: f.code, labelFont: labelFont)
     } else if landscape {
         let avail = contentTop - u * 14
-        let msh = avail * 0.86
-        let msw = msh * 16 / 10
-        let mac = NSRect(x: W * 0.12, y: contentTop - msh - u * 2, width: msw, height: msh)
-        drawMac(big, screen: mac)
+        var msh = avail * 0.86
+        var msw = msh * 16 / 10
         let psh = avail
         let psw = psh * phone.size.width / phone.size.height
-        let ph = NSRect(x: W * 0.88 - psw, y: contentTop - psh, width: psw, height: psh)
+        var macX = W * 0.12, phoneX = W * 0.88 - psw
+        // A wide handheld (the folded iPhone Duo) would cover the laptop: make the laptop smaller
+        // and center both with room for the link between them.
+        let gap = u * 42
+        if macX + msw + gap > phoneX {
+            msw = W * 0.9 - psw - gap
+            msh = msw * 10 / 16
+            macX = (W - msw - gap - psw) / 2
+            phoneX = macX + msw + gap
+        }
+        let mac = NSRect(x: macX, y: contentTop - msh - u * 2 - (avail * 0.86 - msh) / 2, width: msw, height: msh)
+        drawMac(big, screen: mac)
+        let ph = NSRect(x: phoneX, y: contentTop - psh, width: psw, height: psh)
         drawPhone(phone, screen: ph)
         link(from: NSPoint(x: mac.maxX + u * 3, y: mac.midY), to: NSPoint(x: ph.minX - u * 3, y: mac.midY), u: u, code: f.code, labelFont: labelFont)
     } else {
