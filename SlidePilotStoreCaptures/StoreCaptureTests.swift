@@ -169,7 +169,10 @@ final class StoreCaptureTests: XCTestCase {
                 if file.waitForNonExistence(timeout: 5) { return }
                 continue
             }
-            if attempt >= 6, !searched, search.exists {
+            // The file can sit at the very bottom of a short screen (the folded Duo), where
+            // scrolling cannot lift it: then search, which lists it at the top.
+            let stuckLow = file.exists && swipes >= 3
+            if attempt >= 6 || stuckLow, !searched, search.exists {
                 progress("Searching for store-\(language) in the document browser")
                 searched = true
                 search.tap()
@@ -177,6 +180,11 @@ final class StoreCaptureTests: XCTestCase {
                 if field.waitForExistence(timeout: 5) {
                     field.tap()
                     field.typeText("store-\(language)")
+                    // The suggestion list ("Name contains …") covers the results and hides them
+                    // from the accessibility tree: pick the suggestion, which closes the list.
+                    let suggestion = app.buttons.matching(NSPredicate(
+                        format: "label CONTAINS %@ AND NOT (label BEGINSWITH %@)", "store-\(language)", "store-")).firstMatch
+                    if suggestion.waitForExistence(timeout: 3) { suggestion.tap() }
                 }
             } else if browse.exists, !browse.isSelected, !searched {
                 progress("Switching to Browse in the document browser")
