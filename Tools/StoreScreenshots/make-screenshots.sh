@@ -37,6 +37,7 @@ else
 fi
 
 job=0
+interrupted=0
 kill_tree() {
   local child
   for child in $(pgrep -P $1 2>/dev/null); do kill_tree $child; done
@@ -46,9 +47,11 @@ cleanup() {
   (( job )) && kill_tree $job
   (( tty )) && { tput cnorm; stty echo icanon 2>/dev/null; }
   rm -rf $work
+  (( interrupted )) && print "\n\n${YELLOW}Stopped.${RESET} The finished raw captures stay in $raw/; run the script again to go on."
 }
 trap cleanup EXIT
-trap 'exit 130' INT TERM
+# Ctrl-C stops the running capture (and its xcodebuild) and keeps what is finished.
+trap 'interrupted=1; exit 130' INT TERM
 (( tty )) && { tput civis; stty -echo 2>/dev/null; }
 
 clock() { printf '%d:%02d' $(( $1 / 60 )) $(( $1 % 60 )); }
@@ -199,12 +202,14 @@ pick() {  # device pattern → udids[device]; 1 if there is none
 draw
 complete=(${(f)"$($tools/check-raws.sh --complete $raw)"})
 todo=(${all:|complete})
+# Keep finished languages of a device (e.g. after Ctrl-C) unless it is captured anew.
+keep=1
 if (( $#complete )); then
   choose "What do you want to capture?" 1 \
     "Only what is missing (${#todo} of 5 devices)" "Everything anew" "Choose devices" "Nothing, only render"
   case $REPLY in
-    2) todo=($all) ;;
-    3) todo=()
+    2) todo=($all); keep=0 ;;
+    3) todo=(); keep=0
        for device in $all; do
          choose "Capture ${label[$device]}?" 1 "Yes" "No"
          (( REPLY == 1 )) && todo+=($device)
@@ -212,7 +217,7 @@ if (( $#complete )); then
     4) todo=() ;;
   esac
   # Remove the old raws of what is captured anew, so the table counts from zero.
-  for device in $todo; do rm -f $raw/$device-*.png(N); done
+  (( keep )) || for device in $todo; do rm -f $raw/$device-*.png(N); done
 fi
 
 typeset -A pattern=(
@@ -324,6 +329,7 @@ wait_for_posture() {
 
 failed=()
 skip_duo=""
+typeset -A waited
 key=""
 
 if (( ${todo[(Ie)mac]} )); then
@@ -356,8 +362,12 @@ for device in $ios; do
   for lang in $langs; do
     begin
     if [[ $skip_duo == $device ]]; then finish skipped; continue; fi
+    if (( keep && $(count $device $lang) == ${#${=frames[$device]}} )); then
+      finish done "already there"; continue
+    fi
     current="$device $lang"
-    if [[ $device == duo-* && $lang == en ]]; then
+    if [[ $device == duo-* && -z ${waited[$device]:-} ]]; then
+      waited[$device]=1
       xcrun simctl bootstatus $udid -b >/dev/null 2>&1
       if ! wait_for_posture $udid ${device#duo-}; then
         skip_duo=$device; failed+=(${label[$device]}); finish skipped; continue
