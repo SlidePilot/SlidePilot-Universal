@@ -44,8 +44,7 @@ func render(_ job: Job, background bg: Background) async throws -> CGImage {
         var sh = sw * img.size.height / img.size.width
         let avail = contentTop - u * 5
         if sh > avail { sh = avail; sw = sh * img.size.width / img.size.height }
-        let screen = NSRect(x: (W - sw) / 2, y: contentTop - sh, width: sw, height: sh)
-        drawHandheld(img, screen: screen, bezel: sw * 0.022, screenRadius: sw * 0.025)
+        drawTablet(img, screen: NSRect(x: (W - sw) / 2, y: contentTop - sh, width: sw, height: sh))
     case "mac":
         let img = shots[0]
         let avail = contentTop - u * 12

@@ -46,36 +46,43 @@ final class StoreCaptureTests: XCTestCase {
         String((Locale.preferredLanguages.first ?? "en").prefix(2))
     }
 
-    /// The presenter layout of each device, as in 2.1.
+    /// The presenter layout of each device: the iPhone portrait, the iPad and the unfolded Duo landscape.
     @MainActor private var presenterLayout: String {
-        switch device(of: screenshot()) {
-        case "iphone": "double:current,notes,next"
-        case "duo-out", "duo-in": "tripleLeft:notes,next,current"
-        default: "tripleLeft:next,notes,current"
-        }
+        device(of: screenshot()) == "iphone" ? "double:current,notes,next" : "tripleLeft:next,notes,current"
+    }
+
+    /// The frames each device captures: the folded Duo only shows the remote, the others the app.
+    @MainActor private func require(_ frame: String) throws {
+        let device = device(of: screenshot())
+        let frames = ["iphone": ["presenter", "draw", "navigator", "remote"], "duo-out": ["remote"]][device]
+            ?? ["presenter", "draw", "navigator"]
+        try XCTSkipUnless(frames.contains(frame), "The \(device) captures do not include \(frame).")
     }
 
     @MainActor func testPresenter() throws {
+        try require("presenter")
         let app = launch(scene: "presenter", layout: presenterLayout)
         try openStoreFixture(in: app)
         capture(app, frame: "presenter")
     }
 
     @MainActor func testDraw() throws {
+        try require("draw")
         let app = launch(scene: "draw", layout: "single")
         try openStoreFixture(in: app)
         capture(app, frame: "draw")
     }
 
     @MainActor func testNavigator() throws {
+        try require("navigator")
         let app = launch(scene: "navigator", layout: presenterLayout, extra: ["-navigatorStyle", "grid"])
         try openStoreFixture(in: app)
         capture(app, frame: "navigator")
     }
 
-    /// The remote on the iPhone, controlling the demo device of `RemoteDemoHost`.
+    /// The remote on the iPhone or the folded Duo, controlling the demo device of `RemoteDemoHost`.
     @MainActor func testRemote() throws {
-        try XCTSkipUnless(device(of: screenshot()) == "iphone", "The remote frame uses the iPhone capture only.")
+        try require("remote")
         let pdf = try XCTUnwrap(Bundle(for: Self.self).path(forResource: "store-\(language)", ofType: "pdf", inDirectory: "Fixtures"))
         let app = launch(scene: nil, layout: nil, extra: ["-SlidePilotDemoRemote", pdf])
         // "Control Another Device…" in the browser, in the app's three languages.
@@ -121,14 +128,14 @@ final class StoreCaptureTests: XCTestCase {
         // The iPad captures are landscape and the iPhone ones portrait, as in 2.1.
         XCUIDevice.shared.orientation = UIDevice.current.userInterfaceIdiom == .pad ? .landscapeLeft : .portrait
         app.launch()
-        // Simulator ignores the orientation above on the iPhone Duo, which can start wide after
-        // folding or unfolding: stop with what to do instead of capturing the wrong layout.
+        // Simulator ignores the orientation above on the iPhone Duo: the unfolded one must be
+        // landscape, the folded one portrait. Stop with what to do instead of capturing the wrong layout.
         progress("Checking the orientation")
         let window = app.windows.firstMatch.frame
         let device = device(of: screenshot())
-        if device.hasPrefix("duo-"), window.width > window.height {
-            let state = device == "duo-in" ? "unfolded" : "folded"
-            stop("The \(state) iPhone Duo is landscape. Turn it to portrait in Device Hub (Rotate Left or Right), then run again.")
+        if device.hasPrefix("duo-"), (window.width > window.height) != (device == "duo-in") {
+            let (state, want) = device == "duo-in" ? ("unfolded", "landscape") : ("folded", "portrait")
+            stop("The \(state) iPhone Duo is not \(want). Turn it to \(want) in Device Hub (Rotate Left or Right), then run again.")
         }
         return app
     }
@@ -240,15 +247,17 @@ final class StoreCaptureTests: XCTestCase {
 
     /// The PNG of a screenshot as the screen shows it: in landscape, screenshots keep the
     /// device's portrait pixels with the status bar on the right, so turn them a quarter.
-    /// Whether a screenshot shows the app upside down. The iPhone Duo keeps the orientation set
-    /// in Device Hub: turned upside down, its screenshots come out upside down although the app
-    /// stays upright, and XCUIDevice still reports portrait. So look where the icon buttons' ink is:
-    /// at their frames, or half a turn away.
-    @MainActor private static func isUpsideDown(_ screenshot: XCUIScreenshot, app: XCUIApplication) -> Bool {
-        guard let cgImage = screenshot.image.cgImage, let root = try? app.snapshot() else { return false }
-        let bounds = root.frame
+    /// How many quarter turns clockwise the app appears turned in a screenshot (0–3). The iPhone Duo
+    /// keeps the orientation set in Device Hub, and its screenshots can come out turned although the
+    /// app is upright, while XCUIDevice still reports portrait. So look where the icon buttons' ink
+    /// is: at their frames, or turned by a quarter, half or three quarters.
+    @MainActor private static func quarterTurns(of screenshot: XCUIScreenshot, app: XCUIApplication) -> Int {
+        guard let cgImage = screenshot.image.cgImage, let root = try? app.snapshot() else { return 0 }
+        // The window's frame is in the app's own (turned) coordinates, like its buttons; the app's
+        // frame can stay in the screen's.
+        let bounds = root.children.first { $0.elementType == .window }?.frame ?? root.frame
         let width = cgImage.width / 4, height = cgImage.height / 4
-        guard width > 0, height > 0, bounds.width > 0, bounds.height > 0 else { return false }
+        guard width > 0, height > 0, bounds.width > 0, bounds.height > 0 else { return 0 }
         var pixels = [UInt8](repeating: 255, count: width * height)
         let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
             guard let context = CGContext(
@@ -258,16 +267,15 @@ final class StoreCaptureTests: XCTestCase {
             context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
             return true
         }
-        guard drawn else { return false }
-        let scaleX = Double(width) / bounds.width, scaleY = Double(height) / bounds.height
-        // Row 0 of the bitmap is the top of the image.
-        func ink(_ rect: CGRect) -> Int {
-            let x0 = max(0, Int(rect.minX * scaleX)), x1 = min(width, Int(rect.maxX * scaleX))
-            let y0 = max(0, Int(rect.minY * scaleY)), y1 = min(height, Int(rect.maxY * scaleY))
+        guard drawn else { return 0 }
+        // Dark pixels in a rect given as fractions of the image (row 0 is its top). Only dark ones:
+        // a dimmed (gray) background must not count as ink.
+        func ink(x: Double, y: Double, w: Double, h: Double) -> Int {
+            let x0 = max(0, Int(x * Double(width))), x1 = min(width, Int((x + w) * Double(width)))
+            let y0 = max(0, Int(y * Double(height))), y1 = min(height, Int((y + h) * Double(height)))
             guard x0 < x1, y0 < y1 else { return 0 }
             var sum = 0
-            // Count dark pixels only: a dimmed (gray) background must not count as ink.
-            for y in y0..<y1 { for x in x0..<x1 where pixels[y * width + x] < 96 { sum += 1 } }
+            for row in y0..<y1 { for col in x0..<x1 where pixels[row * width + col] < 96 { sum += 1 } }
             return sum
         }
         var buttons: [CGRect] = []
@@ -278,29 +286,36 @@ final class StoreCaptureTests: XCTestCase {
             element.children.forEach(collect)
         }
         collect(root)
-        var atFrames = 0, turned = 0
-        for frame in buttons {
-            atFrames += ink(frame)
-            turned += ink(CGRect(x: bounds.width - frame.maxX, y: bounds.height - frame.maxY,
-                                 width: frame.width, height: frame.height))
+        let sameAspect = (cgImage.width > cgImage.height) == (bounds.width > bounds.height)
+        var best = 0, bestInk = -1
+        for turns in (sameAspect ? [0, 2] : [1, 3]) {
+            var total = 0
+            for f in buttons {
+                // The button's rect as fractions of the app, then where a turned app puts it.
+                let x = f.minX / bounds.width, y = f.minY / bounds.height
+                let w = f.width / bounds.width, h = f.height / bounds.height
+                switch turns {
+                case 0: total += ink(x: x, y: y, w: w, h: h)
+                case 1: total += ink(x: 1 - y - h, y: x, w: h, h: w)
+                case 2: total += ink(x: 1 - x - w, y: 1 - y - h, w: w, h: h)
+                default: total += ink(x: y, y: 1 - x - w, w: h, h: w)
+                }
+            }
+            if total > bestInk { best = turns; bestInk = total }
         }
-        return turned > atFrames * 2
+        return best
     }
 
-    @MainActor private static func upright(_ screenshot: XCUIScreenshot, upsideDown: Bool = false) -> Data {
+    @MainActor private static func upright(_ screenshot: XCUIScreenshot, quarterTurns: Int = 0) -> Data {
         let image = screenshot.image
-        if upsideDown, let cgImage = image.cgImage {
+        if quarterTurns != 0, let cgImage = image.cgImage {
+            // Turn back: the orientation says how to turn the pixels for display.
+            let turned = UIImage(cgImage: cgImage, scale: 1, orientation: [.up, .left, .down, .right][quarterTurns % 4])
             let format = UIGraphicsImageRendererFormat()
             format.scale = 1
             format.opaque = true
-            let size = CGSize(width: cgImage.width, height: cgImage.height)
-            return UIGraphicsImageRenderer(size: size, format: format).pngData { context in
-                // UIKit's context is flipped against Core Graphics: drawing the image unflipped
-                // turns it by half a turn together with the mirror below.
-                let cg = context.cgContext
-                cg.translateBy(x: size.width, y: 0)
-                cg.scaleBy(x: -1, y: 1)
-                cg.draw(cgImage, in: CGRect(origin: .zero, size: size))
+            return UIGraphicsImageRenderer(size: turned.size, format: format).pngData { _ in
+                turned.draw(in: CGRect(origin: .zero, size: turned.size))
             }
         }
         guard UIDevice.current.userInterfaceIdiom == .pad, XCUIDevice.shared.orientation.isLandscape, let cgImage = image.cgImage,
@@ -326,7 +341,7 @@ final class StoreCaptureTests: XCTestCase {
         Thread.sleep(forTimeInterval: wait)
         progress("Saving the \(frame) capture")
         let shot = screenshot()
-        save(shot, frame: frame, upsideDown: device(of: shot).hasPrefix("duo-") && Self.isUpsideDown(shot, app: app))
+        save(shot, frame: frame, quarterTurns: device(of: shot).hasPrefix("duo-") ? Self.quarterTurns(of: shot, app: app) : 0)
     }
 
     /// Tells make-screenshots.sh what the test is doing: it shows `capture-activity.txt` of the
@@ -346,7 +361,7 @@ final class StoreCaptureTests: XCTestCase {
 
     /// Writes `<device>-<lang>-<frame>.png` into `STORE_RAW` (set by the test plan) and
     /// attaches it to the result.
-    @MainActor private func save(_ screenshot: XCUIScreenshot, frame: String, upsideDown: Bool = false) {
+    @MainActor private func save(_ screenshot: XCUIScreenshot, frame: String, quarterTurns: Int = 0) {
         let name = "\(device(of: screenshot))-\(language)-\(frame)"
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
@@ -355,6 +370,6 @@ final class StoreCaptureTests: XCTestCase {
         guard let folder = Self.rawFolder else { return }
         let url = URL(fileURLWithPath: folder, isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        try? Self.upright(screenshot, upsideDown: upsideDown).write(to: url.appendingPathComponent("\(name).png"))
+        try? Self.upright(screenshot, quarterTurns: quarterTurns).write(to: url.appendingPathComponent("\(name).png"))
     }
 }

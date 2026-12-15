@@ -37,31 +37,18 @@
       }
     },
     {
-      "folder": "duoout",
-      "prefix": "duo-out",
-      "width": 1398,
-      "height": 2034,
+      "folder": "duo",
+      "prefix": "duo",
+      "width": 2853,
+      "height": 2007,
+      "handheld": "duo",
       "frames": {
-        "presenter": { "kind": "phone", "shots": ["{raw}/duo-out-{lang}-presenter.png"] },
-        "remote": { "kind": "pairing", "shots": ["{fixtures}/store-{lang}.pdf#3L", "{raw}/iphone-{lang}-remote.png"] },
-        "pointer": { "kind": "pointer", "shots": ["{fixtures}/store-{lang}.pdf#3L", "{raw}/iphone-{lang}-remote.png"] },
-        "draw": { "kind": "draw", "shots": ["{raw}/duo-out-{lang}-draw.png@crop:0.0652,0.4172,0.6895,0.2652", "{raw}/duo-out-{lang}-draw.png"] },
-        "beamer": { "kind": "beamer", "shots": ["{fixtures}/store-{lang}.pdf#3", "{fixtures}/store-{lang}.pdf#3L", "{raw}/iphone-{lang}-presenter.png"] },
-        "navigator": { "kind": "phone", "shots": ["{raw}/duo-out-{lang}-navigator.png"] }
-      }
-    },
-    {
-      "folder": "duoin",
-      "prefix": "duo-in",
-      "width": 2007,
-      "height": 2853,
-      "frames": {
-        "presenter": { "kind": "phone", "shots": ["{raw}/duo-in-{lang}-presenter.png"] },
-        "remote": { "kind": "pairing", "shots": ["{fixtures}/store-{lang}.pdf#3L", "{raw}/iphone-{lang}-remote.png"] },
-        "pointer": { "kind": "pointer", "shots": ["{fixtures}/store-{lang}.pdf#3L", "{raw}/iphone-{lang}-remote.png"] },
-        "draw": { "kind": "draw", "shots": ["{raw}/duo-in-{lang}-draw.png@crop:0.0455,0.3562,0.9091,0.3592", "{raw}/duo-in-{lang}-draw.png"] },
-        "beamer": { "kind": "beamer", "shots": ["{fixtures}/store-{lang}.pdf#3", "{fixtures}/store-{lang}.pdf#3L", "{raw}/iphone-{lang}-presenter.png"] },
-        "navigator": { "kind": "phone", "shots": ["{raw}/duo-in-{lang}-navigator.png"] }
+        "presenter": { "kind": "pad", "shots": ["{raw}/duo-in-{lang}-presenter.png"] },
+        "remote": { "kind": "pairing", "shots": ["{fixtures}/store-{lang}.pdf#3L", "{raw}/duo-out-{lang}-remote.png"] },
+        "pointer": { "kind": "pointer", "shots": ["{fixtures}/store-{lang}.pdf#3L", "{raw}/duo-out-{lang}-remote.png"] },
+        "draw": { "kind": "draw", "shots": ["{raw}/duo-in-{lang}-draw.png@crop:0.0328,0.2136,0.8463,0.6749", "{raw}/duo-in-{lang}-draw.png"] },
+        "beamer": { "kind": "beamer", "shots": ["{fixtures}/store-{lang}.pdf#3", "{fixtures}/store-{lang}.pdf#3L", "{raw}/duo-in-{lang}-presenter.png"] },
+        "navigator": { "kind": "pad", "shots": ["{raw}/duo-in-{lang}-navigator.png"] }
       }
     },
     {

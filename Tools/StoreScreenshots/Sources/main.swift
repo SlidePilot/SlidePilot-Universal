@@ -32,6 +32,7 @@ func run() async throws {
             let dir = out.appendingPathComponent("\(device.folder)-\(lang)")
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             theme.screenFill = color(device.screenFill ?? "000000")
+            theme.duo = device.handheld == "duo"
             for (index, id) in layouts.frames.enumerated() where options["frame"]?.contains(id) ?? true {
                 guard let frame = device.frames[id] else { throw ComposeError("\(device.folder): no layout for \(id)") }
                 guard let caption = captions[id] else { throw ComposeError("captions/\(lang).json: no entry \(id)") }

@@ -14,7 +14,7 @@ typeset -A frames=(
   mac     "presenter draw navigator"
   iphone  "presenter remote draw navigator"
   ipad    "presenter draw navigator"
-  duo-out "presenter draw navigator"
+  duo-out "remote"
   duo-in  "presenter draw navigator"
 )
 if [[ -t 1 ]]; then GREEN=$'\e[32m' RED=$'\e[31m' DIM=$'\e[2m' RESET=$'\e[0m'; else GREEN= RED= DIM= RESET=; fi

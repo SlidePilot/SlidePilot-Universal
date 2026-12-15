@@ -5,7 +5,7 @@ name: Store screenshots
 # reuses the raws of the last successful run (or of raw_run_id) when only captions, the
 # background or the layouts changed. Raws and the final images are kept as artifacts for 90
 # days; nothing is committed and nothing is uploaded to App Store Connect. The runners have no
-# iPhone Duo simulator, so a run renders 90 of the 108 images; capture-ios.sh adds the Duo locally.
+# iPhone Duo simulator, so a run renders 72 of the 90 images; capture-ios.sh adds the Duo locally.
 on:
   workflow_dispatch:
     inputs:
@@ -156,8 +156,8 @@ jobs:
           set -euo pipefail
           devices=()
           if ! ls build/store-raw/duo-*.png > /dev/null 2>&1; then
-            # No runner has an iPhone Duo simulator; its 36 images come from a local run.
-            echo "::warning::No iPhone Duo raws: rendering the other devices (90 images)."
+            # No runner has an iPhone Duo simulator; its 18 images come from a local run.
+            echo "::warning::No iPhone Duo raws: rendering the other devices (72 images)."
             devices=(--device iphone --device iphone63 --device ipad --device mac)
           fi
           Tools/StoreScreenshots/render.sh --raw build/store-raw ${devices[@]+"${devices[@]}"}
@@ -177,7 +177,7 @@ jobs:
         run: |
           set -euo pipefail
           count=$(find build/store-screenshots -name '*.png' | wc -l | tr -d ' ')
-          expected=90
-          if ls build/store-raw/duo-*.png > /dev/null 2>&1; then expected=108; fi
+          expected=72
+          if ls build/store-raw/duo-*.png > /dev/null 2>&1; then expected=90; fi
           echo "${count} images, expected ${expected}"
           [ "${count}" = "${expected}" ] || { echo "::error::Expected ${expected} images, got ${count}."; ls build/store-raw; exit 1; }

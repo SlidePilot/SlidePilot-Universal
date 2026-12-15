@@ -1,11 +1,11 @@
 #!/bin/zsh
 # Makes all App Store screenshots on this Mac in one run (STORE-03). It shows a table of the raw
 # captures that updates while it works, with the steps below it, and asks only when there is a
-# choice: what to capture, which simulator, and what to do after a failure. It captures with
+# choice: which store devices to make, what to capture, which simulator, and what to do after a failure. It captures with
 # capture-mac.sh and capture-ios.sh (one language per run, with a time limit and one retry,
 # because the test runner can hang when switching languages) and renders with render.sh.
 # The manual steps are on the iPhone Duo: fold or unfold it in Device Hub, which the script opens on the Duo (it sees which
-# display is lit and goes on by itself) and turn it to portrait if it is landscape.
+# display is lit and goes on by itself), and turn it: folded portrait, unfolded landscape.
 #
 # Usage, from the repository root (Mac unlocked; Mac capture windows and, for the Duo, Device Hub come to the front):
 #   Tools/StoreScreenshots/make-screenshots.sh [--raw <folder>]      (default build/store-raw)
@@ -58,6 +58,7 @@ clock() { printf '%d:%02d' $(( $1 / 60 )) $(( $1 % 60 )); }
 
 # MARK: - Devices and the status table
 
+# Raw capture devices (rows of the table) and the store devices they make (render.sh folders).
 all=(mac iphone ipad duo-out duo-in)
 langs=(en de fr)
 typeset -A label=(
@@ -66,8 +67,15 @@ typeset -A label=(
 )
 typeset -A frames=(
   mac "presenter draw navigator" iphone "presenter remote draw navigator"
-  ipad "presenter draw navigator" duo-out "presenter draw navigator" duo-in "presenter draw navigator"
+  ipad "presenter draw navigator" duo-out "remote" duo-in "presenter draw navigator"
 )
+rows=($all)
+stores=(mac iphone ipad duo)
+typeset -A store_label=(mac "Mac" iphone "iPhone (6.9 and 6.3-inch)" ipad "iPad 13-inch" duo "iPhone Duo")
+typeset -A store_raws=(mac mac iphone iphone ipad ipad duo "duo-out duo-in")
+typeset -A store_folders=(mac mac iphone "iphone iphone63" ipad ipad duo duo)
+# Every store folder gets 6 frames in 3 languages.
+integer per_folder=18
 typeset -A language=(en English de German fr French)
 
 count() {  # device lang → raws present
@@ -119,7 +127,7 @@ draw() {
   buf+="  ${BOLD}${(r:22:)${:-Device}}"
   for lang in $langs; do buf+="${(r:10:)language[$lang]}"; done
   buf+="${RESET}\n"
-  for device in $all; do
+  for device in $rows; do
     buf+="  ${(r:22:)label[$device]}"
     for lang in $langs; do buf+="$(cell $device $lang)   "; done
     buf+="\n"
@@ -256,6 +264,41 @@ choose() {
   done
 }
 
+# pick_many TITLE OPTION… → reply holds the indexes of the checked options; all start checked.
+pick_many() {
+  local title=$1 key rest i box; integer sel=1; shift
+  local options=("$@")
+  local checked=()
+  for i in {1..$#options}; do checked+=(1); done
+  reply=()
+  if (( ! tty )); then reply=({1..$#options}); return; fi
+  while true; do
+    message="  ${BOLD}$title${RESET} ${DIM}(↑/↓, Space: select or deselect, Enter: go on)${RESET}"
+    for i in {1..$#options}; do
+      (( checked[i] )) && box="${GREEN}[✓]${RESET}" || box="${DIM}[ ]${RESET}"
+      if (( i == sel )); then message+="\n  ${CYAN}${BOLD}▶${RESET} $box ${SEL} ${options[$i]} ${RESET}"
+      else message+="\n    $box ${options[$i]}"; fi
+    done
+    draw
+    read -s -k 1 key
+    case $key in
+      $'\e') rest=""; read -s -k 2 -t 0.05 rest
+             case $rest in
+               '[A') (( sel > 1 )) && (( sel -= 1 )) ;;
+               '[B') (( sel < $#options )) && (( sel += 1 )) ;;
+               '') exit 130 ;;
+             esac ;;
+      k) (( sel > 1 )) && (( sel -= 1 )) ;;
+      j) (( sel < $#options )) && (( sel += 1 )) ;;
+      ' '|x) (( checked[sel] = ! checked[sel] )) ;;
+      $'\n'|$'\r')
+        for i in {1..$#options}; do (( checked[i] )) && reply+=($i); done
+        if (( $#reply )); then message=""; return; fi ;;
+      q) exit 130 ;;
+    esac
+  done
+}
+
 # MARK: - Simulators
 
 # Prints "udid<TAB>name (runtime)<TAB>state" for available simulators whose name matches $1,
@@ -293,21 +336,27 @@ pick() {  # device pattern → udids[device]; 1 if there is none
 # MARK: - What to capture
 
 draw
+options=()
+for store in $stores; do options+=(${store_label[$store]}); done
+pick_many "Which store screenshots do you want to make?" $options
+chosen=()
+for i in $reply; do chosen+=(${stores[$i]}); done
+wanted=()
+for store in $chosen; do wanted+=(${=store_raws[$store]}); done
+# Keep the table's order.
+wanted=(${all:*wanted})
+rows=($wanted)
+
 complete=(${(f)"$($tools/check-raws.sh --complete $raw)"})
-todo=(${all:|complete})
+todo=(${wanted:|complete})
 # Keep finished languages of a device (e.g. after Ctrl-C) unless it is captured anew.
 keep=1
-if (( $#complete )); then
+if (( ${#${wanted:*complete}} )); then
   choose "What do you want to capture?" 1 \
-    "Only what is missing (${#todo} of 5 devices)" "Everything anew" "Choose devices" "Nothing, only render"
+    "Only what is missing (${#todo} of ${#wanted} capture devices)" "Everything anew" "Nothing, only render"
   case $REPLY in
-    2) todo=($all); keep=0 ;;
-    3) todo=(); keep=0
-       for device in $all; do
-         choose "Capture ${label[$device]}?" 1 "Yes" "No"
-         (( REPLY == 1 )) && todo+=($device)
-       done ;;
-    4) todo=() ;;
+    2) todo=($wanted); keep=0 ;;
+    3) todo=() ;;
   esac
   # Remove the old raws of what is captured anew, so the table counts from zero.
   (( keep )) || for device in $todo; do rm -f $raw/$device-*.png(N); done
@@ -445,7 +494,8 @@ wait_for_posture() {
   [[ $want == out ]] && verb=Fold || verb=Unfold
   [[ $(lit_display $1) == $want ]] && return 0
   show_device $1
-  message="  ${YELLOW}${BOLD}→ $verb the iPhone Duo in Device Hub and turn it to portrait.${RESET}\n    ${DIM}Waiting until it is ${(L)verb}ed… (Enter: go on anyway, s: skip)${RESET}"
+  local turn=portrait; [[ $want == in ]] && turn=landscape
+  message="  ${YELLOW}${BOLD}→ $verb the iPhone Duo in Device Hub and turn it to $turn.${RESET}\n    ${DIM}Waiting until it is ${(L)verb}ed… (Enter: go on anyway, s: skip)${RESET}"
   nnote[$step]="waiting for you"
   draw
   while true; do
@@ -520,9 +570,9 @@ for device in $ios; do
       if (( result == 124 && hangs == 0 )); then
         hangs=1; nnote[$step]="the test runner hung, trying again"; draw; sleep 2; nnote[$step]=""; continue
       fi
-      if [[ $reason == *landscape* ]]; then
+      if [[ $reason == *"Device Hub"* ]]; then
         show_device $udid
-        message="  ${YELLOW}${BOLD}→ Turn the iPhone Duo to portrait in Device Hub (Rotate Left or Right).${RESET}\n    ${DIM}Then press Enter (s: skip)${RESET}"
+        message="  ${YELLOW}${BOLD}→ $reason${RESET}\n    ${DIM}Press Enter when done (s: skip)${RESET}"
         nnote[$step]="waiting for you"; current_log=""; draw
         read -s -k 1 key; message=""; nnote[$step]=""
         if [[ $key == [sS] ]]; then finish skipped; failed+=("${label[$device]} ${language[$lang]}"); break; fi
@@ -539,24 +589,25 @@ done
 
 begin ${leaf[render]}
 complete=(${(f)"$($tools/check-raws.sh --complete $raw)"})
+# The chosen store devices whose raws are all there.
 folders=()
-(( ${complete[(Ie)mac]} )) && folders+=(mac)
-(( ${complete[(Ie)ipad]} )) && folders+=(ipad)
-if (( ${complete[(Ie)iphone]} )); then
-  folders+=(iphone iphone63)
-  (( ${complete[(Ie)duo-out]} )) && folders+=(duoout)
-  (( ${complete[(Ie)duo-in]} )) && folders+=(duoin)
-fi
+for store in $chosen; do
+  ready=1
+  for device in ${=store_raws[$store]}; do (( ${complete[(Ie)$device]} )) || ready=0; done
+  (( ready )) && folders+=(${=store_folders[$store]})
+done
+integer expected=0
+for store in $chosen; do (( expected += ${#${=store_folders[$store]}} * per_folder )); done
 if (( ! $#folders )); then
-  finish skipped "no device has all its raw captures yet"
+  finish skipped "no chosen device has all its raw captures yet"
 else
   args=()
-  (( $#complete == $#all )) || for folder in $folders; do args+=(--device $folder); done
+  (( $#chosen == $#stores && $#folders == 5 )) || for folder in $folders; do args+=(--device $folder); done
   marker=$work/render-start; : >$marker
   rendered="${CYAN}rendering…${RESET}"
   if LIMIT=0 run $logs/render.log $tools/render.sh --raw $raw $args; then
     integer made=$(find $out -name '*.png' -newer $marker | wc -l)
-    rendered="${GREEN}✓ $made of 108${RESET}"
+    rendered="${GREEN}✓ $made of $expected${RESET}"
     finish done
   else
     rendered="${RED}✗${RESET}"
@@ -564,7 +615,7 @@ else
   fi
 fi
 
-if (( $#failed )) || [[ ${rendered:-} != *"108 of 108"* ]]; then
+if (( $#failed )) || [[ ${rendered:-} != *"$expected of $expected"* ]]; then
   message="  ${YELLOW}${BOLD}Not complete yet.${RESET} Run the script again; it captures only what is missing."
 else
   message="  ${GREEN}${BOLD}✓ Done.${RESET} The store images are in $out/."

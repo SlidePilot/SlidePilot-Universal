@@ -8,6 +8,8 @@ struct Theme {
     var accent = color("0A84FF")
     /// Fill around a shot whose aspect differs from the laptop screen's.
     var screenFill = NSColor.black
+    /// The device's handhelds are the iPhone Duo: unfolded for wide shots, folded for tall ones.
+    var duo = false
 }
 
 var theme = Theme()
@@ -113,18 +115,53 @@ func drawHandheld(_ img: NSImage, screen: NSRect, bezel: CGFloat, screenRadius: 
     NSGraphicsContext.restoreGraphicsState()
 }
 
-/// A phone frame for tall shots.
+/// A phone frame for tall shots; the folded iPhone Duo on a Duo device.
 func drawPhone(_ img: NSImage, screen: NSRect) {
+    if theme.duo { drawDuoFolded(img, screen: screen); return }
     drawHandheld(img, screen: screen, bezel: screen.width * 0.035, screenRadius: screen.width * 0.13)
+}
+
+/// A tablet frame for wide shots; the unfolded iPhone Duo on a Duo device.
+func drawTablet(_ img: NSImage, screen: NSRect) {
+    if theme.duo { drawDuoOpen(img, screen: screen); return }
+    drawHandheld(img, screen: screen, bezel: screen.width * 0.022, screenRadius: screen.width * 0.025)
 }
 
 /// A handheld whose frame follows the shot: tablet proportions when wide, phone proportions when tall.
 func drawDevice(_ img: NSImage, screen: NSRect) {
-    if img.size.width > img.size.height {
-        drawHandheld(img, screen: screen, bezel: screen.width * 0.022, screenRadius: screen.width * 0.025)
-    } else {
-        drawPhone(img, screen: screen)
+    if img.size.width > img.size.height { drawTablet(img, screen: screen) } else { drawPhone(img, screen: screen) }
+}
+
+/// The unfolded iPhone Duo lying wide: rounder than a tablet, with the fold down the middle of
+/// the inner display and the hinge's ends on the frame.
+func drawDuoOpen(_ img: NSImage, screen: NSRect) {
+    let bezel = screen.width * 0.02, radius = screen.width * 0.045
+    drawHandheld(img, screen: screen, bezel: bezel, screenRadius: radius)
+    NSGraphicsContext.saveGraphicsState()
+    NSBezierPath(roundedRect: screen, xRadius: radius, yRadius: radius).addClip()
+    let band = screen.width * 0.04
+    let crease = NSGradient(colors: [.black.withAlphaComponent(0), .black.withAlphaComponent(0.07), .black.withAlphaComponent(0)],
+                            atLocations: [0, 0.5, 1], colorSpace: .sRGB)!
+    crease.draw(in: NSRect(x: screen.midX - band / 2, y: screen.minY, width: band, height: screen.height), angle: 0)
+    NSGraphicsContext.restoreGraphicsState()
+    color("636366").setFill()
+    let w = bezel * 0.16
+    for y in [screen.maxY + bezel * 0.15, screen.minY - bezel * 0.85] {
+        NSBezierPath(roundedRect: NSRect(x: screen.midX - w / 2, y: y, width: w, height: bezel * 0.7), xRadius: w / 2, yRadius: w / 2).fill()
     }
+}
+
+/// The folded iPhone Duo: its outer display, with the rounded hinge along the left edge.
+func drawDuoFolded(_ img: NSImage, screen: NSRect) {
+    let bezel = screen.width * 0.04, radius = screen.width * 0.11
+    let outer = screen.insetBy(dx: -bezel, dy: -bezel)
+    let spine = NSRect(x: outer.minX - bezel * 0.8, y: outer.minY + radius * 0.4, width: bezel * 2, height: outer.height - radius * 0.8)
+    NSGraphicsContext.saveGraphicsState()
+    shadow(bezel * 3, bezel, 0.25)
+    let metal = NSGradient(colors: [color("2C2C2E"), color("5A5A5E"), color("1C1C1E")], atLocations: [0, 0.35, 1], colorSpace: .sRGB)!
+    metal.draw(in: NSBezierPath(roundedRect: spine, xRadius: bezel, yRadius: bezel), angle: 0)
+    NSGraphicsContext.restoreGraphicsState()
+    drawHandheld(img, screen: screen, bezel: bezel, screenRadius: radius)
 }
 
 /// Fits a device of the image's aspect into a box.

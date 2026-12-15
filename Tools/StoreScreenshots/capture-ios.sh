@@ -2,7 +2,8 @@
 # Captures the raw iPhone, iPhone Duo and iPad App Store screenshots (STORE-03) in en, de and fr
 # with the UI tests in SlidePilotStoreCaptures: each test opens the store fixture from the
 # document browser in a debug scene and saves <device>-<lang>-<frame>.png into the raw folder
-# (default build/store-raw). The remote frame runs on the iPhone only, against the debug demo host.
+# (default build/store-raw). The remote frame runs on the iPhone and the folded iPhone Duo, against
+# the debug demo host.
 #
 # Usage, from the repository root, once per simulator:
 #   Tools/StoreScreenshots/capture-ios.sh <simulator UDID> [--raw <folder>] [--lang en|de|fr] [--no-build] [--verbose] [xcodebuild settings…]
@@ -11,10 +12,11 @@
 # Find the UDID with: xcrun simctl list devices available
 # The script boots the simulator, prepares its Files storage, copies the fixtures and sets the
 # status bar to 9:41. The tests turn the device themselves (iPad landscape, iPhone portrait).
-# iPhone Duo: run the script twice, once folded (outer display, duo-out) and once unfolded
-# (inner display, duo-in). Fold or unfold it and turn it to portrait in Device Hub before each
-# run: neither simctl nor XCTest can set the hinge, and Simulator ignores the tests' rotation on
-# the Duo. The tests stop with a hint if it is landscape.
+# iPhone Duo: run the script twice, once folded in portrait (outer display, duo-out: the remote)
+# and once unfolded in landscape (inner display, duo-in: presenter, draw, navigator). Fold or
+# unfold and turn it in Device Hub before each run: neither simctl nor XCTest can set the hinge,
+# and Simulator ignores the tests' rotation on the Duo. The tests stop with a hint if it is turned
+# the wrong way.
 set -euo pipefail
 
 udid=${1:?usage: capture-ios.sh <simulator UDID> [--raw <folder>] [--lang en|de|fr] [--no-build] [xcodebuild settings…]}
@@ -41,8 +43,8 @@ name=$(xcrun simctl list devices | sed -n "s/^ *\(.*\) ($udid).*/\1/p")
 [[ -n $name ]] || { print -u2 "No simulator with UDID $udid. List them with: xcrun simctl list devices available"; exit 64; }
 print "Capturing store raws on $name into $raw"
 if [[ $name == *Duo* ]]; then
-  print "iPhone Duo: the tests capture the lit display, folded duo-out and unfolded duo-in, in portrait."
-  print "Fold or unfold it and turn it to portrait in Device Hub first; then run again for the other one."
+  print "iPhone Duo: the tests capture the lit display, folded duo-out in portrait and unfolded duo-in in landscape."
+  print "Fold or unfold and turn it in Device Hub first; then run again for the other one."
 fi
 
 step "1/4 Booting the simulator"
