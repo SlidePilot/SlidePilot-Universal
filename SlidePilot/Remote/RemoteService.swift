@@ -125,10 +125,6 @@ final class RemoteService {
     /// The newest images each controller needs; older requests still queued are skipped.
     @ObservationIgnored private var latestImages: [SessionToken: Int] = [:]
     @ObservationIgnored private var nextImageSequence = 0
-    #if DEBUG
-    /// The demo device of the App Store screenshots (STORE-03), from the launch arguments.
-    @ObservationIgnored var demoHost: RemoteDemoHost?
-    #endif
     /// Watches the open presentations for changes the controllers need.
     @ObservationIgnored private var contentTask: Task<Void, Never>?
     /// The trial of each controller, by device (PRO-04).
@@ -139,6 +135,10 @@ final class RemoteService {
     @ObservationIgnored private var unannouncedTrialEnds: Set<InstanceID> = []
     /// A trial started before StoreKit answered; the start offer shows once it is known.
     @ObservationIgnored private var offersTrialStartWhenKnown = false
+    #if DEBUG
+    /// The demo device of the App Store screenshots (STORE-03), from the launch arguments.
+    @ObservationIgnored var demoHost: RemoteDemoHost?
+    #endif
 
     init(settings: AppSettings, identity: LocalIdentity, trustStore: any TrustStore, registry: SessionRegistry, pro: ProStore) {
         hostTrials = RemoteTrials(reconnects: .within(RemoteTrialBook<InstanceID>.hostReconnectGap), status: pro.status)
