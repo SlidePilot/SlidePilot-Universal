@@ -1,58 +1,169 @@
 #!/bin/zsh
-# Makes all App Store screenshots on this Mac in one run (STORE-03): captures the Mac, iPhone,
-# iPad and iPhone Duo raws with capture-mac.sh and capture-ios.sh, then renders with render.sh.
-# It picks the simulators, asks only when there is a choice, and waits for the one manual step:
-# folding or unfolding the iPhone Duo in Simulator, which it detects by itself.
+# Makes all App Store screenshots on this Mac in one run (STORE-03). It shows a table of the raw
+# captures that updates while it works, with the steps below it, and asks only when there is a
+# choice: what to capture, which simulator, and what to do after a failure. It captures with
+# capture-mac.sh and capture-ios.sh (one language per run, with a time limit and one retry,
+# because the test runner can hang when switching languages) and renders with render.sh.
+# The manual steps are on the iPhone Duo: fold or unfold it in Simulator (the script sees which
+# display is lit and goes on by itself) and turn it to portrait if it is landscape.
 #
 # Usage, from the repository root (Mac unlocked; windows and Simulator come to the front):
 #   Tools/StoreScreenshots/make-screenshots.sh [--raw <folder>]      (default build/store-raw)
-# See docs/store-screenshots.md.
-set -uo pipefail
+# Logs of every step: build/store-logs/. See docs/store-screenshots.md.
+emulate -L zsh
+setopt no_unset pipe_fail extended_glob no_bg_nice no_monitor
 
 cd ${0:A:h:h:h}
 tools=Tools/StoreScreenshots
 raw=build/store-raw
-if [[ ${1:-} == --raw ]]; then raw=$2; shift 2; fi
-mkdir -p $raw build
-raw=${raw:A}
+out=build/store-screenshots
+logs=build/store-logs
+if [[ ${1:-} == --raw ]]; then raw=${2%/}; shift 2; fi
+mkdir -p $raw $logs
 work=$(mktemp -d)
-trap 'rm -rf $work' EXIT
 
-say()   { print -P "\n%B==> $*%b"; }
-note()  { print "    $*"; }
-ask()   { local answer; read "answer?    $1 " ; print -r -- $answer; }
+# A language run takes about two minutes, with a new capture every half minute; seven minutes
+# without one means the test runner hangs.
+integer limit=420
 
-# MARK: - What to capture
+# MARK: - Terminal
 
-# Order of the run; the Duo comes last because it needs the manual steps.
+if [[ -t 1 ]]; then
+  tty=1
+  BOLD=$'\e[1m' DIM=$'\e[2m' RED=$'\e[31m' GREEN=$'\e[32m' YELLOW=$'\e[33m' CYAN=$'\e[36m'
+  SEL=$'\e[1;30;46m' RESET=$'\e[0m'
+else
+  tty=0 BOLD= DIM= RED= GREEN= YELLOW= CYAN= SEL= RESET=
+fi
+
+job=0
+kill_tree() {
+  local child
+  for child in $(pgrep -P $1 2>/dev/null); do kill_tree $child; done
+  kill -TERM $1 2>/dev/null
+}
+cleanup() {
+  (( job )) && kill_tree $job
+  (( tty )) && { tput cnorm; stty echo icanon 2>/dev/null; }
+  rm -rf $work
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+(( tty )) && { tput civis; stty -echo 2>/dev/null; }
+
+clock() { printf '%d:%02d' $(( $1 / 60 )) $(( $1 % 60 )); }
+
+# MARK: - Devices and the status table
+
 all=(mac iphone ipad duo-out duo-in)
+langs=(en de fr)
 typeset -A label=(
   mac "Mac" iphone "iPhone 6.9-inch" ipad "iPad 13-inch"
-  duo-out "iPhone Duo, folded (outer display)" duo-in "iPhone Duo, unfolded (inner display)"
+  duo-out "iPhone Duo, folded" duo-in "iPhone Duo, unfolded"
 )
+typeset -A frames=(
+  mac "presenter draw navigator" iphone "presenter remote draw navigator"
+  ipad "presenter draw navigator" duo-out "presenter draw navigator" duo-in "presenter draw navigator"
+)
+typeset -A language=(en English de German fr French)
 
-say "SlidePilot App Store screenshots"
-$tools/check-raws.sh $raw
-complete=(${(f)"$($tools/check-raws.sh --complete $raw)"})
-todo=(${all:|complete})
+count() {  # device lang → raws present
+  local frame; integer n=0
+  for frame in ${=frames[$1]}; do [[ -f $raw/$1-$2-$frame.png ]] && (( ++n )); done
+  print $n
+}
 
-if (( $#complete )); then
-  print "\n    What do you want to capture?"
-  print "      1) Only what is missing (${(j:, :)todo:-nothing})"
-  print "      2) Everything anew"
-  print "      3) Choose devices"
-  case $(ask "Choice [1]:") in
-    2) todo=($all) ;;
-    3) todo=()
-       for device in $all; do
-         [[ $(ask "Capture ${label[$device]}? [y/N]") == [yY]* ]] && todo+=($device)
-       done ;;
-  esac
-fi
+# The cell being captured ("device lang"), the steps, and a message or question under them.
+current=""
+steps=() states=() notes=()
+message=""
+rendered=""
+
+cell() {  # device lang
+  integer n=$(count $1 $2) total=${#${=frames[$1]}}
+  local text="$n/$total"
+  if [[ "$1 $2" == $current || ( $1 == mac && $current == mac ) ]]; then
+    print -rn -- "${CYAN}● ${(r:5:)text}${RESET}"
+  elif (( n == total )); then
+    print -rn -- "${GREEN}✓ ${(r:5:)text}${RESET}"
+  elif (( n )); then
+    print -rn -- "${YELLOW}◐ ${(r:5:)text}${RESET}"
+  else
+    print -rn -- "${DIM}· ${(r:5:)text}${RESET}"
+  fi
+}
+
+draw() {
+  local buf="" device lang i symbol
+  buf+="${BOLD}SlidePilot App Store screenshots${RESET}\n\n"
+  buf+="  ${DIM}Raw captures${RESET}  $raw/\n"
+  buf+="  ${DIM}Store images${RESET}  $out/\n"
+  buf+="  ${DIM}Logs${RESET}          $logs/\n\n"
+  buf+="  ${BOLD}${(r:22:)${:-Device}}"
+  for lang in $langs; do buf+="${(r:10:)language[$lang]}"; done
+  buf+="${RESET}\n"
+  for device in $all; do
+    buf+="  ${(r:22:)label[$device]}"
+    for lang in $langs; do buf+="$(cell $device $lang)   "; done
+    buf+="\n"
+  done
+  [[ -n $rendered ]] && buf+="\n  ${BOLD}${(r:22:)${:-Store images}}${RESET}$rendered\n"
+  if (( $#steps )); then
+    buf+="\n  ${BOLD}Steps${RESET}\n"
+    for i in {1..$#steps}; do
+      case ${states[$i]} in
+        done)    symbol="${GREEN}✓${RESET}" ;;
+        running) symbol="${CYAN}▶${RESET}" ;;
+        failed)  symbol="${RED}✗${RESET}" ;;
+        skipped) symbol="${YELLOW}–${RESET}" ;;
+        *)       symbol="${DIM}·${RESET}" ;;
+      esac
+      if [[ ${states[$i]} == pending ]]; then
+        buf+="  $symbol ${DIM}${steps[$i]}${RESET}\n"
+      else
+        buf+="  $symbol ${steps[$i]}${notes[$i]:+  ${DIM}${notes[$i]}${RESET}}\n"
+      fi
+    done
+  fi
+  [[ -n $message ]] && buf+="\n$message\n"
+  (( tty )) && print -n $'\e[H\e[J'
+  print -n -- $buf
+}
+
+# MARK: - Questions
+
+# choose TITLE DEFAULT OPTION… → REPLY is the index of the chosen option.
+choose() {
+  local title=$1 key rest i; integer sel=$2; shift 2
+  local options=("$@")
+  if (( ! tty )); then REPLY=$sel; return; fi
+  while true; do
+    message="  ${BOLD}$title${RESET} ${DIM}(↑/↓, Enter)${RESET}"
+    for i in {1..$#options}; do
+      if (( i == sel )); then message+="\n  ${CYAN}${BOLD}▶${RESET} ${SEL} ${options[$i]} ${RESET}"
+      else message+="\n     ${options[$i]}"; fi
+    done
+    draw
+    read -s -k 1 key
+    case $key in
+      $'\e') rest=""; read -s -k 2 -t 0.05 rest
+             case $rest in
+               '[A') (( sel > 1 )) && (( sel -= 1 )) ;;
+               '[B') (( sel < $#options )) && (( sel += 1 )) ;;
+               '') exit 130 ;;
+             esac ;;
+      k) (( sel > 1 )) && (( sel -= 1 )) ;;
+      j) (( sel < $#options )) && (( sel += 1 )) ;;
+      $'\n'|$'\r') message=""; REPLY=$sel; return ;;
+      q) exit 130 ;;
+    esac
+  done
+}
 
 # MARK: - Simulators
 
-# Prints "udid<TAB>name (runtime)<TAB>state" for available simulators whose name matches $1.
+# Prints "udid<TAB>name (runtime)<TAB>state" for available simulators whose name matches $1,
+# booted and newer ones first.
 simulators() {
   xcrun simctl list devices available --json | python3 -I -c '
 import json, re, sys
@@ -70,55 +181,115 @@ for row in rows:
 ' "$1"
 }
 
-# Sets $udid to the simulator for $2 (a label), matching $1; asks if there are several.
 typeset -A udids
-pick() {
-  local rows=(${(f)"$(simulators $1)"}) choice
-  if (( ! $#rows )); then
-    note "No $2 simulator found. Add one in Xcode (Window › Devices and Simulators) and run again."
-    return 1
+pick() {  # device pattern → udids[device]; 1 if there is none
+  local rows=(${(f)"$(simulators $2)"}) i
+  (( $#rows )) || return 1
+  REPLY=1
+  if (( $#rows > 1 )); then
+    local options=()
+    for i in {1..$#rows}; do options+=("${${rows[$i]#*$'\t'}%%$'\t'*}  ${DIM}${rows[$i]##*$'\t'}${RESET}"); done
+    choose "Which simulator for ${label[$1]}?" 1 $options
   fi
-  if (( $#rows == 1 )); then
-    udid=${rows[1]%%$'\t'*}
-  else
-    print "    Several $2 simulators:"
-    local i
-    for i in {1..$#rows}; do print "      $i) ${${rows[$i]#*$'\t'}%%$'\t'*}  [${rows[$i]##*$'\t'}]"; done
-    choice=$(ask "Which one? [1]:")
-    [[ $choice == <1-> && $choice -le $#rows ]] || choice=1
-    udid=${rows[$choice]%%$'\t'*}
-  fi
-  local row=${(M)rows:#$udid*}
-  note "$2: ${${row#*$'\t'}%%$'\t'*}"
+  udids[$1]=${rows[$REPLY]%%$'\t'*}
 }
 
-needs() { (( ${todo[(Ie)$1]} )); }
-if needs iphone || needs ipad || needs duo-out || needs duo-in; then
-  say "Simulators"
-  if needs iphone; then pick 'iPhone (1[6-9]|[2-9][0-9]) Pro Max' "iPhone 6.9-inch" && udids[iphone]=$udid || todo=(${todo:#iphone}); fi
-  if needs ipad; then pick '^iPad Pro 13-inch' "iPad 13-inch" && udids[ipad]=$udid || todo=(${todo:#ipad}); fi
-  if needs duo-out || needs duo-in; then
-    if pick 'iPhone Duo' "iPhone Duo"; then udids[duo-out]=$udid; udids[duo-in]=$udid
-    else todo=(${todo:#duo-*}); fi
-  fi
+# MARK: - What to capture
+
+draw
+complete=(${(f)"$($tools/check-raws.sh --complete $raw)"})
+todo=(${all:|complete})
+if (( $#complete )); then
+  choose "What do you want to capture?" 1 \
+    "Only what is missing (${#todo} of 5 devices)" "Everything anew" "Choose devices" "Nothing, only render"
+  case $REPLY in
+    2) todo=($all) ;;
+    3) todo=()
+       for device in $all; do
+         choose "Capture ${label[$device]}?" 1 "Yes" "No"
+         (( REPLY == 1 )) && todo+=($device)
+       done ;;
+    4) todo=() ;;
+  esac
+  # Remove the old raws of what is captured anew, so the table counts from zero.
+  for device in $todo; do rm -f $raw/$device-*.png(N); done
 fi
 
-if (( ! $#todo )); then
-  note "Nothing to capture."
-fi
+typeset -A pattern=(
+  iphone 'iPhone (1[6-9]|[2-9][0-9]) Pro Max' ipad '^iPad Pro 13-inch' duo-out 'iPhone Duo' duo-in 'iPhone Duo'
+)
+for device in ${todo:#mac}; do
+  if [[ $device == duo-in && -n ${udids[duo-out]:-} ]]; then
+    udids[duo-in]=${udids[duo-out]}; continue
+  fi
+  if ! pick $device ${pattern[$device]}; then
+    message="  ${YELLOW}!${RESET} No ${label[$device]} simulator: add one in Xcode (Window › Devices and Simulators). Skipping it."
+    todo=(${todo:#$device})
+    [[ $device == duo-out ]] && todo=(${todo:#duo-in})
+    draw; sleep 3; message=""
+  fi
+done
+
+# MARK: - Steps
+
+ios=(${todo:#mac})
+(( ${todo[(Ie)mac]} )) && steps+=("Mac – English, German, French")
+(( $#ios )) && steps+=("Build the iOS capture tests")
+for device in $ios; do
+  for lang in $langs; do steps+=("${label[$device]} – ${language[$lang]}"); done
+done
+steps+=("Render the store images")
+for i in {1..$#steps}; do states[$i]=pending; notes[$i]=""; done
+integer step=0
+
+begin() { (( ++step )); states[$step]=running; notes[$step]=""; }
+finish() { states[$step]=$1; notes[$step]=${2:-}; current=""; message=""; draw; }
+
+# run LOG COMMAND… in the background and redraw every second. With LIMIT set, stops it once no
+# new raw capture appeared for LIMIT seconds. Returns the command's status, 124 on a hang.
+run() {
+  local log=$1; shift
+  integer started=$SECONDS last=$SECONDS files=0 now rc
+  "$@" >$log 2>&1 </dev/null &
+  job=$!
+  while kill -0 $job 2>/dev/null; do
+    now=$(print -l $raw/*.png(N) | wc -l)
+    if (( now != files )); then files=now; last=SECONDS; fi
+    notes[$step]=$(clock $(( SECONDS - started )))
+    draw
+    if (( ${LIMIT:-0} && SECONDS - last > LIMIT )); then
+      kill_tree $job; wait $job 2>/dev/null; job=0
+      return 124
+    fi
+    sleep 1
+  done
+  wait $job; rc=$?
+  job=0
+  return rc
+}
+
+# Asks what to do after a failure: 0 retries, 1 skips, Quit exits.
+retry_or_skip() {
+  states[$step]=failed
+  notes[$step]=$1
+  choose "${RED}✗${RESET} ${steps[$step]}: $1" 1 "Retry" "Skip" "Quit"
+  case $REPLY in
+    1) states[$step]=running; return 0 ;;
+    2) return 1 ;;
+    *) exit 1 ;;
+  esac
+}
 
 # MARK: - iPhone Duo posture
 
-# Prints "in" or "out": the lit display of the Duo (the dark one gives a tiny, black PNG),
-# or nothing if that cannot be told.
+# Prints "in" or "out": the lit display of the Duo (the dark one gives a tiny, black PNG).
 lit_display() {
   local displays=(${(f)"$(xcrun simctl io $1 screenshot $work/probe.png 2>&1 | sed -n 's/.*--display=\([0-9]*\).* \([0-9]*x[0-9]*\)$/\1 \2/p')"})
-  local entry n size best="" bestBytes=0 bytes
+  local entry best=""; integer bytes bestBytes=0
   for entry in $displays; do
-    n=${entry% *}; size=${entry#* }
-    xcrun simctl io $1 screenshot --display=$n $work/display-$n.png >/dev/null 2>&1 || continue
-    bytes=$(stat -f %z $work/display-$n.png)
-    if (( bytes > bestBytes )); then bestBytes=$bytes; best=$size; fi
+    xcrun simctl io $1 screenshot --display=${entry% *} $work/display.png >/dev/null 2>&1 || continue
+    bytes=$(stat -f %z $work/display.png)
+    if (( bytes > bestBytes )); then bestBytes=bytes; best=${entry#* }; fi
   done
   (( bestBytes > 500000 )) || return 0
   case $best in
@@ -127,25 +298,23 @@ lit_display() {
   esac
 }
 
-# Waits until the Duo shows the display of $2 (in/out); Enter continues anyway, s skips.
+# Waits until the Duo shows the display for $2 (in/out); Enter goes on anyway, s skips.
 wait_for_posture() {
-  local want=$2 state key
-  [[ $want == out ]] && state=folded || state=unfolded
-  if [[ $(lit_display $1) == $want ]]; then
-    note "The iPhone Duo is $state."
-    return 0
-  fi
+  local want=$2 key verb
+  [[ $want == out ]] && verb=Fold || verb=Unfold
+  [[ $(lit_display $1) == $want ]] && return 0
   open -a Simulator 2>/dev/null
-  note "In Simulator, ${state%ed} the iPhone Duo and turn it to portrait."
-  note "Waiting until it is $state… (Enter: go on anyway, s: skip)"
+  message="  ${YELLOW}${BOLD}→ $verb the iPhone Duo in Simulator and turn it to portrait.${RESET}\n    ${DIM}Waiting until it is ${(L)verb}ed… (Enter: go on anyway, s: skip)${RESET}"
+  notes[$step]="waiting for you"
+  draw
   while true; do
-    if read -s -t 3 -k 1 key; then
+    if read -s -k 1 -t 2 key; then
+      message=""
       [[ $key == [sS] ]] && return 1
       return 0
     fi
     if [[ $(lit_display $1) == $want ]]; then
-      note "Detected: $state."
-      sleep 2
+      message="  ${GREEN}✓ ${verb}ed.${RESET}"; notes[$step]=""; draw; sleep 2; message=""
       return 0
     fi
   done
@@ -153,70 +322,103 @@ wait_for_posture() {
 
 # MARK: - Capture
 
-# Runs a capture command until it succeeds; on a failure asks what to do.
-run_capture() {
-  local answer
-  while true; do
-    "$@" && return 0
-    if [[ -f $raw/capture-error.txt && $(<$raw/capture-error.txt) == *landscape* ]]; then
-      answer=$(ask "Turn the iPhone Duo to portrait in Simulator (Device › Rotate Left or Right), then press Enter (s: skip):")
-    else
-      answer=$(ask "The capture failed. [r]etry, [s]kip or [q]uit? [r]:")
-    fi
-    case $answer in
-      [sS]*) return 1 ;;
-      [qQ]*) exit 1 ;;
-    esac
-  done
-}
-
 failed=()
-integer step=0
-for device in $todo; do
-  (( ++step ))
-  say "$step/$#todo ${label[$device]}"
-  case $device in
-    mac) run_capture $tools/capture-mac.sh --raw $raw || failed+=($device) ;;
-    iphone|ipad) run_capture $tools/capture-ios.sh ${udids[$device]} --raw $raw || failed+=($device) ;;
-    duo-*)
-      xcrun simctl bootstatus ${udids[$device]} -b >/dev/null
-      if wait_for_posture ${udids[$device]} ${device#duo-}; then
-        run_capture $tools/capture-ios.sh ${udids[$device]} --raw $raw || failed+=($device)
-      else
-        failed+=($device)
-      fi ;;
-  esac
+skip_duo=""
+key=""
+
+if (( ${todo[(Ie)mac]} )); then
+  begin; current=mac
+  while true; do
+    LIMIT=0 run $logs/mac.log $tools/capture-mac.sh --raw $raw && { finish done; break; }
+    retry_or_skip "failed, see $logs/mac.log" || { finish failed "see $logs/mac.log"; failed+=(Mac); break; }
+  done
+fi
+
+if (( $#ios )); then
+  begin
+  while true; do
+    LIMIT=0 run $logs/build.log xcodebuild -project SlidePilot.xcodeproj -scheme SlidePilotStoreCaptures \
+      -destination "platform=iOS Simulator,id=${udids[${ios[1]}]}" -derivedDataPath build/StoreCapturesIOS \
+      -quiet build-for-testing && { finish done; break; }
+    if ! retry_or_skip "build failed, see $logs/build.log"; then
+      finish failed "see $logs/build.log"
+      for device in $ios; do failed+=(${label[$device]}); done
+      for i in {$(( step + 1 ))..$(( $#steps - 1 ))}; do states[$i]=skipped; done
+      step=$(( $#steps - 1 ))
+      ios=()
+      break
+    fi
+  done
+fi
+
+for device in $ios; do
+  udid=${udids[$device]}
+  for lang in $langs; do
+    begin
+    if [[ $skip_duo == $device ]]; then finish skipped; continue; fi
+    current="$device $lang"
+    if [[ $device == duo-* && $lang == en ]]; then
+      xcrun simctl bootstatus $udid -b >/dev/null 2>&1
+      if ! wait_for_posture $udid ${device#duo-}; then
+        skip_duo=$device; failed+=(${label[$device]}); finish skipped; continue
+      fi
+    fi
+    integer hangs=0
+    while true; do
+      LIMIT=$limit run $logs/$device-$lang.log $tools/capture-ios.sh $udid --raw $raw --lang $lang --no-build
+      result=$?
+      (( result == 0 )) && { finish done; break; }
+      reason=""
+      [[ -f $raw/capture-error.txt ]] && reason=$(<$raw/capture-error.txt)
+      if (( result == 124 && hangs == 0 )); then
+        hangs=1; notes[$step]="the test runner hung, trying again"; draw; sleep 2; continue
+      fi
+      if [[ $reason == *landscape* ]]; then
+        message="  ${YELLOW}${BOLD}→ Turn the iPhone Duo to portrait in Simulator (Device › Rotate Left or Right).${RESET}\n    ${DIM}Then press Enter (s: skip)${RESET}"
+        notes[$step]="waiting for you"; draw
+        read -s -k 1 key; message=""
+        if [[ $key == [sS] ]]; then finish skipped; failed+=("${label[$device]} ${language[$lang]}"); break; fi
+        continue
+      fi
+      if (( result == 124 )); then reason="the test runner hung"; fi
+      reason=${reason:-"failed, see $logs/$device-$lang.log"}
+      retry_or_skip $reason || { finish failed $reason; failed+=("${label[$device]} ${language[$lang]}"); break; }
+    done
+  done
 done
 
 # MARK: - Render
 
-say "Rendering"
+begin
 complete=(${(f)"$($tools/check-raws.sh --complete $raw)"})
-if (( $#complete == $#all )); then
-  $tools/render.sh --raw $raw
+folders=()
+(( ${complete[(Ie)mac]} )) && folders+=(mac)
+(( ${complete[(Ie)ipad]} )) && folders+=(ipad)
+if (( ${complete[(Ie)iphone]} )); then
+  folders+=(iphone iphone63)
+  (( ${complete[(Ie)duo-out]} )) && folders+=(duoout)
+  (( ${complete[(Ie)duo-in]} )) && folders+=(duoin)
+fi
+if (( ! $#folders )); then
+  finish skipped "no device has all its raw captures yet"
 else
-  # Folders of the rendered devices; the Duo frames also use the iPhone raws.
-  folders=()
-  (( ${complete[(Ie)mac]} )) && folders+=(mac)
-  (( ${complete[(Ie)ipad]} )) && folders+=(ipad)
-  if (( ${complete[(Ie)iphone]} )); then
-    folders+=(iphone iphone63)
-    (( ${complete[(Ie)duo-out]} )) && folders+=(duoout)
-    (( ${complete[(Ie)duo-in]} )) && folders+=(duoin)
-  fi
-  $tools/check-raws.sh $raw
-  if (( ! $#folders )); then
-    note "Nothing can be rendered yet."
-    exit 1
-  fi
-  if [[ $(ask "Render the complete devices only (${(j:, :)folders})? [Y/n]") != [nN]* ]]; then
-    args=()
-    for folder in $folders; do args+=(--device $folder); done
-    $tools/render.sh --raw $raw $args
+  args=()
+  (( $#complete == $#all )) || for folder in $folders; do args+=(--device $folder); done
+  marker=$work/render-start; : >$marker
+  rendered="${CYAN}rendering…${RESET}"
+  if LIMIT=0 run $logs/render.log $tools/render.sh --raw $raw $args; then
+    integer made=$(find $out -name '*.png' -newer $marker | wc -l)
+    rendered="${GREEN}✓ $made of 108${RESET}"
+    finish done
+  else
+    rendered="${RED}✗${RESET}"
+    finish failed "see $logs/render.log"
   fi
 fi
 
-say "Done"
-note "Images: build/store-screenshots/"
-(( $#failed )) && note "Skipped or failed: ${(j:, :)failed}. Run this script again to capture them."
-true
+if (( $#failed )) || [[ ${rendered:-} != *"108 of 108"* ]]; then
+  message="  ${YELLOW}${BOLD}Not complete yet.${RESET} Run the script again; it captures only what is missing."
+else
+  message="  ${GREEN}${BOLD}✓ Done.${RESET} The store images are in $out/."
+fi
+draw

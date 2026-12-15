@@ -10,7 +10,7 @@ From the repository root, with the Mac unlocked:
 Tools/StoreScreenshots/make-screenshots.sh
 ```
 
-The script shows which raws exist and asks whether to capture only the missing ones, everything or chosen devices. It picks the simulators (and asks if there are several), then captures the Mac, iPhone and iPad raws on its own. For the iPhone Duo it asks you to fold it in Simulator, then to unfold it, and goes on by itself once it sees the right display lit. If the Duo is landscape, it asks you to turn it to portrait and press Enter. At the end it renders the images into `build/store-screenshots/`. Run it again any time: it keeps what is complete.
+The script shows a table of the raw captures per device and language that updates while it works, the folders it writes to (raws `build/store-raw/`, images `build/store-screenshots/`, logs `build/store-logs/`) and its steps below. It asks with arrow-key menus: what to capture (only what is missing, everything or chosen devices) and, if there are several, which simulator. For the iPhone Duo it asks you to fold it in Simulator, then to unfold it, and goes on by itself once it sees the right display lit; if the Duo is landscape, it asks you to turn it to portrait and press Enter. Each language runs on its own with a time limit, and a hung test runner is retried once. At the end it renders the images. Run it again any time: it keeps what is complete.
 
 The single steps (`capture-mac.sh`, `capture-ios.sh`, `check-raws.sh`, `render.sh`) are described below; the workflow does the Mac, iPhone and iPad steps on GitHub (see "Workflow").
 

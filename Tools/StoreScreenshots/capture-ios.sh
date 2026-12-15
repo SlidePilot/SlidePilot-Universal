@@ -5,7 +5,9 @@
 # (default build/store-raw). The remote frame runs on the iPhone only, against the debug demo host.
 #
 # Usage, from the repository root, once per simulator:
-#   Tools/StoreScreenshots/capture-ios.sh <simulator UDID> [--raw <folder>] [xcodebuild settings…]
+#   Tools/StoreScreenshots/capture-ios.sh <simulator UDID> [--raw <folder>] [--lang en|de|fr] [--no-build] [xcodebuild settings…]
+# --lang captures one language only; --no-build reuses an earlier build-for-testing in
+# build/StoreCapturesIOS. make-screenshots.sh uses both.
 # Find the UDID with: xcrun simctl list devices available
 # The script boots the simulator, prepares its Files storage, copies the fixtures and sets the
 # status bar to 9:41. The tests turn the device themselves (iPad landscape, iPhone portrait).
@@ -15,10 +17,19 @@
 # the Duo. The tests stop with a hint if it is landscape.
 set -euo pipefail
 
-udid=${1:?usage: capture-ios.sh <simulator UDID> [--raw <folder>] [xcodebuild settings…]}
+udid=${1:?usage: capture-ios.sh <simulator UDID> [--raw <folder>] [--lang en|de|fr] [--no-build] [xcodebuild settings…]}
 shift
 raw=build/store-raw
-if [[ ${1:-} == --raw ]]; then raw=$2; shift 2; fi
+configuration=()
+action=test
+while (( $# )); do
+  case $1 in
+    --raw) raw=$2; shift 2 ;;
+    --lang) configuration=(-only-test-configuration $2); shift 2 ;;
+    --no-build) action=test-without-building; shift ;;
+    *) break ;;
+  esac
+done
 mkdir -p "$raw"
 raw=${raw:A}
 
@@ -51,13 +62,13 @@ xcrun simctl status_bar "$udid" override --time 9:41 --dataNetwork wifi --wifiMo
   --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
 print "done"
 
-step "4/4 Running the UI tests in en, de and fr (a few minutes; the simulator shows each step)"
+step "4/4 Running the UI tests (${configuration[2]:-en, de and fr}; a few minutes, the simulator shows each step)"
 marker=$(mktemp)
 result=build/StoreCapturesIOS-$udid.xcresult
 rm -rf "$result" "$raw/capture-error.txt" "$raw/not-found.txt" "$raw"/*-not-found.png(N)
 if ! TEST_RUNNER_STORE_RAW_DIR=$raw xcodebuild -project SlidePilot.xcodeproj -scheme SlidePilotStoreCaptures \
   -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build/StoreCapturesIOS \
-  -resultBundlePath "$result" -quiet test "$@"; then
+  -resultBundlePath "$result" $configuration -quiet $action "$@"; then
   print -u2 "\nThe UI tests failed."
   if [[ -f $raw/capture-error.txt ]]; then
     print -u2 "Reason: $(<$raw/capture-error.txt)"

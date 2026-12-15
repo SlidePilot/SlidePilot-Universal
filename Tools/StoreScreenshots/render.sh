@@ -23,7 +23,7 @@ done
 
 # Without a filter, all 108 images need all raws: say which are missing before compiling.
 if (( ! $#args )); then
-    $tool/check-raws.sh $raw || exit 1
+    $tool/check-raws.sh $raw || { print -u2 "Capture the missing raws first, or render part with --device."; exit 1; }
 fi
 
 print "Compiling the composer…"
