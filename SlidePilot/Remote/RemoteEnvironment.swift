@@ -44,9 +44,9 @@ extension RemoteService {
     }
 
     private static func liveTrustStore() -> any TrustStore {
-        if isTestHostBuild {
-            // The test build is rebuilt and re-signed often; Keychain items of an earlier
-            // build would ask for access. Its trust lasts until it quits.
+        if isTestHostBuild || isHostingTests {
+            // These builds are rebuilt and re-signed often; Keychain items of an earlier
+            // build would ask for the login password. Their trust lasts until they quit.
             return InMemoryTrustStore()
         }
         // Derived from the bundle ID, so builds with other IDs keep their own trust.
@@ -56,6 +56,16 @@ extension RemoteService {
     private static var isTestHostBuild: Bool {
         #if DEBUG
         Bundle.main.bundleIdentifier?.hasSuffix(".testhost") == true
+        #else
+        false
+        #endif
+    }
+
+    /// True while the app runs as the host of app tests or Mac snapshots: xcodebuild sets
+    /// this variable for the hosted test bundle.
+    private static var isHostingTests: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         #else
         false
         #endif
