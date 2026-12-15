@@ -81,8 +81,10 @@ final class StoreCaptureTests: XCTestCase {
         // "Control Another Device…" in the browser, in the app's three languages.
         let titles = ["Control Another Device…", "Anderes Gerät steuern\u{00A0}…", "Contrôler un autre appareil…"]
         let control = app.buttons.matching(NSPredicate(format: "label IN %@", titles)).firstMatch
+        progress("Opening Control Another Device")
         XCTAssertTrue(control.waitForExistence(timeout: 10))
         control.tap()
+        progress("Connecting to the demo iPad")
         let demoDevice = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'iPad Pro 13-inch'")).firstMatch
         XCTAssertTrue(demoDevice.waitForExistence(timeout: 10))
         demoDevice.tap()
@@ -93,6 +95,7 @@ final class StoreCaptureTests: XCTestCase {
         }
         // The device lists its open presentations; open the store fixture.
         let presentation = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "store-\(language)")).firstMatch
+        progress("Opening store-\(language) on the demo iPad")
         if presentation.waitForExistence(timeout: 10) { presentation.tap() }
         capture(app, frame: "remote", wait: 6)
     }
@@ -114,11 +117,13 @@ final class StoreCaptureTests: XCTestCase {
         if let scene { app.launchArguments += ["-SlidePilotDemoScene", scene] }
         if let layout { app.launchArguments += ["-SlidePilotDemoLayout", layout] }
         app.launchArguments += extra
+        progress("Launching SlidePilot for the \(scene ?? "remote") capture")
         // The iPad captures are landscape and the iPhone ones portrait, as in 2.1.
         XCUIDevice.shared.orientation = UIDevice.current.userInterfaceIdiom == .pad ? .landscapeLeft : .portrait
         app.launch()
         // Simulator ignores the orientation above on the iPhone Duo, which can start wide after
         // folding or unfolding: stop with what to do instead of capturing the wrong layout.
+        progress("Checking the orientation")
         let window = app.windows.firstMatch.frame
         let device = device(of: screenshot())
         if device.hasPrefix("duo-"), window.width > window.height {
@@ -136,11 +141,13 @@ final class StoreCaptureTests: XCTestCase {
         let onMyDevice = app.cells.matching(NSPredicate(format: "identifier CONTAINS 'LocalStorage'")).firstMatch
         let back = app.buttons["BackButton"].firstMatch
         let anyPDF = app.cells.matching(NSPredicate(format: "identifier ENDSWITH ', pdf'")).firstMatch
+        progress("Looking for store-\(language).pdf in the document browser")
         for _ in 0..<12 {
             // Tap only above the tab bar, which covers the bottom of the folder.
             // Tap the thumbnail at the top of the cell, once it is clear of the phone's tab bar.
             let tabBar: CGFloat = UIDevice.current.userInterfaceIdiom == .phone ? 130 : 0
             if file.waitForExistence(timeout: 3), file.frame.minY + file.frame.height * 0.25 < app.frame.maxY - tabBar {
+                progress("Opening store-\(language).pdf")
                 file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
                 // A tap while the folder still scrolls only stops it; then tap again.
                 if file.waitForNonExistence(timeout: 5) { return }
@@ -148,13 +155,17 @@ final class StoreCaptureTests: XCTestCase {
             }
             if anyPDF.exists {
                 // Inside the fixtures folder: the file is further down.
+                progress("Scrolling to store-\(language).pdf")
                 app.collectionViews.firstMatch.swipeUp()
                 Thread.sleep(forTimeInterval: 1)
             } else if folder.exists {
+                progress("Opening the SlidePilot Fixtures folder")
                 folder.tap()
             } else if onMyDevice.exists {
+                progress("Opening On My \(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone")")
                 onMyDevice.tap()
             } else if back.exists {
+                progress("Going back in the document browser")
                 back.tap()
             }
         }
@@ -203,8 +214,18 @@ final class StoreCaptureTests: XCTestCase {
 
     @MainActor private func capture(_ app: XCUIApplication, frame: String, wait: TimeInterval = 4) {
         // The scene is applied a second after the document opens; let the slides render.
+        progress("Waiting for the \(frame) scene to render")
         Thread.sleep(forTimeInterval: wait)
+        progress("Saving the \(frame) capture")
         save(screenshot(), frame: frame)
+    }
+
+    /// Tells make-screenshots.sh what the test is doing: it shows `capture-activity.txt` of the
+    /// raw folder as its live line.
+    private func progress(_ text: String) {
+        guard let folder = Self.rawFolder else { return }
+        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        try? (text + "\n").write(toFile: folder + "/capture-activity.txt", atomically: true, encoding: .utf8)
     }
 
     /// capture-ios.sh passes its raw folder as TEST_RUNNER_STORE_RAW_DIR; the test plan has a default.

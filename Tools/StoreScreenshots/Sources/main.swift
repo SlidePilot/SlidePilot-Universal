@@ -4,6 +4,8 @@
 import AppKit
 
 func run() async throws {
+    // Line-buffered, so make-screenshots.sh sees each "wrote" line while it renders into a log.
+    setvbuf(stdout, nil, _IOLBF, 0)
     var options: [String: [String]] = [:]
     var args = CommandLine.arguments.dropFirst()
     while let key = args.popFirst() {

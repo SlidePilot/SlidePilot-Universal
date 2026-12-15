@@ -76,11 +76,25 @@ count() {  # device lang → raws present
   print $n
 }
 
-# The cell being captured ("device lang"), the steps, and a message or question under them.
+# The cell being captured ("device lang"), the log of the running step, and a message or
+# question under the steps.
 current=""
-steps=() states=() notes=()
+current_log=""
 message=""
 rendered=""
+integer spin=0
+
+# The steps as a tree: text, level (1–3), parent index (0 for the top), state (pending, running,
+# done, failed, skipped), note, start and end (SECONDS). Running steps show their children.
+ntext=() nlevel=() nparent=() nstate=() nnote=() nt0=() nt1=()
+node() {  # text level parent → REPLY = index
+  ntext+=($1); nlevel+=($2); nparent+=($3); nstate+=(pending); nnote+=(""); nt0+=(0); nt1+=(0)
+  REPLY=$#ntext
+}
+title() {  # index → "parent – text" for language steps
+  if (( nlevel[$1] == 3 )); then print -r -- "${ntext[${nparent[$1]}]} – ${ntext[$1]}"
+  else print -r -- ${ntext[$1]}; fi
+}
 
 cell() {  # device lang
   integer n=$(count $1 $2) total=${#${=frames[$1]}}
@@ -111,26 +125,105 @@ draw() {
     buf+="\n"
   done
   [[ -n $rendered ]] && buf+="\n  ${BOLD}${(r:22:)${:-Store images}}${RESET}$rendered\n"
-  if (( $#steps )); then
+  if (( $#ntext )); then
     buf+="\n  ${BOLD}Steps${RESET}\n"
-    for i in {1..$#steps}; do
-      case ${states[$i]} in
-        done)    symbol="${GREEN}✓${RESET}" ;;
-        running) symbol="${CYAN}▶${RESET}" ;;
-        failed)  symbol="${RED}✗${RESET}" ;;
-        skipped) symbol="${YELLOW}–${RESET}" ;;
-        *)       symbol="${DIM}·${RESET}" ;;
-      esac
-      if [[ ${states[$i]} == pending ]]; then
-        buf+="  $symbol ${DIM}${steps[$i]}${RESET}\n"
-      else
-        buf+="  $symbol ${steps[$i]}${notes[$i]:+  ${DIM}${notes[$i]}${RESET}}\n"
-      fi
-    done
+    draw_children 0
+  fi
+  if [[ -n $current_log ]]; then
+    local frames=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏) line
+    line=$(activity)
+    (( ++spin ))
+    buf+="\n    ${CYAN}${frames[$(( spin % 10 + 1 ))]}${RESET} ${DIM}${line:-working…}${RESET}\n"
   fi
   [[ -n $message ]] && buf+="\n$message\n"
   (( tty )) && print -n $'\e[H\e[J'
   print -n -- $buf
+}
+
+draw_children() {  # parent
+  local i
+  for i in {1..$#ntext}; do (( nparent[i] == $1 )) && draw_node $i; done
+}
+
+draw_node() {  # index; appends to draw's buf
+  local i=$1 symbol note indent=${(l:$(( 2 + 3 * (nlevel[$1] - 1) )):: :)${:-}}
+  case ${nstate[$i]} in
+    done)    symbol="${GREEN}✓${RESET}" ;;
+    running) symbol="${CYAN}▶${RESET}" ;;
+    failed)  symbol="${RED}✗${RESET}" ;;
+    skipped) symbol="${YELLOW}–${RESET}" ;;
+    *)       symbol="${DIM}·${RESET}" ;;
+  esac
+  note=${nnote[$i]}
+  if [[ -z $note ]]; then
+    case ${nstate[$i]} in
+      running) note=$(clock $(( SECONDS - nt0[i] ))) ;;
+      done|failed) (( nt1[i] > nt0[i] )) && note=$(clock $(( nt1[i] - nt0[i] ))) ;;
+    esac
+  fi
+  if [[ ${nstate[$i]} == pending ]]; then
+    buf+="$indent$symbol ${DIM}${ntext[$i]}${RESET}\n"
+  elif [[ ${nstate[$i]} == running ]]; then
+    buf+="$indent$symbol ${BOLD}${ntext[$i]}${RESET}${note:+  ${DIM}$note${RESET}}\n"
+    draw_children $i
+  else
+    buf+="$indent$symbol ${ntext[$i]}${note:+  ${DIM}$note${RESET}}\n"
+  fi
+}
+
+# The live line: what the running step does now, from the UI test's capture-activity.txt or
+# the newest meaningful line of the step's log.
+cat >$work/activity.py <<'PY'
+import os, re, sys
+path, width = sys.argv[1], int(sys.argv[2])
+try:
+    lines = open(path, errors="replace").read().splitlines()[-80:]
+except OSError:
+    lines = []
+noise = re.compile(r"^objc\[|^\d{4}-\d\d-\d\d |IDE\w+:|DVT\w+|Writing result bundle|^note:|^Command line invocation|^\*\*|^Testing started|^\d{4}-\d\d-\d\d .*xcodebuild")
+verbs = {"SwiftCompile": "Compiling", "CompileSwift": "Compiling", "CompileC": "Compiling", "Ld": "Linking",
+         "CodeSign": "Signing", "CompileAssetCatalog": "Compiling assets", "CompileXCStrings": "Compiling strings",
+         "ProcessInfoPlistFile": "Processing Info.plist", "SwiftDriver": "Planning", "SwiftEmitModule": "Emitting module",
+         "CopySwiftLibs": "Copying Swift libraries", "GenerateAssetSymbols": "Generating asset symbols",
+         "ResolvePackageGraph": "Resolving packages", "CreateBuildDescription": "Planning the build",
+         "CreateBuildOperation": "Planning the build", "ComputeTargetDependencyGraph": "Planning the build",
+         "Resolved": "Resolving packages", "Resolve": "Resolving packages", "ProcessProductPackaging": "Packaging",
+         "Touch": "Packaging", "RegisterExecutionPolicyException": "Packaging", "Validate": "Validating",
+         "Copy": "Copying files", "CpResource": "Copying resources", "ScanDependencies": "Scanning dependencies"}
+def tidy(line):
+    m = re.match(r"Test Case '-\[\S+ (\w+)\]' (started|passed|failed)", line)
+    if m: return ("Running " if m[2] == "started" else m[2].capitalize() + ": ") + m[1]
+    m = re.search(r"Test (\w+)\(\) (started|passed|failed)", line)
+    if m: return ("Running " if m[2] == "started" else m[2].capitalize() + ": ") + m[1]
+    m = re.match(r"==> (?:\d+/\d+ )?(.*)", line)
+    if m: return m[1]
+    m = re.match(r"wrote (\S+)", line)
+    if m: return "Rendered " + os.path.basename(m[1])
+    words = line.split()
+    if words:
+        words[0] = words[0].split("\\")[0]
+    if words and words[0] in verbs:
+        target = re.search(r"\(in target '([^']+)'", line)
+        files = [os.path.basename(w) for w in words[1:] if re.search(r"\.(swift|m|c|xcassets|xcstrings|plist|app|xctest)$", w)]
+        return " ".join([verbs[words[0]]] + files[-1:] + (["· " + target[1]] if target else []))
+    if words and re.fullmatch(r"[A-Z][a-z]+(?:[A-Z][a-z]*)+", words[0]):
+        target = re.search(r"\(in target '([^']+)'", line)
+        return "Building" + (" · " + target[1] if target else "")
+    return re.sub(r"(?:/[^\s/]+)+/([^\s/]+)", r"\1", line)
+for line in reversed(lines):
+    if line.strip() and not line[0].isspace() and not noise.search(line):
+        text = tidy(line.strip())
+        print(text if len(text) <= width else text[: width - 1] + "…")
+        break
+PY
+
+activity() {
+  local file=$raw/capture-activity.txt
+  if [[ -f $file && ( ! -f $current_log || $file -nt $current_log ) ]]; then
+    print -r -- "$(<$file)"
+  elif [[ -f $current_log ]]; then
+    python3 -I $work/activity.py $current_log $(( ${$(tput cols 2>/dev/null):-100} - 8 ))
+  fi
 }
 
 # MARK: - Questions
@@ -238,35 +331,71 @@ done
 # MARK: - Steps
 
 ios=(${todo:#mac})
-(( ${todo[(Ie)mac]} )) && steps+=("Mac – English, German, French")
-(( $#ios )) && steps+=("Build the iOS capture tests")
-for device in $ios; do
-  for lang in $langs; do steps+=("${label[$device]} – ${language[$lang]}"); done
-done
-steps+=("Render the store images")
-for i in {1..$#steps}; do states[$i]=pending; notes[$i]=""; done
+typeset -A leaf
+if (( $#todo )); then
+  node "Capture raw screenshots" 1 0; capture=$REPLY
+  if (( ${todo[(Ie)mac]} )); then node "Mac" 2 $capture; leaf[mac]=$REPLY; fi
+  if (( $#ios )); then node "Build the iOS capture tests" 2 $capture; leaf[build]=$REPLY; fi
+  for device in $ios; do
+    node ${label[$device]} 2 $capture; parent=$REPLY
+    for lang in $langs; do node ${language[$lang]} 3 $parent; leaf[$device-$lang]=$REPLY; done
+  done
+fi
+node "Render store images" 1 0; leaf[render]=$REPLY
 integer step=0
 
-begin() { (( ++step )); states[$step]=running; notes[$step]=""; }
-finish() { states[$step]=$1; notes[$step]=${2:-}; current=""; message=""; draw; }
+begin() {  # leaf index; marks it and its parents running
+  local i=$1
+  step=$1
+  while (( i )); do
+    if [[ ${nstate[$i]} != running ]]; then nstate[$i]=running; nt0[$i]=$SECONDS; nnote[$i]=""; fi
+    i=${nparent[$i]}
+  done
+}
+
+# finish STATE [NOTE]: ends the running leaf; a parent ends once all its children did.
+finish() {
+  local i=$step p c state
+  nstate[$i]=$1; nnote[$i]=${2:-}; nt1[$i]=$SECONDS
+  p=${nparent[$i]}
+  while (( p )); do
+    state=done
+    integer open=0 failures=0 skips=0 children=0
+    for c in {1..$#ntext}; do
+      (( nparent[c] == p )) || continue
+      (( ++children ))
+      case ${nstate[$c]} in pending|running) (( ++open )) ;; failed) (( ++failures )) ;; skipped) (( ++skips )) ;; esac
+    done
+    (( open )) && break
+    (( failures )) && state=failed
+    (( skips == children )) && state=skipped
+    nstate[$p]=$state; nt1[$p]=$SECONDS
+    p=${nparent[$p]}
+  done
+  rm -f $raw/capture-activity.txt
+  current=""; current_log=""; message=""; draw
+}
 
 # run LOG COMMAND… in the background and redraw every second. With LIMIT set, stops it once no
 # new raw capture appeared for LIMIT seconds. Returns the command's status, 124 on a hang.
 run() {
   local log=$1; shift
   integer started=$SECONDS last=$SECONDS files=0 now rc
+  current_log=$log
   "$@" >$log 2>&1 </dev/null &
   job=$!
   while kill -0 $job 2>/dev/null; do
     now=$(print -l $raw/*.png(N) | wc -l)
     if (( now != files )); then files=now; last=SECONDS; fi
-    notes[$step]=$(clock $(( SECONDS - started )))
+    if (( step == ${leaf[render]:-0} )) && [[ -f $work/render-start ]]; then
+      rendered="${CYAN}● $(find $out -name '*.png' -newer $work/render-start 2>/dev/null | wc -l | tr -d ' ') images${RESET}"
+    fi
     draw
     if (( ${LIMIT:-0} && SECONDS - last > LIMIT )); then
       kill_tree $job; wait $job 2>/dev/null; job=0
       return 124
     fi
-    sleep 1
+    sleep 0.5
   done
   wait $job; rc=$?
   job=0
@@ -275,11 +404,12 @@ run() {
 
 # Asks what to do after a failure: 0 retries, 1 skips, Quit exits.
 retry_or_skip() {
-  states[$step]=failed
-  notes[$step]=$1
-  choose "${RED}✗${RESET} ${steps[$step]}: $1" 1 "Retry" "Skip" "Quit"
+  nstate[$step]=failed
+  nnote[$step]=$1
+  current_log=""
+  choose "${RED}✗${RESET} $(title $step): $1" 1 "Retry" "Skip" "Quit"
   case $REPLY in
-    1) states[$step]=running; return 0 ;;
+    1) nstate[$step]=running; nnote[$step]=""; return 0 ;;
     2) return 1 ;;
     *) exit 1 ;;
   esac
@@ -310,16 +440,16 @@ wait_for_posture() {
   [[ $(lit_display $1) == $want ]] && return 0
   open -a Simulator 2>/dev/null
   message="  ${YELLOW}${BOLD}→ $verb the iPhone Duo in Simulator and turn it to portrait.${RESET}\n    ${DIM}Waiting until it is ${(L)verb}ed… (Enter: go on anyway, s: skip)${RESET}"
-  notes[$step]="waiting for you"
+  nnote[$step]="waiting for you"
   draw
   while true; do
     if read -s -k 1 -t 2 key; then
-      message=""
+      message=""; nnote[$step]=""
       [[ $key == [sS] ]] && return 1
       return 0
     fi
     if [[ $(lit_display $1) == $want ]]; then
-      message="  ${GREEN}✓ ${verb}ed.${RESET}"; notes[$step]=""; draw; sleep 2; message=""
+      message="  ${GREEN}✓ ${verb}ed.${RESET}"; nnote[$step]=""; draw; sleep 2; message=""
       return 0
     fi
   done
@@ -333,24 +463,25 @@ typeset -A waited
 key=""
 
 if (( ${todo[(Ie)mac]} )); then
-  begin; current=mac
+  begin ${leaf[mac]}; current=mac
   while true; do
-    LIMIT=0 run $logs/mac.log $tools/capture-mac.sh --raw $raw && { finish done; break; }
+    LIMIT=0 run $logs/mac.log $tools/capture-mac.sh --raw $raw --verbose && { finish done; break; }
     retry_or_skip "failed, see $logs/mac.log" || { finish failed "see $logs/mac.log"; failed+=(Mac); break; }
   done
 fi
 
 if (( $#ios )); then
-  begin
+  begin ${leaf[build]}
   while true; do
     LIMIT=0 run $logs/build.log xcodebuild -project SlidePilot.xcodeproj -scheme SlidePilotStoreCaptures \
       -destination "platform=iOS Simulator,id=${udids[${ios[1]}]}" -derivedDataPath build/StoreCapturesIOS \
-      -quiet build-for-testing && { finish done; break; }
+      build-for-testing && { finish done; break; }
     if ! retry_or_skip "build failed, see $logs/build.log"; then
       finish failed "see $logs/build.log"
-      for device in $ios; do failed+=(${label[$device]}); done
-      for i in {$(( step + 1 ))..$(( $#steps - 1 ))}; do states[$i]=skipped; done
-      step=$(( $#steps - 1 ))
+      for device in $ios; do
+        failed+=(${label[$device]})
+        for lang in $langs; do begin ${leaf[$device-$lang]}; finish skipped; done
+      done
       ios=()
       break
     fi
@@ -360,7 +491,7 @@ fi
 for device in $ios; do
   udid=${udids[$device]}
   for lang in $langs; do
-    begin
+    begin ${leaf[$device-$lang]}
     if [[ $skip_duo == $device ]]; then finish skipped; continue; fi
     if (( keep && $(count $device $lang) == ${#${=frames[$device]}} )); then
       finish done "already there"; continue
@@ -375,18 +506,18 @@ for device in $ios; do
     fi
     integer hangs=0
     while true; do
-      LIMIT=$limit run $logs/$device-$lang.log $tools/capture-ios.sh $udid --raw $raw --lang $lang --no-build
+      LIMIT=$limit run $logs/$device-$lang.log $tools/capture-ios.sh $udid --raw $raw --lang $lang --no-build --verbose
       result=$?
       (( result == 0 )) && { finish done; break; }
       reason=""
       [[ -f $raw/capture-error.txt ]] && reason=$(<$raw/capture-error.txt)
       if (( result == 124 && hangs == 0 )); then
-        hangs=1; notes[$step]="the test runner hung, trying again"; draw; sleep 2; continue
+        hangs=1; nnote[$step]="the test runner hung, trying again"; draw; sleep 2; nnote[$step]=""; continue
       fi
       if [[ $reason == *landscape* ]]; then
         message="  ${YELLOW}${BOLD}→ Turn the iPhone Duo to portrait in Simulator (Device › Rotate Left or Right).${RESET}\n    ${DIM}Then press Enter (s: skip)${RESET}"
-        notes[$step]="waiting for you"; draw
-        read -s -k 1 key; message=""
+        nnote[$step]="waiting for you"; current_log=""; draw
+        read -s -k 1 key; message=""; nnote[$step]=""
         if [[ $key == [sS] ]]; then finish skipped; failed+=("${label[$device]} ${language[$lang]}"); break; fi
         continue
       fi
@@ -399,7 +530,7 @@ done
 
 # MARK: - Render
 
-begin
+begin ${leaf[render]}
 complete=(${(f)"$($tools/check-raws.sh --complete $raw)"})
 folders=()
 (( ${complete[(Ie)mac]} )) && folders+=(mac)
