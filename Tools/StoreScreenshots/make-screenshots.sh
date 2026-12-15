@@ -78,6 +78,11 @@ typeset -A store_folders=(mac mac iphone "iphone iphone63" ipad ipad duo duo)
 integer per_folder=18
 typeset -A language=(en English de German fr French)
 
+nframes() {  # device → number of its frames (a one-word list would count letters with ${#…})
+  local list=(${=frames[$1]})
+  print $#list
+}
+
 count() {  # device lang → raws present
   local frame; integer n=0
   for frame in ${=frames[$1]}; do [[ -f $raw/$1-$2-$frame.png ]] && (( ++n )); done
@@ -105,7 +110,7 @@ title() {  # index → "parent – text" for language steps
 }
 
 cell() {  # device lang
-  integer n=$(count $1 $2) total=${#${=frames[$1]}}
+  integer n=$(count $1 $2) total=$(nframes $1)
   local text="$n/$total"
   if [[ "$1 $2" == $current || ( $1 == mac && $current == mac ) ]]; then
     print -rn -- "${CYAN}● ${(r:5:)text}${RESET}"
@@ -239,13 +244,13 @@ activity() {
 # choose TITLE DEFAULT OPTION… → REPLY is the index of the chosen option.
 choose() {
   local title=$1 key rest i; integer sel=$2; shift 2
-  local options=("$@")
+  local choices=("$@")
   if (( ! tty )); then REPLY=$sel; return; fi
   while true; do
     message="  ${BOLD}$title${RESET} ${DIM}(↑/↓, Enter)${RESET}"
-    for i in {1..$#options}; do
-      if (( i == sel )); then message+="\n  ${CYAN}${BOLD}▶${RESET} ${SEL} ${options[$i]} ${RESET}"
-      else message+="\n     ${options[$i]}"; fi
+    for i in {1..$#choices}; do
+      if (( i == sel )); then message+="\n  ${CYAN}${BOLD}▶${RESET} ${SEL} ${choices[$i]} ${RESET}"
+      else message+="\n     ${choices[$i]}"; fi
     done
     draw
     read -s -k 1 key
@@ -253,11 +258,11 @@ choose() {
       $'\e') rest=""; read -s -k 2 -t 0.05 rest
              case $rest in
                '[A') (( sel > 1 )) && (( sel -= 1 )) ;;
-               '[B') (( sel < $#options )) && (( sel += 1 )) ;;
+               '[B') (( sel < $#choices )) && (( sel += 1 )) ;;
                '') exit 130 ;;
              esac ;;
       k) (( sel > 1 )) && (( sel -= 1 )) ;;
-      j) (( sel < $#options )) && (( sel += 1 )) ;;
+      j) (( sel < $#choices )) && (( sel += 1 )) ;;
       $'\n'|$'\r') message=""; REPLY=$sel; return ;;
       q) exit 130 ;;
     esac
@@ -267,17 +272,17 @@ choose() {
 # pick_many TITLE OPTION… → reply holds the indexes of the checked options; all start checked.
 pick_many() {
   local title=$1 key rest i box; integer sel=1; shift
-  local options=("$@")
+  local choices=("$@")
   local checked=()
-  for i in {1..$#options}; do checked+=(1); done
+  for i in {1..$#choices}; do checked+=(1); done
   reply=()
-  if (( ! tty )); then reply=({1..$#options}); return; fi
+  if (( ! tty )); then reply=({1..$#choices}); return; fi
   while true; do
     message="  ${BOLD}$title${RESET} ${DIM}(↑/↓, Space: select or deselect, Enter: go on)${RESET}"
-    for i in {1..$#options}; do
+    for i in {1..$#choices}; do
       (( checked[i] )) && box="${GREEN}[✓]${RESET}" || box="${DIM}[ ]${RESET}"
-      if (( i == sel )); then message+="\n  ${CYAN}${BOLD}▶${RESET} $box ${SEL} ${options[$i]} ${RESET}"
-      else message+="\n    $box ${options[$i]}"; fi
+      if (( i == sel )); then message+="\n  ${CYAN}${BOLD}▶${RESET} $box ${SEL} ${choices[$i]} ${RESET}"
+      else message+="\n    $box ${choices[$i]}"; fi
     done
     draw
     read -s -k 1 key
@@ -285,14 +290,14 @@ pick_many() {
       $'\e') rest=""; read -s -k 2 -t 0.05 rest
              case $rest in
                '[A') (( sel > 1 )) && (( sel -= 1 )) ;;
-               '[B') (( sel < $#options )) && (( sel += 1 )) ;;
+               '[B') (( sel < $#choices )) && (( sel += 1 )) ;;
                '') exit 130 ;;
              esac ;;
       k) (( sel > 1 )) && (( sel -= 1 )) ;;
-      j) (( sel < $#options )) && (( sel += 1 )) ;;
+      j) (( sel < $#choices )) && (( sel += 1 )) ;;
       ' '|x) (( checked[sel] = ! checked[sel] )) ;;
       $'\n'|$'\r')
-        for i in {1..$#options}; do (( checked[i] )) && reply+=($i); done
+        for i in {1..$#choices}; do (( checked[i] )) && reply+=($i); done
         if (( $#reply )); then message=""; return; fi ;;
       q) exit 130 ;;
     esac
@@ -326,9 +331,9 @@ pick() {  # device pattern → udids[device]; 1 if there is none
   (( $#rows )) || return 1
   REPLY=1
   if (( $#rows > 1 )); then
-    local options=()
-    for i in {1..$#rows}; do options+=("${${rows[$i]#*$'\t'}%%$'\t'*}  ${DIM}${rows[$i]##*$'\t'}${RESET}"); done
-    choose "Which simulator for ${label[$1]}?" 1 $options
+    local choices=()
+    for i in {1..$#rows}; do choices+=("${${rows[$i]#*$'\t'}%%$'\t'*}  ${DIM}${rows[$i]##*$'\t'}${RESET}"); done
+    choose "Which simulator for ${label[$1]}?" 1 $choices
   fi
   udids[$1]=${rows[$REPLY]%%$'\t'*}
 }
@@ -336,9 +341,10 @@ pick() {  # device pattern → udids[device]; 1 if there is none
 # MARK: - What to capture
 
 draw
-options=()
-for store in $stores; do options+=(${store_label[$store]}); done
-pick_many "Which store screenshots do you want to make?" $options
+# Not "options": zsh keeps the shell's options in that array.
+store_options=()
+for store in $stores; do store_options+=(${store_label[$store]}); done
+pick_many "Which store screenshots do you want to make?" $store_options
 chosen=()
 for i in $reply; do chosen+=(${stores[$i]}); done
 wanted=()
@@ -549,7 +555,7 @@ for device in $ios; do
   for lang in $langs; do
     begin ${leaf[$device-$lang]}
     if [[ $skip_duo == $device ]]; then finish skipped; continue; fi
-    if (( keep && $(count $device $lang) == ${#${=frames[$device]}} )); then
+    if (( keep && $(count $device $lang) == $(nframes $device) )); then
       finish done "already there"; continue
     fi
     current="$device $lang"
