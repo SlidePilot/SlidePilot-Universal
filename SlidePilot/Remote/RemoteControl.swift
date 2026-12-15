@@ -61,13 +61,13 @@ final class RemoteControl {
     /// The notes text of the current slide.
     private(set) var notes: AttributedString?
     var ending: Ending?
-    /// The purchase offer to show: when remote mode starts and when a trial ends (PRO-04).
+    /// The purchase offer to show: when remote mode starts for the first time in this launch
+    /// and when a trial ends (PRO-04).
     var offer: ProOfferReason?
 
     @ObservationIgnored private let remote: RemoteService
     /// The trial of each device this window connects to; `connect(to:)` starts it over.
     @ObservationIgnored private let trials: RemoteTrials<InstanceID>
-    @ObservationIgnored private var hasOfferedPro = false
     /// Changes with every `connect` and `disconnect`; the window restarts `keepConnected()`
     /// for it, so the connection lives exactly as long as the window and its device choice.
     private(set) var connectionID = UUID()
@@ -245,7 +245,7 @@ final class RemoteControl {
                 guard let id = deviceID else { break }
                 if trials.connectionOpened(by: id) == .refused {
                     // Its trial ended while this connection was set up.
-                    offer = .trialEnded(.remoteControl)
+                    showTrialEnd()
                     end = .stop
                     await session.close()
                     continue
@@ -299,13 +299,21 @@ final class RemoteControl {
 
     // MARK: - Trial
 
-    /// Applies the Pro status; offers Pro once per remote mode window, when it starts.
+    /// Applies the Pro status; offers Pro when remote mode starts, once per launch.
     func proStatusChanged(_ status: ProStatus) {
         trials.statusChanged(status)
-        if !hasOfferedPro, status.showsTrialHint {
-            hasOfferedPro = true
+        let startOffers = remote.controllerStartOffers
+        if startOffers.isDue(.remoteControl), status.showsTrialHint {
+            startOffers.markShown(.remoteControl)
             offer = .remoteControlStarted
         }
+    }
+
+    /// Shows the end offer; it also says remote is a trial, so no start offer follows in this
+    /// launch.
+    private func showTrialEnd() {
+        remote.controllerStartOffers.markShown(.remoteControl)
+        offer = .trialEnded(.remoteControl)
     }
 
     /// Ends the connection when its trial is over, until the calling task is cancelled. The
@@ -314,7 +322,7 @@ final class RemoteControl {
         await trials.run { ended in
             guard let deviceID, ended.contains(deviceID) else { return }
             disconnect()
-            offer = .trialEnded(.remoteControl)
+            showTrialEnd()
         }
     }
 

@@ -35,9 +35,9 @@ private final class ManualClock {
 struct AudienceOutputTrialTests {
     private let clock = ManualClock()
 
-    private func trial() -> AudienceOutputTrial {
+    private func trial(startOffers: TrialStartOffers = TrialStartOffers()) -> AudienceOutputTrial {
         let clock = clock
-        return AudienceOutputTrial(now: { clock.now }, sleep: { try await clock.sleep(until: $0) })
+        return AudienceOutputTrial(startOffers: startOffers, now: { clock.now }, sleep: { try await clock.sleep(until: $0) })
     }
 
     /// Moves the clock and lets the session see it.
@@ -138,7 +138,8 @@ struct AudienceOutputTrialTests {
         #expect(trial.showsBanner)
     }
 
-    // PRO-03 (Mac): starting the presentation again starts a new trial.
+    // PRO-03 (Mac): starting the presentation again starts a new trial, without a second
+    // start offer in the same launch, but with its own end offer.
     @Test func startAgainStartsANewTrial() {
         let trial = trial()
         trial.start(status: .locked)
@@ -149,11 +150,60 @@ struct AudienceOutputTrialTests {
         trial.start(status: .locked)
         #expect(trial.coordinator !== ended)
         #expect(trial.phase == .running)
-        #expect(trial.pendingOffer == .started)
+        #expect(trial.pendingOffer == nil)
         advance(trial, to: 599)
         #expect(trial.phase == .running)
         advance(trial, to: 600)
         #expect(trial.phase == .ended)
+        #expect(trial.pendingOffer == .ended)
+    }
+
+    // PRO-03: rehearsing (start, stop, start again) shows the start offer only once.
+    @Test func startOfferShowsOncePerLaunch() {
+        let trial = trial()
+        trial.start(status: .locked)
+        #expect(trial.pendingOffer == .started)
+        trial.offerShown(.started)
+        trial.stop()
+        trial.start(status: .locked)
+        #expect(trial.pendingOffer == nil)
+        #expect(trial.showsBanner)
+    }
+
+    // PRO-03 (Mac): the presentation windows of all documents share the launch's start offer.
+    @Test func outputsShareTheStartOffer() {
+        let offers = TrialStartOffers()
+        let first = trial(startOffers: offers)
+        let second = trial(startOffers: offers)
+        first.start(status: .locked)
+        second.start(status: .locked)
+        #expect(first.pendingOffer == .started)
+        #expect(second.pendingOffer == .started)
+        first.offerShown(.started)
+        #expect(second.pendingOffer == nil)
+    }
+
+    // The end offer also says it is a trial: no start offer afterwards in this launch.
+    @Test func endOfferCoversTheStartForTheLaunch() {
+        let trial = trial()
+        trial.start(status: .locked)
+        advance(trial, to: 300)
+        trial.offerShown(.ended)
+        trial.start(status: .locked)
+        #expect(trial.pendingOffer == nil)
+    }
+
+    // A start offer kept for a hidden presenter is dropped once another output showed it.
+    @Test func keptStartOfferGoesWhenAnotherOutputShowedIt() {
+        let offers = TrialStartOffers()
+        let first = trial(startOffers: offers)
+        let second = trial(startOffers: offers)
+        first.start(status: .locked)
+        first.stop(keepingPendingOffer: true)
+        #expect(first.pendingOffer == .started)
+        second.start(status: .locked)
+        second.offerShown(.started)
+        #expect(first.pendingOffer == nil)
     }
 
     @Test func stopEndsTheSession() {
@@ -210,6 +260,18 @@ struct AudienceOutputTrialTests {
         #expect(trial.phase == .running)
         #expect(trial.pendingOffer == .started)
         #expect(trial.coordinator?.session.startedAt == clock.at(310))
+    }
+
+    // PRO-03 (iPad): a display connected again later in the launch shows no second start offer.
+    @Test func reconnectAfterTheStartOfferShowsNone() {
+        let trial = trial()
+        trial.connect("a", status: .locked)
+        trial.offerShown(.started)
+        trial.disconnect("a")
+        advance(trial, to: 20)
+        trial.connect("a", status: .locked)
+        #expect(trial.phase == .running)
+        #expect(trial.pendingOffer == nil)
     }
 
     @Test func unknownSceneDisconnectIsIgnored() {

@@ -61,6 +61,8 @@ final class MacPresentationWindows {
 
     /// The trial of each document's presentation window while Pro is missing (PRO-03).
     private var trials: [PresentationSession.ID: AudienceOutputTrial] = [:]
+    /// The trial start offer of this launch, shared by all documents' presentation windows.
+    private let trialStartOffers = TrialStartOffers()
     /// The documents whose presenter is hidden behind its full-screen presentation.
     private var hiddenPresenters: Set<PresentationSession.ID> = []
     /// Each document's presentation lifecycle; a missing one is idle. Observable, so Start
@@ -260,7 +262,7 @@ final class MacPresentationWindows {
         case .startTrial:
             guard let status else { return }
             // Every presentation window is audience output, also on a single screen (ADR 0020).
-            let trial = trials[id] ?? AudienceOutputTrial()
+            let trial = trials[id] ?? AudienceOutputTrial(startOffers: trialStartOffers)
             trials[id] = trial
             trial.start(status: status)
         case .stopTrial(let keepingPendingOffer):

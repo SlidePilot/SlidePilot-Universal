@@ -97,9 +97,11 @@ final class RemoteService {
     private(set) var trustedDevices: [TrustedDevice] = []
     private(set) var pairingRequests: [PairingRequest] = []
     var problem: Problem?
-    /// The purchase offer that `remoteAlerts()` shows: when a controller starts a trial on
-    /// this device, and when that trial ends (PRO-04).
+    /// The purchase offer that `remoteAlerts()` shows when a controller's trial on this
+    /// device ends (PRO-04). Its start shows none: the presenter's trial hint says it.
     var offer: ProOfferReason?
+    /// The start offer of this launch for remote mode windows (PRO-04), shared by all of them.
+    let controllerStartOffers = TrialStartOffers()
 
     /// Hosts found by the browsers of the open remote mode windows.
     private var nearbyHosts: [NearbyHost] = []
@@ -133,8 +135,6 @@ final class RemoteService {
     @ObservationIgnored private var trialTask: Task<Void, Never>?
     /// Controllers whose trial ended while they were away; their next attempt shows the end.
     @ObservationIgnored private var unannouncedTrialEnds: Set<InstanceID> = []
-    /// A trial started before StoreKit answered; the start offer shows once it is known.
-    @ObservationIgnored private var offersTrialStartWhenKnown = false
 
     init(settings: AppSettings, identity: LocalIdentity, trustStore: any TrustStore, registry: SessionRegistry, pro: ProStore) {
         hostTrials = RemoteTrials(reconnects: .within(RemoteTrialBook<InstanceID>.hostReconnectGap), status: pro.status)
@@ -165,7 +165,6 @@ final class RemoteService {
             async let enforced: Void = hostTrials.run { ended in self?.hostTrialsEnded(ended) }
             for await status in Observations({ pro.status }) {
                 hostTrials.statusChanged(status)
-                self?.offerDelayedTrialStart(status)
             }
             await enforced
         }
@@ -366,13 +365,9 @@ final class RemoteService {
                     await session.close()
                     continue
                 case .newTrial:
+                    // No start offer here: it would interrupt the presenter mid-talk, and the
+                    // presenter's trial hint already says remote is limited (#385).
                     unannouncedTrialEnds.remove(verified.instanceID)
-                    let status = hostTrials.book.status
-                    if status.showsTrialHint {
-                        offer = .remoteControlStarted
-                    } else if status == .unknown {
-                        offersTrialStartWhenKnown = true
-                    }
                 case .continued, .unlimited:
                     break
                 }
@@ -437,15 +432,6 @@ final class RemoteService {
             }
         }
         offer = .trialEnded(.remoteControl)
-    }
-
-    /// Shows the start offer that waited for the Pro status, if a controller is still there.
-    private func offerDelayedTrialStart(_ status: ProStatus) {
-        guard offersTrialStartWhenKnown, status != .unknown else { return }
-        offersTrialStartWhenKnown = false
-        if status.showsTrialHint, !connectedControllers.isEmpty, offer == nil {
-            offer = .remoteControlStarted
-        }
     }
 
     /// Sends one controller's queue in order. Images are rendered here, so a status never
