@@ -1,0 +1,79 @@
+name: Store upload
+
+# Uploads the App Store screenshots of a "Store screenshots" run to App Store Connect (STORE-04,
+# docs/store-screenshots.md). Started by hand only. Replaces the screenshot sets of the editable
+# iOS and macOS versions, in App Store order. Sets without images in the run (the iPhone Duo)
+# stay untouched. "dry_run" (the default) only shows what would be replaced.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Store screenshots run whose images to upload (default the last successful run)
+        type: string
+        required: false
+      devices:
+        description: only these devices, separated by spaces (iphone iphone63 ipad mac; default all)
+        type: string
+        required: false
+      dry_run:
+        description: only show what would be replaced
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  # Keep in line with ci.yml; update together with the runner image.
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+
+jobs:
+  upload:
+    name: ${{ inputs.dry_run && 'Dry run' || 'Upload' }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the images
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          run_id=${RUN_ID}
+          if [ -z "${run_id}" ]; then
+            run_id=$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow store-screenshots.yml \
+              --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          fi
+          if [ -z "${run_id}" ]; then
+            echo "::error::No successful Store screenshots run to upload from."
+            exit 1
+          fi
+          workflow=$(gh run view "${run_id}" --repo "${GITHUB_REPOSITORY}" --json workflowName --jq .workflowName)
+          if [ "${workflow}" != "Store screenshots" ]; then
+            echo "::error::Run ${run_id} is a \"${workflow}\" run, not a Store screenshots run."
+            exit 1
+          fi
+          gh run view "${run_id}" --repo "${GITHUB_REPOSITORY}" --json headSha,createdAt \
+            --jq '"Images of Store screenshots run '"${run_id}"' (commit \(.headSha), \(.createdAt))"'
+          gh run download "${run_id}" --repo "${GITHUB_REPOSITORY}" --name store-screenshots --dir build/store-screenshots
+      - name: ${{ inputs.dry_run && 'Show what would be replaced' || 'Replace the screenshots' }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          DEVICES: ${{ inputs.devices }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          args=()
+          for device in ${DEVICES}; do args+=(--device "${device}"); done
+          if [ "${DRY_RUN}" = "true" ]; then args+=(--dry-run); fi
+          Tools/StoreScreenshots/upload.sh --images build/store-screenshots ${args[@]+"${args[@]}"}

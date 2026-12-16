@@ -1,5 +1,6 @@
 {
   "frames": ["presenter", "remote", "pointer", "draw", "beamer", "navigator"],
+  "appStoreLocales": { "en": "en-US", "de": "de-DE", "fr": "fr-FR" },
   "shared": {
     "remote": { "code": "428 913" },
     "pointer": {
@@ -13,6 +14,7 @@
       "prefix": "iphone",
       "width": 1320,
       "height": 2868,
+      "appStore": { "platform": "IOS", "displayType": "APP_IPHONE_67" },
       "frames": {
         "presenter": { "kind": "phone", "shots": ["{raw}/iphone-{lang}-presenter.png"] },
         "remote": { "kind": "pairing", "shots": ["{fixtures}/store-{lang}.pdf#3L", "{raw}/iphone-{lang}-remote.png"] },
@@ -27,6 +29,7 @@
       "prefix": "iphone63",
       "width": 1206,
       "height": 2622,
+      "appStore": { "platform": "IOS", "displayType": "APP_IPHONE_61" },
       "frames": {
         "presenter": { "kind": "phone", "shots": ["{raw}/iphone-{lang}-presenter.png"] },
         "remote": { "kind": "pairing", "shots": ["{fixtures}/store-{lang}.pdf#3L", "{raw}/iphone-{lang}-remote.png"] },
@@ -56,6 +59,7 @@
       "prefix": "ipad",
       "width": 2752,
       "height": 2064,
+      "appStore": { "platform": "IOS", "displayType": "APP_IPAD_PRO_3GEN_129" },
       "frames": {
         "presenter": { "kind": "pad", "shots": ["{raw}/ipad-{lang}-presenter.png@crop:0,0.026,1,0.974@clear:0.975,0.962,0.025,0.038"] },
         "remote": { "kind": "pairing", "bigPad": true, "shots": ["{raw}/ipad-{lang}-presenter.png@crop:0,0.026,1,0.974@clear:0.975,0.962,0.025,0.038", "{raw}/iphone-{lang}-remote.png"] },
@@ -70,6 +74,7 @@
       "prefix": "mac",
       "width": 2880,
       "height": 1800,
+      "appStore": { "platform": "MAC_OS", "displayType": "APP_DESKTOP" },
       "screenFill": "FFFFFF",
       "frames": {
         "presenter": { "kind": "mac", "shots": ["{raw}/mac-{lang}-presenter.png"] },
