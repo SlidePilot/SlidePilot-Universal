@@ -171,7 +171,7 @@ The features of SlidePilot on Mac, iPad and iPhone. Every feature has a stable I
 
 | ID | Feature | Status |
 |---|---|---|
-| L10N-01 | English (development language), German and French in String Catalogs (`Localizable.xcstrings`, `InfoPlist.xcstrings`); every key has German and French | done |
+| L10N-01 | English (development language), German, French and Simplified Chinese (`zh-Hans`) in String Catalogs (`Localizable.xcstrings`, `InfoPlist.xcstrings`); every key has German, French and Simplified Chinese. Simplified Chinese covers the app only, not the user docs or the App Store listing | done |
 | L10N-02 | Every feature adds its strings in en, de and fr as it is built | done |
 
 ## 13. SlidePilot Pro
