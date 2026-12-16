@@ -33,7 +33,7 @@ Follow these steps in order. Talk to the user in German; everything written to t
 ## 5. Implement
 - Follow `CLAUDE.md`: Swift 6 strict concurrency, `@Observable`, `@MainActor` UI state, actors for background work, no `DispatchQueue`, no third-party dependencies.
 - UI: native components only (ADR 0010). System colors and semantic fonts, SF Symbols, accessibility labels, keyboard shortcuts via `Commands`.
-- Strings in `SlidePilot/Resources/Localizable.xcstrings` with en, de and fr.
+- Strings in `SlidePilot/Resources/Localizable.xcstrings` with en, de, fr and zh-Hans.
 - No personal data in code, comments, commits or screenshots (see "Privacy" in `CLAUDE.md`). Check `git config user.email` is the noreply address.
 
 ## 6. Build and test

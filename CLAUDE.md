@@ -65,7 +65,7 @@ Details: [`docs/architecture.md`](docs/architecture.md). Decisions: [`docs/decis
 - `@unchecked Sendable`, `nonisolated(unsafe)` and `@preconcurrency` need a comment explaining why they are safe.
 - No `DispatchQueue`, no `NotificationCenter` for app state, no singletons for document state. Use structured concurrency and cancel tasks with their owner.
 - Tests use **Swift Testing** (`import Testing`, `@Test`, `#expect`), not XCTest.
-- Localize user-facing strings via `Localizable.xcstrings` (en, de, fr). Use `String(localized:)` / `LocalizedStringKey`; no hard-coded UI strings.
+- Localize user-facing strings via `Localizable.xcstrings` (en, de, fr, zh-Hans). Use `String(localized:)` / `LocalizedStringKey`; no hard-coded UI strings.
 - Prefer SwiftUI APIs. Drop down to AppKit/UIKit only where SwiftUI cannot do the job, and wrap it in one place (see "Native design first").
 - Keep comments short and useful; explain *why*, not *what*.
 
@@ -127,7 +127,7 @@ A change is done when:
 4. The `design-reviewer` (UI changes) and, for concurrent code, the `concurrency-reviewer` agents found no open issues.
 5. UI uses native components (ADR 0010); every custom UI element is justified in the PR.
 6. Works in light and dark mode, with Dynamic Type on iPad and iPhone, with VoiceOver (meaningful labels) and with keyboard navigation.
-7. New user-facing strings are in the String Catalog with en, de and fr.
+7. New user-facing strings are in the String Catalog with en, de, fr and zh-Hans.
 8. The feature catalog (`docs/features.md`: rows of new and changed features) and, if affected, `docs/architecture.md` are updated.
 9. Claude tested the change itself wherever it can: on iPad and iPhone in the simulator, on the Mac through the test host (or snapshots if the host is not running).
 10. The PR description has the checklist, iPad, iPhone and Mac screenshots for UI changes (light and dark), and "How to verify" steps that a reviewer can follow without reading code, listing **only what Claude could not check itself** (see "PR workflow").
