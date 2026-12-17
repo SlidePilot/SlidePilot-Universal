@@ -21,6 +21,12 @@
             "state" : "translated",
             "value" : "%1$@, étape %2$lld sur %3$lld"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@，第 %lld 个构建步骤，共 %lld 个"
+          }
         }
       }
     },
@@ -36,6 +42,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@, arrêté"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@，已停止"
           }
         }
       }
@@ -91,6 +103,24 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld résultats"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 个匹配项"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 个匹配项"
                 }
               }
             }
@@ -153,6 +183,24 @@
               }
             }
           }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 磅"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 磅"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -168,6 +216,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Un PDF nommé « %@ » avec le même nombre de pages est introuvable. Vous pouvez utiliser ses données enregistrées pour ce PDF."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "找不到与“%@”页数相同的 PDF 了。你可以将该 PDF 的存储数据用于此 PDF。"
           }
         }
       }
@@ -185,6 +239,12 @@
             "state" : "translated",
             "value" : "Ajouter 1 minute"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "增加 1 分钟"
+          }
         }
       }
     },
@@ -200,6 +260,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajouter des notes pour cette diapositive"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "为此幻灯片添加备注"
           }
         }
       }
@@ -217,6 +283,12 @@
             "state" : "translated",
             "value" : "Aligner à gauche"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左对齐"
+          }
         }
       }
     },
@@ -233,6 +305,12 @@
             "state" : "translated",
             "value" : "Aligner à droite"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右对齐"
+          }
         }
       }
     },
@@ -248,6 +326,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Autoriser l’accès"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许访问"
           }
         }
       }
@@ -266,6 +350,12 @@
             "state" : "translated",
             "value" : "Autoriser l’accès pour lire la vidéo…"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许访问以播放视频…"
+          }
         }
       }
     },
@@ -283,6 +373,12 @@
             "state" : "translated",
             "value" : "Autoriser l’accès au dossier ?"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许访问该文件夹？"
+          }
         }
       }
     },
@@ -298,6 +394,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Autoriser l’accès…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许访问…"
           }
         }
       }
@@ -315,6 +417,12 @@
             "state" : "translated",
             "value" : "Autorisez SlidePilot à lire le dossier qui contient « %@ »."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许 SlidePilot 读取包含“%@”的文件夹。"
+          }
         }
       }
     },
@@ -331,6 +439,12 @@
             "state" : "translated",
             "value" : "Autoriser le contrôle à distance"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许遥控"
+          }
         }
       }
     },
@@ -346,6 +460,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apparence"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外观"
           }
         }
       }
@@ -369,6 +489,12 @@
             "state" : "translated",
             "value" : "Sombre"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "深色"
+          }
         }
       }
     },
@@ -390,6 +516,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clair"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "浅色"
           }
         }
       }
@@ -413,6 +545,12 @@
             "state" : "translated",
             "value" : "Système"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跟随系统"
+          }
         }
       }
     },
@@ -428,6 +566,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Agencement"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "布局"
           }
         }
       }
@@ -445,6 +589,12 @@
             "state" : "translated",
             "value" : "Plus grand"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更大"
+          }
         }
       }
     },
@@ -460,6 +610,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Noir"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "黑色"
           }
         }
       }
@@ -477,6 +633,12 @@
             "state" : "translated",
             "value" : "Rideau noir"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "黑色幕布"
+          }
         }
       }
     },
@@ -492,6 +654,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bleu"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "蓝色"
           }
         }
       }
@@ -509,6 +677,12 @@
             "state" : "translated",
             "value" : "Gras"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "粗体"
+          }
         }
       }
     },
@@ -524,6 +698,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couleur de la bordure"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "边框颜色"
           }
         }
       }
@@ -541,6 +721,12 @@
             "state" : "translated",
             "value" : "Largeur de la bordure"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "边框宽度"
+          }
         }
       }
     },
@@ -556,6 +742,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En bas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "底部"
           }
         }
       }
@@ -573,6 +765,12 @@
             "state" : "translated",
             "value" : "En bas à gauche"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左下"
+          }
         }
       }
     },
@@ -588,6 +786,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En bas à droite"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右下"
           }
         }
       }
@@ -605,6 +809,12 @@
             "state" : "translated",
             "value" : "Pause"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "休息"
+          }
         }
       }
     },
@@ -620,6 +830,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pause terminée"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "休息结束"
           }
         }
       }
@@ -637,6 +853,12 @@
             "state" : "translated",
             "value" : "Pause démarrée, %@"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "休息开始，%@"
+          }
         }
       }
     },
@@ -652,6 +874,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Annuler"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消"
           }
         }
       }
@@ -669,6 +897,12 @@
             "state" : "translated",
             "value" : "Impossible de se connecter à « %@ »"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法连接到“%@”"
+          }
         }
       }
     },
@@ -684,6 +918,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Impossible d’importer ce fichier"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法导入此文件"
           }
         }
       }
@@ -701,6 +941,12 @@
             "state" : "translated",
             "value" : "Centrer"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "居中"
+          }
         }
       }
     },
@@ -716,6 +962,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vérifiez que les deux appareils sont sur le même réseau et que SlidePilot est ouvert sur « %@ »."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请确认两台设备在同一网络上，且“%@”上已打开 SlidePilot。"
           }
         }
       }
@@ -734,6 +986,12 @@
             "state" : "translated",
             "value" : "Vérifiez que le fichier se trouve à l’emplacement attendu par le PDF, relativement au PDF."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请确认该文件位于 PDF 所期望的位置（相对于 PDF 的路径）。"
+          }
         }
       }
     },
@@ -750,6 +1008,12 @@
             "state" : "translated",
             "value" : "Choisir"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选取"
+          }
         }
       }
     },
@@ -765,6 +1029,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choisir un PDF…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选取 PDF…"
           }
         }
       }
@@ -783,6 +1053,12 @@
             "state" : "translated",
             "value" : "Choisissez un fichier SlidePilot à importer dans ce PDF."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选取要导入此 PDF 的 SlidePilot 文件。"
+          }
         }
       }
     },
@@ -798,6 +1074,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choisissez un fichier de notes SlidePilot au format RTF."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选取 RTF 格式的 SlidePilot 备注文件。"
           }
         }
       }
@@ -816,6 +1098,12 @@
             "state" : "translated",
             "value" : "Choisissez le dossier qui contient le PDF et ses vidéos."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选取包含该 PDF 及其视频的文件夹。"
+          }
         }
       }
     },
@@ -831,6 +1119,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choisissez le dossier qui contient « %@ »."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选取包含“%@”的文件夹。"
           }
         }
       }
@@ -848,6 +1142,12 @@
             "state" : "translated",
             "value" : "Cercle"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "圆形"
+          }
         }
       }
     },
@@ -863,6 +1163,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Effacer le dessin"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除绘图"
           }
         }
       }
@@ -880,6 +1186,12 @@
             "state" : "translated",
             "value" : "Effacer le texte"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除文本"
+          }
         }
       }
     },
@@ -895,6 +1207,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Horloge"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "时钟"
           }
         }
       }
@@ -912,6 +1230,12 @@
             "state" : "translated",
             "value" : "Fermer le navigateur"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭导航器"
+          }
         }
       }
     },
@@ -927,6 +1251,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Code : %1$@\n\nJumelez uniquement si « %2$@ » affiche le même code."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "代码：%@\n\n仅当“%@”显示相同代码时才进行配对。"
           }
         }
       }
@@ -944,6 +1274,12 @@
             "state" : "translated",
             "value" : "Couleur"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "颜色"
+          }
         }
       }
     },
@@ -959,6 +1295,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Réunir les notes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "合并备注"
           }
         }
       }
@@ -976,6 +1318,12 @@
             "state" : "translated",
             "value" : "Réunir les notes de ces étapes d’affichage ?"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "合并这些构建步骤的备注？"
+          }
         }
       }
     },
@@ -991,6 +1339,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connectez un écran ou lancez « Recopie de l’écran » dans le centre de contrôle."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接显示器，或在控制中心开启屏幕镜像。"
           }
         }
       }
@@ -1008,6 +1362,12 @@
             "state" : "translated",
             "value" : "Connexion…"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在连接…"
+          }
         }
       }
     },
@@ -1023,6 +1383,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Contient"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "包含"
           }
         }
       }
@@ -1040,6 +1406,12 @@
             "state" : "translated",
             "value" : "Contrôler d’autres appareils et être contrôlé par eux sans limite de temps"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无时间限制地控制其他设备并被其控制"
+          }
         }
       }
     },
@@ -1055,6 +1427,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Contrôler un autre appareil…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "控制其他设备…"
           }
         }
       }
@@ -1072,6 +1450,12 @@
             "state" : "translated",
             "value" : "Contrôle cet appareil."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可控制此设备。"
+          }
         }
       }
     },
@@ -1087,6 +1471,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couvrir la présentation d’un écran noir"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用黑屏遮挡演示"
           }
         }
       }
@@ -1104,6 +1494,12 @@
             "state" : "translated",
             "value" : "Couvrir la présentation d’un écran blanc"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用白屏遮挡演示"
+          }
         }
       }
     },
@@ -1119,6 +1515,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Croix"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "十字"
           }
         }
       }
@@ -1136,6 +1538,12 @@
             "state" : "translated",
             "value" : "Fondu entre les diapositives"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "幻灯片淡入淡出"
+          }
         }
       }
     },
@@ -1151,6 +1559,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diapositive actuelle"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前幻灯片"
           }
         }
       }
@@ -1168,6 +1582,12 @@
             "state" : "translated",
             "value" : "Diapositive actuelle, %1$lld sur %2$lld"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前幻灯片，第 %lld 张，共 %lld 张"
+          }
         }
       }
     },
@@ -1183,6 +1603,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Actuelle · %1$lld / %2$lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前 · %lld / %lld"
           }
         }
       }
@@ -1200,6 +1626,12 @@
             "state" : "translated",
             "value" : "Actuelle · %1$lld / %2$lld (%3$lld/%4$lld)"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前 · %lld / %lld (%lld/%lld)"
+          }
         }
       }
     },
@@ -1215,6 +1647,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Actuelle, diapositive %1$lld sur %2$lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前，第 %lld 张幻灯片，共 %lld 张"
           }
         }
       }
@@ -1232,6 +1670,12 @@
             "state" : "translated",
             "value" : "Actuelle, diapositive %1$lld sur %2$lld, étape %3$lld sur %4$lld"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前，第 %lld 张幻灯片，共 %lld 张，第 %lld 个构建步骤，共 %lld 个"
+          }
         }
       }
     },
@@ -1247,6 +1691,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Curseur"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "光标"
           }
         }
       }
@@ -1264,6 +1714,12 @@
             "state" : "translated",
             "value" : "Rideau"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "幕布"
+          }
         }
       }
     },
@@ -1279,6 +1735,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couleur personnalisée"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自定颜色"
           }
         }
       }
@@ -1296,6 +1758,12 @@
             "state" : "translated",
             "value" : "Autre durée…"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自定义…"
+          }
         }
       }
     },
@@ -1311,6 +1779,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Données importées"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "数据已导入"
           }
         }
       }
@@ -1328,6 +1802,12 @@
             "state" : "translated",
             "value" : "Supprimer"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除"
+          }
         }
       }
     },
@@ -1343,6 +1823,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer les dessins"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除绘图"
           }
         }
       }
@@ -1360,6 +1846,12 @@
             "state" : "translated",
             "value" : "Supprimer les introuvables…"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除未找到的项目…"
+          }
         }
       }
     },
@@ -1375,6 +1867,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer tous les dessins ?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除所有绘图？"
           }
         }
       }
@@ -1434,6 +1932,24 @@
               }
             }
           }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "删除未找到的 %lld 个 PDF 的数据？"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "删除未找到的 %lld 个 PDF 的数据？"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -1449,6 +1965,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer les données des PDF sélectionnés ?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除所选 PDF 的数据？"
           }
         }
       }
@@ -1466,6 +1988,12 @@
             "state" : "translated",
             "value" : "Supprimer les données de « %@ » ?"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除“%@”的数据？"
+          }
         }
       }
     },
@@ -1481,6 +2009,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除…"
           }
         }
       }
@@ -1498,6 +2032,12 @@
             "state" : "translated",
             "value" : "Les appareils du même réseau sur lesquels SlidePilot est ouvert apparaissent ici. Un nouvel appareil est d’abord jumelé : vérifiez que les deux appareils affichent le même code."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同一网络上打开了 SlidePilot 的设备会显示在此处。新设备需要先配对：请确认两台设备显示相同的代码。"
+          }
         }
       }
     },
@@ -1514,6 +2054,12 @@
             "state" : "translated",
             "value" : "Les appareils que vous jumelez apparaissent ici."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与你配对过的设备会显示在此处。"
+          }
         }
       }
     },
@@ -1529,6 +2075,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Déconnecté de « %@ »"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已与“%@”断开连接"
           }
         }
       }
@@ -1547,6 +2099,12 @@
             "state" : "translated",
             "value" : "Vous aimez SlidePilot ?"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你喜欢 SlidePilot 吗？"
+          }
         }
       }
     },
@@ -1564,6 +2122,12 @@
             "state" : "translated",
             "value" : "Faire un don"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "捐赠"
+          }
         }
       }
     },
@@ -1579,6 +2143,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Terminé"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完成"
           }
         }
       }
@@ -1596,6 +2166,12 @@
             "state" : "translated",
             "value" : "Ne pas importer"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不导入"
+          }
         }
       }
     },
@@ -1611,6 +2187,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ne pas utiliser"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不使用"
           }
         }
       }
@@ -1628,6 +2210,12 @@
             "state" : "translated",
             "value" : "Point"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "圆点"
+          }
         }
       }
     },
@@ -1643,6 +2231,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Touchez deux fois la diapositive actuelle et maintenez le doigt pour montrer le pointeur au public. Faites glisser pour le déplacer, levez le doigt pour le masquer."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "双击并按住当前幻灯片可向观众显示指针。拖动可移动指针，抬起手指即隐藏。"
           }
         }
       }
@@ -1661,6 +2255,12 @@
             "state" : "translated",
             "value" : "Touchez deux fois la diapositive"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "双击幻灯片"
+          }
         }
       }
     },
@@ -1678,6 +2278,12 @@
             "state" : "translated",
             "value" : "Touchez deux fois votre diapositive actuelle pour activer ou désactiver le rideau. Maintenez le bouton Rideau pour choisir noir, blanc ou figer."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "双击当前幻灯片可开启或关闭幕布。长按“幕布”按钮可选取黑色、白色或冻结。"
+          }
         }
       }
     },
@@ -1693,6 +2299,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dessiner"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "绘图"
           }
         }
       }
@@ -1710,6 +2322,12 @@
             "state" : "translated",
             "value" : "Dessiner sur la diapositive actuelle"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在当前幻灯片上绘图"
+          }
         }
       }
     },
@@ -1725,6 +2343,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dessin"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "绘图"
           }
         }
       }
@@ -1742,6 +2366,12 @@
             "state" : "translated",
             "value" : "Canevas de dessin"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "绘图画布"
+          }
         }
       }
     },
@@ -1758,6 +2388,12 @@
             "state" : "translated",
             "value" : "Dessins"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "绘图"
+          }
         }
       }
     },
@@ -1773,6 +2409,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les dessins restent sur leurs diapositives et sont enregistrés avec le PDF. La désactivation supprime tous les dessins."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "绘图保留在各自的幻灯片上，并与 PDF 一起存储。关闭此选项将删除所有绘图。"
           }
         }
       }
@@ -1798,6 +2440,12 @@
             "state" : "translated",
             "value" : "Dessins"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "绘图"
+          }
         }
       }
     },
@@ -1814,6 +2462,12 @@
             "state" : "translated",
             "value" : "Notes intégrées"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内嵌备注"
+          }
         }
       }
     },
@@ -1829,6 +2483,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Terminer la pause"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "结束休息"
           }
         }
       }
@@ -1847,6 +2507,12 @@
             "state" : "translated",
             "value" : "Fin de la présentation"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "演示结束"
+          }
         }
       }
     },
@@ -1863,6 +2529,12 @@
             "state" : "translated",
             "value" : "Fin de la présentation"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "演示结束"
+          }
         }
       }
     },
@@ -1878,6 +2550,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Terminer la pause et afficher la diapositive"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "结束休息并显示幻灯片"
           }
         }
       }
@@ -1896,6 +2574,12 @@
             "state" : "translated",
             "value" : "Fin à %@"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "结束于 %@"
+          }
         }
       }
     },
@@ -1911,6 +2595,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Exporté"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已导出"
           }
         }
       }
@@ -1928,6 +2618,12 @@
             "state" : "translated",
             "value" : "Exporter…"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导出…"
+          }
         }
       }
     },
@@ -1943,6 +2639,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Écran externe"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外接显示器"
           }
         }
       }
@@ -1960,6 +2662,12 @@
             "state" : "translated",
             "value" : "Terminer la modification des notes"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "结束编辑备注"
+          }
         }
       }
     },
@@ -1975,6 +2683,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Première diapositive"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第一张幻灯片"
           }
         }
       }
@@ -1992,6 +2706,12 @@
             "state" : "translated",
             "value" : "Premier avertissement"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第一次警告"
+          }
         }
       }
     },
@@ -2007,6 +2727,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Police"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字体"
           }
         }
       }
@@ -2024,6 +2750,12 @@
             "state" : "translated",
             "value" : "Format"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "格式"
+          }
         }
       }
     },
@@ -2039,6 +2771,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Figer l’écran du public sur la diapositive actuelle"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在观众屏幕上冻结当前幻灯片"
           }
         }
       }
@@ -2056,6 +2794,12 @@
             "state" : "translated",
             "value" : "Général"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通用"
+          }
         }
       }
     },
@@ -2072,6 +2816,12 @@
             "state" : "translated",
             "value" : "Revenir"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返回"
+          }
         }
       }
     },
@@ -2087,6 +2837,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Revenir à la dernière diapositive affichée"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返回上次查看的幻灯片"
           }
         }
       }
@@ -2105,6 +2861,12 @@
             "state" : "translated",
             "value" : "Aller à la diapositive %lld"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "转到第 %lld 张幻灯片"
+          }
         }
       }
     },
@@ -2120,6 +2882,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Revient à la diapositive affichée précédemment. Le menu contient « Première diapositive », « Dernière diapositive » et les commandes de frame."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返回上次查看的幻灯片。菜单中包含“第一张幻灯片”“最后一张幻灯片”以及帧命令。"
           }
         }
       }
@@ -2137,6 +2905,12 @@
             "state" : "translated",
             "value" : "Va à un numéro de page ou cherche dans le texte des diapositives."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳转到页码或搜索幻灯片文本。"
+          }
         }
       }
     },
@@ -2152,6 +2926,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vert"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "绿色"
           }
         }
       }
@@ -2169,6 +2949,12 @@
             "state" : "translated",
             "value" : "Grouper les étapes d’affichage"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将构建步骤分组"
+          }
         }
       }
     },
@@ -2184,6 +2970,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Main"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手形"
           }
         }
       }
@@ -2201,6 +2993,12 @@
             "state" : "translated",
             "value" : "Masqué"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏"
+          }
         }
       }
     },
@@ -2217,6 +3015,12 @@
             "state" : "translated",
             "value" : "En surbrillance"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已高亮"
+          }
         }
       }
     },
@@ -2232,6 +3036,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Heures"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "小时"
           }
         }
       }
@@ -2250,6 +3060,12 @@
             "state" : "translated",
             "value" : "Si c’est le cas, nous serions ravis que vous souteniez SlidePilot par un petit don et que vous parliez de l’app autour de vous."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果喜欢，欢迎你通过小额捐赠支持 SlidePilot，并向他人推荐这款应用。"
+          }
         }
       }
     },
@@ -2265,6 +3081,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Importer"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入"
           }
         }
       }
@@ -2282,6 +3104,12 @@
             "state" : "translated",
             "value" : "Importer dans"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入到"
+          }
         }
       }
     },
@@ -2297,6 +3125,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Importer les notes de ce PDF ?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "为此 PDF 导入备注？"
           }
         }
       }
@@ -2315,6 +3149,12 @@
             "state" : "translated",
             "value" : "Importer et exporter"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入与导出"
+          }
         }
       }
     },
@@ -2330,6 +3170,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Importer le fichier SlidePilot ?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入该 SlidePilot 文件？"
           }
         }
       }
@@ -2347,6 +3193,12 @@
             "state" : "translated",
             "value" : "Inclus dans SlidePilot Pro"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot Pro 中提供"
+          }
         }
       }
     },
@@ -2362,6 +3214,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Italique"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "斜体"
           }
         }
       }
@@ -2379,6 +3237,12 @@
             "state" : "translated",
             "value" : "Gardez SlidePilot ouvert sur « %@ »."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "让 SlidePilot 在“%@”上保持打开。"
+          }
         }
       }
     },
@@ -2394,6 +3258,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Garder l’écran allumé"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保持显示器常亮"
           }
         }
       }
@@ -2411,6 +3281,12 @@
             "state" : "translated",
             "value" : "Dernière ouverture le %@"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上次打开：%@"
+          }
         }
       }
     },
@@ -2426,6 +3302,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dernière diapositive"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最后一张幻灯片"
           }
         }
       }
@@ -2443,6 +3325,12 @@
             "state" : "translated",
             "value" : "Disposition"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "布局"
+          }
         }
       }
     },
@@ -2458,6 +3346,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gauche"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左"
           }
         }
       }
@@ -2476,6 +3370,12 @@
             "state" : "translated",
             "value" : "Les liens d’un PDF peuvent ouvrir des documents et des vidéos, mais pas des programmes ni des scripts."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF 中的链接可以打开文档和视频，但不能打开程序或脚本。"
+          }
         }
       }
     },
@@ -2491,6 +3391,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Liste…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "列表…"
           }
         }
       }
@@ -2508,6 +3414,12 @@
             "state" : "translated",
             "value" : "Magenta"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "洋红"
+          }
         }
       }
     },
@@ -2523,6 +3435,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Minutes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分钟"
           }
         }
       }
@@ -2541,6 +3459,12 @@
             "state" : "translated",
             "value" : "Plus"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更多"
+          }
         }
       }
     },
@@ -2556,6 +3480,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Déplacer vers le bas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下移"
           }
         }
       }
@@ -2573,6 +3503,12 @@
             "state" : "translated",
             "value" : "Déplacer vers la gauche"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左移"
+          }
         }
       }
     },
@@ -2588,6 +3524,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Déplacer vers la droite"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右移"
           }
         }
       }
@@ -2605,6 +3547,12 @@
             "state" : "translated",
             "value" : "Déplacer vers le haut"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上移"
+          }
         }
       }
     },
@@ -2620,6 +3568,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Appareils à proximité"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "附近设备"
           }
         }
       }
@@ -2638,6 +3592,12 @@
             "state" : "translated",
             "value" : "Suivante"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一张"
+          }
         }
       }
     },
@@ -2653,6 +3613,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Frame suivant"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一帧"
           }
         }
       }
@@ -2670,6 +3636,12 @@
             "state" : "translated",
             "value" : "Résultat suivant"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一个匹配项"
+          }
         }
       }
     },
@@ -2685,6 +3657,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diapositive suivante"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一张幻灯片"
           }
         }
       }
@@ -2702,6 +3680,12 @@
             "state" : "translated",
             "value" : "Diapositive suivante, %1$lld sur %2$lld"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一张幻灯片，第 %lld 张，共 %lld 张"
+          }
         }
       }
     },
@@ -2717,6 +3701,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diapositive suivante : fin de la présentation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一张幻灯片：演示结束"
           }
         }
       }
@@ -2734,6 +3724,12 @@
             "state" : "translated",
             "value" : "Aucune note intégrée"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无内嵌备注"
+          }
         }
       }
     },
@@ -2749,6 +3745,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun résultat"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无匹配项"
           }
         }
       }
@@ -2766,6 +3768,12 @@
             "state" : "translated",
             "value" : "Aucune note"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无备注"
+          }
         }
       }
     },
@@ -2781,6 +3789,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucune présentation ouverte"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有打开的演示"
           }
         }
       }
@@ -2798,6 +3812,12 @@
             "state" : "translated",
             "value" : "Aucun PDF n’est ouvert. Choisissez le PDF dans lequel importer le fichier."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前没有打开 PDF。请选取要导入该文件的 PDF。"
+          }
         }
       }
     },
@@ -2813,6 +3833,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun achat trouvé"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未找到购买记录"
           }
         }
       }
@@ -2830,6 +3856,12 @@
             "state" : "translated",
             "value" : "Aucune donnée enregistrée"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无存储数据"
+          }
         }
       }
     },
@@ -2845,6 +3877,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucune bannière d’essai sur l’écran du public"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "观众屏幕上不显示试用横幅"
           }
         }
       }
@@ -2862,6 +3900,12 @@
             "state" : "translated",
             "value" : "Aucun appareil de confiance"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无受信任设备"
+          }
         }
       }
     },
@@ -2878,6 +3922,12 @@
             "state" : "translated",
             "value" : "Aucune donnée enregistrée"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无存储数据"
+          }
         }
       }
     },
@@ -2893,6 +3943,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Normal"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正常"
           }
         }
       }
@@ -2911,6 +3967,12 @@
             "state" : "translated",
             "value" : "Plus tard"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "稍后"
+          }
         }
       }
     },
@@ -2926,6 +3988,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Non jumelé"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未配对"
           }
         }
       }
@@ -2943,6 +4011,12 @@
             "state" : "translated",
             "value" : "Notes"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "备注"
+          }
         }
       }
     },
@@ -2958,6 +4032,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Impossible d’afficher les notes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法显示备注"
           }
         }
       }
@@ -2975,6 +4055,12 @@
             "state" : "translated",
             "value" : "Les notes, dessins et réglages des PDF que vous ouvrez apparaissent ici."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你所打开 PDF 的备注、绘图和设置会显示在此处。"
+          }
         }
       }
     },
@@ -2991,6 +4077,12 @@
             "state" : "translated",
             "value" : "Les notes, dessins et réglages de vos PDF restent enregistrés lorsqu’un PDF est supprimé. Consultez-les et supprimez-les ici."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除 PDF 后，其备注、绘图和设置仍会保留。可在此处查看并删除。"
+          }
         }
       }
     },
@@ -3006,6 +4098,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diapositive de notes, %1$lld sur %2$lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "备注幻灯片，第 %lld 张，共 %lld 张"
           }
         }
       }
@@ -3031,6 +4129,12 @@
             "state" : "translated",
             "value" : "Notes"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "备注"
+          }
         }
       }
     },
@@ -3046,6 +4150,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "OK"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "好"
           }
         }
       }
@@ -3063,6 +4173,12 @@
             "state" : "translated",
             "value" : "Désactivé"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关"
+          }
         }
       }
     },
@@ -3078,6 +4194,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Activé"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开"
           }
         }
       }
@@ -3095,6 +4217,12 @@
             "state" : "translated",
             "value" : "Un seul achat pour Mac, iPad et iPhone, partagé avec votre famille."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一次购买，Mac、iPad 和 iPhone 通用，并与家人共享。"
+          }
         }
       }
     },
@@ -3110,6 +4238,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "PDF ouverts"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开 PDF"
           }
         }
       }
@@ -3127,6 +4261,12 @@
             "state" : "translated",
             "value" : "Présentations ouvertes"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开演示"
+          }
         }
       }
     },
@@ -3143,6 +4283,12 @@
             "state" : "translated",
             "value" : "Ouvrez SlidePilot sur un autre appareil du même réseau. « Autoriser le contrôle à distance » doit y être activé."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在同一网络的另一台设备上打开 SlidePilot，并在该设备上开启“允许遥控”。"
+          }
         }
       }
     },
@@ -3158,6 +4304,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrez une présentation sur « %@ »."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“%@”上打开演示。"
           }
         }
       }
@@ -3176,6 +4328,12 @@
             "state" : "translated",
             "value" : "Ouvrir le fichier %@"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开文件 %@"
+          }
         }
       }
     },
@@ -3193,6 +4351,12 @@
             "state" : "translated",
             "value" : "Ouvrir le lien %@"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开链接 %@"
+          }
         }
       }
     },
@@ -3208,6 +4372,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrez « %@ » pour présenter avec les notes, dessins et réglages importés."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开“%@”，即可使用导入的备注、绘图和设置进行演示。"
           }
         }
       }
@@ -3225,6 +4395,12 @@
             "state" : "translated",
             "value" : "Orange"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "橙色"
+          }
         }
       }
     },
@@ -3240,6 +4416,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "D’autres appareils peuvent trouver cet appareil, se jumeler avec lui et contrôler ses présentations."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他设备可以发现此设备、与其配对并控制其演示。"
           }
         }
       }
@@ -3257,6 +4439,12 @@
             "state" : "translated",
             "value" : "Dépassement"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "超时"
+          }
         }
       }
     },
@@ -3272,6 +4460,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dépassement %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "超时 %@"
           }
         }
       }
@@ -3289,6 +4483,12 @@
             "state" : "translated",
             "value" : "Page ou recherche"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "页码或搜索"
+          }
         }
       }
     },
@@ -3301,6 +4501,12 @@
           }
         },
         "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF"
+          }
+        },
+        "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "PDF"
@@ -3320,6 +4526,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "PDF introuvable"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未找到 PDF"
           }
         }
       }
@@ -3343,6 +4555,12 @@
             "state" : "translated",
             "value" : "Aucune"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无"
+          }
         }
       }
     },
@@ -3364,6 +4582,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Normale"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正常"
           }
         }
       }
@@ -3387,6 +4611,12 @@
             "state" : "translated",
             "value" : "Petite"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "小"
+          }
         }
       }
     },
@@ -3402,6 +4632,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Libellé de page %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "页码标签 %@"
           }
         }
       }
@@ -3419,6 +4655,12 @@
             "state" : "translated",
             "value" : "Pages"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "页"
+          }
         }
       }
     },
@@ -3434,6 +4676,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jumeler"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配对"
           }
         }
       }
@@ -3451,6 +4699,12 @@
             "state" : "translated",
             "value" : "Jumeler avec « %@ » ?"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与“%@”配对？"
+          }
         }
       }
     },
@@ -3466,6 +4720,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jumelé le %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已配对 %@"
           }
         }
       }
@@ -3483,6 +4743,12 @@
             "state" : "translated",
             "value" : "Jumelage avec « %@ » annulé"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已取消与“%@”的配对"
+          }
         }
       }
     },
@@ -3498,6 +4764,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Échec du jumelage avec « %@ »"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与“%@”配对失败"
           }
         }
       }
@@ -3515,6 +4787,12 @@
             "state" : "translated",
             "value" : "Jumelle cet appareil et le contrôle."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与此设备配对并可控制它。"
+          }
         }
       }
     },
@@ -3530,6 +4808,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plus"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加号"
           }
         }
       }
@@ -3547,6 +4831,12 @@
             "state" : "translated",
             "value" : "Pointer avec le doigt"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用手指指示"
+          }
         }
       }
     },
@@ -3562,6 +4852,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pointeur"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指针"
           }
         }
       }
@@ -3579,6 +4875,12 @@
             "state" : "translated",
             "value" : "Apparence du pointeur"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指针外观"
+          }
         }
       }
     },
@@ -3594,6 +4896,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aperçu du pointeur"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指针预览"
           }
         }
       }
@@ -3611,6 +4919,12 @@
             "state" : "translated",
             "value" : "Présenter sur un second écran"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在第二块屏幕上演示"
+          }
         }
       }
     },
@@ -3626,6 +4940,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Présenter sans limite de temps sur écrans externes, via AirPlay et dans les fenêtres de présentation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无时间限制地在外接显示器、AirPlay 和演示窗口上进行演示"
           }
         }
       }
@@ -3643,6 +4963,12 @@
             "state" : "translated",
             "value" : "Présentation"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "演示"
+          }
         }
       }
     },
@@ -3658,6 +4984,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Présentation, diapositive %1$lld sur %2$lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "演示，第 %lld 张幻灯片，共 %lld 张"
           }
         }
       }
@@ -3675,6 +5007,12 @@
             "state" : "translated",
             "value" : "Aperçu de la diapositive suivante"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预览下一张幻灯片"
+          }
         }
       }
     },
@@ -3690,6 +5028,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Frame précédent"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一帧"
           }
         }
       }
@@ -3707,6 +5051,12 @@
             "state" : "translated",
             "value" : "Résultat précédent"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一个匹配项"
+          }
         }
       }
     },
@@ -3722,6 +5072,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diapositive précédente"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一张幻灯片"
           }
         }
       }
@@ -3739,6 +5095,12 @@
             "state" : "translated",
             "value" : "Échec de l’achat"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "购买失败"
+          }
         }
       }
     },
@@ -3754,6 +5116,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Achat en attente"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "购买待处理"
           }
         }
       }
@@ -3771,6 +5139,12 @@
             "state" : "translated",
             "value" : "Prêt à présenter"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可以开始演示"
+          }
         }
       }
     },
@@ -3786,6 +5160,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reconnexion…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在重新连接…"
           }
         }
       }
@@ -3803,6 +5183,12 @@
             "state" : "translated",
             "value" : "Temps restant à partir duquel le minuteur devient orange."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "计时器变为橙色时的剩余时间。"
+          }
         }
       }
     },
@@ -3818,6 +5204,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Temps restant à partir duquel le minuteur devient violet."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "计时器变为紫色时的剩余时间。"
           }
         }
       }
@@ -3835,6 +5227,12 @@
             "state" : "translated",
             "value" : "Contrôle à distance"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "遥控"
+          }
         }
       }
     },
@@ -3850,6 +5248,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Contrôle à distance"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "遥控"
           }
         }
       }
@@ -3867,6 +5271,12 @@
             "state" : "translated",
             "value" : "Supprimer"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除"
+          }
         }
       }
     },
@@ -3882,6 +5292,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除 %@"
           }
         }
       }
@@ -3899,6 +5315,12 @@
             "state" : "translated",
             "value" : "Supprimer les traits visibles"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除可见的笔迹"
+          }
         }
       }
     },
@@ -3914,6 +5336,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer « %@ » ?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除“%@”？"
           }
         }
       }
@@ -3931,6 +5359,12 @@
             "state" : "translated",
             "value" : "Remplacer les notes"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换备注"
+          }
         }
       }
     },
@@ -3946,6 +5380,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remplacer les données de ce PDF ?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换此 PDF 的数据？"
           }
         }
       }
@@ -3963,6 +5403,12 @@
             "state" : "translated",
             "value" : "Remplacer les données de « %@ » ?"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换“%@”的数据？"
+          }
         }
       }
     },
@@ -3978,6 +5424,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remplacer les notes de ce PDF ?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换此 PDF 的备注？"
           }
         }
       }
@@ -3995,6 +5447,12 @@
             "state" : "translated",
             "value" : "Réinitialiser le temps"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重置时间"
+          }
         }
       }
     },
@@ -4010,6 +5468,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restaurer les achats"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复购买"
           }
         }
       }
@@ -4027,6 +5491,12 @@
             "state" : "translated",
             "value" : "Droite"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右"
+          }
         }
       }
     },
@@ -4042,6 +5512,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enregistrer les dessins"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存绘图"
           }
         }
       }
@@ -4059,6 +5535,12 @@
             "state" : "translated",
             "value" : "L’écran est couvert"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "屏幕已隐藏"
+          }
         }
       }
     },
@@ -4074,6 +5556,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rechercher"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索"
           }
         }
       }
@@ -4091,6 +5579,12 @@
             "state" : "translated",
             "value" : "Rechercher dans les diapositives…"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索幻灯片…"
+          }
         }
       }
     },
@@ -4106,6 +5600,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recherche en cours"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在搜索"
           }
         }
       }
@@ -4123,6 +5623,12 @@
             "state" : "translated",
             "value" : "Recherche d’appareils"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在搜索设备"
+          }
         }
       }
     },
@@ -4138,6 +5644,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Deuxième avertissement"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第二次警告"
           }
         }
       }
@@ -4155,6 +5667,12 @@
             "state" : "translated",
             "value" : "Secondes"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "秒"
+          }
         }
       }
     },
@@ -4170,6 +5688,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Séparateur"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分隔条"
           }
         }
       }
@@ -4187,6 +5711,12 @@
             "state" : "translated",
             "value" : "Régler"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设定"
+          }
         }
       }
     },
@@ -4202,6 +5732,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Régler le minuteur"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置计时器"
           }
         }
       }
@@ -4219,6 +5755,12 @@
             "state" : "translated",
             "value" : "Régler le minuteur…"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置计时器…"
+          }
         }
       }
     },
@@ -4234,6 +5776,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Réglages"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置"
           }
         }
       }
@@ -4251,6 +5799,12 @@
             "state" : "translated",
             "value" : "Réglages…"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置…"
+          }
         }
       }
     },
@@ -4266,6 +5820,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ombre"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "阴影"
           }
         }
       }
@@ -4283,6 +5843,12 @@
             "state" : "translated",
             "value" : "Forme"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "形状"
+          }
         }
       }
     },
@@ -4298,6 +5864,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Note commune aux étapes d’affichage"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在构建步骤间共享备注"
           }
         }
       }
@@ -4315,6 +5887,12 @@
             "state" : "translated",
             "value" : "Afficher la diapositive actuelle"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示当前幻灯片"
+          }
         }
       }
     },
@@ -4330,6 +5908,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher le navigateur"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示导航器"
           }
         }
       }
@@ -4347,6 +5931,12 @@
             "state" : "translated",
             "value" : "Afficher les notes"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示备注"
+          }
         }
       }
     },
@@ -4362,6 +5952,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher le pointeur"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示指针"
           }
         }
       }
@@ -4379,6 +5975,12 @@
             "state" : "translated",
             "value" : "Afficher la présentation en plein écran"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全屏显示演示"
+          }
         }
       }
     },
@@ -4394,6 +5996,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher le navigateur de diapositives"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示幻灯片导航器"
           }
         }
       }
@@ -4411,6 +6019,12 @@
             "state" : "translated",
             "value" : "Afficher à nouveau les diapositives"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新显示幻灯片"
+          }
         }
       }
     },
@@ -4426,6 +6040,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher la diapositive entière"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示整张幻灯片"
           }
         }
       }
@@ -4443,6 +6063,12 @@
             "state" : "translated",
             "value" : "Affiche l’offre de SlidePilot Pro."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示 SlidePilot Pro 的购买信息。"
+          }
         }
       }
     },
@@ -4458,6 +6084,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Une diapositive"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "单张幻灯片"
           }
         }
       }
@@ -4475,6 +6107,12 @@
             "state" : "translated",
             "value" : "Taille"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大小"
+          }
         }
       }
     },
@@ -4490,6 +6128,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Taille de l’horloge et du minuteur au-dessus des diapositives."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "幻灯片上方时钟和计时器的大小。"
           }
         }
       }
@@ -4507,6 +6151,12 @@
             "state" : "translated",
             "value" : "Diapositive"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "幻灯片"
+          }
         }
       }
     },
@@ -4522,6 +6172,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diapositive %1$lld sur %2$lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 %lld 张幻灯片，共 %lld 张"
           }
         }
       }
@@ -4539,6 +6195,12 @@
             "state" : "translated",
             "value" : "Diapositive %1$lld sur %2$lld, étape %3$lld sur %4$lld"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 %lld 张幻灯片，共 %lld 张，第 %lld 个构建步骤，共 %lld 个"
+          }
         }
       }
     },
@@ -4554,6 +6216,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Navigateur de diapositives"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "幻灯片导航器"
           }
         }
       }
@@ -4571,6 +6239,12 @@
             "state" : "translated",
             "value" : "Grille"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网格"
+          }
         }
       }
     },
@@ -4586,6 +6260,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Liste"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "列表"
           }
         }
       }
@@ -4603,6 +6283,12 @@
             "state" : "translated",
             "value" : "Disposition des diapositives"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "幻灯片排列"
+          }
         }
       }
     },
@@ -4618,6 +6304,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher les diapositives en liste ou en grille"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以列表或网格显示幻灯片"
           }
         }
       }
@@ -4636,6 +6328,12 @@
             "state" : "translated",
             "value" : "Afficher les diapositives en liste ou en grille, ou la table des matières"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以列表或网格显示幻灯片，或显示目录"
+          }
         }
       }
     },
@@ -4652,6 +6350,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Table des matières"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目录"
           }
         }
       }
@@ -4670,6 +6374,12 @@
             "state" : "translated",
             "value" : "%1$@, diapositive %2$@"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@，第 %@ 张幻灯片"
+          }
         }
       }
     },
@@ -4687,6 +6397,12 @@
             "state" : "translated",
             "value" : "Section actuelle"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前章节"
+          }
         }
       }
     },
@@ -4702,6 +6418,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Marge des diapositives"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "幻灯片边距"
           }
         }
       }
@@ -4719,6 +6441,12 @@
             "state" : "translated",
             "value" : "SlidePilot ne peut pas enregistrer de données pour les PDF sur cet appareil."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot 无法在此设备上存储 PDF 的数据。"
+          }
         }
       }
     },
@@ -4734,6 +6462,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "SlidePilot ne peut pas enregistrer de données pour « %@ »."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot 无法为“%@”存储数据。"
           }
         }
       }
@@ -4751,6 +6485,12 @@
             "state" : "translated",
             "value" : "SlidePilot n’a pas pu ajouter les dessins à une copie du PDF."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot 无法将绘图添加到 PDF 的副本中。"
+          }
         }
       }
     },
@@ -4766,6 +6506,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "SlidePilot n’a pas pu convertir les notes en RTF."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot 无法将备注转换为 RTF。"
           }
         }
       }
@@ -4784,6 +6530,12 @@
             "state" : "translated",
             "value" : "SlidePilot n’ouvre pas « %@ »."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot 不打开“%@”。"
+          }
         }
       }
     },
@@ -4800,6 +6552,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aide SlidePilot"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot 帮助"
           }
         }
       }
@@ -4818,6 +6576,12 @@
             "state" : "translated",
             "value" : "SlidePilot a besoin d’accéder au dossier de ce PDF pour lire « %@ »."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot 需要访问此 PDF 所在的文件夹才能播放“%@”。"
+          }
         }
       }
     },
@@ -4830,6 +6594,12 @@
           }
         },
         "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot Pro"
+          }
+        },
+        "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "SlidePilot Pro"
@@ -4850,6 +6620,12 @@
             "state" : "translated",
             "value" : "SlidePilot Pro ne peut pas être acheté dans cette version."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此版本无法购买 SlidePilot Pro。"
+          }
         }
       }
     },
@@ -4866,6 +6642,12 @@
             "state" : "translated",
             "value" : "SlidePilot Pro est débloqué. Merci !"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot Pro 已解锁，谢谢你！"
+          }
         }
       }
     },
@@ -4881,6 +6663,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "SlidePilot Pro sera débloqué dès que l’achat sera approuvé."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "购买获批后，SlidePilot Pro 即刻解锁。"
           }
         }
       }
@@ -4899,6 +6687,12 @@
             "state" : "translated",
             "value" : "SlidePilot – Version d’essai"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot – 试用版"
+          }
         }
       }
     },
@@ -4914,6 +6708,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les diapositives se fondent les unes dans les autres sur l’écran de présentation."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "演示屏幕上幻灯片之间淡入淡出。"
           }
         }
       }
@@ -4931,6 +6731,12 @@
             "state" : "translated",
             "value" : "Petit"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "小"
+          }
         }
       }
     },
@@ -4946,6 +6752,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plus petit"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更小"
           }
         }
       }
@@ -4963,6 +6775,12 @@
             "state" : "translated",
             "value" : "Espace autour de chaque diapositive dans la vue présentateur."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "演讲者视图中每张幻灯片周围的间距。"
+          }
         }
       }
     },
@@ -4978,6 +6796,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Espacement…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "间距…"
           }
         }
       }
@@ -4995,6 +6819,12 @@
             "state" : "translated",
             "value" : "Carré"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方形"
+          }
         }
       }
     },
@@ -5010,6 +6840,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Démarrer"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始"
           }
         }
       }
@@ -5027,6 +6863,12 @@
             "state" : "translated",
             "value" : "Démarrer la pause (%@)"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始休息（%@）"
+          }
         }
       }
     },
@@ -5042,6 +6884,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Démarrer la présentation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始演示"
           }
         }
       }
@@ -5059,6 +6907,12 @@
             "state" : "translated",
             "value" : "Démarrer le temps"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始计时"
+          }
         }
       }
     },
@@ -5074,6 +6928,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Démarrer/arrêter le temps"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始/停止计时"
           }
         }
       }
@@ -5091,6 +6951,12 @@
             "state" : "translated",
             "value" : "Arrêter le temps"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止计时"
+          }
         }
       }
     },
@@ -5106,6 +6972,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arrêter de dessiner"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止绘图"
           }
         }
       }
@@ -5123,6 +6995,12 @@
             "state" : "translated",
             "value" : "Chronomètre"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "秒表"
+          }
         }
       }
     },
@@ -5139,6 +7017,12 @@
             "state" : "translated",
             "value" : "Données des documents enregistrées"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "存储的文稿数据"
+          }
         }
       }
     },
@@ -5154,6 +7038,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Données des documents enregistrées…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "存储的文稿数据…"
           }
         }
       }
@@ -5172,6 +7062,12 @@
             "state" : "translated",
             "value" : "Soutenir SlidePilot"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "支持 SlidePilot"
+          }
         }
       }
     },
@@ -5187,6 +7083,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Balayez vers le haut ou le bas pour redimensionner les diapositives"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上下轻扫可调整幻灯片大小"
           }
         }
       }
@@ -5204,6 +7106,12 @@
             "state" : "translated",
             "value" : "Cible"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "靶心"
+          }
         }
       }
     },
@@ -5219,6 +7127,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cible noire"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "黑色靶心"
           }
         }
       }
@@ -5236,6 +7150,12 @@
             "state" : "translated",
             "value" : "Cible rouge"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "红色靶心"
+          }
         }
       }
     },
@@ -5251,6 +7171,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Texte"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文本"
           }
         }
       }
@@ -5268,6 +7194,12 @@
             "state" : "translated",
             "value" : "Les 5 minutes de présentation sont écoulées. Débloquez SlidePilot Pro pour présenter sans limite de temps."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 分钟演示时间已结束。解锁 SlidePilot Pro 即可无时间限制地演示。"
+          }
         }
       }
     },
@@ -5283,6 +7215,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les 5 minutes de contrôle à distance sont écoulées. Débloquez SlidePilot Pro pour contrôler sans limite de temps."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 分钟遥控时间已结束。解锁 SlidePilot Pro 即可无时间限制地遥控。"
           }
         }
       }
@@ -5300,6 +7238,12 @@
             "state" : "translated",
             "value" : "Impossible d’exporter les dessins"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法导出绘图"
+          }
         }
       }
     },
@@ -5315,6 +7259,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Impossible d’exporter les notes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法导出备注"
           }
         }
       }
@@ -5332,6 +7282,12 @@
             "state" : "translated",
             "value" : "Impossible d’importer les notes"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法导入备注"
+          }
         }
       }
     },
@@ -5347,6 +7303,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le PDF ne contient aucune page."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该 PDF 不包含任何页面。"
           }
         }
       }
@@ -5364,6 +7326,12 @@
             "state" : "translated",
             "value" : "Le PDF est protégé par un mot de passe. Supprimez le mot de passe et ouvrez-le à nouveau."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该 PDF 受密码保护。请移除密码后重新打开。"
+          }
         }
       }
     },
@@ -5379,6 +7347,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Impossible d’exporter le fichier SlidePilot"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法导出 SlidePilot 文件"
           }
         }
       }
@@ -5396,6 +7370,12 @@
             "state" : "translated",
             "value" : "Impossible d’importer le fichier SlidePilot"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法导入 SlidePilot 文件"
+          }
         }
       }
     },
@@ -5411,6 +7391,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le temps de pause est écoulé"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "休息时间已结束"
           }
         }
       }
@@ -5428,6 +7414,12 @@
             "state" : "translated",
             "value" : "Les étapes d’affichage de cette diapositive ont des notes différentes. Elles deviennent une seule note commune à toutes les étapes. Cette action est irréversible."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此幻灯片的构建步骤有不同的备注。合并后，所有步骤将共用一条备注。此操作无法撤销。"
+          }
         }
       }
     },
@@ -5443,6 +7435,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les appareils n’ont pas pu se vérifier mutuellement. Réessayez."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "两台设备无法相互验证，请重试。"
           }
         }
       }
@@ -5460,6 +7458,12 @@
             "state" : "translated",
             "value" : "Le document n’a pas pu être ouvert."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法打开该文稿。"
+          }
         }
       }
     },
@@ -5475,6 +7479,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le document « %@ » n’a pas pu être ouvert."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法打开文稿“%@”。"
           }
         }
       }
@@ -5492,6 +7502,12 @@
             "state" : "translated",
             "value" : "Les dessins du fichier ne sont pas importés, car « Enregistrer les dessins » est désactivé."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "由于“保存绘图”已关闭，文件中的绘图不会被导入。"
+          }
         }
       }
     },
@@ -5507,6 +7523,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les dessins de ce PDF sont remplacés par ceux de « %@ », et ses réglages sont appliqués. Cette action est irréversible."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 PDF 的绘图将被“%@”中的内容替换，并应用其设置。此操作无法撤销。"
           }
         }
       }
@@ -5524,6 +7546,12 @@
             "state" : "translated",
             "value" : "Le fichier est endommagé ou n’est pas un document PDF."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件已损坏或不是 PDF 文稿。"
+          }
         }
       }
     },
@@ -5540,6 +7568,12 @@
             "state" : "translated",
             "value" : "Le fichier a été exporté pour un PDF ayant un autre nombre de pages (%lld au lieu de %lld)."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该文件是为页数不同的 PDF 导出的（%lld 页，而非 %lld 页）。"
+          }
         }
       }
     },
@@ -5555,6 +7589,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le fichier a été exporté pour « %@ »."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该文件是为“%@”导出的。"
           }
         }
       }
@@ -5573,6 +7613,12 @@
             "state" : "translated",
             "value" : "Le fichier « %@ » est introuvable."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "找不到文件“%@”。"
+          }
         }
       }
     },
@@ -5588,6 +7634,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les notes importées remplacent les notes actuelles de toutes les diapositives."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入的备注将替换每张幻灯片的当前备注。"
           }
         }
       }
@@ -5605,6 +7657,12 @@
             "state" : "translated",
             "value" : "Les notes et les dessins de ce PDF sont remplacés par ceux de « %@ », et ses réglages sont appliqués. Cette action est irréversible."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 PDF 的备注和绘图将被“%@”中的内容替换，并应用其设置。此操作无法撤销。"
+          }
         }
       }
     },
@@ -5620,6 +7678,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les notes, dessins et réglages enregistrés par SlidePilot sont supprimés. Cette action est irréversible."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot 存储的备注、绘图和设置将被删除。此操作无法撤销。"
           }
         }
       }
@@ -5637,6 +7701,12 @@
             "state" : "translated",
             "value" : "Les notes de ce PDF sont remplacées par celles de « %@ », et ses réglages sont appliqués. Cette action est irréversible."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 PDF 的备注将被“%@”中的备注替换，并应用其设置。此操作无法撤销。"
+          }
         }
       }
     },
@@ -5652,6 +7722,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les réglages de ce PDF sont remplacés par ceux de « %@ ». Cette action est irréversible."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 PDF 的设置将被“%@”中的设置替换。此操作无法撤销。"
           }
         }
       }
@@ -5669,6 +7745,12 @@
             "state" : "translated",
             "value" : "Les notes, dessins et réglages de ce fichier remplacent ceux du PDF. SlidePilot demande confirmation avant de remplacer des données enregistrées."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此文件中的备注、绘图和设置将替换该 PDF 的内容。替换存储的数据前，SlidePilot 会先询问。"
+          }
         }
       }
     },
@@ -5684,6 +7766,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le jumelage a été annulé. Réessayez et confirmez le même code sur les deux appareils."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配对已取消。如需配对，请重试并在两台设备上确认相同的代码。"
           }
         }
       }
@@ -5701,6 +7789,12 @@
             "state" : "translated",
             "value" : "Ces PDF ont peut-être été supprimés, ou se trouvent sur un disque non connecté ou dans iCloud sans être téléchargés. Leurs notes, dessins et réglages sont supprimés. Cette action est irréversible."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这些 PDF 可能已被删除，或位于未连接的磁盘、未下载的 iCloud 中。其备注、绘图和设置将被删除。此操作无法撤销。"
+          }
         }
       }
     },
@@ -5716,6 +7810,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ces notes ont été enregistrées avec une version plus récente de SlidePilot."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这些备注由更高版本的 SlidePilot 保存。"
           }
         }
       }
@@ -5733,6 +7833,12 @@
             "state" : "translated",
             "value" : "Épaisseur"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "粗细"
+          }
         }
       }
     },
@@ -5748,6 +7854,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "SlidePilot Pro n’a pas été acheté avec ce compte Apple."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Apple 账户尚未购买 SlidePilot Pro。"
           }
         }
       }
@@ -5766,6 +7878,12 @@
             "state" : "translated",
             "value" : "Ce PDF contient des vidéos ou des liens vers des fichiers situés à côté. Pour les lire et les ouvrir, choisissez le dossier qui contient le PDF. SlidePilot s’en souvient pour tous les PDF de ce dossier."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 PDF 包含视频或指向旁边文件的链接。要播放和打开它们，请选取包含该 PDF 的文件夹。SlidePilot 会记住该文件夹中的所有 PDF。"
+          }
         }
       }
     },
@@ -5781,6 +7899,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce PDF ne contient aucune note enregistrée sous forme d’annotation de texte."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 PDF 没有以文本标注形式保存的备注。"
           }
         }
       }
@@ -5798,6 +7922,12 @@
             "state" : "translated",
             "value" : "Cette diapositive n’a pas de notes dans le PDF."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此幻灯片在 PDF 中没有备注。"
+          }
         }
       }
     },
@@ -5813,6 +7943,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trois diapositives, grande en bas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "三张幻灯片，底部大图"
           }
         }
       }
@@ -5830,6 +7966,12 @@
             "state" : "translated",
             "value" : "Trois diapositives, grande à gauche"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "三张幻灯片，左侧大图"
+          }
         }
       }
     },
@@ -5845,6 +7987,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trois diapositives, grande à droite"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "三张幻灯片，右侧大图"
           }
         }
       }
@@ -5862,6 +8010,12 @@
             "state" : "translated",
             "value" : "Trois diapositives, grande en haut"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "三张幻灯片，顶部大图"
+          }
         }
       }
     },
@@ -5877,6 +8031,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Affichage de l’heure"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "时间显示"
           }
         }
       }
@@ -5894,6 +8054,12 @@
             "state" : "translated",
             "value" : "Temps"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "时间"
+          }
         }
       }
     },
@@ -5909,6 +8075,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Minuteur"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "计时器"
           }
         }
       }
@@ -5926,6 +8098,12 @@
             "state" : "translated",
             "value" : "Pour contrôler un autre appareil depuis celui-ci, choisissez Fichier ▸ Contrôler un autre appareil."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要从本机控制其他设备，请选取“文件 ▸ 控制其他设备”。"
+          }
         }
       }
     },
@@ -5941,6 +8119,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pour contrôler un autre appareil depuis celui-ci, choisissez « Contrôler un autre appareil… » dans le navigateur de documents."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要从本机控制其他设备，请在文稿浏览器中选取“控制其他设备…”。"
           }
         }
       }
@@ -5958,6 +8142,12 @@
             "state" : "translated",
             "value" : "Pour conserver les notes, dessins et réglages d’un PDF, choisissez « Exporter… » dans son menu contextuel avant de supprimer ses données."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要保留 PDF 的备注、绘图和设置，请在删除其数据前，从右键菜单中选取“导出…”。"
+          }
         }
       }
     },
@@ -5973,6 +8163,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En haut"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顶部"
           }
         }
       }
@@ -5990,6 +8186,12 @@
             "state" : "translated",
             "value" : "En haut à gauche"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左上"
+          }
         }
       }
     },
@@ -6005,6 +8207,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En haut à droite"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右上"
           }
         }
       }
@@ -6023,6 +8231,12 @@
             "state" : "translated",
             "value" : "Essai terminé"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "试用结束"
+          }
         }
       }
     },
@@ -6039,6 +8253,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Version d’essai"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "试用版"
           }
         }
       }
@@ -6057,6 +8277,12 @@
             "state" : "translated",
             "value" : "Version d’essai – Présentation et contrôle à distance limités à 5 minutes."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "试用版 – 演示和遥控时间限制为 5 分钟。"
+          }
         }
       }
     },
@@ -6074,6 +8300,12 @@
             "state" : "translated",
             "value" : "Version d’essai – Présentation et contrôle à distance limités à 5 minutes. %@"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "试用版 – 演示和遥控时间限制为 5 分钟。%@"
+          }
         }
       }
     },
@@ -6089,6 +8321,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "De confiance"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "受信任"
           }
         }
       }
@@ -6106,6 +8344,12 @@
             "state" : "translated",
             "value" : "Appareils de confiance"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "受信任设备"
+          }
         }
       }
     },
@@ -6121,6 +8365,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Appareils de confiance…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "受信任设备…"
           }
         }
       }
@@ -6139,6 +8389,12 @@
             "state" : "translated",
             "value" : "Désactiver"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭"
+          }
         }
       }
     },
@@ -6154,6 +8410,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Désactiver le minuteur"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭计时器"
           }
         }
       }
@@ -6172,6 +8434,12 @@
             "state" : "translated",
             "value" : "Activer"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开启"
+          }
         }
       }
     },
@@ -6187,6 +8455,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Désactiver « Enregistrer les dessins » supprime les dessins de tous les PDF. Cette action est irréversible."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭“保存绘图”将删除所有 PDF 的绘图。此操作无法撤销。"
           }
         }
       }
@@ -6204,6 +8478,12 @@
             "state" : "translated",
             "value" : "Deux diapositives"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "两张幻灯片"
+          }
         }
       }
     },
@@ -6220,6 +8500,12 @@
             "state" : "translated",
             "value" : "Souligné"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下划线"
+          }
         }
       }
     },
@@ -6235,6 +8521,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Débloquer Pro"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解锁 Pro"
           }
         }
       }
@@ -6253,6 +8545,12 @@
             "state" : "translated",
             "value" : "Sans titre"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未命名"
+          }
         }
       }
     },
@@ -6268,6 +8566,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mettez à jour SlidePilot sur cet appareil vers la dernière version."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请将此设备上的 SlidePilot 更新到最新版本。"
           }
         }
       }
@@ -6285,6 +8589,12 @@
             "state" : "translated",
             "value" : "Mettez à jour SlidePilot sur « %@ » vers la dernière version."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请将“%@”上的 SlidePilot 更新到最新版本。"
+          }
         }
       }
     },
@@ -6301,6 +8611,12 @@
             "state" : "translated",
             "value" : "Utiliser les données"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用数据"
+          }
         }
       }
     },
@@ -6316,6 +8632,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Utiliser les données d’un PDF introuvable ?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用来自缺失 PDF 的数据？"
           }
         }
       }
@@ -6334,6 +8656,12 @@
             "state" : "translated",
             "value" : "Vidéo %@"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频 %@"
+          }
         }
       }
     },
@@ -6351,6 +8679,12 @@
             "state" : "translated",
             "value" : "Vidéo « %@ » introuvable"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "找不到视频“%@”"
+          }
         }
       }
     },
@@ -6366,6 +8700,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Blanc"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "白色"
           }
         }
       }
@@ -6383,6 +8723,12 @@
             "state" : "translated",
             "value" : "Canevas blanc"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "白色画布"
+          }
         }
       }
     },
@@ -6398,6 +8744,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rideau blanc"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "白色幕布"
           }
         }
       }
@@ -6415,6 +8767,12 @@
             "state" : "translated",
             "value" : "^[%lld diapositive](inflect: true)"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 张幻灯片"
+          }
         }
       }
     },
@@ -6430,6 +8788,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sans SlidePilot Pro, chaque connexion de contrôle à distance dure 5 minutes."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果没有 SlidePilot Pro，每次遥控连接持续 5 分钟。"
           }
         }
       }
@@ -6447,6 +8811,12 @@
             "state" : "translated",
             "value" : "Sans SlidePilot Pro, le public voit les diapositives pendant 5 minutes à chaque début de présentation."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果没有 SlidePilot Pro，每次开始演示时观众只能观看幻灯片 5 分钟。"
+          }
         }
       }
     },
@@ -6462,6 +8832,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zoom %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缩放 %@"
           }
         }
       }
@@ -6479,6 +8855,12 @@
             "state" : "translated",
             "value" : "Zoom avant"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放大"
+          }
         }
       }
     },
@@ -6494,6 +8876,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zoom arrière"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缩小"
           }
         }
       }
@@ -6511,6 +8899,12 @@
             "state" : "translated",
             "value" : "Zone agrandie"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缩放区域"
+          }
         }
       }
     },
@@ -6526,6 +8920,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "« %@ » n’a pas pu être ouvert comme PDF."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法将“%@”作为 PDF 打开。"
           }
         }
       }
@@ -6543,6 +8943,12 @@
             "state" : "translated",
             "value" : "« %@ » ne fait plus confiance à cet appareil. Sélectionnez-le à nouveau pour le jumeler."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”已不再信任此设备。请重新选择它以配对。"
+          }
         }
       }
     },
@@ -6558,6 +8964,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "« %@ » doit être de nouveau jumelé avant que l’un des appareils puisse contrôler l’autre."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要重新与“%@”配对，两台设备才能互相控制。"
           }
         }
       }
@@ -6575,6 +8987,12 @@
             "state" : "translated",
             "value" : "« %@ » n’est pas un fichier de notes SlidePilot au format RTF."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”不是 RTF 格式的 SlidePilot 备注文件。"
+          }
         }
       }
     },
@@ -6590,6 +9008,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "« %@ » n’est pas un fichier SlidePilot, ou il est endommagé."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”不是 SlidePilot 文件，或文件已损坏。"
           }
         }
       }
@@ -6607,6 +9031,12 @@
             "state" : "translated",
             "value" : "« %@ » a retiré cet appareil de ses appareils de confiance. Jumelez-le à nouveau pour le contrôler."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”已将本设备从其受信任设备中移除。请重新配对以控制它。"
+          }
         }
       }
     },
@@ -6622,6 +9052,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "« %1$@ » a été fermé sur « %2$@ »."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”已在“%@”上关闭。"
           }
         }
       }
@@ -6639,6 +9075,12 @@
             "state" : "translated",
             "value" : "« %@ » a été exporté par une version plus récente de SlidePilot. Mettez SlidePilot à jour pour l’importer."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”由更高版本的 SlidePilot 导出。请更新 SlidePilot 后再导入。"
+          }
         }
       }
     },
@@ -6654,6 +9096,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@, premier avertissement"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@，第一次警告"
           }
         }
       }
@@ -6671,6 +9119,12 @@
             "state" : "translated",
             "value" : "%@, deuxième avertissement"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@，第二次警告"
+          }
         }
       }
     },
@@ -6686,6 +9140,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Masquer le navigateur"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏导航器"
           }
         }
       }
@@ -6703,6 +9163,12 @@
             "state" : "translated",
             "value" : "Masquer le navigateur de diapositives"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏幻灯片导航器"
+          }
         }
       }
     },
@@ -6718,6 +9184,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Annuler"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撤销"
           }
         }
       }
@@ -6735,6 +9207,12 @@
             "state" : "translated",
             "value" : "Rétablir"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重做"
+          }
         }
       }
     },
@@ -6750,6 +9228,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Masquer le rideau et afficher les diapositives"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏幕布并显示幻灯片"
           }
         }
       }
@@ -6767,6 +9251,12 @@
             "state" : "translated",
             "value" : "Terminer la présentation"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "结束演示"
+          }
         }
       }
     },
@@ -6782,6 +9272,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arrêter le gel et afficher la diapositive actuelle"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "结束冻结并显示当前幻灯片"
           }
         }
       }
@@ -6799,6 +9295,12 @@
             "state" : "translated",
             "value" : "Terminer la présentation"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "结束演示"
+          }
         }
       }
     },
@@ -6814,6 +9316,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Figer l’écran"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冻结屏幕"
           }
         }
       }
@@ -6831,6 +9339,12 @@
             "state" : "translated",
             "value" : "Figé"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已冻结"
+          }
         }
       }
     },
@@ -6846,6 +9360,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Écran de présentation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "演示屏幕"
           }
         }
       }
@@ -6864,6 +9384,12 @@
             "state" : "translated",
             "value" : "Écran figé"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "屏幕已冻结"
+          }
         }
       }
     },
@@ -6879,6 +9405,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "L’écran est figé"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "屏幕已冻结"
           }
         }
       }
@@ -6897,6 +9429,12 @@
             "state" : "translated",
             "value" : "Écran libéré"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "屏幕已解冻"
+          }
         }
       }
     },
@@ -6912,6 +9450,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Outils"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工具"
           }
         }
       }
@@ -6929,6 +9473,12 @@
             "state" : "translated",
             "value" : "Exporter"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导出"
+          }
         }
       }
     },
@@ -6944,6 +9494,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Notes…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "备注…"
           }
         }
       }
@@ -6961,6 +9517,12 @@
             "state" : "translated",
             "value" : "Fichier SlidePilot…"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot 文件…"
+          }
         }
       }
     },
@@ -6977,6 +9539,12 @@
             "state" : "translated",
             "value" : "PDF avec dessins…"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "带绘图的 PDF…"
+          }
         }
       }
     },
@@ -6992,6 +9560,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Notes textuelles"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文本备注"
           }
         }
       }
@@ -7016,6 +9590,12 @@
             "state" : "translated",
             "value" : "Personnalisé"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自定义"
+          }
         }
       }
     },
@@ -7031,6 +9611,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vue présentateur"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "演讲者"
           }
         }
       }
@@ -7048,6 +9634,12 @@
             "state" : "translated",
             "value" : "Afficher la diapositive entière"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示整张幻灯片"
+          }
         }
       }
     },
@@ -7063,6 +9655,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Masquer le pointeur sur la présentation. Le menu permet de choisir son apparence."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在演示中隐藏指针。外观通过菜单选取。"
           }
         }
       }
@@ -7080,6 +9678,12 @@
             "state" : "translated",
             "value" : "Afficher le pointeur sur la présentation. Le menu permet de choisir son apparence."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在演示中显示指针。外观通过菜单选取。"
+          }
         }
       }
     },
@@ -7095,6 +9699,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pendant qu’une présentation est affichée, l’écran reste toujours allumé. Cette option le garde aussi allumé le reste du temps."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示演示时，屏幕始终保持唤醒。此选项在其余时间也会让屏幕保持唤醒。"
           }
         }
       }
@@ -7112,6 +9722,12 @@
             "state" : "translated",
             "value" : "Affiché lorsque l’apparence du pointeur est « Personnalisé »."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当指针外观为“自定义”时显示。"
+          }
         }
       }
     },
@@ -7127,6 +9743,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Taille du texte"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文字大小"
           }
         }
       }
@@ -7144,6 +9766,12 @@
             "state" : "translated",
             "value" : "SlidePilot a trouvé le fichier de notes « %@ » à côté de ce PDF. Pour l’importer, autorisez SlidePilot à lire le dossier du PDF. Cela n’est nécessaire qu’une fois par dossier. Vous pouvez aussi importer les notes plus tard."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot 在此 PDF 旁边找到备注文件“%@”。要导入它，请允许 SlidePilot 读取该 PDF 所在的文件夹。每个文件夹只需授权一次。你也可以稍后导入备注。"
+          }
         }
       }
     },
@@ -7159,6 +9787,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pour utiliser un fichier de notes, choisissez Fichier ▸ Importer ▸ Notes."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要使用备注文件，请选取“文件 ▸ 导入 ▸ 备注”。"
           }
         }
       }
@@ -7176,6 +9810,12 @@
             "state" : "translated",
             "value" : "Pour utiliser un fichier de notes, choisissez Importer et exporter, puis Notes sous Importer."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要使用备注文件，请选取“导入与导出”，然后在“导入”下选取“备注”。"
+          }
         }
       }
     },
@@ -7191,6 +9831,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Importer les notes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入备注"
           }
         }
       }
@@ -7208,6 +9854,12 @@
             "state" : "translated",
             "value" : "Exporter les notes"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导出备注"
+          }
         }
       }
     },
@@ -7223,6 +9875,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Importer un fichier SlidePilot"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入 SlidePilot 文件"
           }
         }
       }
@@ -7240,6 +9898,12 @@
             "state" : "translated",
             "value" : "Exporter un fichier SlidePilot"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导出 SlidePilot 文件"
+          }
         }
       }
     },
@@ -7255,6 +9919,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choisissez ce que montrent les notes et leur taille de texte"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选取备注显示的内容及其文字大小"
           }
         }
       }
@@ -7272,6 +9942,12 @@
             "state" : "translated",
             "value" : "Moitié droite"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右半部分"
+          }
         }
       }
     },
@@ -7287,6 +9963,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Moitié gauche"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左半部分"
           }
         }
       }
@@ -7304,6 +9986,12 @@
             "state" : "translated",
             "value" : "Moitié inférieure"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下半部分"
+          }
         }
       }
     },
@@ -7319,6 +10007,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Moitié supérieure"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上半部分"
           }
         }
       }
@@ -7337,6 +10031,12 @@
             "state" : "translated",
             "value" : "Navigation"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导航"
+          }
         }
       }
     },
@@ -7352,6 +10052,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucune diapositive précédente"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有可返回的内容"
           }
         }
       }
@@ -7369,6 +10075,12 @@
             "state" : "translated",
             "value" : "Choisir l’apparence du pointeur"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选取指针外观"
+          }
         }
       }
     },
@@ -7384,6 +10096,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Touchez deux fois la diapositive actuelle et maintenez le doigt pour montrer le pointeur au public. Faites glisser pour le déplacer, levez le doigt pour le masquer. Avec un trackpad, une souris ou l’Apple Pencil, activez « Afficher le pointeur »."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "双击并按住当前幻灯片可向观众显示指针。拖动可移动指针，抬起手指即隐藏。使用触控板、鼠标或 Apple Pencil 时，请打开“显示指针”。"
           }
         }
       }

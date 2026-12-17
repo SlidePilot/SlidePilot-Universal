@@ -10,6 +10,12 @@
             "state" : "new",
             "value" : "SlidePilot"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot"
+          }
         }
       }
     },
@@ -20,6 +26,12 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
+            "value" : "SlidePilot"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
             "value" : "SlidePilot"
           }
         }
@@ -46,6 +58,12 @@
             "state" : "translated",
             "value" : "SlidePilot trouve vos autres appareils sur le réseau local, pour qu’ils puissent contrôler vos présentations et vous les leurs."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot 会在局域网上查找你的其他设备，让它们可以控制你的演示，你也可以控制它们的演示。"
+          }
         }
       }
     },
@@ -69,6 +87,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fichier SlidePilot"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot 文件"
           }
         }
       }
