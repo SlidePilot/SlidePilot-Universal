@@ -32,7 +32,7 @@ SlidePilot renders the current and the next slides ahead by itself and manages i
 
 ## Which languages does SlidePilot support?
 
-English, German and French.
+The app is available in English, German, French and Simplified Chinese. It follows the language of your device. This documentation is in English.
 
 ## How do I report a bug or request a feature?
 

@@ -49,4 +49,4 @@ body:
       value: |
         - [ ] Native components only (ADR 0010); custom UI justified in the PR
         - [ ] Light and dark mode, Dynamic Type (iPad, iPhone), VoiceOver labels, keyboard navigation
-        - [ ] Strings localized in en, de, fr
+        - [ ] Strings localized in en, de, fr, zh-Hans
