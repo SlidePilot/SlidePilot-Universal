@@ -68,7 +68,11 @@ struct PresentationView: View {
             drawings: drawings
         )
         .audienceZoomInput(session, on: .presentation)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { slideFrame = $0 }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: {
+            slideFrame = $0
+            session.audienceSlideSize = $0.size
+        }
+        .onDisappear { session.audienceSlideSize = nil }
         .environment(linkedFiles)
     }
 

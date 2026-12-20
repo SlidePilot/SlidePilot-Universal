@@ -114,6 +114,7 @@ The features of SlidePilot on Mac, iPad and iPhone. Every feature has a stable I
 | PTR-05 | The custom pointer is stored globally (`individualPointerKey`, JSON with sRGB colors; default Target). Out-of-range values are clamped on load, unreadable values fall back to Target | done |
 | PTR-06 | Over the presentation window, and over the presenter's current slide while the pointer is shown (not in draw mode), the Mac cursor looks like the pointer | done |
 | PTR-07 | Pointer display state and appearance are stored per document (SET-02); Custom always shows the global custom pointer | done |
+| PTR-08 | iPhone and iPad draw the pointer on the presenter's current slide at the size, relative to the slide, that the audience sees (presenter slide width ÷ audience slide width; without an audience screen a 1920 × 1080 screen is assumed), but it shrinks to no less than 44 pt without its shadow, so it stays visible around the finger, and never grows beyond its own size (smaller pointers such as Dot and Circle keep their size); Cursor and Hand keep their size (changed 2026-12-20: before, the pointer kept its size in points, so on an iPhone it covered about five times as much of the slide as on the audience screen). The audience pointer is unchanged; the Mac shows the cursor image (PTR-06). Code: `PresenterPointerScale` (Core) | done |
 
 ## 8. Drawing
 

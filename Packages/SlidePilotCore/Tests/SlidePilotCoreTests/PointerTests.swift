@@ -552,3 +552,58 @@ struct PointerColorTests {
         #expect(object == ["red": 1, "green": 1, "blue": 1, "alpha": 1])
     }
 }
+
+/// PTR-08: the presenter's own pointer on iPhone and iPad.
+struct PresenterPointerScaleTests {
+    private let iPhoneSlide = CGSize(width: 352, height: 198)
+    private let projectorSlide = CGSize(width: 1920, height: 1080)
+
+    @Test func extentLeavesOutTheShadow() throws {
+        #expect(try #require(PointerDrawing(.target)).extent == 49)
+        #expect(try #require(PointerDrawing(.dot)).extent == 15)
+        #expect(try #require(PointerDrawing(.circle)).extent == 23)
+    }
+
+    @Test func shrinksLikeTheSlide() {
+        let factor = PresenterPointerScale.factor(extent: 300, presenterSlide: iPhoneSlide, audienceSlide: projectorSlide)
+        #expect(factor == 352.0 / 1920)
+    }
+
+    @Test func neverBelowAFingertip() {
+        let factor = PresenterPointerScale.factor(extent: 150, presenterSlide: iPhoneSlide, audienceSlide: projectorSlide)
+        #expect(abs(150 * factor - PresenterPointerScale.minimumExtent) < 1e-9)
+    }
+
+    @Test func smallPointersKeepTheirSize() {
+        for extent in [15.0, 44] {
+            #expect(PresenterPointerScale.factor(extent: extent, presenterSlide: iPhoneSlide, audienceSlide: projectorSlide) == 1)
+        }
+    }
+
+    @Test func neverGrows() {
+        // A presenter slide larger than the audience's, e.g. a small external display.
+        let factor = PresenterPointerScale.factor(
+            extent: 100, presenterSlide: CGSize(width: 1000, height: 562), audienceSlide: CGSize(width: 800, height: 450)
+        )
+        #expect(factor == 1)
+    }
+
+    @Test func systemImagesKeepTheirSize() {
+        #expect(PresenterPointerScale.factor(extent: nil, presenterSlide: iPhoneSlide, audienceSlide: projectorSlide) == 1)
+    }
+
+    @Test func withoutAudienceScreenAssumes1080p() {
+        // 16:9 fills the width; 4:3 is limited by the height (1440 wide).
+        #expect(PresenterPointerScale.factor(extent: 1000, presenterSlide: iPhoneSlide, audienceSlide: nil) == 352.0 / 1920)
+        let fourByThree = CGSize(width: 264, height: 198)
+        #expect(PresenterPointerScale.factor(extent: 1000, presenterSlide: fourByThree, audienceSlide: nil) == 264.0 / 1440)
+    }
+
+    @Test func emptySizesKeepTheSize() {
+        #expect(PresenterPointerScale.factor(extent: 150, presenterSlide: .zero, audienceSlide: projectorSlide) == 1)
+        #expect(
+            PresenterPointerScale.factor(extent: 1000, presenterSlide: iPhoneSlide, audienceSlide: .zero)
+                == 352.0 / 1920
+        )
+    }
+}

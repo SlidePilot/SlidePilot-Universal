@@ -38,6 +38,8 @@ private struct PointerMark: View {
     let location: CGPoint?
     let configuration: PointerConfiguration
     let slideFrame: CGRect
+    /// 1 draws the pointer at its own size.
+    var scale: Double = 1
 
     var body: some View {
         ZStack {
@@ -48,6 +50,7 @@ private struct PointerMark: View {
                     .frame(width: 0, height: 0)
                     .overlay(alignment: .topLeading) {
                         PointerImage(configuration: configuration)
+                            .scaleEffect(scale, anchor: hotSpot)
                             .alignmentGuide(.leading) { $0.width * hotSpot.x }
                             .alignmentGuide(.top) { $0.height * hotSpot.y }
                     }
@@ -161,10 +164,17 @@ private struct PresenterPointer: ViewModifier {
             // iPad has no cursor image to swap (PTR-06), so the presenter sees the pointer
             // drawn under the finger, Pencil or trackpad pointer.
             .overlay {
+                // As large relative to the slide as the audience sees it, not larger than
+                // a fingertip needs (PTR-08).
                 PointerMark(
                     location: pointer.visibleLocation(remote: nil),
                     configuration: configuration,
-                    slideFrame: CGRect(origin: .zero, size: size)
+                    slideFrame: CGRect(origin: .zero, size: size),
+                    scale: PresenterPointerScale.factor(
+                        extent: PointerDrawing(configuration)?.extent,
+                        presenterSlide: size,
+                        audienceSlide: session.audienceSlideSize
+                    )
                 )
                 .accessibilityHidden(true)
             }
