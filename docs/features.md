@@ -199,6 +199,20 @@ Release tooling, not part of the shipped app. How to change texts or the backgro
 | STORE-04 | The manually started workflow `store-upload.yml` uploads the images of a Store screenshots run (default the last successful one) through the App Store Connect API (`Tools/StoreScreenshots/upload.sh`, Swift with Foundation and CryptoKit, no dependencies): for each device with an `appStore` slot in `layouts.json` and each language it replaces the screenshot set of the editable iOS or macOS version, in App Store order. It checks count, size and alpha of every image and resolves version, locales and sets before changing anything; `dry_run` (the default) only shows what would be replaced. The API key lives in repository secrets only. Devices without images or slot (the iPhone Duo) stay untouched | done |
 | STORE-05 | Upload of the iPhone Duo screenshots through the API, once App Store Connect documents its display type and the workflow gets the locally captured Duo raws. Until then they are uploaded by hand. Planned in #388 | planned |
 
+## 15. iCloud sync
+
+ADR 0025. App Store build and free Mac download alike, no Pro gate.
+
+| ID | Feature | Status |
+|---|---|---|
+| SYNC-01 | A PDF is recognized on another device by a deck fingerprint, never by its path: file name, last two folder names, PDF title, page count and a text hash per page (repeated lines and digits removed). A strong match attaches the synced data silently; a recompiled, renamed or moved deck stays matched; generic names (main.pdf, slides.pdf, …) never match on the name alone. Thresholds in ADR 0025, confirmed by tests against `Fixtures/`. Planned in #398 | planned |
+| SYNC-02 | Notes, drawings (with Save drawings on) and the deck settings notes mode, notes position and build-step grouping sync through the user's private CloudKit database, one record per PDF. Layout, navigator, pointer and the PDF's bookmark stay on the device. Edits on two devices merge per page: drawings stroke by stroke, notes of a page and single settings by the later change. Save drawings off on a device never deletes drawings in iCloud. Planned in #400 | planned |
+| SYNC-03 | Settings: iCloud sync switch (on by default) and a status line (up to date, syncing, paused with the reason: signed out, iCloud off for SlidePilot, no network, iCloud storage full). While paused, local data keeps working and nothing is lost. Builds without the iCloud entitlement (Mac test build, CI) never touch CloudKit. Planned in #402 | planned |
+| SYNC-04 | A weak fingerprint match asks once, like NOTES-12. Deleting an entry in Stored Document Data (SET-07) removes it on every device, and the confirmation says so; the expiry (SET-03) counts from the latest open on any device. Turning sync off keeps the data on the device and in iCloud. Planned in #404 | planned |
+| SYNC-05 | Handoff of the open deck between the user's devices. Planned in #407 | planned |
+| SYNC-06 | Selected global settings sync through the iCloud key-value store. Planned in #408 | planned |
+| SYNC-07 | The user's own devices trust each other for the remote without pairing (needs a security design and a decision). Planned in #409 | planned |
+
 ---
 
 ## Keyboard shortcuts
