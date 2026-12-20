@@ -5,14 +5,14 @@ import SlidePilotCore
 /// (presentation, next-slide preview, thumbnails) and by the Mac drawing layer.
 public enum DrawingRenderer {
     /// Draws the background and the strokes. `context` must have a top-left origin and the
-    /// size of the mapping's canvas. Strokes that cannot be drawn are skipped; the others are
-    /// still drawn.
+    /// size of the mapping's canvas. `lineWidth` comes from `PageDrawing.lineWidth(slideWidth:)`
+    /// (DRAW-02). Strokes that cannot be drawn are skipped; the others are still drawn.
     public static func draw(
         _ drawing: PageDrawing,
         liveStroke: DrawingStroke? = nil,
         in context: CGContext,
         mapping: CanvasMapping,
-        lineWidth: Double = PageDrawing.lineWidth
+        lineWidth: Double
     ) {
         guard mapping.isValid else { return }
         if drawing.background == .white {
@@ -33,17 +33,13 @@ public enum DrawingRenderer {
     }
 
     /// `slide` with `drawing` on top, for the remote's slide images (REM-04). `section` is the
-    /// part of the page the image shows and `pageSize` the page's size in points: the line is
-    /// 2 pt on the page, like in the exported PDF (DRAW-10), so it keeps its weight relative
-    /// to the slide at any image size. Returns `slide` unchanged for an empty drawing, `nil`
-    /// if no bitmap can be made.
-    public static func composite(
-        _ drawing: PageDrawing, onto slide: CGImage, section: RelativeRect, pageSize: CGSize
-    ) -> CGImage? {
+    /// part of the page the image shows. The image is the slide, so the line follows its width
+    /// like on every other surface (DRAW-02). Returns `slide` unchanged for an empty drawing,
+    /// `nil` if no bitmap can be made.
+    public static func composite(_ drawing: PageDrawing, onto slide: CGImage, section: RelativeRect) -> CGImage? {
         guard !drawing.isEmpty else { return slide }
         let width = slide.width, height = slide.height
-        let sectionWidth = pageSize.width * section.width
-        guard width > 0, height > 0, sectionWidth > 0,
+        guard width > 0, height > 0,
               let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(
                   data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
@@ -58,7 +54,7 @@ public enum DrawingRenderer {
         draw(
             drawing, in: context,
             mapping: CanvasMapping(section: section, canvasWidth: Double(width), canvasHeight: Double(height)),
-            lineWidth: PageDrawing.lineWidth * Double(width) / sectionWidth
+            lineWidth: PageDrawing.lineWidth(slideWidth: Double(width))
         )
         return context.makeImage()
     }

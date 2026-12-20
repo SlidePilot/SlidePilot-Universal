@@ -95,8 +95,20 @@ public struct PageDrawing: Sendable, Hashable {
     /// The strokes of the canvas that is not visible.
     public var hiddenStrokes: [DrawingStroke]
 
-    /// Line width in points of the view that shows the drawing (DRAW-02), on every surface.
-    public static let lineWidth = 2.0
+    /// The slide width per point of line width (DRAW-02).
+    public static let slideWidthPerLineWidth = 400.0
+
+    /// The narrowest line, in points.
+    public static let minimumLineWidth = 1.0
+
+    /// The line width for a slide `slideWidth` wide, in the units of `slideWidth` (DRAW-02):
+    /// a 400th of the slide, at least 1 pt. So a drawing has the same weight relative to the
+    /// slide on every surface, from an iPhone to the audience's display, about the stem weight
+    /// of Beamer body text. `slideWidth` is the unzoomed width of the part of the page the
+    /// surface shows (the audience half with split notes); zoom multiplies the result.
+    public static func lineWidth(slideWidth: Double) -> Double {
+        max(slideWidth / slideWidthPerLineWidth, minimumLineWidth)
+    }
 
     public init(
         strokes: [DrawingStroke] = [], background: CanvasBackground = .transparent, hiddenStrokes: [DrawingStroke] = []

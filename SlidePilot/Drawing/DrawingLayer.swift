@@ -52,9 +52,11 @@ struct DrawingCanvas: View {
         Canvas { context, size in
             let mapping = CanvasMapping(section: zoom.visiblePart(of: section), canvasWidth: size.width, canvasHeight: size.height)
             context.withCGContext { cgContext in
+                // The canvas has the frame of the unzoomed section, so its width is the slide
+                // width of DRAW-02 on every surface.
                 DrawingRenderer.draw(
                     drawing, liveStroke: liveStroke, in: cgContext, mapping: mapping,
-                    lineWidth: PageDrawing.lineWidth * zoom.scale
+                    lineWidth: PageDrawing.lineWidth(slideWidth: size.width) * zoom.scale
                 )
             }
         }

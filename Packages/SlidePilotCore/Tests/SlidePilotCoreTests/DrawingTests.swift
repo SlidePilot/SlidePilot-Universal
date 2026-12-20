@@ -388,3 +388,37 @@ struct DocumentDrawingsTests {
         #expect(drawings.pages.isEmpty)
     }
 }
+
+/// The line width follows the slide width (DRAW-02).
+@Suite
+struct LineWidthTests {
+    @Test(arguments: [
+        // An iPhone slide, a Mac presenter slot, a 1920 pt audience slide.
+        (slideWidth: 345.0, expected: 1.0),
+        (slideWidth: 800.0, expected: 2.0),
+        (slideWidth: 1920.0, expected: 4.8),
+    ])
+    func isAFourHundredthOfTheSlide(slideWidth: Double, expected: Double) {
+        #expect(abs(PageDrawing.lineWidth(slideWidth: slideWidth) - expected) < 0.000_001)
+    }
+
+    @Test func neverGoesBelowOnePoint() {
+        #expect(PageDrawing.lineWidth(slideWidth: 120) == 1)
+        #expect(PageDrawing.lineWidth(slideWidth: 0) == 1)
+        #expect(PageDrawing.lineWidth(slideWidth: 400) == 1)
+        #expect(PageDrawing.lineWidth(slideWidth: 401) > 1)
+    }
+
+    @Test func keepsItsShareOfTheSlideAboveTheMinimum() {
+        for width in [500.0, 1024, 2732, 3840] {
+            #expect(abs(PageDrawing.lineWidth(slideWidth: width) / width - 1.0 / 400) < 0.000_001)
+        }
+    }
+
+    /// Zoom multiplies the width of the unzoomed slide, like the rest of the slide (PRE-03).
+    @Test func zoomScalesTheUnzoomedWidth() {
+        let zoom = SlideZoom(scale: 2, origin: .zero)
+        #expect(PageDrawing.lineWidth(slideWidth: 800) * zoom.scale == 4)
+        #expect(PageDrawing.lineWidth(slideWidth: 200) * zoom.scale == 2)
+    }
+}

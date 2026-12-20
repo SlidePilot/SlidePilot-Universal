@@ -48,3 +48,9 @@ The Phase 1 prototype (#11, [findings](../prototypes/drawing.md)) compared a cus
 - A monoline tool of width `w` renders a stroke `2w` wide and gives its points the size `w + 2`. Measured with `PKDrawing.image` on macOS and iOS and on the live canvas for widths 0.5 to 8; PencilKit does not clamp to `validWidthRange` (0.5…4).
 - The iPad canvas therefore uses the tool width `lineWidth / 2` (`PencilKitBridge.inkingTool`), so the stroke in progress is exactly as wide as the stroke the model renders after it ends (2 pt × zoom). Width 2 had drawn it twice as wide.
 - Strokes rebuilt from the model use the matching point size (3 pt at the normal width). They are invisible, so the point size only keeps rebuilt and drawn strokes consistent. Stored drawings do not change.
+
+## Amendment (2026-12-20, #397): line width relative to the slide
+- A stroke is `PageDrawing.lineWidth(slideWidth:)` wide: the slide width on that surface divided by 400, at least 1 pt, times the zoom scale. The fixed 2 pt line was 0.58 % of the slide on an iPhone but 0.10 % on a 1920 pt audience slide; the same drawing now has the same weight relative to the slide everywhere, about the stem weight of Beamer body text. The divisor was chosen from renderings on iPhone, iPad, the Mac presenter and the audience view.
+- The slide width is the width of the unzoomed slide as shown, the audience half with split notes. `DrawingCanvas` takes it from its own size, so presenter slots, draw mode, thumbnails, navigator, presentation window and external display all follow it. Remote slide images use the image width, the PDF export the width of the page section (DRAW-10).
+- The iPad input layer gives PencilKit the same width. The point padding of the 2026-12-03 amendment (`w + 2`) is measured once at whatever width the first stroke has and reused for every width.
+- Stored drawings do not change: points stay relative and no width is stored.

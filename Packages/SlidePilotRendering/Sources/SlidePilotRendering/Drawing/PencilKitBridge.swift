@@ -33,7 +33,8 @@ public enum PencilKitBridge {
 
     /// The monoline tool that PencilKit draws as wide as `DrawingRenderer` draws a stroke of
     /// `lineWidth`, so a stroke keeps its width when it ends (ADR 0016). PencilKit gives the
-    /// points of a monoline stroke the tool width plus 2 and renders twice the tool width.
+    /// points of a monoline stroke the tool width plus `defaultPointPadding` and renders twice
+    /// the tool width.
     public static func inkingTool(color: StrokeColor, lineWidth: Double) -> PKInkingTool {
         PKInkingTool(.monoline, color: platformColor(color), width: inkingWidth(forLineWidth: lineWidth))
     }
@@ -43,14 +44,25 @@ public enum PencilKitBridge {
         lineWidth / 2
     }
 
+    /// How much larger than the tool width PencilKit makes the points of a monoline stroke,
+    /// before it was measured on the canvas.
+    public static let defaultPointPadding = 2.0
+
     /// The point size PencilKit gives a monoline stroke drawn with the tool for `lineWidth`.
-    public static func pointSize(forLineWidth lineWidth: Double) -> Double {
-        inkingWidth(forLineWidth: lineWidth) + 2
+    /// `padding` is how much larger than the tool width it makes the points.
+    public static func pointSize(forLineWidth lineWidth: Double, padding: Double = defaultPointPadding) -> Double {
+        inkingWidth(forLineWidth: lineWidth) + padding
+    }
+
+    /// The padding of a stroke whose points PencilKit gave `pointSize`, drawn with the tool
+    /// for `lineWidth`. Measured once and reused for every line width.
+    public static func pointPadding(pointSize: Double, lineWidth: Double) -> Double {
+        pointSize - inkingWidth(forLineWidth: lineWidth)
     }
 
     /// A `PKDrawing` of the strokes of `drawing` for a canvas with `mapping`. `pointSize` is
-    /// the size PencilKit gives the points of a stroke drawn with the tool for
-    /// `PageDrawing.lineWidth` (3 pt), so rebuilt strokes match the ones drawn on the canvas.
+    /// the size PencilKit gives the points of a stroke drawn with the canvas' tool
+    /// (`pointSize(forLineWidth:padding:)`), so rebuilt strokes match the ones drawn on it.
     public static func pkDrawing(from drawing: PageDrawing, mapping: CanvasMapping, pointSize: Double) -> PKDrawing {
         guard mapping.isValid else { return PKDrawing() }
         let date = Date()
@@ -69,9 +81,6 @@ public enum PencilKitBridge {
         }
         return PKDrawing(strokes: strokes)
     }
-
-    /// The point size of a stroke drawn at `PageDrawing.lineWidth`, before one was measured.
-    public static let defaultPointSize = pointSize(forLineWidth: PageDrawing.lineWidth)
 
     #if os(macOS)
     public static func platformColor(_ c: StrokeColor) -> NSColor {

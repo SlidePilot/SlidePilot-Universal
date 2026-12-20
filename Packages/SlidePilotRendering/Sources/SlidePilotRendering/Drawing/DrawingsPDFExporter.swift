@@ -24,7 +24,8 @@ public enum DrawingsPDFExportError: Error, Sendable, Equatable {
 ///
 /// Every stroke becomes one ink annotation, so the drawings stay editable
 /// in other PDF apps, and the crop box of every page is reset to its media box (the app shows
-/// the media box). Strokes keep the line width they have on screen (DEF-05).
+/// the media box). The line width follows the width of the page section the canvas covered,
+/// like on screen (DRAW-02).
 ///
 /// Every slide has two canvases (DRAW-04, #297). The strokes on the slide go onto its page.
 /// A white canvas with strokes becomes an extra page right after it: a copy of the slide
@@ -54,6 +55,7 @@ public enum DrawingsPDFExporter {
             page.setBounds(mediaBox, for: .cropBox)
             guard let drawing = drawings[index], !drawing.isEmpty else { continue }
             let mapping = ExportMapping(mediaBox: mediaBox, rotation: page.rotation)
+            let lineWidth = PageDrawing.lineWidth(slideWidth: mapping.displayedSize.width * section.width)
             let canvasStrokes = drawing.strokes(on: .white)
             if !canvasStrokes.isEmpty {
                 if canvasSource == nil {
@@ -62,11 +64,11 @@ public enum DrawingsPDFExporter {
                 guard let canvasPage = canvasSource?.page(at: index) else { throw .writeFailed }
                 canvasPage.setBounds(mediaBox, for: .cropBox)
                 canvasPage.addAnnotation(whiteCanvas(covering: mapping.pageRect(section)))
-                add(canvasStrokes, to: canvasPage, mapping: mapping)
+                add(canvasStrokes, to: canvasPage, mapping: mapping, lineWidth: lineWidth)
                 target += 1
                 document.insert(canvasPage, at: target)
             }
-            add(drawing.strokes(on: .transparent), to: page, mapping: mapping)
+            add(drawing.strokes(on: .transparent), to: page, mapping: mapping, lineWidth: lineWidth)
         }
         guard let data = document.dataRepresentation() else { throw .writeFailed }
         return data
@@ -82,9 +84,9 @@ public enum DrawingsPDFExporter {
         try export(pdf: pdf, drawings: drawings, section: region.drawingSection)
     }
 
-    private static func add(_ strokes: [DrawingStroke], to page: PDFPage, mapping: ExportMapping) {
+    private static func add(_ strokes: [DrawingStroke], to page: PDFPage, mapping: ExportMapping, lineWidth: Double) {
         for stroke in strokes {
-            if let annotation = ink(stroke, mapping: mapping) {
+            if let annotation = ink(stroke, mapping: mapping, lineWidth: lineWidth) {
                 page.addAnnotation(annotation)
             }
         }
@@ -102,7 +104,7 @@ public enum DrawingsPDFExporter {
         return annotation
     }
 
-    private static func ink(_ stroke: DrawingStroke, mapping: ExportMapping) -> PDFAnnotation? {
+    private static func ink(_ stroke: DrawingStroke, mapping: ExportMapping, lineWidth: Double) -> PDFAnnotation? {
         guard let first = stroke.points.first else { return nil }
         // Ink paths are relative to the annotation's origin; the annotation covers the page.
         let bounds = mapping.mediaBox
@@ -121,7 +123,7 @@ public enum DrawingsPDFExporter {
             red: stroke.color.red, green: stroke.color.green, blue: stroke.color.blue, alpha: stroke.color.alpha
         )
         let border = PDFBorder()
-        border.lineWidth = PageDrawing.lineWidth
+        border.lineWidth = lineWidth
         annotation.border = border
         annotation.shouldPrint = true
         annotation.add(path)
@@ -140,6 +142,11 @@ struct ExportMapping {
         self.rotation = ((rotation % 360) + 360) % 360
     }
 
+    /// The page's size as displayed, after `/Rotate`.
+    var displayedSize: CGSize {
+        PageGeometry.displayedSize(mediaBox: mediaBox, rotation: rotation)
+    }
+
     /// `point` in page space.
     func pagePoint(_ point: RelativePoint) -> CGPoint {
         pagePoint(point, relativeTo: .zero)
@@ -147,7 +154,7 @@ struct ExportMapping {
 
     /// `point` in page space, minus `origin`.
     func pagePoint(_ point: RelativePoint, relativeTo origin: CGPoint) -> CGPoint {
-        let size = PageGeometry.displayedSize(mediaBox: mediaBox, rotation: rotation)
+        let size = displayedSize
         // In the displayed page with a bottom-left origin.
         let dx = point.x * size.width
         let dy = (1 - point.y) * size.height
