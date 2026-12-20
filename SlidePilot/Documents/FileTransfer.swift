@@ -105,14 +105,16 @@ private struct FileExportModifier<Request: Hashable>: ViewModifier {
             #else
             .exportShareSheet($sharedFile)
             #endif
-            .alert(
-                Text(failureTitle),
-                isPresented: $failureMessage.isPresented,
-                presenting: failureMessage
-            ) { _ in
-                Button("OK") {}
-            } message: { message in
-                Text(message)
+            .queuedPresentation($failureMessage.isPresented) { view, isPresented in
+                view.alert(
+                    Text(failureTitle),
+                    isPresented: isPresented,
+                    presenting: failureMessage
+                ) { _ in
+                    Button("OK") {}
+                } message: { message in
+                    Text(message)
+                }
             }
     }
 

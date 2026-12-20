@@ -91,11 +91,13 @@ struct ExternalDisplayStatusButton: View {
             tip.invalidate(reason: .actionPerformed)
             showsExplanation = true
         }
-        .popover(isPresented: $showsExplanation) {
-            // A sheet in compact height fills the screen and ignores its height, so it
-            // needs a close button (iPhone in landscape, from the overflow menu).
-            ExternalDisplayExplanation(showsCloseButton: !isInBar && verticalSizeClass == .compact)
-                .presentationCompactAdaptation(isInBar ? .popover : .sheet)
+        .queuedPresentation($showsExplanation) { view, isPresented in
+            view.popover(isPresented: isPresented) {
+                // A sheet in compact height fills the screen and ignores its height, so it
+                // needs a close button (iPhone in landscape, from the overflow menu).
+                ExternalDisplayExplanation(showsCloseButton: !isInBar && verticalSizeClass == .compact)
+                    .presentationCompactAdaptation(isInBar ? .popover : .sheet)
+            }
         }
     }
 }

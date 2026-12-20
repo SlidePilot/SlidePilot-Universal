@@ -73,8 +73,10 @@ private struct ProOfferModifier: ViewModifier {
     let reason: ProOfferReason?
 
     func body(content: Content) -> some View {
-        content.sheet(isPresented: $isPresented) {
-            ProOfferView(reason: reason)
+        content.queuedPresentation($isPresented) { view, isShown in
+            view.sheet(isPresented: isShown) {
+                ProOfferView(reason: reason)
+            }
         }
     }
 }
@@ -256,14 +258,16 @@ private struct RestorePurchasesButton: View {
 private extension View {
     func proPurchaseAlert(_ alert: Binding<ProPurchaseAlert?>) -> some View {
         // The empty title is never shown: the alert only appears while there is a value.
-        self.alert(
-            alert.wrappedValue?.title ?? Text(verbatim: ""),
-            isPresented: Binding(get: { alert.wrappedValue != nil }, set: { if !$0 { alert.wrappedValue = nil } }),
-            presenting: alert.wrappedValue
-        ) { _ in
-            Button("OK") {}
-        } message: { alert in
-            alert.message
+        self.queuedPresentation(Binding(get: { alert.wrappedValue != nil }, set: { if !$0 { alert.wrappedValue = nil } })) { view, isPresented in
+            view.alert(
+                alert.wrappedValue?.title ?? Text(verbatim: ""),
+                isPresented: isPresented,
+                presenting: alert.wrappedValue
+            ) { _ in
+                Button("OK") {}
+            } message: { alert in
+                alert.message
+            }
         }
     }
 }

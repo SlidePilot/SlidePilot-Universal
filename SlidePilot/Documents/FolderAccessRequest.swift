@@ -37,38 +37,50 @@ private struct LinkedFilesModifier: ViewModifier {
             .onChange(of: session.currentPage, initial: true) { _, page in
                 linkedFiles.showPage(page, change: session.position.lastChange, cache: session.cache)
             }
-            .alert(Text("Allow Access to the Folder?"), isPresented: $linkedFiles.isAskingForFolderAccess) {
-                Button("Allow Access…") { linkedFiles.requestFolderAccess() }
-                Button("Not Now", role: .cancel) {}
-            } message: {
-                Text("This PDF contains videos or links to files next to it. To play and open them, choose the folder that contains the PDF. SlidePilot remembers it for all PDFs in that folder.")
+            .queuedPresentation($linkedFiles.isAskingForFolderAccess) { view, isPresented in
+                view.alert(Text("Allow Access to the Folder?"), isPresented: isPresented) {
+                    Button("Allow Access…") { linkedFiles.requestFolderAccess() }
+                    Button("Not Now", role: .cancel) {}
+                } message: {
+                    Text("This PDF contains videos or links to files next to it. To play and open them, choose the folder that contains the PDF. SlidePilot remembers it for all PDFs in that folder.")
+                }
             }
             // On a view of its own: the dialog texts are environment values and would
             // otherwise reach every open and save panel of the window.
             .background {
                 Color.clear
-                    .fileImporter(isPresented: $linkedFiles.isPickingFolder, allowedContentTypes: [.folder]) { result in
-                        if case .success(let folder) = result {
-                            linkedFiles.grantAccess(to: folder)
+                    .queuedPresentation($linkedFiles.isPickingFolder) { view, isPresented in
+                        view.fileImporter(isPresented: isPresented, allowedContentTypes: [.folder]) { result in
+                            if case .success(let folder) = result {
+                                linkedFiles.grantAccess(to: folder)
+                            }
                         }
                     }
                     .fileDialogDefaultDirectory(linkedFiles.documentFolder)
                     .fileDialogMessage(Text("Choose the folder that contains the PDF and its videos."))
                     .fileDialogConfirmationLabel(Text("Allow Access"))
             }
-            .alert(
-                problemTitle,
-                isPresented: $linkedFiles.problem.isPresented,
-                presenting: linkedFiles.problem
-            ) { _ in
-                Button("OK", role: .cancel) {}
-            } message: { problem in
-                switch problem {
-                case .notFound: Text("Check that the file is in the place the PDF expects, relative to the PDF.")
-                case .refused: Text("Links in a PDF can open documents and videos, but not programs or scripts.")
+            .queuedPresentation($linkedFiles.problem.isPresented) { view, isPresented in
+                view.alert(
+                    problemTitle,
+                    isPresented: isPresented,
+                    presenting: linkedFiles.problem
+                ) { _ in
+                    Button("OK", role: .cancel) {}
+                } message: { problem in
+                    switch problem {
+                    case .notFound: Text("Check that the file is in the place the PDF expects, relative to the PDF.")
+                    case .refused: Text("Links in a PDF can open documents and videos, but not programs or scripts.")
+                    }
                 }
             }
-            .quickLookPreview($linkedFiles.previewURL)
+            .queuedPresentation($linkedFiles.previewURL.isPresented) { view, isPresented in
+                // Quick Look takes the URL itself; it gets none until the queue lets it show.
+                view.quickLookPreview(Binding(
+                    get: { isPresented.wrappedValue ? linkedFiles.previewURL : nil },
+                    set: { linkedFiles.previewURL = $0 }
+                ))
+            }
     }
 
     private var problemTitle: Text {

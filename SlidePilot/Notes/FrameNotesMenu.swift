@@ -41,15 +41,17 @@ private struct CombineNotesConfirmation: ViewModifier {
     @Bindable var notes: NotesModel
 
     func body(content: Content) -> some View {
-        content.alert(
-            Text("Combine the Notes of These Build Steps?"),
-            isPresented: $notes.confirmsCombining.isPresented,
-            presenting: notes.confirmsCombining
-        ) { page in
-            Button("Combine Notes") { notes.combine(page: page) }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("The build steps of this slide have different notes. They become one note that all steps share. This can’t be undone.")
+        content.queuedPresentation($notes.confirmsCombining.isPresented) { view, isPresented in
+            view.alert(
+                Text("Combine the Notes of These Build Steps?"),
+                isPresented: isPresented,
+                presenting: notes.confirmsCombining
+            ) { page in
+                Button("Combine Notes") { notes.combine(page: page) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("The build steps of this slide have different notes. They become one note that all steps share. This can’t be undone.")
+            }
         }
     }
 }

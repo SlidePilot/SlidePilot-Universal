@@ -93,17 +93,19 @@ private struct NotesFileTransferModifier: ViewModifier {
             // On iPad and iPhone the commands are also in the toolbar's Import and Export menu
             // (FileTransferMenu.swift).
             // One importer for both cases: two importers on the same view would not both work.
-            .fileImporter(
-                isPresented: $isPicking,
-                allowedContentTypes: picking == .notesFile ? [.rtf] : [.folder]
-            ) { result in
-                switch result {
-                case .success(let url):
-                    picked = PickedImport(file: PickedFile(url: url), picking: picking)
-                case .failure(let error) where !error.isUserCancellation:
-                    failure = Failure(title: "The Notes Couldn’t Be Imported", message: Text(error.localizedDescription))
-                case .failure:
-                    break
+            .queuedPresentation($isPicking) { view, isPresented in
+                view.fileImporter(
+                    isPresented: isPresented,
+                    allowedContentTypes: picking == .notesFile ? [.rtf] : [.folder]
+                ) { result in
+                    switch result {
+                    case .success(let url):
+                        picked = PickedImport(file: PickedFile(url: url), picking: picking)
+                    case .failure(let error) where !error.isUserCancellation:
+                        failure = Failure(title: "The Notes Couldn’t Be Imported", message: Text(error.localizedDescription))
+                    case .failure:
+                        break
+                    }
                 }
             }
             // Ends with the window: a file read after it closed is dropped.
@@ -135,45 +137,51 @@ private struct NotesFileTransferModifier: ViewModifier {
                 deferredImport = nil
                 pendingImport = deferred
             }
-            .alert(
-                Text("Import Notes for This PDF?"),
-                isPresented: $legacyNotesFile.isPresented,
-                presenting: legacyNotesFile
-            ) { notesFile in
-                Button("Allow Access…") {
-                    pick(.folder(of: notesFile))
-                }
-                Button("Don’t Import", role: .cancel) {
-                    companion.updateSettings { $0.declinedLegacyNotes = true }
-                }
-            } message: { notesFile in
-                Text("SlidePilot found the notes file “\(notesFile.lastPathComponent)” next to this PDF. To import it, allow SlidePilot to read the PDF’s folder. You only need to do this once per folder. You can also import the notes later.")
-            }
-            .alert(
-                Text("Replace the Notes of This PDF?"),
-                isPresented: $pendingImport.isPresented,
-                presenting: pendingImport
-            ) { pending in
-                Button("Replace Notes", role: .destructive) {
-                    if session.drawing.isActive {
-                        // Draw mode started while the confirmation was up (DRAW-05).
-                        deferredImport = pending
-                    } else {
-                        apply(pending.notes)
+            .queuedPresentation($legacyNotesFile.isPresented) { view, isPresented in
+                view.alert(
+                    Text("Import Notes for This PDF?"),
+                    isPresented: isPresented,
+                    presenting: legacyNotesFile
+                ) { notesFile in
+                    Button("Allow Access…") {
+                        pick(.folder(of: notesFile))
                     }
+                    Button("Don’t Import", role: .cancel) {
+                        companion.updateSettings { $0.declinedLegacyNotes = true }
+                    }
+                } message: { notesFile in
+                    Text("SlidePilot found the notes file “\(notesFile.lastPathComponent)” next to this PDF. To import it, allow SlidePilot to read the PDF’s folder. You only need to do this once per folder. You can also import the notes later.")
                 }
-                Button("Cancel", role: .cancel) {}
-            } message: { _ in
-                Text("The imported notes replace the current notes of every slide.")
             }
-            .alert(
-                failure.map { Text($0.title) } ?? Text(verbatim: ""),
-                isPresented: $failure.isPresented,
-                presenting: failure
-            ) { _ in
-                Button("OK") {}
-            } message: { failure in
-                failure.message
+            .queuedPresentation($pendingImport.isPresented) { view, isPresented in
+                view.alert(
+                    Text("Replace the Notes of This PDF?"),
+                    isPresented: isPresented,
+                    presenting: pendingImport
+                ) { pending in
+                    Button("Replace Notes", role: .destructive) {
+                        if session.drawing.isActive {
+                            // Draw mode started while the confirmation was up (DRAW-05).
+                            deferredImport = pending
+                        } else {
+                            apply(pending.notes)
+                        }
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: { _ in
+                    Text("The imported notes replace the current notes of every slide.")
+                }
+            }
+            .queuedPresentation($failure.isPresented) { view, isPresented in
+                view.alert(
+                    failure.map { Text($0.title) } ?? Text(verbatim: ""),
+                    isPresented: isPresented,
+                    presenting: failure
+                ) { _ in
+                    Button("OK") {}
+                } message: { failure in
+                    failure.message
+                }
             }
     }
 

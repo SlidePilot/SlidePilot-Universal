@@ -100,9 +100,11 @@ private struct TimeControlsModifier<Controller: TimeControlling>: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(isPresented: $isSettingTimer) {
-                SetTimerSheet(duration: controller.presentationTimer?.timerDuration ?? 0) { seconds in
-                    controller.setTimer(seconds: seconds)
+            .queuedPresentation($isSettingTimer) { view, isPresented in
+                view.sheet(isPresented: isPresented) {
+                    SetTimerSheet(duration: controller.presentationTimer?.timerDuration ?? 0) { seconds in
+                        controller.setTimer(seconds: seconds)
+                    }
                 }
             }
             .focusedSceneValue(\.timeControls, isBlocked || controller.presentationTimer == nil ? nil : FocusedTimeControls(

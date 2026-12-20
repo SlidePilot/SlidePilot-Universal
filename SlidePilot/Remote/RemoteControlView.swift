@@ -88,18 +88,20 @@ private struct RemoteControlStack: View {
         // Closes the connection when its trial ends (PRO-04).
         .task { await control.enforceTrials() }
         .proOffer(reason: $control.offer)
-        .alert(
-            endingTitle,
-            isPresented: $control.ending.isPresented,
-            presenting: control.ending
-        ) { _ in
-            Button("OK") {}
-        } message: { ending in
-            switch ending {
-            case .trustRemoved(let name):
-                Text("“\(name)” removed this device from its trusted devices. Pair again to control it.")
-            case .pairingRequired(let name):
-                Text("“\(name)” does not trust this device any more. Select it again to pair.")
+        .queuedPresentation($control.ending.isPresented) { view, isPresented in
+            view.alert(
+                endingTitle,
+                isPresented: isPresented,
+                presenting: control.ending
+            ) { _ in
+                Button("OK") {}
+            } message: { ending in
+                switch ending {
+                case .trustRemoved(let name):
+                    Text("“\(name)” removed this device from its trusted devices. Pair again to control it.")
+                case .pairingRequired(let name):
+                    Text("“\(name)” does not trust this device any more. Select it again to pair.")
+                }
             }
         }
     }

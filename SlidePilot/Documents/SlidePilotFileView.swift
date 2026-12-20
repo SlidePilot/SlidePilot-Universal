@@ -78,37 +78,43 @@ struct SlidePilotFileView: View {
         .frame(minWidth: 420, idealWidth: 460, minHeight: 340, idealHeight: 400)
         .background(WindowBridge { [window] in window.window = $0 })
         #endif
-        .alert(
-            pendingImport?.check.replacesData == false
-                ? Text("Import the SlidePilot File?")
-                : Text("Replace the Data of “\(pendingImport?.entry.pdf.fileName ?? "")”?"),
-            isPresented: $pendingImport.isPresented,
-            presenting: pendingImport
-        ) { pending in
-            Button("Import", role: pending.check.replacesData ? .destructive : nil) {
-                Task { await storeImport(pending) }
+        .queuedPresentation($pendingImport.isPresented) { view, isPresented in
+            view.alert(
+                pendingImport?.check.replacesData == false
+                    ? Text("Import the SlidePilot File?")
+                    : Text("Replace the Data of “\(pendingImport?.entry.pdf.fileName ?? "")”?"),
+                isPresented: isPresented,
+                presenting: pendingImport
+            ) { pending in
+                Button("Import", role: pending.check.replacesData ? .destructive : nil) {
+                    Task { await storeImport(pending) }
+                }
+                Button("Cancel", role: .cancel) { isImporting = false }
+            } message: { pending in
+                Text(pending.message ?? "")
             }
-            Button("Cancel", role: .cancel) { isImporting = false }
-        } message: { pending in
-            Text(pending.message ?? "")
         }
-        .alert(
-            Text("Data Imported"),
-            isPresented: $importedPDFName.isPresented,
-            presenting: importedPDFName
-        ) { _ in
-            Button("OK") { close() }
-        } message: { pdfName in
-            Text("Open “\(pdfName)” to present with the imported notes, drawings and settings.")
+        .queuedPresentation($importedPDFName.isPresented) { view, isPresented in
+            view.alert(
+                Text("Data Imported"),
+                isPresented: isPresented,
+                presenting: importedPDFName
+            ) { _ in
+                Button("OK") { close() }
+            } message: { pdfName in
+                Text("Open “\(pdfName)” to present with the imported notes, drawings and settings.")
+            }
         }
-        .alert(
-            Text("The SlidePilot File Couldn’t Be Imported"),
-            isPresented: $failureMessage.isPresented,
-            presenting: failureMessage
-        ) { _ in
-            Button("OK") {}
-        } message: { message in
-            Text(message)
+        .queuedPresentation($failureMessage.isPresented) { view, isPresented in
+            view.alert(
+                Text("The SlidePilot File Couldn’t Be Imported"),
+                isPresented: isPresented,
+                presenting: failureMessage
+            ) { _ in
+                Button("OK") {}
+            } message: { message in
+                Text(message)
+            }
         }
     }
 
@@ -169,14 +175,16 @@ struct SlidePilotFileView: View {
                 }
             }
         }
-        .fileImporter(isPresented: $isChoosingPDF, allowedContentTypes: [.pdf]) { result in
-            switch result {
-            case .success(let url):
-                Task { await importFile(file, intoPDFAt: url) }
-            case .failure(let error) where !error.isUserCancellation:
-                failureMessage = error.localizedDescription
-            case .failure:
-                break
+        .queuedPresentation($isChoosingPDF) { view, isPresented in
+            view.fileImporter(isPresented: isPresented, allowedContentTypes: [.pdf]) { result in
+                switch result {
+                case .success(let url):
+                    Task { await importFile(file, intoPDFAt: url) }
+                case .failure(let error) where !error.isUserCancellation:
+                    failureMessage = error.localizedDescription
+                case .failure:
+                    break
+                }
             }
         }
         .fileDialogConfirmationLabel(Text("Choose"))
