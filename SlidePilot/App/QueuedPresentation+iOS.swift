@@ -41,7 +41,7 @@ private struct QueuedPresentation<Content: View, Presented: View>: View {
             set: { isRequested = $0 }
         ))
         .background {
-            WindowAnchorView(anchor: anchor)
+            WindowAnchorView(anchor: anchor, request: request)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
@@ -74,8 +74,9 @@ private struct QueuedPresentation<Content: View, Presented: View>: View {
     }
 
     private func admit() -> Bool {
-        // A view in a menu is in no window; the active one is where its presentation shows.
-        // Without any window nothing can be on its way in.
+        // A view in a menu or a toolbar is in no window, and one that just appeared not yet:
+        // the active window is where its presentation shows (`AnchorView` corrects a wrong
+        // guess). Without any window nothing can be on its way in.
         guard let window = anchor.view?.window ?? PresentationQueues.activeWindow else { return true }
         return PresentationQueues.shared.admit(request, in: window)
     }
@@ -115,15 +116,31 @@ private final class PresentationQueues {
         dropIdleQueues()
     }
 
+    /// Moves a request that the active window admitted, because its view was not in a window
+    /// yet, to the view's own window, so it holds up no request of another window.
+    func settle(_ request: UUID, in window: UIWindow) {
+        let own = ObjectIdentifier(window)
+        var wasElsewhere = false
+        for key in entries.keys where key != own {
+            guard var entry = entries[key], !entry.queue.isIdle else { continue }
+            entry.queue.withdraw(request)
+            if entry.queue.isIdle { wasElsewhere = true }
+            entries[key] = entry
+        }
+        dropIdleQueues()
+        if wasElsewhere { _ = admit(request, in: window) }
+    }
+
     private func dropIdleQueues() {
         entries = entries.filter { $0.value.window != nil && !$0.value.queue.isIdle }
     }
 
-    /// The key window of the active scene.
+    /// The key window of the active scene; never the one on an external display, which
+    /// presents nothing.
     static var activeWindow: UIWindow? {
         let scenes = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
-            .filter { $0.activationState == .foregroundActive }
+            .filter { $0.session.role == .windowApplication && $0.activationState == .foregroundActive }
         return (scenes.first { $0.keyWindow?.isKeyWindow == true } ?? scenes.first)?.keyWindow
     }
 
@@ -146,17 +163,31 @@ private final class WindowAnchor {
 
 private struct WindowAnchorView: UIViewRepresentable {
     let anchor: WindowAnchor
+    let request: UUID
 
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView()
+    func makeUIView(context: Context) -> AnchorView {
+        let view = AnchorView()
         view.isUserInteractionEnabled = false
         view.isAccessibilityElement = false
+        view.request = request
         anchor.view = view
         return view
     }
 
-    func updateUIView(_ view: UIView, context: Context) {
+    func updateUIView(_ view: AnchorView, context: Context) {
+        view.request = request
         anchor.view = view
+    }
+}
+
+/// Tells the queues which window the request of its view belongs to, as soon as it is in one.
+private final class AnchorView: UIView {
+    var request: UUID?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard let window, let request else { return }
+        PresentationQueues.shared.settle(request, in: window)
     }
 }
 #endif
