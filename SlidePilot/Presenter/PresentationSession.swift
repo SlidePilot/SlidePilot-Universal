@@ -50,6 +50,10 @@ final class PresentationSession: Identifiable {
     /// when it does not point (REM-05). The pointer overlay (PTR-01) shows it whether
     /// or not the pointer is shown.
     var remotePointerLocation: CGPoint?
+    /// The size of the slide on the audience screen, `nil` while none shows it. iPhone and
+    /// iPad size the presenter's own pointer by it (PTR-08). With several presentation
+    /// windows (Mac) the last one laid out wins; the Mac does not read it.
+    var audienceSlideSize: CGSize?
     /// Black or white cover on the presentation and the color the curtain button shows next
     /// (CUR-01); never persisted (CUR-03).
     var curtainState = CurtainState() {

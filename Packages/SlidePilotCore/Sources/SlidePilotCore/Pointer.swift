@@ -202,6 +202,10 @@ public struct PointerDrawing: Sendable, Equatable {
     }
 
     public var side: Double
+    /// The width of what is drawn without the room for the shadow.
+    public var extent: Double { side - shadowPadding }
+    /// Room for the shadow, on both sides together.
+    private var shadowPadding: Double
     /// Drawn back to front.
     public var parts: [Part]
     /// Degrees around the center (the cross is a rotated plus).
@@ -218,6 +222,7 @@ public struct PointerDrawing: Sendable, Equatable {
         let borderColor = configuration.borderColor
         // Room for the shadow on both sides.
         let shadowPadding = configuration.shadowWidth * 3.5
+        self.shadowPadding = shadowPadding
         let hasBorder = border != 0
         rotation = 0
         shadowRadius = max(configuration.shadowWidth, 0)
@@ -278,6 +283,40 @@ public struct PointerDrawing: Sendable, Equatable {
 
     private static func centered(_ side: Double, _ diameter: Double) -> CGRect {
         CGRect(x: (side - diameter) / 2, y: (side - diameter) / 2, width: diameter, height: diameter)
+    }
+}
+
+// MARK: - Presenter's own pointer (PTR-08)
+
+/// How large iPhone and iPad draw the pointer on the presenter's current slide (PTR-08):
+/// the same size relative to the slide as on the audience screen, so a pointer never
+/// covers more of the small slide than the audience sees it cover. It does not shrink
+/// below the size of a fingertip, so it stays visible around the finger, and never grows
+/// beyond its own size.
+public enum PresenterPointerScale {
+    /// The audience screen assumed while none is connected: a 1080p display or projector.
+    public static let referenceAudienceScreen = CGSize(width: 1920, height: 1080)
+    /// The smallest width a pointer shrinks to, in points: the minimum touch target of
+    /// Apple's guidelines, about a fingertip.
+    public static let minimumExtent: Double = 44
+
+    /// The factor for a pointer `extent` points wide (`PointerDrawing.extent`; `nil` for the
+    /// system images, which stay as they are) on a presenter slide of `presenterSlide`,
+    /// while the audience sees the slide at `audienceSlide` (`nil` without an audience
+    /// screen). 1 keeps the pointer's own size.
+    public static func factor(extent: Double?, presenterSlide: CGSize, audienceSlide: CGSize?) -> Double {
+        guard let extent, extent > minimumExtent, presenterSlide.width > 0, presenterSlide.height > 0 else {
+            return 1
+        }
+        let audienceWidth = audienceSlide.map(\.width).flatMap { $0 > 0 ? $0 : nil }
+            ?? fittedWidth(of: presenterSlide, in: referenceAudienceScreen)
+        let ratio = presenterSlide.width / audienceWidth
+        return min(1, max(ratio, minimumExtent / extent))
+    }
+
+    /// The width of a slide shaped like `slide` shown whole on `screen`.
+    private static func fittedWidth(of slide: CGSize, in screen: CGSize) -> Double {
+        min(screen.width, screen.height * slide.width / slide.height)
     }
 }
 
