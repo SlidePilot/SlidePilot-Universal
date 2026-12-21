@@ -98,6 +98,15 @@ public struct TextNotes: Sendable, Equatable {
         return try encode(result)
     }
 
+    /// Joins the notes that two devices have for one page (SYNC-02, `SyncMerge.JoinNotes`): the
+    /// text of `first`, an empty line, the text of `second`. `nil` if one cannot be read, so its
+    /// text is never dropped.
+    public static func joined(first: Data, second: Data) -> Data? {
+        guard let joined = try? combined([first, second]) else { return nil }
+        // Both have only white space: there is nothing to join.
+        return joined.isEmpty ? first : joined
+    }
+
     // MARK: - Conversion
 
     private static func setFontSize(_ size: CGFloat, in text: NSMutableAttributedString) {

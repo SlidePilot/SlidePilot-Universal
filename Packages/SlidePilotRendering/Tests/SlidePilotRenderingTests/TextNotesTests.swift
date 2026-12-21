@@ -180,4 +180,25 @@ struct TextNotesTests {
             #expect(combined.contains(string))
         }
     }
+
+    // SYNC-02: the notes of two devices for one page.
+    @Test func joinsTheNotesOfTwoDevices() throws {
+        let first = try TextNotes.encode(text("First"))
+        let second = try TextNotes.encode(text("Second"))
+        let blank = try TextNotes.encode(text(" \n"))
+        #expect(try TextNotes.decode(#require(TextNotes.joined(first: first, second: second))).string == "First\n\nSecond")
+        #expect(try TextNotes.decode(#require(TextNotes.joined(first: second, second: first))).string == "Second\n\nFirst")
+        // The same text with another font is taken once.
+        let styled = try TextNotes.encode(text("First", font: .boldSystemFont(ofSize: 20)))
+        #expect(try TextNotes.decode(#require(TextNotes.joined(first: first, second: styled))).string == "First")
+        #expect(try TextNotes.decode(#require(TextNotes.joined(first: blank, second: second))).string == "Second")
+        #expect(TextNotes.joined(first: blank, second: blank) == blank)
+    }
+
+    @Test func doesNotJoinNotesItCannotRead() throws {
+        let readable = try TextNotes.encode(text("First"))
+        let damaged = Data("not RTF".utf8)
+        #expect(TextNotes.joined(first: readable, second: damaged) == nil)
+        #expect(TextNotes.joined(first: damaged, second: readable) == nil)
+    }
 }

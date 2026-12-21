@@ -36,7 +36,7 @@ Field by field through `CompanionEntry`:
 
 - **Save drawings off** (DRAW-06) on a device: it neither sends nor applies drawings, and its writes keep the drawings of the record unchanged. Turning it off deletes the drawings on that device only.
 - Everything not in `CompanionEntry` (global settings, presenter layout store, trusted remote devices) stays local.
-- The `.slidepilot` format (ADR 0019) and the companion file format do not change, except the optional stroke ID below.
+- The `.slidepilot` format (ADR 0019) and the companion file format do not change.
 
 ### Matching a PDF across devices
 A **deck fingerprint** is compared with the decision matrix below. The matrix was decided by the product owner on 2026-12-21, after a review of the first rules (#398) found silent matches between different versions of a deck. Its principle: **a match is silent only if the content is identical, or if it is the same place in iCloud Drive and the content does not contradict. Everything else that could fit asks once.**
@@ -106,18 +106,32 @@ A record whose PDF this device has not opened lives **in the sync state only**: 
 Fingerprints are computed when a PDF opens or reloads (in the background, only while sync is on) and kept in the sync state. When sync starts the first time, entries whose bookmark resolves get a fingerprint in the background; entries whose PDF is not found sync with file name and page count only and can only match weakly.
 
 ### Merging
-Three-way **per page** against the last synced state (the base):
-- A page, the canvas background or a setting changed on one side only: that side wins.
-- Changed on both sides: **drawings** are merged stroke by stroke (strokes added on either side are kept, strokes removed on either side stay removed); the **notes of that page**, the **background** and **each setting** take the later change.
+Three-way **per page** against the last synced state (the base). The principle: per unit, a side that did not change never overrides a side that did; when both changed, strokes are combined and everything else takes the later change; without a base nothing is dropped.
+
+| Unit | One side changed | Both changed, with a base | Without a base |
+|---|---|---|---|
+| Each setting | that side | the later change date; equal dates: the record | the value of the side opened last if it has one, else the other |
+| Notes of a page (text and separate flag) | that side | the later change date; equal dates: the record | equal: that; text on one side: that text; different texts: joined, the text of the side opened last first. Separate if separate on either side |
+| Background of a page | that side | the later change date; equal dates: the record | only one side has a drawing on the page: that side; else the side opened last |
+| Strokes of a canvas of a page | that side | the strokes of the base that neither side removed, and those added on either side | all strokes of both sides, each once |
+| `lastOpened` | the later one, always | | |
+| Fingerprint | that side | the one with the later modification date of the PDF; unknown or equal: the record | the same |
+
+- **Changed** means that the value differs from the base. The same change on both sides is no conflict, and the later date counts. A missing date is older than every date.
+- **Opened last** compares the two `lastOpened` dates in whole seconds, as the companion file stores them; equal: the record.
+- **Order of strokes** in a merged canvas: those of the record that stay, then those only this device has.
+- **Notes that cannot be joined** (one of the texts cannot be read) fail the merge, and the two decks stay apart. No text is dropped.
+- **Drawings that a side does not carry** (Save drawings off) say nothing about the drawings of the other side: the record keeps its drawings, and the device gets none. The base of that device then holds no drawings either, from the moment Save drawings is turned off. When it is turned on again, its drawings merge without a base, so the empty side never deletes the strokes in the record.
+- An entry with data that the record cannot hold (another notes format, impossible values) does not sync.
 - A deletion of the entry wins over edits on another device (SET-07 promises removal everywhere).
-- **First merge without a base** (two devices already had data for the deck before they synced; no base, no change dates): nothing is dropped. Strokes of both sides are united per canvas (equal derived IDs collapse). A page with notes on one side only keeps them. Where both sides have different non-empty notes for a page, the page keeps both texts: the text of the entry opened last first, a blank line, then the other. A page is in `separatePages` if it is on either side, so the joined note is not copied onto the other steps of its frame. Settings and the canvas background take the entry opened last.
+- **First merge without a base** (two devices already had data for the deck before they synced; no base, no change dates): the last column of the table. Joined texts have a blank line between them; texts that differ only in formatting are taken once. The separate flag keeps the joined note from being copied onto the other steps of its frame.
 - **Asking before joining** (decided 2026-12-21). Joined notes are hard to take apart again, so the first merge happens silently only when the content of the two PDFs is identical (see Matching) or when only one side has notes or drawings. When both sides have notes or drawings and the match is strong but the content is not identical, the app asks once when the PDF opens, like NOTES-12: use the data together, or keep them apart. Until the answer, and after a no, each keeps its own data and its own record; a no is remembered for that pair on this device. Settings alone never ask.
 
 What the model needs, from the code as it is:
-- **Strokes have no identity** today (`DrawingStroke` is color and points). Each stroke gets an optional stable ID, in the model and in `CompanionDrawings` (an optional field, so the format version stays 1 and older versions just drop it). Strokes without an ID (files from 2.0 to 2.2) get one derived from their stored, rounded values at the first sync.
-- **No change dates exist** (`lastOpened` is the only date). Change dates per page (notes, background, strokes) and per synced setting live in the **sync state and the record**, not in the companion file. The engine sets them by comparing each save with the last known local state. Clocks of different devices may differ slightly; for "later change wins" that is accepted.
+- **The identity of a stroke is derived**, not stored: the SHA-256 of its color and points, rounded as the companion file stores them. A stroke never changes after it was drawn, it is only added or removed, so its values identify it on every device. Within a canvas, strokes with the same values are one stroke. This replaces the optional stored ID of the first version of this ADR: the drawing model, the companion file and the `.slidepilot` format stay as they are, and the drawing code of the remote (ADR 0024) is not touched. Decided by the lead developer on 2026-12-21, together with the table above; the product owner confirms it with the merge of the PR for part 1 of #400.
+- **No change dates exist** (`lastOpened` is the only date). Change dates per page (notes, background) and per synced setting, in whole milliseconds, live in the **sync state and the record**, not in the companion file. The engine sets them by comparing each save with the last known local state. Clocks of different devices may differ slightly; for "later change wins" that is accepted.
 - The **base** per record is kept in the sync state, a store of its own next to the companion files, per iCloud account.
-- A record from a later format version is kept and never overwritten (as in ADR 0012).
+- A record from a later format version is kept and never overwritten (as in ADR 0012). Every new field needs a new format version, because an older app would drop it when it writes the record.
 
 ### Switch, states and cost
 - **On by default**, one switch and a status line in Settings: up to date, syncing, or paused with the reason. Sync follows the system's iCloud state: signed out, iCloud off for SlidePilot, no network or iCloud storage full **pause** it; local data keeps working, nothing is lost, and sync resumes on its own.
@@ -162,6 +176,6 @@ Only the account holder can do these, in this order:
 ## Consequences
 - Notes, drawings and deck settings follow the user to every device with the same Apple Account, with no action needed. `.slidepilot` files stay for sharing with others and for copies.
 - Two devices may briefly show different notes until sync completes; edits made offline merge later.
-- Strokes get an optional ID in the drawing model and the companion file.
+- Two strokes with exactly the same color and points on one canvas count as one.
 - Releases need a schema deployment. If the free download syncs, it needs a Developer ID provisioning profile.
 - New feature rows SYNC-01 to SYNC-07. Implementation: #398, #400, #402, #404, #405.
