@@ -297,7 +297,7 @@ private struct PencilCanvas: UIViewRepresentable {
             case .cancelled:
                 guard isFollowing else { return }
                 isFollowing = false
-                strokeState.touchEnded()
+                strokeState.touchCancelled()
                 drawings.cancelLiveStroke()
                 waitForReport()
             }

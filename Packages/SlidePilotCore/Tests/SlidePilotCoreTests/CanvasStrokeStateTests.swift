@@ -93,6 +93,35 @@ struct CanvasStrokeStateTests {
         #expect(state.canReplaceCanvas)
     }
 
+    /// A second finger zooms or changes the slide, and the next stroke begins at once.
+    @Test(arguments: [true, false])
+    func theNextStrokeAfterACancelledOneKeepsItsOwnStart(toolEndsFirst: Bool) {
+        var state = CanvasStrokeState()
+        state.touchBegan(first)
+        state.toolBegan(first)
+        if toolEndsFirst { state.toolEnded() }
+        state.touchCancelled()
+        if !toolEndsFirst { state.toolEnded() }
+        state.touchBegan(second)
+        state.toolBegan(second)
+        state.touchEnded()
+        state.toolEnded()
+        #expect(state.reported(1) == [second])
+        #expect(!state.canReplaceCanvas)
+        state.reportTimedOut()
+        #expect(state.canReplaceCanvas)
+    }
+
+    @Test func aCancelledStrokeThatIsReportedKeepsItsStart() {
+        var state = CanvasStrokeState()
+        state.touchBegan(first)
+        state.toolBegan(first)
+        state.touchCancelled()
+        state.toolEnded()
+        #expect(state.reported(1) == [first])
+        #expect(state.canReplaceCanvas)
+    }
+
     @Test func aTapRecognizedAfterItEndedKeepsItsStart() {
         var state = CanvasStrokeState()
         state.touchBegan(first)

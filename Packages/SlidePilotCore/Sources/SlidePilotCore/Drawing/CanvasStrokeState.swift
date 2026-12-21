@@ -30,9 +30,16 @@ public struct CanvasStrokeState: Sendable, Equatable {
     /// The stroke the canvas is drawing.
     private var drawn: Start?
     private var isDrawnReported = false
+    private var isDrawnCancelled = false
     /// Finished strokes that were not reported yet, oldest first. With two quick dots the
     /// second one can end before the first one is reported.
-    private var unreported: [Start] = []
+    private var unreported: [Unreported] = []
+
+    private struct Unreported: Sendable, Equatable {
+        let start: Start
+        /// Most likely never reported, but the canvas waits for it all the same.
+        var isCancelled: Bool
+    }
 
     public init() {}
 
@@ -45,30 +52,46 @@ public struct CanvasStrokeState: Sendable, Equatable {
         isTouching = true
     }
 
-    /// The touch ended or was cancelled.
     public mutating func touchEnded() {
         isTouching = false
+    }
+
+    /// The touch was taken away, e.g. by a second finger. A stroke it had begun is usually not
+    /// reported, so a later report belongs to the next stroke.
+    public mutating func touchCancelled() {
+        if isTouching {
+            touch = nil
+            isTouching = false
+        } else if drawn != nil {
+            isDrawnCancelled = true
+        } else if !unreported.isEmpty {
+            unreported[unreported.count - 1].isCancelled = true
+        }
     }
 
     /// The canvas recognized a stroke: the last touch, or `start` if none was seen.
     public mutating func toolBegan(_ start: Start) {
         drawn = touch ?? start
         isDrawnReported = false
+        isDrawnCancelled = false
         touch = nil
         isTouching = false
     }
 
     public mutating func toolEnded() {
         guard let drawn else { return }
-        if !isDrawnReported { unreported.append(drawn) }
+        if !isDrawnReported { unreported.append(Unreported(start: drawn, isCancelled: isDrawnCancelled)) }
         self.drawn = nil
     }
 
     /// The canvas reported `count` new strokes. Returns how each began, in order; `nil` for a
     /// stroke that was not seen.
     public mutating func reported(_ count: Int) -> [Start?] {
-        var starts: [Start?] = Array(unreported.prefix(count))
-        unreported.removeFirst(starts.count)
+        var starts: [Start?] = []
+        while starts.count < count, !unreported.isEmpty {
+            let index = unreported.firstIndex { !$0.isCancelled } ?? 0
+            starts.append(unreported.remove(at: index).start)
+        }
         // Reported before the canvas says that it ended.
         if starts.count < count, let drawn, !isDrawnReported {
             isDrawnReported = true
