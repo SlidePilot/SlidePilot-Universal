@@ -410,6 +410,9 @@ final class RemoteService {
                 deliveries[token]?.yield(.time(timer, warnings: warnings, of: id))
             case .perform(let command, on: let id):
                 registry.session(for: id.rawValue)?.perform(command)
+            case .performDrawing:
+                // Not offered yet (#403): controllers are verified without a drawing source.
+                break
             }
         }
     }

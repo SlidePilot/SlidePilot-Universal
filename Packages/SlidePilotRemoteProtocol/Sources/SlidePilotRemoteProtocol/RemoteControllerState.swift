@@ -55,8 +55,15 @@ public struct RemoteControllerState: Sendable, Equatable {
     /// presentation again, until the user picks one.
     private var userChoseList = false
     private var imageSize = PixelSize(width: 1, height: 1)
+    /// What the controller tells the host it can do.
+    private let features: ControllerFeatures?
+    private var drawing = ControllerDrawingState()
 
-    public init() {}
+    /// With `features.vectorDrawings` the host sends slide images without the drawing, so only
+    /// an app that shows `drawing(onPage:)` may set it (ADR 0024).
+    public init(features: ControllerFeatures? = nil) {
+        self.features = features
+    }
 
     /// The selected presentation's entry in the host's list.
     public var selectedPresentation: PresentationSummary? {
@@ -71,6 +78,8 @@ public struct RemoteControllerState: Sendable, Equatable {
         hasPresentations = false
         selection = nil
         clearSelectionContent()
+        // The host counts stroke ids and revisions per connection.
+        drawing = ControllerDrawingState()
     }
 
     /// A message of the host, received at `now`. Returns what to send in answer.
@@ -110,6 +119,12 @@ public struct RemoteControllerState: Sendable, Equatable {
         case .zoom(let id, let newZoom):
             guard id == selection else { return [] }
             zoom = newZoom.slideZoom
+        case .drawing(let id, let update):
+            guard id == selection else { return [] }
+            drawing.receive(update, slideCount: status?.slideCount, visiblePages: visiblePages)
+        case .liveStrokes(let id, let strokes):
+            guard id == selection else { return [] }
+            drawing.receive(strokes, slideCount: status?.slideCount)
         case .trustRemoved:
             // The session deletes the key and ends the connection.
             break
@@ -125,18 +140,20 @@ public struct RemoteControllerState: Sendable, Equatable {
         userChoseList = false
         closedTitle = nil
         clearSelectionContent()
-        return [.selectPresentation(id, imageSize: imageSize)]
+        return [.selectPresentation(id, imageSize: imageSize, features: features)]
     }
 
     /// The user went back to the list of presentations. The host keeps sending updates of
     /// the old selection; they are ignored. The list also stays after a reconnect.
     public mutating func deselect() -> [ControllerMessage] {
-        let pointer: [ControllerMessage] = selection == nil ? [] : [.pointerFinished]
+        var messages: [ControllerMessage] = selection == nil ? [] : [.pointerFinished]
+        // The host does not learn that the selection ended, only that the drawing did.
+        messages += draw(.stopDrawing)
         selection = nil
         preferredSelection = nil
         userChoseList = true
         clearSelectionContent()
-        return pointer
+        return messages
     }
 
     /// The controller's slide area changed. Returns `setImageSize` only when it changed and
@@ -185,6 +202,50 @@ public struct RemoteControllerState: Sendable, Equatable {
         return Double(min(max(status.slideNumber, 0), status.slideCount)) / Double(status.slideCount)
     }
 
+    // MARK: - Drawing (REM-08, ADR 0024)
+
+    /// Whether Draw is offered: the host sent its drawing, which an older host never does.
+    public var canDraw: Bool { drawing.isAvailable }
+
+    /// Whether this controller is in draw mode. Ends with the selection and the connection.
+    public var isDrawing: Bool { drawing.isDrawing }
+
+    /// The part of the page the slide images show; the drawing is relative to the whole page.
+    public var slideSection: RelativeRect { drawing.section }
+
+    /// The host's drawing of a shown page; empty for a page the host did not send.
+    public func drawing(onPage page: Int) -> PageDrawing {
+        drawing.pages[page]?.drawing ?? PageDrawing()
+    }
+
+    /// The strokes above the drawing of `page`, bottom to top: those in progress on the other
+    /// devices, then this controller's own until the host settled them.
+    public func liveStrokes(onPage page: Int) -> [DrawingStroke] {
+        drawing.liveStrokes(onPage: page)
+    }
+
+    /// The change undo would take back on `page`, whichever device made it.
+    public func undoChange(onPage page: Int) -> DrawingChange? {
+        drawing.pages[page]?.undo
+    }
+
+    /// The change redo would repeat on `page`.
+    public func redoChange(onPage page: Int) -> DrawingChange? {
+        drawing.pages[page]?.redo
+    }
+
+    /// A drawing command of the user. Returns nothing before the host sent its drawing, and
+    /// for every command but `startDrawing` outside draw mode.
+    public mutating func draw(_ command: RemoteDrawingCommand) -> [ControllerMessage] {
+        drawing.perform(command, slideCount: status?.slideCount)
+    }
+
+    /// The slides of the status and, until the new images arrive, those of the images.
+    private var visiblePages: Set<Int> {
+        // Wraps instead of trapping, whatever index the host sent.
+        Set([status?.slideIndex, images?.slideIndex].compactMap(\.self).flatMap { [$0, $0 &+ 1] })
+    }
+
     private mutating func closeSelection() {
         closedTitle = selectedPresentation?.title ?? closedTitle
         selection = nil
@@ -199,5 +260,6 @@ public struct RemoteControllerState: Sendable, Equatable {
         timer = nil
         timerWarnings = nil
         zoom = nil
+        drawing.endSelection()
     }
 }
