@@ -133,14 +133,9 @@ private struct PencilCanvas: UIViewRepresentable {
         private var appliedTool: Tool?
         /// The canvas of this coordinator, for changes that waited for a stroke to end.
         weak var canvas: PKCanvasView?
-        /// The stroke being drawn, which the canvas must not lose.
+        /// The strokes that are not in the model yet, which the canvas must not lose.
         private var strokeState = CanvasStrokeState()
         private var isUsingTool = false
-        /// The mapping when the last stroke began. PencilKit reports the stroke later, and
-        /// the zoom may have changed by then (PRE-03).
-        private var strokeMapping: CanvasMapping?
-        /// The line width of the tool the last stroke was drawn with.
-        private var strokeLineWidth: Double?
         /// The model's drawing that the canvas shows; `nil` when it shows something else.
         private var synced: PageDrawing?
         private var syncedMapping: CanvasMapping?
@@ -209,8 +204,6 @@ private struct PencilCanvas: UIViewRepresentable {
             isUsingTool = true
             reportTimeout?.cancel()
             strokeState.toolBegan(strokeStart)
-            strokeMapping = mapping
-            strokeLineWidth = appliedTool?.lineWidth
         }
 
         func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
@@ -222,39 +215,45 @@ private struct PencilCanvas: UIViewRepresentable {
 
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
             guard !isApplying else { return }
-            let pkStrokes = canvasView.drawing.strokes
-            guard pkStrokes.count > syncedStrokeCount else {
-                // Not a new stroke (PencilKit has no eraser here): show the model again.
-                if pkStrokes.count != syncedStrokeCount { synced = nil }
-                syncCanvas()
-                return
-            }
-            let added = Array(pkStrokes[syncedStrokeCount...])
-            // The padding is the same at every line width, so any stroke can measure it.
-            if model.pencilKitPointPadding == nil, let lineWidth = strokeLineWidth,
-               let size = added.last?.path.first?.size, size.width > 0 {
-                model.pencilKitPointPadding = PencilKitBridge.pointPadding(pointSize: size.width, lineWidth: lineWidth)
-            }
-            // Only the new strokes are converted; sampling the older ones again would let
-            // them drift a little with every stroke.
-            let newStrokes = PencilKitBridge.strokes(from: PKDrawing(strokes: added), mapping: strokeMapping ?? mapping)
-            // Added to what other devices drew meanwhile, on the slide where the stroke began;
-            // dropped if that slide switched its canvas (ADR 0024).
-            let drawings = model.drawings
-            if let target = strokeState.targetPage(current: page, background: { drawings.drawing(onPage: $0).background }) {
-                model.replaceStrokes(drawings.drawing(onPage: target).strokes + newStrokes, onPage: target)
-            }
-            reportTimeout?.cancel()
-            strokeState.reportEnded()
-            // From now on the layer below draws the stroke, like every other stroke. If the next
-            // one has already begun, the canvas is rebuilt when that one ends.
-            syncedStrokeCount = pkStrokes.count
-            synced = nil
+            // Without a new stroke (PencilKit has no eraser here) this shows the model again.
+            if !takeStrokes(from: canvasView), canvasView.drawing.strokes.count != syncedStrokeCount { synced = nil }
             syncCanvas()
         }
 
+        /// Adds the strokes the canvas finished to the model. Returns whether there were any.
+        private func takeStrokes(from canvas: PKCanvasView) -> Bool {
+            let pkStrokes = canvas.drawing.strokes
+            guard pkStrokes.count > syncedStrokeCount else { return false }
+            let added = pkStrokes[syncedStrokeCount...]
+            let drawings = model.drawings
+            for (pkStroke, start) in zip(added, strokeState.reported(added.count)) {
+                // The padding is the same at every line width, so any stroke can measure it.
+                if model.pencilKitPointPadding == nil, let lineWidth = start?.lineWidth,
+                   let size = pkStroke.path.first?.size, size.width > 0 {
+                    model.pencilKitPointPadding = PencilKitBridge.pointPadding(pointSize: size.width, lineWidth: lineWidth)
+                }
+                // Added to what other devices drew meanwhile, on the slide where the stroke began;
+                // dropped if that slide switched its canvas (ADR 0024).
+                let target = start?.page ?? page
+                let drawing = drawings.drawing(onPage: target)
+                if let start, start.background != drawing.background { continue }
+                // Only the new stroke is converted; sampling the older ones again would let them
+                // drift a little with every stroke.
+                let strokes = PencilKitBridge.strokes(from: PKDrawing(strokes: [pkStroke]), mapping: start?.mapping ?? mapping)
+                model.replaceStrokes(drawing.strokes + strokes, onPage: target)
+            }
+            // From now on the layer below draws them, like every other stroke. If the next one has
+            // already begun, the canvas is rebuilt when that one was reported.
+            syncedStrokeCount = pkStrokes.count
+            synced = nil
+            return true
+        }
+
         private var strokeStart: CanvasStrokeState.Start {
-            CanvasStrokeState.Start(page: page, background: model.drawings.drawing(onPage: page).background)
+            CanvasStrokeState.Start(
+                page: page, background: model.drawings.drawing(onPage: page).background, mapping: mapping,
+                lineWidth: appliedTool?.lineWidth
+            )
         }
 
         /// PencilKit reports a stroke shortly after it ended. If it adds none, for example after a
@@ -264,7 +263,9 @@ private struct PencilCanvas: UIViewRepresentable {
             reportTimeout = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(500))
                 guard !Task.isCancelled, let self else { return }
-                strokeState.reportEnded()
+                // The report itself may be late when the main thread was busy.
+                if let canvas { _ = takeStrokes(from: canvas) }
+                strokeState.reportTimedOut()
                 guard strokeState.canReplaceCanvas else { return }
                 model.drawings.cancelLiveStroke()
                 syncCanvas()

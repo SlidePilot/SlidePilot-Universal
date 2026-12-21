@@ -1,82 +1,112 @@
 import SlidePilotCore
 import Testing
 
-@Suite("Stroke on an input canvas (DRAW-01, ADR 0024)")
+@Suite("Strokes on an input canvas (DRAW-01, ADR 0024)")
 struct CanvasStrokeStateTests {
-    private let slide = CanvasStrokeState.Start(page: 2, background: .transparent)
+    private let first = Self.start(page: 2)
+    private let second = Self.start(page: 3, background: .white)
+
+    private static func start(page: Int, background: CanvasBackground = .transparent) -> CanvasStrokeState.Start {
+        CanvasStrokeState.Start(page: page, background: background, mapping: CanvasMapping(canvasWidth: 400, canvasHeight: 300), lineWidth: 1)
+    }
 
     /// The tool ends sometimes before and sometimes after the touch.
     @Test(arguments: [true, false])
     func theCanvasStaysUntilTheStrokeIsReported(touchEndsFirst: Bool) {
         var state = CanvasStrokeState()
         #expect(state.canReplaceCanvas)
-        state.touchBegan(slide)
+        state.touchBegan(first)
         #expect(!state.canReplaceCanvas)
-        state.toolBegan(slide)
+        state.toolBegan(second)
         if touchEndsFirst { state.touchEnded() } else { state.toolEnded() }
         #expect(!state.canReplaceCanvas)
         if touchEndsFirst { state.toolEnded() } else { state.touchEnded() }
         #expect(!state.canReplaceCanvas)
-        state.reportEnded()
+        // The stroke began with the touch, even if the slide changed before it was recognized.
+        #expect(state.reported(1) == [first])
         #expect(state.canReplaceCanvas)
     }
 
-    @Test func aTouchWithoutAStrokeFreesTheCanvasOnceNoReportCame() {
+    /// Two quick dots: the second one ends before the first one is reported.
+    @Test func everyStrokeIsWaitedForAndKeepsItsOwnStart() {
         var state = CanvasStrokeState()
-        state.touchBegan(slide)
-        state.touchEnded()
+        for start in [first, second] {
+            state.touchBegan(start)
+            state.toolBegan(start)
+            state.touchEnded()
+            state.toolEnded()
+        }
+        #expect(state.reported(1) == [first])
         #expect(!state.canReplaceCanvas)
-        state.reportEnded()
+        #expect(state.reported(1) == [second])
         #expect(state.canReplaceCanvas)
     }
 
-    /// Fast handwriting: the next stroke begins before the last one was reported.
+    @Test func severalStrokesInOneReport() {
+        var state = CanvasStrokeState()
+        for start in [first, second] {
+            state.toolBegan(start)
+            state.toolEnded()
+        }
+        #expect(state.reported(3) == [first, second, nil])
+        #expect(state.canReplaceCanvas)
+    }
+
+    /// Fast handwriting: the next touch begins before the last stroke ended or was reported.
     @Test func aReportDuringTheNextStrokeDoesNotFreeTheCanvas() {
         var state = CanvasStrokeState()
-        state.touchBegan(slide)
-        state.toolBegan(slide)
-        state.touchEnded()
+        state.touchBegan(first)
+        state.toolBegan(first)
+        state.touchBegan(second)
         state.toolEnded()
-        state.touchBegan(slide)
-        state.reportEnded()
+        #expect(state.reported(1) == [first])
         #expect(!state.canReplaceCanvas)
-        state.toolBegan(slide)
+        state.toolBegan(second)
+        state.reportTimedOut()
+        #expect(!state.canReplaceCanvas)
         state.toolEnded()
-        state.touchEnded()
-        state.reportEnded()
+        #expect(state.reported(1) == [second])
         #expect(state.canReplaceCanvas)
     }
 
-    /// The canvas may report before the touch is seen to end; there is nothing left to wait for.
-    @Test func aTouchThatEndsAfterTheReportDoesNotBlockTheCanvas() {
+    @Test func aStrokeReportedBeforeItsEndIsNotWaitedForAgain() {
         var state = CanvasStrokeState()
-        state.touchBegan(slide)
-        state.toolBegan(slide)
+        state.toolBegan(first)
+        #expect(state.reported(1) == [first])
+        #expect(!state.canReplaceCanvas)
         state.toolEnded()
-        state.reportEnded()
-        state.touchEnded()
         #expect(state.canReplaceCanvas)
+    }
+
+    /// A touch that draws nothing, and a stroke that a second finger cancelled.
+    @Test(arguments: [true, false])
+    func theCanvasIsFreeOnceNoReportCame(isRecognized: Bool) {
+        var state = CanvasStrokeState()
+        state.touchBegan(first)
+        state.reportTimedOut()
+        #expect(!state.canReplaceCanvas)
+        if isRecognized { state.toolBegan(first) }
+        state.touchEnded()
+        if isRecognized { state.toolEnded() }
+        #expect(!state.canReplaceCanvas)
+        state.reportTimedOut()
+        #expect(state.canReplaceCanvas)
+    }
+
+    @Test func aTapRecognizedAfterItEndedKeepsItsStart() {
+        var state = CanvasStrokeState()
+        state.touchBegan(first)
+        state.touchEnded()
+        state.toolBegan(second)
+        state.toolEnded()
+        #expect(state.reported(1) == [first])
     }
 
     @Test func endsWithoutABeginningChangeNothing() {
         var state = CanvasStrokeState()
         state.touchEnded()
         state.toolEnded()
+        #expect(state.reported(1) == [nil])
         #expect(state == CanvasStrokeState())
-    }
-
-    @Test func aStrokeGoesToThePageItBeganOn() {
-        var state = CanvasStrokeState()
-        #expect(state.targetPage(current: 5) { _ in .white } == 5)
-        state.touchBegan(slide)
-        // The slide changed before the canvas recognized the stroke.
-        state.toolBegan(CanvasStrokeState.Start(page: 3, background: .white))
-        #expect(state.targetPage(current: 3) { $0 == 2 ? .transparent : .white } == 2)
-    }
-
-    @Test func aStrokeOfASwitchedCanvasIsDropped() {
-        var state = CanvasStrokeState()
-        state.toolBegan(slide)
-        #expect(state.targetPage(current: 2) { _ in .white } == nil)
     }
 }
