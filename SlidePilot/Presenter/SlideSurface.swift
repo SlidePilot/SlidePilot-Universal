@@ -180,7 +180,7 @@ struct SlideSurface: View {
                         Group {
                             switch drawings {
                             case .live(let drawings):
-                                ReadOnlyDrawingLayer(drawings: drawings, page: slide.pageIndex, region: slide.region, zoom: imageZoom)
+                                ReadOnlyDrawingLayer(drawings: drawings, page: slide.pageIndex, section: slide.region.drawingSection, zoom: imageZoom)
                             case .frozen(let drawing):
                                 DrawingCanvas(drawing: drawing, section: slide.region.drawingSection, zoom: imageZoom)
                                     .allowsHitTesting(false)

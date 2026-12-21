@@ -4,10 +4,12 @@ import SwiftUI
 
 /// The controlled presentation (REM-07): the slots of the presenter's layout (LAY-01 to
 /// LAY-04) filled with the host's slides and notes, the host's time above them (TIME-09), and
-/// the toolbar with the time, the curtain and the layout (`RemoteToolbar`).
+/// the toolbar with the time, the curtain, Draw and the layout (`RemoteToolbar`). In draw mode
+/// only the current slide with the presenter's canvas (REM-08).
 ///
-/// Custom UI (ADR 0010): the slide images are the slide surface and the dot that follows a
-/// remote pointer is the pointer overlay; everything else is standard or the presenter's.
+/// Custom UI (ADR 0010): the slide images are the slide surface, the dot that follows a
+/// remote pointer is the pointer overlay and the drawing is the presenter's drawing layer;
+/// everything else is standard or the presenter's.
 struct RemoteSlidesView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.displayScale) private var displayScale
@@ -26,18 +28,21 @@ struct RemoteSlidesView: View {
     @State private var isSettingTimer = false
     /// A sheet is attached to this window: it has the keys, and the commands are off.
     @State private var hasSheet = false
+    /// Draw and its tools, which act on the host's drawing through `control` (REM-08).
+    @State private var drawingTools: DrawingTools
+    /// The size of the slide in draw mode, for the size of the images.
+    @State private var drawingSlotSize = CGSize.zero
+
+    init(control: RemoteControl) {
+        self.control = control
+        _drawingTools = State(initialValue: DrawingTools(control))
+    }
 
     var body: some View {
-        SlotArrangementView(layout: layout, padding: settings.layoutPadding.points) { kind in
-            RemoteSlot(control: control, kind: kind) {
-                // The double tap does what the Curtain button does (CUR-06).
-                curtainBinding.wrappedValue.toggle()
-            }
-                .onGeometryChange(for: CGSize.self) { $0.size } action: { slotSizes[kind] = $0 }
-                .presenterSlotTitle(title(of: kind))
-        }
+        slots
         // The host's time above the slots, like the presenter's (TIME-09).
         .timeDisplay(control)
+        .makesRoomForDrawing(control.isDrawing)
         .onChange(of: imageAreaSize, initial: true) { _, size in
             guard size.width > 0, size.height > 0 else { return }
             control.setSlideAreaSize(size, scale: displayScale)
@@ -62,7 +67,10 @@ struct RemoteSlidesView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar {
-            RemoteToolbar(control: control, layout: layout, curtain: curtainBinding, rules: toolbarRules, isSettingTimer: $isSettingTimer)
+            RemoteToolbar(
+                control: control, drawing: drawingCommands, layout: layout, curtain: curtainBinding, rules: toolbarRules,
+                isSettingTimer: $isSettingTimer
+            )
         }
         // Set Timer and the Tools menu's S, R and T, like in the presenter (TIME-02, TIME-03);
         // off while reconnecting, like the slide commands.
@@ -87,25 +95,83 @@ struct RemoteSlidesView: View {
         // Presentation ▸ Previous Slide and Next Slide on the host (NAV-02).
         .presenterLayoutControls(layout)
         .focusedSceneValue(\.windowCommands, WindowCommands(
-            rules: CommandRules(window: .remote, text: opensSheet ? .sheet : .none, isConnected: control.connection == .connected),
-            remote: control
+            rules: CommandRules(
+                window: .remote, text: opensSheet ? .sheet : .none, isDrawing: control.isDrawing,
+                isConnected: control.connection == .connected, hasDrawing: control.canDraw
+            ),
+            remote: control,
+            drawing: drawingCommands
         ))
         // The zoom follows the host's and zooms it (PRE-03).
         .remoteZoomSync(control)
         // Clickers and keyboards: the slide keys (NAV-01), B, W and "." for the curtain
-        // (CUR-01), F for the freeze (CUR-05) and Esc back to the presentations, by the key
-        // rules of the remote window.
+        // (CUR-01), F for the freeze (CUR-05) and Esc out of draw mode, then back to the
+        // presentations, by the key rules of the remote window.
         .focusable()
         .focusEffectDisabled()
         .focused($hasKeyboardFocus)
         .onAppear { hasKeyboardFocus = true }
-        .windowKeys(rules: {
-            KeyRules(platform: .current, window: .remote, text: opensSheet ? .sheet : .none, isConnected: control.connection == .connected)
-        }, perform: perform)
+        #if os(macOS)
+        // While the drawing canvas has the keyboard, the window gets the keys (#246).
+        .background(WindowKeyboardAnchor { key, isRepeat in handleKey(key, isRepeat: isRepeat) })
+        #endif
+        // Leaving draw mode gives the keys back to the slides, like in the presenter.
+        .onChange(of: control.isDrawing) { _, isDrawing in
+            if !isDrawing { hasKeyboardFocus = true }
+        }
+        .windowKeys(rules: { keyRules }, perform: perform)
         .background {
             AttachedModalReader { hasSheet = $0 }
                 .accessibilityHidden(true)
         }
+    }
+
+    @ViewBuilder private var slots: some View {
+        if control.isDrawing {
+            // Only the current slide, like in the presenter (LAY-08).
+            DrawModeSlot(title: title(of: .current), isPhone: ToolbarRules.isOnPhone) {
+                RemoteDrawingSurface(control: control, tools: drawingTools) { _ = handleKey(.escape) }
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { drawingSlotSize = $0 }
+            }
+            #if os(iOS)
+            // Beside the slide, whose canvas takes one finger, a swipe still changes slides
+            // (NAV-04).
+            .background {
+                Color.clear
+                    .contentShape(.rect)
+                    .remoteSlideChangeSwipe(control)
+            }
+            #endif
+        } else {
+            SlotArrangementView(layout: layout, padding: settings.layoutPadding.points) { kind in
+                RemoteSlot(control: control, kind: kind) {
+                    // The double tap does what the Curtain button does (CUR-06).
+                    curtainBinding.wrappedValue.toggle()
+                }
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { slotSizes[kind] = $0 }
+                    .presenterSlotTitle(title(of: kind))
+            }
+        }
+    }
+
+    private var drawingCommands: DrawingCommands {
+        DrawingCommands(tools: drawingTools, page: { control.drawingPage }, toggle: {
+            if control.isDrawing { drawingTools.stop() } else { drawingTools.start() }
+        })
+    }
+
+    private var keyRules: KeyRules {
+        KeyRules(
+            platform: .current, window: .remote, text: opensSheet ? .sheet : .none, isDrawing: control.isDrawing,
+            isConnected: control.connection == .connected
+        )
+    }
+
+    /// A key that reached a view outside SwiftUI's key handling: the window itself or the
+    /// drawing canvas.
+    private func handleKey(_ key: InputKey, isRepeat: Bool = false) -> Bool {
+        guard let action = keyRules.action(for: key), !isRepeat || action.repeats else { return false }
+        return perform(action)
     }
 
     /// Set Timer counts from the moment it is chosen, before the system reports the sheet
@@ -121,6 +187,7 @@ struct RemoteSlidesView: View {
         case .toggleCurtain(.black): toggleCurtain(.black)
         case .toggleCurtain(.white): toggleCurtain(.white)
         case .toggleCurtain(.freeze): toggleCurtain(.frozen)
+        case .finishDrawing: drawingTools.stop()
         case .leaveRemote: control.navigate(to: [.presentations])
         default: return false
         }
@@ -152,7 +219,10 @@ struct RemoteSlidesView: View {
     }
 
     private var toolbarRules: ToolbarRules {
-        ToolbarRules(platform: .current, surface: .remote, size: size, hasTime: control.timer != nil)
+        ToolbarRules(
+            platform: .current, surface: .remote, size: size, isPhone: ToolbarRules.isOnPhone, isDrawing: control.isDrawing,
+            hasTime: control.timer != nil, hasDrawing: control.canDraw
+        )
     }
 
     /// The slot titles of the presenter, with the host's counter (LAY-10).
@@ -167,8 +237,10 @@ struct RemoteSlidesView: View {
         }
     }
 
-    /// The largest visible slide slot; the notes slot only when it is the only one.
+    /// The largest visible slide slot; the notes slot only when it is the only one. In draw mode
+    /// the slide that is drawn on.
     private var imageAreaSize: CGSize {
+        if control.isDrawing { return drawingSlotSize }
         let visible = layout.layout.visibleSlots
         let slideSlots = visible.filter { $0 != .notes }
         let sizes = (slideSlots.isEmpty ? visible : slideSlots).compactMap { slotSizes[$0] }
@@ -209,10 +281,11 @@ private struct RemoteCurrentSlide: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        let slide = RemoteSlideImage(
-            image: control.slides?.current, isLoading: control.slides == nil, aspectRatio: aspectRatio,
-            zoom: control.audienceZoom.current
-        )
+        let slide = RemoteCurrentSlideImage(control: control)
+            // The host's drawing and the strokes in progress of every device (REM-08).
+            .drawingOverlay(
+                control, page: control.drawingPage, section: control.slideSection, zoom: control.audienceZoom.current
+            )
             .overlay { curtainOverlay }
             .overlay(alignment: .topLeading) {
                 if let pointer = control.touchPointer.map(clamped) {
@@ -226,19 +299,8 @@ private struct RemoteCurrentSlide: View {
             }
             .onGeometryChange(for: CGSize.self) { $0.size } action: { imageSize = $0 }
             .contentShape(.rect)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("Current Slide"))
-            .accessibilityValue(slideValue)
             // Before the zoom's button, which must not become adjustable.
-            .accessibilityAdjustableAction { direction in
-                switch direction {
-                case .increment: control.perform(.nextSlide)
-                case .decrement: control.perform(.previousSlide)
-                @unknown default: break
-                }
-            }
-            .accessibilityAction(named: Text("Next Slide")) { control.perform(.nextSlide) }
-            .accessibilityAction(named: Text("Previous Slide")) { control.perform(.previousSlide) }
+            .remoteCurrentSlideAccessibility(control)
             .accessibilityAction(named: Text("Curtain")) { toggleCurtain() }
         Group {
             // A host older than 2.1 cannot zoom.
@@ -263,15 +325,6 @@ private struct RemoteCurrentSlide: View {
             if phase != .active { control.touchInterrupted() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var aspectRatio: CGFloat? {
-        control.slides?.current.map { CGFloat($0.width) / CGFloat(max($0.height, 1)) }
-    }
-
-    private var slideValue: Text {
-        guard let status = control.state.status else { return Text(verbatim: "") }
-        return status.displayedCounter.slideText
     }
 
     @ViewBuilder private var curtainOverlay: some View {
@@ -310,7 +363,95 @@ private struct RemoteCurrentSlide: View {
     }
 }
 
+/// The current slide in draw mode (REM-08): the presenter's canvas on the host's slide. As in
+/// the presenter, one finger draws, two fingers change slides or zoom, and no curtain covers
+/// the slide here, so something can be drawn before the audience sees it.
+private struct RemoteDrawingSurface: View {
+    let control: RemoteControl
+    let tools: DrawingTools
+    /// Esc while the canvas has the keyboard.
+    let onEscape: () -> Void
+
+    var body: some View {
+        let page = control.drawingPage
+        let slide = RemoteCurrentSlideImage(control: control)
+            .contentShape(.rect)
+            // The canvas is an element of its own on top, for direct touch.
+            .remoteCurrentSlideAccessibility(control)
+            .overlay {
+                EditableDrawingLayer(
+                    model: tools, page: page, section: control.slideSection, zoom: control.audienceZoom.current,
+                    onEscape: onEscape
+                )
+                    // The white canvas would hide the slide's hairline.
+                    .slideOutline(control.drawing(onPage: page).background == .white)
+            }
+        Group {
+            if control.canZoom {
+                slide.audienceZoomInput(control, on: .remoteSlide)
+            } else {
+                slide
+            }
+        }
+        #if os(iOS)
+        .background {
+            TwoFingerSwipeArea(
+                isEnabled: true,
+                canSwipe: { control.canTwoFingerSwipe },
+                touchesHadTwoFingers: { control.touchesHadTwoFingers = $0 },
+                swiped: { direction in
+                    control.perform(direction == .forward ? .nextSlide : .previousSlide)
+                    // The pinch that ran along may have nudged the zoom (PRE-03).
+                    control.audienceZoom.reset()
+                }
+            )
+        }
+        #endif
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private extension RemoteControl {
+    /// Whether a two-finger swipe changes slides now; on a zoomed slide two fingers move it.
+    var canTwoFingerSwipe: Bool {
+        slideGestures(on: .remoteSlide, isZoomed: audienceZoom.target.isZoomed).twoFingerSwipe != .nothing
+    }
+}
+
+/// The host's image of the current slide with its zoom.
+private struct RemoteCurrentSlideImage: View {
+    let control: RemoteControl
+
+    var body: some View {
+        RemoteSlideImage(
+            image: control.slides?.current, isLoading: control.slides == nil, aspectRatio: aspectRatio,
+            zoom: control.audienceZoom.current
+        )
+    }
+
+    private var aspectRatio: CGFloat? {
+        control.slides?.current.map { CGFloat($0.width) / CGFloat(max($0.height, 1)) }
+    }
+}
+
 private extension View {
+    /// The current slide for VoiceOver: its number, and slide changes as the adjustable action
+    /// and by name.
+    func remoteCurrentSlideAccessibility(_ control: RemoteControl) -> some View {
+        accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Current Slide"))
+            .accessibilityValue(control.state.status?.displayedCounter.slideText ?? Text(verbatim: ""))
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: control.perform(.nextSlide)
+                case .decrement: control.perform(.previousSlide)
+                @unknown default: break
+                }
+            }
+            .accessibilityAction(named: Text("Next Slide")) { control.perform(.nextSlide) }
+            .accessibilityAction(named: Text("Previous Slide")) { control.perform(.previousSlide) }
+    }
+
     /// Shows the part of the slide that `zoom` shows, magnified to the slide's size.
     func remoteZoomed(_ zoom: SlideZoom) -> some View {
         visualEffect { content, proxy in
@@ -333,6 +474,11 @@ private struct RemoteNextSlide: View {
         let slides = control.slides
         let isEnd = slides != nil && slides?.next == nil
         RemoteSlideImage(image: slides?.next, isLoading: slides == nil, aspectRatio: slides?.current.map { CGFloat($0.width) / CGFloat(max($0.height, 1)) })
+            .overlay {
+                if let slides, slides.next != nil {
+                    Color.clear.drawingOverlay(control, page: slides.slideIndex + 1, section: control.slideSection)
+                }
+            }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("Next Slide"))
@@ -386,6 +532,8 @@ private extension View {
         simultaneousGesture(
             DragGesture(minimumDistance: RemoteGestureInterpreter.tapMovement)
                 .onEnded { value in
+                    // One of two fingers in draw mode: the two-finger swipe decides (NAV-01).
+                    guard !control.touchesHadTwoFingers else { return }
                     switch SlideGestures.swipeDirection(dx: value.translation.width, dy: value.translation.height) {
                     case .forward: control.perform(.nextSlide)
                     case .backward: control.perform(.previousSlide)

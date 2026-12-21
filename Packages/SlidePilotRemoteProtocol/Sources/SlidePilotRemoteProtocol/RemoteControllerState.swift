@@ -82,6 +82,12 @@ public struct RemoteControllerState: Sendable, Equatable {
         drawing = ControllerDrawingState()
     }
 
+    /// The connection was lost; the content stays until the host sends it again. Draw mode ends
+    /// (REM-08).
+    public mutating func connectionLost() {
+        drawing.connectionLost()
+    }
+
     /// A message of the host, received at `now`. Returns what to send in answer.
     public mutating func receive(_ message: HostMessage, at now: Date = Date()) -> [ControllerMessage] {
         switch message {
@@ -213,15 +219,25 @@ public struct RemoteControllerState: Sendable, Equatable {
     /// The part of the page the slide images show; the drawing is relative to the whole page.
     public var slideSection: RelativeRect { drawing.section }
 
+    /// The host's drawing of the shown pages, by page index.
+    public var drawnPages: [Int: ControllerDrawnPage] { drawing.pages }
+
+    /// The strokes above the drawings, bottom to top: those in progress on the other devices,
+    /// then this controller's own until the host settled them.
+    public var liveStrokes: [LiveStroke] { drawing.liveStrokes }
+
+    /// The same without the stroke this controller is drawing, for an input layer that shows
+    /// it itself.
+    public var liveStrokesWithoutOwn: [LiveStroke] { drawing.liveStrokesWithoutOwn }
+
     /// The host's drawing of a shown page; empty for a page the host did not send.
     public func drawing(onPage page: Int) -> PageDrawing {
         drawing.pages[page]?.drawing ?? PageDrawing()
     }
 
-    /// The strokes above the drawing of `page`, bottom to top: those in progress on the other
-    /// devices, then this controller's own until the host settled them.
+    /// `liveStrokes` of `page`.
     public func liveStrokes(onPage page: Int) -> [DrawingStroke] {
-        drawing.liveStrokes(onPage: page)
+        liveStrokes.filter { $0.page == page }.map(\.stroke)
     }
 
     /// The change undo would take back on `page`, whichever device made it.
@@ -238,6 +254,14 @@ public struct RemoteControllerState: Sendable, Equatable {
     /// for every command but `startDrawing` outside draw mode.
     public mutating func draw(_ command: RemoteDrawingCommand) -> [ControllerMessage] {
         drawing.perform(command, slideCount: status?.slideCount)
+    }
+
+    /// Finished strokes an input layer reports instead of the stroke in progress (PencilKit).
+    /// Nothing if `page` no longer shows the canvas `background` they were drawn on (ADR 0024).
+    public mutating func addStrokes(
+        _ strokes: [DrawingStroke], drawnOn background: CanvasBackground, onPage page: Int
+    ) -> [ControllerMessage] {
+        drawing.addStrokes(strokes, drawnOn: background, onPage: page, slideCount: status?.slideCount)
     }
 
     /// The slides of the status and, until the new images arrive, those of the images.

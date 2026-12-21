@@ -149,9 +149,11 @@ public final class DocumentDrawings {
         liveStrokes(onPage: page, excluding: nil)
     }
 
-    /// The same without the stroke of `excluded`, for an input layer that shows this device's
-    /// own stroke itself.
-    public func liveStrokes(onPage page: Int, excluding excluded: DrawingSource?) -> [DrawingStroke] {
+    public func liveStrokesWithoutOwn(onPage page: Int) -> [DrawingStroke] {
+        liveStrokes(onPage: page, excluding: .local)
+    }
+
+    private func liveStrokes(onPage page: Int, excluding excluded: DrawingSource?) -> [DrawingStroke] {
         liveStrokes
             .filter { $0.value.page == page && $0.key != excluded }
             .sorted { $0.key.stackingKey < $1.key.stackingKey }
@@ -221,6 +223,14 @@ public final class DocumentDrawings {
             cancelLiveStroke()
         }
         return change(page, .stroke) { $0.strokes = strokes }
+    }
+
+    @discardableResult
+    public func addStrokes(_ strokes: [DrawingStroke], drawnOn background: CanvasBackground, onPage page: Int) -> Bool {
+        let drawing = drawing(onPage: page)
+        guard drawing.background == background, !strokes.isEmpty else { return false }
+        // Added to what other devices drew meanwhile.
+        return replaceStrokes(drawing.strokes + strokes, onPage: page)
     }
 
     /// Removes the visible strokes of `page`; the canvas and the strokes of the other

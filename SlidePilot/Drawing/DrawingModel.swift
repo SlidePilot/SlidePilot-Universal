@@ -1,101 +1,31 @@
-import Foundation
-import Observation
 import SlidePilotCore
 
-/// Draw mode of one document (DRAW-01 to DRAW-08): the drawings in Core plus the state of
-/// the drawing controls.
-///
-/// The undo history lives per page in `DocumentDrawings` (ADR 0016). Every undo entry point
-/// names the slide the presenter sees, so undo can never change another slide: the toolbar
-/// buttons pass the current page, and the editable drawing layer gives the system a
-/// `DrawingUndoManager` for the page it shows.
-@Observable
+/// Draw mode of one document (DRAW-01 to DRAW-08): the drawings in Core, which also hold the
+/// undo history per page (ADR 0016), and the presenter's drawing tools that act on them.
 final class DrawingModel {
-    /// The drawings of all pages and the stroke in progress.
-    let drawings = DocumentDrawings()
+    /// The drawings of all pages and the strokes in progress.
+    let drawings: DocumentDrawings
+    let tools: DrawingTools
 
-    /// Whether the color popover is shown; also opened by the Apple Pencil (DRAW-11).
-    var isColorPaletteShown = false
-
-    /// How much larger than the tool width PencilKit makes the points of a stroke, measured
-    /// from the first drawn stroke. Kept here because rotating the iPad can recreate the canvas.
-    @ObservationIgnored var pencilKitPointPadding: Double?
+    init() {
+        drawings = DocumentDrawings()
+        tools = DrawingTools(drawings)
+    }
 
     var isActive: Bool { drawings.isDrawing }
 
-    // MARK: - Draw mode
-
     func start() {
-        drawings.startDrawing()
+        tools.start()
     }
 
     /// Leaves draw mode; the undo history ends with it (DRAW-08).
     func stop() {
-        isColorPaletteShown = false
-        drawings.stopDrawing()
+        tools.stop()
     }
 
     /// Deletes all drawings and their undo history, when "Save drawings" is turned off
     /// (DRAW-06).
     func deleteAll() {
         drawings.deleteAll()
-    }
-
-    // MARK: - Changes
-
-    /// Adds the stroke in progress (Mac layer).
-    func commitLiveStroke() {
-        drawings.commitLiveStroke()
-    }
-
-    /// Takes the strokes reported by the iPad canvas after a stroke ends.
-    func replaceStrokes(_ strokes: [DrawingStroke], onPage page: Int) {
-        drawings.replaceStrokes(strokes, onPage: page)
-    }
-
-    /// Clear Drawing: the visible strokes of `page` (DRAW-04).
-    func clear(page: Int) {
-        drawings.clear(page: page)
-    }
-
-    /// The slide or the white canvas, each with its own strokes (DRAW-04).
-    func setBackground(_ background: CanvasBackground, onPage page: Int) {
-        drawings.setBackground(background, onPage: page)
-    }
-
-    // MARK: - Undo (DRAW-08)
-
-    func canUndo(onPage page: Int) -> Bool {
-        drawings.canUndo(onPage: page)
-    }
-
-    func canRedo(onPage page: Int) -> Bool {
-        drawings.canRedo(onPage: page)
-    }
-
-    func undo(onPage page: Int) {
-        drawings.undo(onPage: page)
-    }
-
-    func redo(onPage page: Int) {
-        drawings.redo(onPage: page)
-    }
-
-    /// The name of the step Undo would take back on `page`, for "Undo Drawing" in the Edit
-    /// menu; empty when there is none.
-    func undoActionName(onPage page: Int) -> String {
-        drawings.undoChange(onPage: page).map(Self.actionName) ?? ""
-    }
-
-    func redoActionName(onPage page: Int) -> String {
-        drawings.redoChange(onPage: page).map(Self.actionName) ?? ""
-    }
-
-    private static func actionName(of change: DrawingChange) -> String {
-        switch change {
-        case .stroke: String(localized: "Drawing")
-        case .clear: String(localized: "Clear Drawing")
-        case .background: String(localized: "White Canvas")
-        }
     }
 }

@@ -59,6 +59,11 @@ private final class DrawingRig {
         send(messages, from: id)
     }
 
+    func addStrokes(_ strokes: [DrawingStroke], from id: Int) {
+        guard let messages = controllers[id]?.addStrokes(strokes, drawnOn: .transparent, onPage: slideIndex) else { return }
+        send(messages, from: id)
+    }
+
     func deselect(_ id: Int) {
         guard let messages = controllers[id]?.deselect() else { return }
         send(messages, from: id)
@@ -131,6 +136,20 @@ struct DrawingEndToEndTests {
         #expect(drawings.drawing(onPage: 0).strokes == [magenta])
         #expect(drawings.liveStrokes.isEmpty)
         // The host's stroke replaced the echo.
+        #expect(rig.controllers[1]?.drawing(onPage: 0).strokes == [magenta])
+        #expect(rig.controllers[1]?.liveStrokes(onPage: 0).isEmpty == true)
+    }
+
+    /// PencilKit on the controller: the stroke is live from its touches, then its own curve
+    /// replaces it.
+    @Test func aReportedStrokeReplacesTheLiveOneOnTheHost() {
+        connectDrawing(1)
+        rig.draw(.beginStroke(page: 0, points: [points[0]], color: .magenta), from: 1)
+        rig.draw(.extendStroke(points: [points[2]]), from: 1)
+        #expect(drawings.liveStrokes.count == 1)
+        rig.addStrokes([magenta], from: 1)
+        #expect(drawings.liveStrokes.isEmpty)
+        #expect(drawings.drawing(onPage: 0).strokes == [magenta])
         #expect(rig.controllers[1]?.drawing(onPage: 0).strokes == [magenta])
         #expect(rig.controllers[1]?.liveStrokes(onPage: 0).isEmpty == true)
     }

@@ -1,15 +1,16 @@
 import SlidePilotCore
 
+/// The host's drawing of one page and what undo and redo would act on (REM-08).
+public struct ControllerDrawnPage: Sendable, Equatable {
+    public internal(set) var drawing: PageDrawing
+    public internal(set) var undo: DrawingChange?
+    public internal(set) var redo: DrawingChange?
+}
+
 /// The drawing part of `RemoteControllerState` (REM-08, ADR 0024): the host's drawing, the
 /// strokes in progress of the other devices and this controller's own strokes until the host
 /// settled them.
 struct ControllerDrawingState: Sendable, Equatable {
-    struct Page: Sendable, Equatable {
-        var drawing: PageDrawing
-        var undo: DrawingChange?
-        var redo: DrawingChange?
-    }
-
     /// A stroke of this controller that is shown at once, before the host has it.
     private struct PendingStroke: Sendable, Equatable {
         let id: UInt32
@@ -20,7 +21,7 @@ struct ControllerDrawingState: Sendable, Equatable {
     /// `nil` until the host sent its drawing of the selection, which an older host never does.
     private var revision: Int?
     private(set) var isDrawing = false
-    private(set) var pages: [Int: Page] = [:]
+    private(set) var pages: [Int: ControllerDrawnPage] = [:]
     private(set) var section = RelativeRect.fullPage
     private var otherStrokes: [LiveStroke] = []
     /// Oldest first; only the last one can be in progress.
@@ -30,10 +31,14 @@ struct ControllerDrawingState: Sendable, Equatable {
 
     var isAvailable: Bool { revision != nil }
 
-    /// The other devices' strokes in progress on `page`, then this controller's own strokes
-    /// in order.
-    func liveStrokes(onPage page: Int) -> [DrawingStroke] {
-        (otherStrokes + pendingStrokes.map(\.liveStroke)).filter { $0.page == page }.map(\.stroke)
+    /// The other devices' strokes in progress, then this controller's own strokes in order.
+    var liveStrokes: [LiveStroke] {
+        otherStrokes + pendingStrokes.map(\.liveStroke)
+    }
+
+    /// The same without the stroke this controller is drawing.
+    var liveStrokesWithoutOwn: [LiveStroke] {
+        otherStrokes + pendingStrokes.filter { !$0.isInProgress }.map(\.liveStroke)
     }
 
     /// Another selection, or none: everything but the stroke ids starts over.
@@ -43,16 +48,24 @@ struct ControllerDrawingState: Sendable, Equatable {
         self = next
     }
 
+    /// The connection is gone: draw mode ends, and the host's answer to the own strokes will
+    /// not come. The drawing stays until the host sends it again.
+    mutating func connectionLost() {
+        isDrawing = false
+        otherStrokes = []
+        pendingStrokes = []
+    }
+
     // MARK: - Host messages
 
     /// Takes over an update unless it is older than the last one or malformed. `slideCount` is
     /// `nil` while unknown. Of the pages sent before, only `visiblePages` are kept.
     mutating func receive(_ update: RemoteDrawingUpdate, slideCount: Int?, visiblePages: Set<Int>) {
         if let revision, update.revision <= revision { return }
-        var received: [Int: Page] = [:]
+        var received: [Int: ControllerDrawnPage] = [:]
         for page in update.pages {
             guard Self.isPage(page.page, slideCount: slideCount), let drawing = page.pageDrawing else { return }
-            received[page.page] = Page(drawing: drawing, undo: page.undo?.drawingChange, redo: page.redo?.drawingChange)
+            received[page.page] = ControllerDrawnPage(drawing: drawing, undo: page.undo?.drawingChange, redo: page.redo?.drawingChange)
         }
         var newSection = RelativeRect.fullPage
         if let section = update.section {
@@ -121,6 +134,20 @@ struct ControllerDrawingState: Sendable, Equatable {
             return Self.isPage(page, slideCount: slideCount) ? [.undoDrawing(page: page)] : []
         case .redo(let page):
             return Self.isPage(page, slideCount: slideCount) ? [.redoDrawing(page: page)] : []
+        }
+    }
+
+    /// Sends finished strokes that were drawn on the canvas `background` of `page`, in place of
+    /// the stroke in progress, which the host drops when the next one begins. Nothing if the
+    /// page shows another canvas by now.
+    mutating func addStrokes(
+        _ strokes: [DrawingStroke], drawnOn background: CanvasBackground, onPage page: Int, slideCount: Int?
+    ) -> [ControllerMessage] {
+        // The host is not showing an unknown page any more; the stroke still belongs there.
+        if let known = pages[page], known.drawing.background != background { return [] }
+        return strokes.flatMap { stroke in
+            perform(.beginStroke(page: page, points: stroke.points, color: stroke.color), slideCount: slideCount)
+                + perform(.endStroke(points: []), slideCount: slideCount)
         }
     }
 

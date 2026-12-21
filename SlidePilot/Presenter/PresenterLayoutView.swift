@@ -10,53 +10,26 @@ struct PresenterLayoutView: View {
     /// Optional, so snapshots and previews without settings use the default.
     @Environment(AppSettings.self) private var settings: AppSettings?
 
-    /// Says whether this is an iPhone, where draw mode gives the slide more room (DRAW-12).
     @Environment(\.presenterToolbarRules) private var rules
 
-    private var layoutPadding: LayoutPadding { settings?.layoutPadding ?? .default }
-
     /// The space around each slot, from the Layout settings (LAY-04).
-    private var padding: CGFloat { layoutPadding.points }
+    private var padding: CGFloat { (settings?.layoutPadding ?? .default).points }
 
     private var layout: PresenterLayoutModel { session.layout }
 
     var body: some View {
         if session.drawing.isActive {
-            // Draw mode replaces the arrangement with the current slide (LAY-08).
-            drawingSlot
+            DrawModeSlot(
+                title: .current(session.slideCounter), isPhone: rules.isPhone
+            ) {
+                drawingSurface
+            }
         } else {
             SlotArrangementView(layout: layout, padding: padding, cell: FinishesNotesEditingOnTap(notes: session.notes)) { kind in
                 PresenterSlotView(session: session, kind: kind)
                     .presenterSlotTitle(kind, position: session.position, numbers: session.slideNumbers)
             }
         }
-    }
-
-    @ViewBuilder private var drawingSlot: some View {
-        if rules.isPhone {
-            // More room for the slide (DRAW-12): no title, and a smaller margin that counts
-            // from the screen edge. The slide stays inside the safe area.
-            GeometryReader { proxy in
-                drawingSurface
-                    .padding(drawingMargins(inside: proxy.safeAreaInsets))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        } else {
-            drawingSurface
-                .presenterSlotTitle(.current, position: session.position, numbers: session.slideNumbers)
-                .padding(padding)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-    private func drawingMargins(inside safeArea: EdgeInsets) -> EdgeInsets {
-        let padding = layoutPadding.whileDrawing(onPhone: rules.isPhone)
-        return EdgeInsets(
-            top: padding.points(insideSafeAreaInset: safeArea.top),
-            leading: padding.points(insideSafeAreaInset: safeArea.leading),
-            bottom: padding.points(insideSafeAreaInset: safeArea.bottom),
-            trailing: padding.points(insideSafeAreaInset: safeArea.trailing)
-        )
     }
 
     /// The current slide with the editable drawing on top (DRAW-01). Links are off, the
@@ -68,7 +41,7 @@ struct PresenterLayoutView: View {
         )
             .overlay {
                 EditableDrawingLayer(
-                    model: session.drawing, page: session.currentPage, region: session.audienceRegion,
+                    model: session.drawing.tools, page: session.currentPage, section: session.audienceRegion.drawingSection,
                     zoom: session.zoom.current,
                     // The key rules: Esc ends a break first, then draw mode (CUR-04, DRAW-01).
                     onEscape: { _ = session.handleKey(.escape, in: .presenter) }
@@ -84,6 +57,45 @@ struct PresenterLayoutView: View {
             .audienceZoomInput(session, on: .currentSlide)
             // Two fingers change slides here, where one finger draws (NAV-01).
             .twoFingerSwipes(session)
+    }
+}
+
+/// The place of the slide in draw mode, in the presenter and on the remote: it replaces the
+/// arrangement with the current slide only (LAY-08, REM-08).
+struct DrawModeSlot<Slide: View>: View {
+    let title: PresenterSlotTitle
+    let isPhone: Bool
+    @ViewBuilder let slide: Slide
+
+    @Environment(AppSettings.self) private var settings: AppSettings?
+
+    private var padding: LayoutPadding { settings?.layoutPadding ?? .default }
+
+    var body: some View {
+        if isPhone {
+            // More room for the slide (DRAW-12): no title, and a smaller margin that counts
+            // from the screen edge. The slide stays inside the safe area.
+            GeometryReader { proxy in
+                slide
+                    .padding(margins(inside: proxy.safeAreaInsets))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        } else {
+            slide
+                .presenterSlotTitle(title)
+                .padding(padding.points)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func margins(inside safeArea: EdgeInsets) -> EdgeInsets {
+        let padding = padding.whileDrawing(onPhone: isPhone)
+        return EdgeInsets(
+            top: padding.points(insideSafeAreaInset: safeArea.top),
+            leading: padding.points(insideSafeAreaInset: safeArea.leading),
+            bottom: padding.points(insideSafeAreaInset: safeArea.bottom),
+            trailing: padding.points(insideSafeAreaInset: safeArea.trailing)
+        )
     }
 }
 
@@ -111,7 +123,7 @@ private struct PresenterSlotView: View {
                 pageLinkAction: session.showPage, zoom: session.zoom.current, numbers: session.slideNumbers
             )
                 .drawingOverlay(
-                    session.drawing.drawings, page: session.currentPage, region: session.audienceRegion,
+                    session.drawing.drawings, page: session.currentPage, section: session.audienceRegion.drawingSection,
                     zoom: session.zoom.current
                 )
                 .presenterPointer(session)

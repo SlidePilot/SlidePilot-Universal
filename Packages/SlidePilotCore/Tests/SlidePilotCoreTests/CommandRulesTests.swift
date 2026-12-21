@@ -58,9 +58,16 @@ import Testing
     // REM-07, TIME-09: slides, zoom, time and layout; reconnecting keeps only the layout.
     // The remote protocol has no first or last slide message (NAV-02).
     @Test func remote() {
-        #expect(Self.enabled(CommandRules(window: .remote, text: .notes, isDrawing: true))
-            == [.previousSlide, .nextSlide, .zoom, .startStopTime, .resetTime, .setTimer, .turnOffTimer, .arrangement, .slotToggles])
-        #expect(Self.enabled(CommandRules(window: .remote, isConnected: false)) == [.arrangement, .slotToggles])
+        let withoutDrawing: Set<Command> = [
+            .previousSlide, .nextSlide, .zoom, .startStopTime, .resetTime, .setTimer, .turnOffTimer, .arrangement, .slotToggles,
+        ]
+        #expect(Self.enabled(CommandRules(window: .remote, text: .notes)) == withoutDrawing.union([.draw]))
+        // A host older than 2.3 sends no drawing (REM-08).
+        #expect(Self.enabled(CommandRules(window: .remote, isDrawing: true, hasDrawing: false)) == withoutDrawing)
+        // Draw mode locks the layout, like in the presenter (DRAW-05).
+        #expect(Self.enabled(CommandRules(window: .remote, isDrawing: true))
+            == withoutDrawing.subtracting([.arrangement, .slotToggles]).union([.draw, .drawingTools]))
+        #expect(Self.enabled(CommandRules(window: .remote, isDrawing: true, isConnected: false)) == [.arrangement, .slotToggles])
         // Its Set Timer sheet: only the slides and the zoom.
         #expect(Self.enabled(CommandRules(window: .remote, text: .sheet)) == [.previousSlide, .nextSlide, .zoom])
     }
