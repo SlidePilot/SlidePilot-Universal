@@ -118,3 +118,36 @@ Only the account holder can do these, in this order:
 - Strokes get an optional ID in the drawing model and the companion file.
 - Releases need a schema deployment. If the free download syncs, it needs a Developer ID provisioning profile.
 - New feature rows SYNC-01 to SYNC-07. Implementation: #398, #400, #402, #404, #405.
+
+## Amendment (2026-12-21, #398): matching confirmed by tests
+The numbers above are final as proposed: an overlap of 0.8, or 0.5 with the same non-generic name, title or folder names, for a strong match; 0.3 for a weak one; at least 3 hashed pages for a match by text; page counts within 20 %; a lead of 0.2 among several candidates. They are named constants in `DeckMatchRules`. The page hash is the first 8 bytes of SHA-256 over the normalized text, stored as hex, with an `algorithm` number (1). Fingerprints with different numbers are compared like PDFs without text.
+
+**Exact match.** The fingerprint has one more, optional field: a strict hash over the text of all pages that keeps digits and repeated lines (only Unicode form, case and whitespace are normalized). Exact now means the same page count, every page hash equal with at least 3 hashed pages, **and equal strict hashes**. Without a strict hash no match is exact. Two reports from one template that differ only in numbers are therefore not "exactly equal", neither among several candidates nor for the silent first merge. A recompile with a new date is not exact either.
+
+**File name** (decided by the product owner on 2026-12-21). A nearly equal PDF with another name can be another version of the deck, so the app asks:
+- An exact match is strong whatever the file name: a copied, renamed or moved file.
+- A match that is not exact is strong only if it meets the strong conditions above **and the file names are equal** (without extension, case and Unicode form; digits count). A generic name counts as equal here, because the evidence is the overlap. With another file name it is weak.
+- The rules for PDFs without text, the other weak conditions and the choice among several candidates do not change. A name never breaks a tie.
+
+**The rule for repeated lines changed.** PDFKit joins parts of a footline with slide text and orders the lines of similar pages differently. With the Madrid theme no whole footline line was on 80 % of the pages, so a new month in the date changed every page hash. The rule is now:
+- Digits are removed and Unicode compatibility forms (ligatures, composed characters) are made equal.
+- A line is removed if **every word in it** is on at least 80 % of the pages. In decks with fewer than **5 pages** no line is removed: there, content repeats as often as a footline.
+- The page's remaining words are **sorted** before hashing, so line order and line breaks do not matter.
+
+Measured with 23 decks compiled with pdfTeX (7 themes, some with notes on the right or at the bottom), each compiled again with a later month and one slide inserted or removed:
+
+| | Whole lines (before) | Lines of common words (now) |
+|---|---|---|
+| 3 decks with a split footline (Madrid with umlauts, the same with notes on the right, Madrid with notes at the bottom) | overlap 0.00 | 0.90 to 0.97 |
+| 20 other decks | 0.86 or more | 0.86 or more |
+| One random page removed from a deck cut to 8 to 30 pages: overlap below 0.8 | 7 of 1044 | 0 of 1044 |
+
+Different decks with the same theme, title and vocabulary overlapped by at most 0.03. Removing common words from every line was rejected: 221 of the 1044 cases fell below 0.8, because one word like "the" that crosses the 80 % limit changes most pages. Small versions of the three failing decks are in `Fixtures/` (`recompiled-*`). The hashes of all fixtures are the same on macOS and in the iPad simulator.
+
+**Generic names** also cover names made only of these words, version and copy words, numbers and punctuation ("Copy of slides (2)", "2026-12-21"), and spellings with accents ("Présentation").
+
+**Limits that remain**
+- A footline on fewer than 80 % of the pages, or in a deck with fewer than 5 pages, stays in the text. If its month changes, the deck falls back to the weak rules.
+- A line that is as a whole on about 80 % of the pages, such as a title that most slides share, changes those pages when an inserted or removed slide moves it across the limit. Such a deck falls back to the weak rules too.
+- A deck whose pages differ only in digits has no page hashes and matches like a PDF without text.
+- A similar PDF with the **same file name** as the only candidate counts as the same deck that changed, also in another folder: two versions that are about 90 % equal, or two reports that differ only in numbers. The question before joining protects the case where both sides have notes or drawings. With both versions as candidates, an unchanged PDF gets its own version, and one that was edited and compiled again gets none, because the lead is below 0.2.
