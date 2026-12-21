@@ -26,6 +26,7 @@
 | [0022](0022-feature-catalog.md) | Feature catalog instead of parity with SlidePilot 1 | Accepted |
 | [0023](0023-changelog-from-github-releases.md) | Changelog from the GitHub releases | Accepted |
 | [0024](0024-remote-drawing.md) | Drawing from the remote | Accepted |
+| [0025](0025-icloud-sync.md) | iCloud sync of notes, drawings and deck settings | Accepted |
 
 ## Process
 1. Propose the decision in chat with the product owner (context, options, recommendation).
