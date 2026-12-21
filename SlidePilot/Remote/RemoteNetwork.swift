@@ -24,23 +24,22 @@ nonisolated enum RemoteNetwork {
         handler: @escaping @Sendable (NetworkConnection<TCP>) async -> Void
     ) async throws {
         let txtRecord = NWTXTRecord(RemoteDiscovery.txtRecord(for: identity.instanceID))
-        let (denials, denied) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        let (accessReports, reports) = AsyncStream.makeStream(of: LocalNetworkAccess.self)
         let listener = try NetworkListener(
             for: .bonjour(name: identity.deviceName, type: RemoteDiscovery.bonjourServiceType, txtRecord: txtRecord)
         ) {
             tcp()
         }
-        .onStateUpdate { @MainActor _, state in
+        // Not a main actor closure: the compiler of Xcode 26.6 crashes on one here.
+        .onStateUpdate { _, state in
             switch state {
-            case .ready: onAccess(.working)
+            case .ready: reports.yield(.working)
             case .waiting(let error), .failed(let error):
-                guard isLocalNetworkDenied(error) else { return }
-                onAccess(.denied)
-                denied.yield()
+                if isLocalNetworkDenied(error) { reports.yield(.denied) }
             default: break
             }
         }
-        try await run(until: denials) {
+        try await run(reporting: accessReports, to: onAccess) {
             try await listener.run { connection in
                 await handler(connection)
             }
@@ -55,19 +54,18 @@ nonisolated enum RemoteNetwork {
         onAccess: @escaping @MainActor @Sendable (LocalNetworkAccess) -> Void,
         onChange: @escaping @Sendable ([NearbyHost]) async -> Void
     ) async throws {
-        let (denials, denied) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        let (accessReports, reports) = AsyncStream.makeStream(of: LocalNetworkAccess.self)
         let browser = NetworkBrowser(for: .bonjour(RemoteDiscovery.bonjourServiceType, includeTxtRecord: true))
-            .onStateUpdate { @MainActor _, state in
+            // Not a main actor closure: the compiler of Xcode 26.6 crashes on one here.
+            .onStateUpdate { _, state in
                 switch state {
-                case .ready: onAccess(.working)
+                case .ready: reports.yield(.working)
                 case .waiting(let error), .failed(let error):
-                    guard isLocalNetworkDenied(error) else { return }
-                    onAccess(.denied)
-                    denied.yield()
+                    if isLocalNetworkDenied(error) { reports.yield(.denied) }
                 default: break
                 }
             }
-        try await run(until: denials) {
+        try await run(reporting: accessReports, to: onAccess) {
             try await browser.run { endpoints in
                 let hosts = endpoints.compactMap { NearbyHost(endpoint: $0, localInstanceID: localInstanceID) }
                 await onChange(hosts)
@@ -80,11 +78,12 @@ nonisolated enum RemoteNetwork {
         return RemoteDiscovery.isLocalNetworkDenied(dnsErrorCode: code)
     }
 
-    /// Runs `operation` until it ends or `denials` reports that local network access is off.
-    /// A denied browser or listener is given up, because the caller's next attempt is what
-    /// notices that the user turned the access on.
+    /// Runs `operation` until it ends or `reports` says that local network access is off,
+    /// and passes the reports on. A denied browser or listener is given up, because the
+    /// caller's next attempt is what notices that the user turned the access on.
     private static func run(
-        until denials: AsyncStream<Void>,
+        reporting reports: AsyncStream<LocalNetworkAccess>,
+        to onAccess: @escaping @MainActor @Sendable (LocalNetworkAccess) -> Void,
         _ operation: @escaping @Sendable () async throws -> Void
     ) async throws {
         try await withThrowingTaskGroup(of: Void.self) { group in
@@ -92,7 +91,10 @@ nonisolated enum RemoteNetwork {
             group.addTask { try await operation() }
             group.addTask {
                 // Ends without an error when the task is cancelled.
-                for await _ in denials { throw LocalNetworkDeniedError() }
+                for await access in reports {
+                    await onAccess(access)
+                    if access == .denied { throw LocalNetworkDeniedError() }
+                }
             }
             try await group.next()
         }
