@@ -84,4 +84,11 @@ public enum RemoteDiscovery {
         }
         return id != localInstanceID
     }
+
+    /// Whether a DNS-SD error means that the system keeps the app off the local network,
+    /// because the user declined the permission or turned it off (REM-02). Browsing and
+    /// advertising then wait or fail with `kDNSServiceErr_PolicyDenied`.
+    public static func isLocalNetworkDenied(dnsErrorCode: Int32) -> Bool {
+        dnsErrorCode == -65570
+    }
 }

@@ -15,33 +15,86 @@ nonisolated enum RemoteNetwork {
     }
 
     /// Advertises this instance as a host and hands every incoming connection to `handler`.
-    /// Runs until the calling task is cancelled or the listener fails. A connection is
-    /// closed when its handler returns.
+    /// Runs until the calling task is cancelled, the listener fails or the system keeps the
+    /// app off the local network, which also closes the open connections: they are of no use
+    /// then. A connection is closed when its handler returns.
     static func listen(
         as identity: LocalIdentity,
+        onAccess: @escaping @MainActor @Sendable (LocalNetworkAccess) -> Void,
         handler: @escaping @Sendable (NetworkConnection<TCP>) async -> Void
     ) async throws {
         let txtRecord = NWTXTRecord(RemoteDiscovery.txtRecord(for: identity.instanceID))
+        let (denials, denied) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
         let listener = try NetworkListener(
             for: .bonjour(name: identity.deviceName, type: RemoteDiscovery.bonjourServiceType, txtRecord: txtRecord)
         ) {
             tcp()
         }
-        try await listener.run { connection in
-            await handler(connection)
+        .onStateUpdate { @MainActor _, state in
+            switch state {
+            case .ready: onAccess(.working)
+            case .waiting(let error), .failed(let error):
+                guard isLocalNetworkDenied(error) else { return }
+                onAccess(.denied)
+                denied.yield()
+            default: break
+            }
+        }
+        try await run(until: denials) {
+            try await listener.run { connection in
+                await handler(connection)
+            }
         }
     }
 
     /// Reports the other SlidePilot instances nearby whenever the list changes, until the
-    /// calling task is cancelled or browsing fails. Never lists this instance itself.
+    /// calling task is cancelled, browsing fails or the system keeps the app off the local
+    /// network. Never lists this instance itself.
     static func browse(
         excluding localInstanceID: InstanceID,
+        onAccess: @escaping @MainActor @Sendable (LocalNetworkAccess) -> Void,
         onChange: @escaping @Sendable ([NearbyHost]) async -> Void
     ) async throws {
+        let (denials, denied) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
         let browser = NetworkBrowser(for: .bonjour(RemoteDiscovery.bonjourServiceType, includeTxtRecord: true))
-        try await browser.run { endpoints in
-            let hosts = endpoints.compactMap { NearbyHost(endpoint: $0, localInstanceID: localInstanceID) }
-            await onChange(hosts)
+            .onStateUpdate { @MainActor _, state in
+                switch state {
+                case .ready: onAccess(.working)
+                case .waiting(let error), .failed(let error):
+                    guard isLocalNetworkDenied(error) else { return }
+                    onAccess(.denied)
+                    denied.yield()
+                default: break
+                }
+            }
+        try await run(until: denials) {
+            try await browser.run { endpoints in
+                let hosts = endpoints.compactMap { NearbyHost(endpoint: $0, localInstanceID: localInstanceID) }
+                await onChange(hosts)
+            }
+        }
+    }
+
+    private static func isLocalNetworkDenied(_ error: NWError) -> Bool {
+        guard case .dns(let code) = error else { return false }
+        return RemoteDiscovery.isLocalNetworkDenied(dnsErrorCode: code)
+    }
+
+    /// Runs `operation` until it ends or `denials` reports that local network access is off.
+    /// A denied browser or listener is given up, because the caller's next attempt is what
+    /// notices that the user turned the access on.
+    private static func run(
+        until denials: AsyncStream<Void>,
+        _ operation: @escaping @Sendable () async throws -> Void
+    ) async throws {
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            defer { group.cancelAll() }
+            group.addTask { try await operation() }
+            group.addTask {
+                // Ends without an error when the task is cancelled.
+                for await _ in denials { throw LocalNetworkDeniedError() }
+            }
+            try await group.next()
         }
     }
 
@@ -52,6 +105,8 @@ nonisolated enum RemoteNetwork {
         }
     }
 }
+
+nonisolated struct LocalNetworkDeniedError: Error {}
 
 /// Another SlidePilot instance found by Bonjour.
 nonisolated struct NearbyHost: Sendable, Equatable {

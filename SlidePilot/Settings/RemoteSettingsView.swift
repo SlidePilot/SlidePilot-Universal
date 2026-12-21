@@ -52,6 +52,27 @@ struct RemoteSettingsPane: View {
             Text("To control another device from this one, choose “Control Another Device…” in the document browser.")
             #endif
         }
+        if remote.allowsRemoteControl, remote.isLocalNetworkDenied {
+            #if os(macOS)
+            Section {
+                LabeledContent {
+                    OpenLocalNetworkSettingsButton()
+                } label: {
+                    Text("Local Network Access Is Off")
+                    localNetworkDeniedExplanation
+                }
+            }
+            #else
+            // Like in Settings: the button in a row of its own and the explanation below,
+            // since beside the text it would leave too little room on an iPhone.
+            Section {
+                Label("Local Network Access Is Off", systemImage: LocalNetworkSettings.symbolName)
+                OpenLocalNetworkSettingsButton()
+            } footer: {
+                localNetworkDeniedExplanation
+            }
+            #endif
+        }
         Section {
             #if os(macOS)
             Button("Trusted Devices…") {
@@ -64,6 +85,11 @@ struct RemoteSettingsPane: View {
             #endif
         }
     }
+}
+
+/// Two sentences as one text, so a form shows them as one description.
+private var localNetworkDeniedExplanation: Text {
+    Text("\(Text("Other devices can’t find this device without it.")) \(LocalNetworkSettings.instructions)")
 }
 
 /// The trusted devices (REM-03): list and remove, each after a confirmation.
