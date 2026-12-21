@@ -35,10 +35,19 @@ private struct PresenterToolbarRulesModifier: ViewModifier {
         ToolbarRules(
             platform: .current,
             size: size,
+            isPhone: isPhone,
             isDrawing: session.drawing.isActive,
             isEditingNotes: session.notes.isEditing,
             hasExternalDisplay: hasExternalDisplay
         )
+    }
+
+    private var isPhone: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .phone
+        #else
+        false
+        #endif
     }
 
     private var hasExternalDisplay: Bool {
@@ -81,10 +90,19 @@ extension EnvironmentValues {
 }
 
 extension ToolbarRules {
-    /// The placement of an item that goes in the bar's trailing groups, or its overflow menu.
-    /// Hidden items are not built, so their placement does not matter.
+    /// The placement of an item that goes in the bar's trailing groups, its overflow menu or
+    /// the bottom bar. Hidden items are not built, so their placement does not matter.
     func placement(_ item: Item, inBar: ToolbarItemPlacement = .automatic) -> ToolbarItemPlacement {
-        place(item) == .overflow ? .secondaryAction : inBar
+        switch place(item) {
+        case .overflow:
+            return .secondaryAction
+        #if os(iOS)
+        case .bottomBar:
+            return .bottomBar
+        #endif
+        default:
+            return inBar
+        }
     }
 }
 

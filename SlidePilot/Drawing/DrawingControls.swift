@@ -79,11 +79,9 @@ struct DrawingMenuItems: View {
 /// into its overflow menu.
 struct DrawingToolbar: ToolbarContent {
     let session: PresentationSession
-    let placement: ToolbarItemPlacement
-    /// A compact bar (iPhone, a narrow iPad window) moves the tools into its overflow menu
-    /// as one section.
-    var isCompact = false
+    let rules: ToolbarRules
 
+    private var isCompact: Bool { rules.isCompact }
     private var model: DrawingModel { session.drawing }
 
     var body: some ToolbarContent {
@@ -91,7 +89,7 @@ struct DrawingToolbar: ToolbarContent {
         // One item, not an item group: the Mac gives the active Draw toggle and the color
         // swatch capsules of their own, and Draw, Color, Clear and White Canvas belong in
         // one group (DRAW-03).
-        ToolbarItem(placement: placement) {
+        ToolbarItem(placement: rules.placement(.draw)) {
             HStack {
                 tools
             }
@@ -106,18 +104,26 @@ struct DrawingToolbar: ToolbarContent {
         // the overflow menu, so the tools stay separate items there.
         // Draw is an item of its own: a compact bar moves a whole group into its overflow
         // menu, and Draw must stay in the bar to end draw mode.
-        ToolbarItem(placement: placement) {
+        ToolbarItem(placement: rules.placement(.draw)) {
             drawToggle
         }
-        ToolbarItemGroup(placement: placement) {
-            // A compact bar moves the tools into its overflow menu; a section ends them there
-            // with a separator. A section moves as a whole, so the regular bar has none.
-            if isCompact {
-                Section {
+        if rules.place(.drawingTools) == .bottomBar {
+            // An iPhone in portrait has room for every tool there (DRAW-12).
+            ToolbarItemGroup(placement: rules.placement(.drawingTools)) {
+                drawingTools
+            }
+        } else {
+            ToolbarItemGroup(placement: rules.placement(.drawingTools)) {
+                // The compact bar of a narrow iPad window moves the tools into its overflow
+                // menu; a section ends them there with a separator. A section moves as a
+                // whole, so the regular bar has none.
+                if isCompact {
+                    Section {
+                        drawingTools
+                    }
+                } else {
                     drawingTools
                 }
-            } else {
-                drawingTools
             }
         }
         #endif
