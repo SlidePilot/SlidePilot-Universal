@@ -45,6 +45,8 @@ public struct PresenterSize: Sendable, Hashable {
 /// - A compact bar keeps navigation, Time and Draw; the other items live in its overflow
 ///   menu. While drawing Time moves there too, while the notes are edited also Draw, so the
 ///   drawing tools or Done stay in the bar (#152, #189).
+/// - An iPhone in portrait has its drawing tools in the bottom bar (DRAW-12). A narrow iPad
+///   window, which has the same size classes, keeps them in the bar.
 /// - Draw mode hides the navigator, Layout and Notes (DRAW-05). On iPhone and iPad Draw and
 ///   its tools lead the trailing groups, so a full bar drops Time and the live tools first
 ///   (DRAW-03).
@@ -52,7 +54,8 @@ public struct PresenterSize: Sendable, Hashable {
 public struct ToolbarRules: Sendable, Hashable {
     public enum Platform: Sendable, Hashable, CaseIterable {
         case mac
-        /// iPad and iPhone: the same rules, the size decides.
+        /// iPad and iPhone: the same rules, the size decides; `isPhone` only moves the drawing
+        /// tools.
         case touch
     }
 
@@ -91,6 +94,8 @@ public struct ToolbarRules: Sendable, Hashable {
     public enum Place: Sendable, Hashable {
         case hidden
         case bar
+        /// The system's toolbar at the bottom of the screen (iPhone).
+        case bottomBar
         case overflow
         /// In the bar's document menu, with the other document items (compact height).
         case documentMenu
@@ -123,6 +128,9 @@ public struct ToolbarRules: Sendable, Hashable {
     public let platform: Platform
     public let surface: Surface
     public let size: PresenterSize
+    /// Whether the device is an iPhone: the size classes cannot tell one in portrait from a
+    /// narrow iPad window.
+    public let isPhone: Bool
     public let isDrawing: Bool
     public let isEditingNotes: Bool
     public let hasExternalDisplay: Bool
@@ -133,6 +141,7 @@ public struct ToolbarRules: Sendable, Hashable {
         platform: Platform,
         surface: Surface = .presenter,
         size: PresenterSize,
+        isPhone: Bool = false,
         isDrawing: Bool = false,
         isEditingNotes: Bool = false,
         hasExternalDisplay: Bool = false,
@@ -142,6 +151,7 @@ public struct ToolbarRules: Sendable, Hashable {
         self.surface = surface
         // The Mac has no size classes.
         self.size = platform == .mac ? .regular : size
+        self.isPhone = platform == .touch && isPhone
         // The remote has neither.
         self.isDrawing = surface == .presenter && isDrawing
         self.isEditingNotes = surface == .presenter && isEditingNotes
@@ -188,8 +198,10 @@ public struct ToolbarRules: Sendable, Hashable {
             return size.hasOverflowMenu ? .overflow : .documentMenu
         }
         switch item {
-        case .navigator, .drawingTools, .done:
+        case .navigator, .done:
             return .bar
+        case .drawingTools:
+            return isPhone ? .bottomBar : .bar
         case .time:
             return isDrawing || isEditingNotes ? .overflow : .bar
         case .draw:

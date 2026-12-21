@@ -305,4 +305,17 @@ struct PresenterLayoutModelTests {
         store.saveLastUsedLayout(layout)
         #expect(UserDefaultsPresenterLayoutStore(defaults: defaults).lastUsedLayout() == layout)
     }
+
+    // DRAW-12: at most the small margin on an iPhone, the setting elsewhere.
+    @Test(arguments: [(LayoutPadding.none, LayoutPadding.none), (.small, .small), (.normal, .small)])
+    func drawModePaddingOnAPhoneIsAtMostSmall(setting: LayoutPadding, expected: LayoutPadding) {
+        #expect(setting.whileDrawing(onPhone: true) == expected)
+        #expect(setting.whileDrawing(onPhone: false) == setting)
+    }
+
+    // DRAW-12: from the screen edge, the larger of margin and safe area inset.
+    @Test(arguments: LayoutPadding.allCases, [0.0, 10, 15, 21, 62])
+    func marginAndSafeAreaInsetDoNotAddUp(padding: LayoutPadding, inset: Double) {
+        #expect(inset + padding.points(insideSafeAreaInset: inset) == max(inset, padding.points))
+    }
 }

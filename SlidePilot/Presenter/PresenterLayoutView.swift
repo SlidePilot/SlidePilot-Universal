@@ -10,10 +10,13 @@ struct PresenterLayoutView: View {
     /// Optional, so snapshots and previews without settings use the default.
     @Environment(AppSettings.self) private var settings: AppSettings?
 
+    /// Says whether this is an iPhone, where draw mode gives the slide more room (DRAW-12).
+    @Environment(\.presenterToolbarRules) private var rules
+
+    private var layoutPadding: LayoutPadding { settings?.layoutPadding ?? .default }
+
     /// The space around each slot, from the Layout settings (LAY-04).
-    private var padding: CGFloat {
-        (settings?.layoutPadding ?? .default).points
-    }
+    private var padding: CGFloat { layoutPadding.points }
 
     private var layout: PresenterLayoutModel { session.layout }
 
@@ -29,9 +32,36 @@ struct PresenterLayoutView: View {
         }
     }
 
+    @ViewBuilder private var drawingSlot: some View {
+        if rules.isPhone {
+            // More room for the slide (DRAW-12): no title, and a smaller margin that counts
+            // from the screen edge. The slide stays inside the safe area.
+            GeometryReader { proxy in
+                drawingSurface
+                    .padding(drawingMargins(inside: proxy.safeAreaInsets))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        } else {
+            drawingSurface
+                .presenterSlotTitle(.current, position: session.position, numbers: session.slideNumbers)
+                .padding(padding)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func drawingMargins(inside safeArea: EdgeInsets) -> EdgeInsets {
+        let padding = layoutPadding.whileDrawing(onPhone: rules.isPhone)
+        return EdgeInsets(
+            top: padding.points(insideSafeAreaInset: safeArea.top),
+            leading: padding.points(insideSafeAreaInset: safeArea.leading),
+            bottom: padding.points(insideSafeAreaInset: safeArea.bottom),
+            trailing: padding.points(insideSafeAreaInset: safeArea.trailing)
+        )
+    }
+
     /// The current slide with the editable drawing on top (DRAW-01). Links are off, the
     /// canvas covers them anyway.
-    private var drawingSlot: some View {
+    private var drawingSurface: some View {
         SlideSurface(
             cache: session.cache, page: session.currentPage, region: session.audienceRegion, role: .current,
             zoom: session.zoom.current, numbers: session.slideNumbers
@@ -54,9 +84,6 @@ struct PresenterLayoutView: View {
             .audienceZoomInput(session, on: .currentSlide)
             // Two fingers change slides here, where one finger draws (NAV-01).
             .twoFingerSwipes(session)
-            .presenterSlotTitle(.current, position: session.position, numbers: session.slideNumbers)
-            .padding(padding)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

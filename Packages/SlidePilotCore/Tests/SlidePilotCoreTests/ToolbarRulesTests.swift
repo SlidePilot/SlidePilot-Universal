@@ -7,20 +7,23 @@ struct ToolbarRulesTests {
 
     // MARK: - Every combination
 
-    /// Every platform, surface, size, draw mode, notes editing and external display.
+    static let allSizes = [false, true].flatMap { widthCompact in
+        [false, true].map { PresenterSize(isWidthCompact: widthCompact, isHeightCompact: $0) }
+    }
+
+    /// Every platform, surface, size, device, draw mode, notes editing and external display.
     static let allRules: [ToolbarRules] = {
         var rules: [ToolbarRules] = []
         for platform in ToolbarRules.Platform.allCases {
             for surface in ToolbarRules.Surface.allCases {
-                for widthCompact in [false, true] {
-                    for heightCompact in [false, true] {
+                for size in allSizes {
+                    for phone in [false, true] {
                         for drawing in [false, true] {
                             for notes in [false, true] {
                                 for display in [false, true] {
                                     for time in [false, true] {
                                         rules.append(ToolbarRules(
-                                            platform: platform, surface: surface,
-                                            size: PresenterSize(isWidthCompact: widthCompact, isHeightCompact: heightCompact),
+                                            platform: platform, surface: surface, size: size, isPhone: phone,
                                             isDrawing: drawing, isEditingNotes: notes,
                                             hasExternalDisplay: display, hasTime: time
                                         ))
@@ -84,7 +87,34 @@ struct ToolbarRulesTests {
     func drawStaysInTheBarWhileDrawing(rules: ToolbarRules) {
         guard rules.isDrawing else { return }
         #expect(rules.isInBar(.draw))
-        #expect(rules.isInBar(.drawingTools))
+        #expect(rules.isInBar(.drawingTools) || rules.place(.drawingTools) == .bottomBar)
+    }
+
+    /// DRAW-12: only the drawing tools, and only on an iPhone in portrait while drawing.
+    @Test(arguments: allRules)
+    func bottomBarHasTheDrawingToolsOfAnIPhoneInPortrait(rules: ToolbarRules) {
+        let expected = rules.platform == .touch && rules.surface == .presenter && rules.isPhone && rules.isDrawing
+            && rules.size.isWidthCompact && !rules.size.isHeightCompact
+        #expect((rules.place(.drawingTools) == .bottomBar) == expected)
+        for item in Item.allCases where item != .drawingTools {
+            #expect(rules.place(item) != .bottomBar, "\(item)")
+        }
+    }
+
+    /// An iPhone differs from an iPad window of the same size in the bottom bar only.
+    @Test(arguments: allRules)
+    func aPhoneMovesNothingButTheDrawingTools(rules: ToolbarRules) {
+        let tablet = ToolbarRules(
+            platform: rules.platform, surface: rules.surface, size: rules.size, isPhone: false,
+            isDrawing: rules.isDrawing, isEditingNotes: rules.isEditingNotes,
+            hasExternalDisplay: rules.hasExternalDisplay, hasTime: rules.hasTime
+        )
+        for item in Item.allCases where rules.place(item) != .bottomBar {
+            #expect(rules.place(item) == tablet.place(item), "\(item)")
+        }
+        for group in ToolbarRules.Group.allCases {
+            #expect(rules.hasSeparator(before: group) == tablet.hasSeparator(before: group), "\(group)")
+        }
     }
 
     /// A full bar drops trailing items first, so the drawing tools lead while drawing on
@@ -242,6 +272,13 @@ struct ToolbarRulesTests {
         let notes = ToolbarRules(platform: .touch, size: Self.iPhonePortrait, isEditingNotes: true)
         #expect(bar(notes) == "navigator done |")
         #expect(overflow(notes) == "goBack time pointer curtain draw externalDisplay layout notes fileTransfer settings")
+    }
+
+    @Test func iPhoneInPortraitDrawsWithTheBottomBar() {
+        let drawing = ToolbarRules(platform: .touch, size: Self.iPhonePortrait, isPhone: true, isDrawing: true)
+        #expect(bar(drawing) == "| draw")
+        #expect(drawing.place(.drawingTools) == .bottomBar)
+        #expect(overflow(drawing) == "goBack time pointer curtain externalDisplay fileTransfer settings")
     }
 
     @Test func remoteBar() {
