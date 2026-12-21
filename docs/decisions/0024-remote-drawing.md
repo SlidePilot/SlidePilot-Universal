@@ -64,3 +64,10 @@ Slide images for capable controllers carry no drawing (`SlideImageRequest` witho
 - **Streaming rendered images of the stroke in progress:** many JPEGs per second, visible lag, and no vector drawing on the controller to draw into. Rejected.
 - **A drawing model on the controller that is merged with the host's:** two sources of truth, conflict resolution and a shared undo that is hard to define. Rejected; the controller only echoes its own pending strokes.
 - **A new protocol version:** would cut off older peers in both directions for no gain; the additions are skippable (ADR 0017). Rejected.
+
+## Amendment (2026-12-21, #399): strokes in progress of several sources
+- Undo and redo leave every stroke in progress alone and act on the latest committed change of the page.
+- Clear Drawing removes the committed visible strokes. A stroke in progress goes on and is added when it ends.
+- Switching the canvas of a page cancels the strokes in progress of every source on that page, so a stroke never lands on a canvas it was not drawn on. This also holds when undo, redo or an import switches the canvas.
+- Stopping a source cancels only its own stroke in progress. `pageCountChanged(to:)` cancels the strokes in progress on removed pages and `deleteAll()` all of them, whatever their source; `replaceStrokes(_:onPage:)` ends only the local one.
+- A source that begins a stroke while it still has one in progress drops the old one.
