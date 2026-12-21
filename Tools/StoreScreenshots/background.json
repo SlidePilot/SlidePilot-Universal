@@ -13,6 +13,7 @@
   "grain": 1,
   "gain": 1.25,
   "panorama": true,
+  "depthLimit": -0.6,
   "ink": "1D1D1F",
   "secondaryInk": "3A3A3C",
   "accent": "0A84FF"
