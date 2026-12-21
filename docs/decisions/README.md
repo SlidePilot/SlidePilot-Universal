@@ -17,14 +17,15 @@
 | [0013](0013-pdf-change-detection.md) | Detect PDF changes with a file presenter | Accepted |
 | [0014](0014-commit-signing-ids.md) | Commit the bundle ID prefix and development team | Accepted |
 | [0015](0015-iphone-and-remote-mode.md) | iPhone support and remote as a mode of the app, both in 2.0 | Accepted (pricing: 0020) |
-| [0016](0016-drawing-engine.md) | Drawing: shared relative model, PencilKit input on iPad, own toolbar | Accepted |
-| [0017](0017-remote-wire-format-and-pairing.md) | Remote wire format, versioning, pairing and encryption | Accepted |
+| [0016](0016-drawing-engine.md) | Drawing: shared relative model, PencilKit input on iPad, own toolbar | Accepted (remote drawing: 0024) |
+| [0017](0017-remote-wire-format-and-pairing.md) | Remote wire format, versioning, pairing and encryption | Accepted (remote drawing: 0024) |
 | [0018](0018-mac-test-host.md) | Mac test host: capture and drive only the SlidePilot test build | Accepted |
 | [0019](0019-slidepilot-file.md) | The `.slidepilot` file: export and import of a PDF's stored data | Accepted |
 | [0020](0020-free-app-with-pro-purchase.md) | Free App Store app with the in-app purchase SlidePilot Pro | Accepted |
 | [0021](0021-user-docs-on-github-pages.md) | User documentation in this repository, published with GitHub Pages | Accepted (changelog: 0023) |
 | [0022](0022-feature-catalog.md) | Feature catalog instead of parity with SlidePilot 1 | Accepted |
 | [0023](0023-changelog-from-github-releases.md) | Changelog from the GitHub releases | Accepted |
+| [0024](0024-remote-drawing.md) | Drawing from the remote | Accepted |
 
 ## Process
 1. Propose the decision in chat with the product owner (context, options, recommendation).
