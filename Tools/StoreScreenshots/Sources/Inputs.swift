@@ -40,6 +40,8 @@ struct Background: Decodable {
     var gain: Double
     /// One wide picture across the frames of a device, each frame showing its slice.
     var panorama: Bool
+    /// Panoramas only: depth past which the dunes keep their spacing. Lower means fewer, larger dunes in the later frames.
+    var depthLimit: Double
     var ink: String
     var secondaryInk: String
     var accent: String

@@ -84,7 +84,7 @@ func duneField(W: Double, H: Double, pano: (index: Int, count: Int), bg: Backgro
     let half = W * count / 2
     return DuneField(W: Int(W), H: Int(H), scale: scale, center: (half - index * W, H * bg.centerY), t: bg.time,
                      pal: DunePalette(bg.palette), grain: bg.grain, gain: bg.gain,
-                     xCompress: count > 1 ? 0.45 / (half / scale) : 1, vLimit: count > 1 ? 0.4 : .infinity)
+                     xCompress: count > 1 ? 0.45 / (half / scale) : 1, vLimit: count > 1 ? bg.depthLimit : .infinity)
 }
 
 /// Two devices, the same code on both, linked by a dotted line.
