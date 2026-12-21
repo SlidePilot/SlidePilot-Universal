@@ -1,0 +1,46 @@
+% A short lecture as a real recompile changes it (SYNC-01). The Madrid footline has a date
+% with a month name, and the umlauts are drawn as separate accents (OT1), which makes PDFKit
+% join parts of the footline with slide text. Each deck sets \recompiled to 0 or 1:
+% 1 has a later date and one more slide. The body is chosen with \deckbody, because the notes
+% at the bottom need slides of different heights to show the problem.
+% usepdftitle=false keeps \author out of the PDF metadata.
+\documentclass[usepdftitle=false]{beamer}
+\input{common/preamble}
+\usetheme{Madrid}
+\ifx\notesposition\undefined\else
+  \usepackage{pgfpages}
+  \setbeameroption{show notes on second screen=\notesposition}
+\fi
+\title{Flow Networks}
+\author{A. Author}
+\institute{\deckinstitute}
+\ifnum\recompiled=0 \date{21 December 2026}\else \date{3 January 2027}\fi
+\hypersetup{pdftitle={Flow Networks}}
+
+\newcommand{\topic}[2]{%
+  \begin{frame}{#1}
+    \begin{itemize}
+      \item<1-> We look at #2 f\"ur \"Ubung 1
+      \item<2-> Efficient $\alpha_{1}$ flow
+    \end{itemize}
+    \note{Say something about #2}
+  \end{frame}
+}
+
+\newcommand{\extraslide}{%
+  \ifnum\recompiled=1
+    \begin{frame}{Extra}
+      A new slide
+    \end{frame}
+  \fi
+}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\input{common/\deckbody}
+
+\end{document}

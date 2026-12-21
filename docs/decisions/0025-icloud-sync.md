@@ -39,14 +39,61 @@ Field by field through `CompanionEntry`:
 - The `.slidepilot` format (ADR 0019) and the companion file format do not change, except the optional stroke ID below.
 
 ### Matching a PDF across devices
-A **deck fingerprint**, never a path: file name, the last two folder names (where the system gives them), the PDF Info title, the page count and one **text hash per page**. Page text is normalized before hashing: lines that repeat on at least 80 % of the pages (footline, date, author) are removed, then digits, then whitespace is collapsed. Pages with no text left have no hash. A **generic name** (main, slides, presentation, talk, lecture, document, untitled, beamer, folien, vortrag, praesentation, and these with a version or copy suffix) never counts as a name match on its own.
+A **deck fingerprint** is compared with the decision matrix below. The matrix was decided by the product owner on 2026-12-21, after a review of the first rules (#398) found silent matches between different versions of a deck. Its principle: **a match is silent only if the content is identical, or if it is the same place in iCloud Drive and the content does not contradict. Everything else that could fit asks once.**
 
-Proposed rules, **to be confirmed by tests against `Fixtures/` in #398**, which records the final values here as an amendment. *Overlap* is the number of equal page hashes (as a multiset) divided by the larger number of hashed pages of the two decks.
-- **Strong** (attach silently): at least 3 hashed pages on both sides and overlap ≥ 0.8; or overlap ≥ 0.5 and one of: same non-generic name, same non-empty title, same folder names.
-- **Without text** (fewer than 3 hashed pages on a side): strong only with the same non-generic name, the same page count and the same title or folder names.
-- **Weak** (ask once, like NOTES-12): overlap ≥ 0.3; or the same non-generic name with a page count within 20 %; or the same non-empty title; or a generic name with the same folder names and page count.
-- Otherwise no match. Only one candidate is ever attached or offered. With several, a single **exact match** wins (the same page count and every page hash equal, with at least 3 hashed pages; decided 2026-12-21); otherwise the best one counts only if its overlap is at least 0.2 higher than the next, otherwise none: the PDF then opens without the synced data, and nothing is lost.
-- A recompile keeps most page hashes, so it stays a strong match; a renamed or moved deck matches by its hashes.
+**The fingerprint** holds the file name, the place, the PDF Info title, the page count and hashes of the content, with an `algorithm` number (1):
+- **File hash:** SHA-256 of the file's bytes.
+- **Text hash:** one hash over the text of all pages, digits included. Only Unicode form, case and whitespace do not count.
+- **Page hashes:** one per page over its sorted words, without digits and case, in three variants: with every line, and without the lines whose words are all on at least 90 % or 70 % of the pages (footline, date, author). In decks with fewer than 5 pages no line is removed, because there content repeats as often as a footline. Text and page hashes are the first 8 bytes of SHA-256.
+- **Place:** the iCloud container (the folder right below "Library/Mobile Documents", such as iCloud Drive or the container of another app) and the folder path inside it, which are the same on every device. A local file has no place, and its folder names are not stored: they are no safe sign and can hold the user's name. The Mac's Desktop and Documents folders in iCloud have local paths; #400 maps them.
+- A PDF that could not be read (not downloaded, not found) has names only, and the page count if it is known from elsewhere.
+
+**Overlap** is the number of equal page hashes (as a multiset) divided by the larger number of hashed pages, in the variant where it is highest. Two PDFs are **comparable** if both have at least 3 pages with text and the same `algorithm`.
+
+| Content | Meaning |
+|---|---|
+| identical | the same file hash; or the same page count and text hash, if comparable |
+| similar | comparable, overlap of at least 0.5 and at least 3 equal pages; or fewer than 3 pages with text and the same page count and text hash |
+| loose | comparable, overlap of at least 0.3 |
+| different | everything else where both were read and at least one has text |
+| unknown | neither has text, another `algorithm`, or one was not read |
+
+| Content | Same place | Same file name | Other name |
+|---|---|---|---|
+| identical | strong | strong | strong |
+| similar | strong | weak | weak |
+| loose | weak | weak | weak |
+| different | weak | weak with an own name and similar page counts, else none | none |
+| unknown | strong if both were read and have the same page count, else weak | weak with an own name and similar page counts, or the same title, else none | weak with the same title, else none |
+
+- **Strong** attaches the data silently, **weak** asks once, like NOTES-12.
+- **Same place** means the same container, folder path and file name. Names compare without extension, case and Unicode form.
+- **Similar page counts** differ by at most 20 % of the larger one.
+- An **own name** is not generic. Generic are names made only of these words, version and copy words, numbers and punctuation: main, slides, presentation, talk, lecture, document, untitled, beamer, folien, vortrag, praesentation, powerpoint, microsoft, keynote. A generic title, like "PowerPoint Presentation", counts as missing.
+
+**Several candidates.** Only one is ever attached or offered: of those with the best result (strong before weak) the ones at the best place (same place, then same name, then other), of these the identical ones if there are any. The place comes before identical content, because the same path is the same file on every device, while an identical file elsewhere is another one: a recompiled PDF gets its own record and not that of a copy. If several are left, the one with the highest overlap wins if all of them are comparable with the PDF and it leads the next by at least 0.2. Otherwise there is no match, the PDF opens without the synced data, and nothing is lost.
+
+**Measured** in #398 with 23 decks compiled with pdfTeX (7 themes, some with notes on the right or at the bottom), each compiled again with a later month and one slide inserted or removed, and with constructed cases. The last column is the first rule, one limit of 80 %:
+
+| Overlap | Every line | 90 % | 70 % | Highest | One limit of 80 % |
+|---|---|---|---|---|---|
+| 23 decks, lowest of all recompiles | 0.00 | 0.86 | 0.86 | 0.86 | 0.86 |
+| Different decks with the same theme, highest | 0.03 | 0.03 | 0.03 | 0.03 | 0.03 |
+| A section line on 16 of 20 pages, one slide inserted | 0.95 | 0.95 | 0.95 | 0.95 | 0.19 |
+| The same with a new month | 0.00 | 0.95 | 0.95 | 0.95 | 0.19 |
+| A footline on 15 of 20 pages, new month | 0.25 | 0.25 | 1.00 | 1.00 | 0.25 |
+| From 4 to 5 pages | 0.80 | 0.00 | 0.00 | 0.80 | 0.00 |
+| The same with a new month | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+
+Whole lines are not compared, because PDFKit joins parts of a footline with slide text: with the Madrid theme no line was on most pages, and a new month changed every page. Removing common words from every line was rejected: one word like "the" that crosses the limit changes most pages. Small versions of three such decks are in `Fixtures/` (`recompiled-*`).
+
+**Limits that remain**
+- Decks that differ only in their images are identical by their text.
+- An identical copy that is opened first on a device takes the record; the original then starts without data.
+- A similar deck saved at the exact iCloud path that the record of another deck still names counts as that deck: the path was reused before the record learned that the old file moved.
+- A recompiled local file asks once on another device, also with the same name.
+- A deck that grows from 4 to 5 pages and has a new month looks different.
+- The iCloud paths on iPad and iPhone are not verified. #400 checks them on devices; a place that is not recognized counts as local, so the app asks.
 
 **Order when a PDF opens.** The bookmark stays the first way, unchanged from ADR 0012: the device looks for its own companion entry through the bookmark and the document identifier. Both stay on the device; a record never holds a bookmark or a path, so one record can belong to entries on several devices, each with its own bookmark. Only a PDF for which this finds no entry is compared with the synced records by its fingerprint. When a record is attached, the device gets a companion entry of its own with its own bookmark, and every later open finds it through the bookmark again; the sync state remembers which record belongs to which local entry, so that PDF needs no fingerprint match on that device again. An entry that has no record yet (created before sync started or while it was paused) is linked to a matching record by its fingerprint once, in the same way; without a match it gets a new record.
 
@@ -64,7 +111,7 @@ Three-way **per page** against the last synced state (the base):
 - Changed on both sides: **drawings** are merged stroke by stroke (strokes added on either side are kept, strokes removed on either side stay removed); the **notes of that page**, the **background** and **each setting** take the later change.
 - A deletion of the entry wins over edits on another device (SET-07 promises removal everywhere).
 - **First merge without a base** (two devices already had data for the deck before they synced; no base, no change dates): nothing is dropped. Strokes of both sides are united per canvas (equal derived IDs collapse). A page with notes on one side only keeps them. Where both sides have different non-empty notes for a page, the page keeps both texts: the text of the entry opened last first, a blank line, then the other. A page is in `separatePages` if it is on either side, so the joined note is not copied onto the other steps of its frame. Settings and the canvas background take the entry opened last.
-- **Asking before joining** (decided 2026-12-21). Joined notes are hard to take apart again, so the first merge happens silently only when the two PDFs are exactly equal (as in the candidate rule) or when only one side has notes or drawings. When both sides have notes or drawings and the match is strong but not exact, the app asks once when the PDF opens, like NOTES-12: use the data together, or keep them apart. Until the answer, and after a no, each keeps its own data and its own record; a no is remembered for that pair on this device. Settings alone never ask.
+- **Asking before joining** (decided 2026-12-21). Joined notes are hard to take apart again, so the first merge happens silently only when the content of the two PDFs is identical (see Matching) or when only one side has notes or drawings. When both sides have notes or drawings and the match is strong but the content is not identical, the app asks once when the PDF opens, like NOTES-12: use the data together, or keep them apart. Until the answer, and after a no, each keeps its own data and its own record; a no is remembered for that pair on this device. Settings alone never ask.
 
 What the model needs, from the code as it is:
 - **Strokes have no identity** today (`DrawingStroke` is color and points). Each stroke gets an optional stable ID, in the model and in `CompanionDrawings` (an optional field, so the format version stays 1 and older versions just drop it). Strokes without an ID (files from 2.0 to 2.2) get one derived from their stored, rounded values at the first sync.
