@@ -127,7 +127,12 @@ The numbers above are final as proposed: an overlap of 0.8, or 0.5 with the same
 **File name** (decided by the product owner on 2026-12-21). A nearly equal PDF with another name can be another version of the deck, so the app asks:
 - An exact match is strong whatever the file name: a copied, renamed or moved file.
 - A match that is not exact is strong only if it meets the strong conditions above **and the file names are equal** (without extension, case and Unicode form; digits count). A generic name counts as equal here, because the evidence is the overlap. With another file name it is weak.
-- The rules for PDFs without text, the other weak conditions and the choice among several candidates do not change. A name never breaks a tie.
+- The rules for PDFs without text and the other weak conditions do not change.
+
+**Several candidates** (decided by the product owner on 2026-12-21: the file name decides). In this order:
+1. **Exact matches:** a single one wins. With several, the only one with the PDF's file name wins (compared as above), so a PDF gets its own record and not that of an identical backup copy. If none or more than one has that name, there is no match.
+2. **One strong match** wins if no other candidate has a higher overlap. Without an exact match a strong one always has the PDF's file name.
+3. Otherwise the best one needs the lead of 0.2, and without it there is no match.
 
 **The rule for repeated lines changed.** PDFKit joins parts of a footline with slide text and orders the lines of similar pages differently. With the Madrid theme no whole footline line was on 80 % of the pages, so a new month in the date changed every page hash. The rule is now:
 - Digits are removed and Unicode compatibility forms (ligatures, composed characters) are made equal.
@@ -144,10 +149,10 @@ Measured with 23 decks compiled with pdfTeX (7 themes, some with notes on the ri
 
 Different decks with the same theme, title and vocabulary overlapped by at most 0.03. Removing common words from every line was rejected: 221 of the 1044 cases fell below 0.8, because one word like "the" that crosses the 80 % limit changes most pages. Small versions of the three failing decks are in `Fixtures/` (`recompiled-*`). The hashes of all fixtures are the same on macOS and in the iPad simulator.
 
-**Generic names** also cover names made only of these words, version and copy words, numbers and punctuation ("Copy of slides (2)", "2026-12-21"), and spellings with accents ("Présentation").
+**Generic names** also cover names made only of these words, version and copy words, numbers and punctuation ("Copy of slides (2)", "2026-12-21"), and spellings with accents ("Présentation"). The list also has powerpoint, microsoft and keynote. The same check applies to the **title**: a generic one like "PowerPoint Presentation", which apps write into exported PDFs, counts as a missing title.
 
 **Limits that remain**
 - A footline on fewer than 80 % of the pages, or in a deck with fewer than 5 pages, stays in the text. If its month changes, the deck falls back to the weak rules.
 - A line that is as a whole on about 80 % of the pages, such as a title that most slides share, changes those pages when an inserted or removed slide moves it across the limit. Such a deck falls back to the weak rules too.
 - A deck whose pages differ only in digits has no page hashes and matches like a PDF without text.
-- A similar PDF with the **same file name** as the only candidate counts as the same deck that changed, also in another folder: two versions that are about 90 % equal, or two reports that differ only in numbers. The question before joining protects the case where both sides have notes or drawings. With both versions as candidates, an unchanged PDF gets its own version, and one that was edited and compiled again gets none, because the lead is below 0.2.
+- A similar PDF with the **same file name** as the only candidate counts as the same deck that changed, also in another folder: two versions that are about 90 % equal, or two reports that differ only in numbers. The question before joining protects the case where both sides have notes or drawings. With both versions as candidates, an unchanged PDF gets its own version. One that was edited and compiled again gets the version with its file name; if both have that name, it gets none, because the lead is below 0.2.

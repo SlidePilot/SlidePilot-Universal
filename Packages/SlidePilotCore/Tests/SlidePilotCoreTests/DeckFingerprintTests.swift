@@ -345,7 +345,7 @@ private func scan(
 
     @Test(arguments: [
         "main", "MAIN", "Präsentation", "Praesentation", "Présentation", "slides_v1.2", "beamer copy 2", "Copy of talk",
-        "Folien - Kopie (3)", "lecture 05", "untitled", "2026-12-21",
+        "Folien - Kopie (3)", "lecture 05", "untitled", "2026-12-21", "PowerPoint Presentation",
     ])
     func genericNames(_ name: String) {
         #expect(DeckFingerprint.isGenericName(name))
@@ -354,6 +354,16 @@ private func scan(
     @Test(arguments: ["Flows", "main-flows", "lecture algebra", "slides berlin 2026", "maintenance", "网络流"])
     func ownNames(_ name: String) {
         #expect(!DeckFingerprint.isGenericName(name))
+    }
+
+    @Test(arguments: ["PowerPoint Presentation", "Microsoft PowerPoint", "Keynote", "Präsentation 2", "Untitled"])
+    func aGenericTitleIsNoSign(_ title: String) {
+        let first = SampleDeck("flow", slides: 12).fingerprint("Flows.pdf", in: ["Berlin"], title: title)
+        #expect(first.match(with: SampleDeck("graph", slides: 12).fingerprint("Graphs.pdf", in: ["Munich"], title: title)) == .none)
+        // Nor does it support a smaller overlap or a PDF without text.
+        let half = hashed(10, shared: 5, id: "aa", name: "main.pdf", title: title)
+        #expect(half.match(with: hashed(10, shared: 5, id: "bb", name: "main.pdf", title: title)) == .weak)
+        #expect(scan("Flows.pdf", title: title).match(with: scan("Flows.pdf", in: ["Archive"], title: title)) == .weak)
     }
 
     @Test func namesCompareWithoutCaseExtensionAndUnicodeForm() {
@@ -399,10 +409,17 @@ private func scan(
 
     private func best(_ fingerprint: DeckFingerprint, among candidates: [(String, DeckFingerprint)]) -> String? {
         let named = candidates.map { (id: $0.0, fingerprint: $0.1) }
-        let result = fingerprint.bestMatch(among: named)?.id
+        let result = fingerprint.bestMatch(among: named)
         // The order of the candidates must not matter.
-        #expect(fingerprint.bestMatch(among: named.reversed())?.id == result)
-        return result
+        for start in named.indices {
+            let rotated = Array(named[start...] + named[..<start])
+            for order in [rotated, rotated.reversed()] {
+                let other = fingerprint.bestMatch(among: order)
+                #expect(other?.id == result?.id)
+                #expect(other?.match == result?.match)
+            }
+        }
+        return result?.id
     }
 
     @Test func noCandidates() {
@@ -417,8 +434,42 @@ private func scan(
         #expect(best(deck.fingerprint(), among: candidates) == "exact")
     }
 
-    @Test func twoExactMatchesGiveNone() {
-        #expect(best(deck.fingerprint(), among: [("a", deck.fingerprint()), ("b", deck.fingerprint("copy.pdf"))]) == nil)
+    // The PDF's own record and the one of an identical backup copy.
+    @Test func theFileNameDecidesAmongExactMatches() {
+        let own = ("own", deck.fingerprint("FLOWS.pdf", in: ["Elsewhere"]))
+        let backup = ("backup", deck.fingerprint("Flows backup.pdf"))
+        let second = ("second", deck.fingerprint("Flows.pdf", in: ["Archive"]))
+        #expect(best(deck.fingerprint(), among: [own, backup]) == "own")
+        #expect(best(deck.fingerprint("Flows backup.pdf"), among: [own, backup]) == "backup")
+        // Two with the name, or none with it.
+        #expect(best(deck.fingerprint(), among: [own, second, backup]) == nil)
+        #expect(best(deck.fingerprint("Renamed.pdf"), among: [own, backup]) == nil)
+        // A similar one with the name does not replace an exact one.
+        var similar = deck
+        similar.slides[3] = "changed"
+        let candidates = [("similar", similar.fingerprint("Renamed.pdf")), own, backup]
+        #expect(best(deck.fingerprint("Renamed.pdf"), among: candidates) == nil)
+    }
+
+    /// Candidates for `hashed(100, shared: 100, id: "pdf", name: "Flows.pdf")`, never exact.
+    private func candidate(_ shared: Int, _ name: String, in folders: [String] = []) -> (String, DeckFingerprint) {
+        (name + folders.joined(), hashed(100, shared: shared, id: name, name: name, folders: folders))
+    }
+
+    @Test func theOnlyStrongMatchWinsUnlessAnotherOverlapsMore() {
+        let recompiled = hashed(100, shared: 100, id: "pdf", name: "Flows.pdf")
+        #expect(best(recompiled, among: [candidate(95, "Flows.pdf"), candidate(90, "Munich.pdf")]) == "Flows.pdf")
+        #expect(best(recompiled, among: [candidate(90, "Flows.pdf"), candidate(90, "Munich.pdf")]) == "Flows.pdf")
+        #expect(best(recompiled, among: [candidate(82, "Flows.pdf"), candidate(97, "Munich.pdf")]) == nil)
+        // Two strong ones: the lead decides as before.
+        let berlin = candidate(95, "Flows.pdf", in: ["Berlin"])
+        #expect(best(recompiled, among: [berlin, candidate(90, "Flows.pdf", in: ["Munich"])]) == nil)
+        #expect(best(recompiled, among: [berlin, candidate(60, "Flows.pdf", in: ["Munich"])]) == "Flows.pdfBerlin")
+    }
+
+    @Test func aScanGetsItsOnlyStrongMatch() {
+        let candidates = [("strong", scan("Flows.pdf")), ("weak", scan("Flows.pdf", in: ["Archive"]))]
+        #expect(best(scan("Flows.pdf"), among: candidates) == "strong")
     }
 
     @Test(arguments: [(10, 8, "best"), (10, 9, nil), (9, 7, "best"), (8, 6, "best"), (8, 7, nil), (4, 3, nil)] as [(Int, Int, String?)])

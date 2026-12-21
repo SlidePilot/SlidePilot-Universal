@@ -24,10 +24,12 @@ enum DeckMatchRules {
     /// How much higher the best candidate's overlap must be than the next one's.
     static let overlapLead = 0.2
 
-    /// File names that say nothing about the deck, without case and accents.
+    /// Words of file names and titles that say nothing about the deck, without case and accents.
     static let genericNames: Set<String> = [
         "main", "slides", "presentation", "talk", "lecture", "document", "untitled", "beamer",
         "folien", "vortrag", "praesentation", "prasentation",
+        // Titles that apps write into exported PDFs, like "PowerPoint Presentation".
+        "powerpoint", "microsoft", "keynote",
     ]
     /// Words that mark a version or copy of a file; numbers are ignored anyway.
     static let versionWords: Set<String> = [
@@ -72,17 +74,23 @@ extension DeckFingerprint {
             && textHash != nil && textHash == other.textHash
     }
 
-    /// The one candidate to attach (strong) or to ask about (weak), or `nil`: a single exact
-    /// match wins, otherwise the best one must be clearly ahead of every other match.
+    /// The one candidate to attach (strong) or to ask about (weak), or `nil`. Exact matches come
+    /// first, and the file name decides among them. Then a single strong match wins that no other
+    /// match overlaps more. Otherwise the best one must be clearly ahead of every other match.
     public func bestMatch<ID>(among candidates: [(id: ID, fingerprint: DeckFingerprint)]) -> (id: ID, match: DeckMatch)? {
         let exact = candidates.filter { isExactMatch(with: $0.fingerprint) }
-        if exact.count == 1 { return (exact[0].id, .strong) }
+        if !exact.isEmpty {
+            let named = exact.count == 1 ? exact : exact.filter { $0.fingerprint.nameKey == nameKey }
+            return named.count == 1 ? (named[0].id, .strong) : nil
+        }
 
         let matches = candidates
             .map { (id: $0.id, match: match(with: $0.fingerprint), overlap: overlap(with: $0.fingerprint)) }
             .filter { $0.match != .none }
             .sorted { $0.overlap > $1.overlap }
         guard let best = matches.first else { return nil }
+        let strong = matches.filter { $0.match == .strong }
+        if strong.count == 1, strong[0].overlap >= best.overlap { return (strong[0].id, .strong) }
         // The tolerance only absorbs rounding, so that 1.0 is 0.2 ahead of 0.8.
         if matches.count > 1, best.overlap - matches[1].overlap < DeckMatchRules.overlapLead - 1e-9 { return nil }
         return (best.id, best.match)
@@ -105,8 +113,9 @@ extension DeckFingerprint {
         return Double(equal) / Double(larger)
     }
 
-    /// Whether `name` (without extension) consists only of generic and version words, numbers
-    /// and punctuation, like "main", "Slides-v2" or "Copy of presentation (1)".
+    /// Whether `name` (a title, or a file name without extension) consists only of
+    /// generic and version words, numbers and punctuation, like "main", "Slides-v2" or "Copy of
+    /// presentation (1)".
     static func isGenericName(_ name: String) -> Bool {
         let words = key(of: name)
             .folding(options: .diacriticInsensitive, locale: nil)
@@ -132,7 +141,10 @@ extension DeckFingerprint {
         return key.hasSuffix(".pdf") ? String(key.dropLast(4)) : key
     }
 
-    private var titleKey: String? { title.map(Self.key) }
+    /// `nil` also for a generic title, which is no sign of the same deck.
+    private var titleKey: String? {
+        title.flatMap { Self.isGenericName($0) ? nil : Self.key(of: $0) }
+    }
     private var folderKeys: [String] { folderNames.map(Self.key) }
 
     /// `text` as names are compared: without case, Unicode form and extra whitespace.
