@@ -99,15 +99,17 @@ struct TrustedDevicesList: View {
             }
         }
         #endif
-        .alert(
-            Text("Remove “\(deviceToRemove?.deviceName ?? "")”?"),
-            isPresented: $deviceToRemove.isPresented,
-            presenting: deviceToRemove
-        ) { device in
-            Button("Remove", role: .destructive) { remote.removeTrust(for: device.instanceID) }
-            Button("Cancel", role: .cancel) {}
-        } message: { device in
-            Text("“\(device.deviceName)” has to be paired again before either device can control the other.")
+        .queuedPresentation($deviceToRemove.isPresented) { view, isPresented in
+            view.alert(
+                Text("Remove “\(deviceToRemove?.deviceName ?? "")”?"),
+                isPresented: isPresented,
+                presenting: deviceToRemove
+            ) { device in
+                Button("Remove", role: .destructive) { remote.removeTrust(for: device.instanceID) }
+                Button("Cancel", role: .cancel) {}
+            } message: { device in
+                Text("“\(device.deviceName)” has to be paired again before either device can control the other.")
+            }
         }
     }
 
@@ -157,31 +159,35 @@ private struct RemoteAlertsModifier: ViewModifier {
                 get: { showsAlerts ? remote.offer : nil },
                 set: { remote.offer = $0 }
             ))
-            .alert(
-                Text(remote.pairingRequests.first?.alertTitle ?? ""),
-                isPresented: Binding(
-                    get: { showsAlerts && remote.pairingRequests.first != nil },
-                    set: { _ in }
-                ),
-                presenting: remote.pairingRequests.first
-            ) { request in
-                Button("Pair") { remote.confirm(request) }
-                    .keyboardShortcut(.defaultAction)
-                Button("Cancel", role: .cancel) { remote.reject(request) }
-            } message: { request in
-                Text(request.alertMessage)
+            .queuedPresentation(Binding(
+                get: { showsAlerts && remote.pairingRequests.first != nil },
+                set: { _ in }
+            )) { view, isPresented in
+                view.alert(
+                    Text(remote.pairingRequests.first?.alertTitle ?? ""),
+                    isPresented: isPresented,
+                    presenting: remote.pairingRequests.first
+                ) { request in
+                    Button("Pair") { remote.confirm(request) }
+                        .keyboardShortcut(.defaultAction)
+                    Button("Cancel", role: .cancel) { remote.reject(request) }
+                } message: { request in
+                    Text(request.alertMessage)
+                }
             }
-            .alert(
-                Text(remote.problem?.alertTitle ?? ""),
-                isPresented: Binding(
-                    get: { showsAlerts && showsProblems && remote.problem != nil },
-                    set: { if !$0 { remote.problem = nil } }
-                ),
-                presenting: remote.problem
-            ) { _ in
-                Button("OK") {}
-            } message: { problem in
-                Text(problem.alertMessage)
+            .queuedPresentation(Binding(
+                get: { showsAlerts && showsProblems && remote.problem != nil },
+                set: { if !$0 { remote.problem = nil } }
+            )) { view, isPresented in
+                view.alert(
+                    Text(remote.problem?.alertTitle ?? ""),
+                    isPresented: isPresented,
+                    presenting: remote.problem
+                ) { _ in
+                    Button("OK") {}
+                } message: { problem in
+                    Text(problem.alertMessage)
+                }
             }
             .task(id: remote.pairingRequests.isEmpty) {
                 // In a later update than the one that takes the code away; `onChange` would

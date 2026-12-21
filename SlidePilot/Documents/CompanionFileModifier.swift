@@ -101,23 +101,25 @@ private struct CompanionFileModifier: ViewModifier {
                     $0.notesPosition = display.position
                 }
             }
-            .alert(
-                Text("Use Data from a Missing PDF?"),
-                isPresented: Binding(get: { companion.orphan != nil }, set: { _ in }),
-                presenting: companion.orphan
-            ) { _ in
-                Button("Use Data") {
-                    Task {
-                        if let settings = await companion.takeOverOrphan() {
-                            session.applyStoredSettings(settings)
+            .queuedPresentation(Binding(get: { companion.orphan != nil }, set: { _ in })) { view, isPresented in
+                view.alert(
+                    Text("Use Data from a Missing PDF?"),
+                    isPresented: isPresented,
+                    presenting: companion.orphan
+                ) { _ in
+                    Button("Use Data") {
+                        Task {
+                            if let settings = await companion.takeOverOrphan() {
+                                session.applyStoredSettings(settings)
+                            }
                         }
                     }
+                    Button("Don’t Use", role: .cancel) {
+                        Task { await companion.declineOrphan() }
+                    }
+                } message: { orphan in
+                    Text("A PDF named “\(orphan.pdf.fileName)” with the same number of pages can no longer be found. You can use its stored data for this PDF.")
                 }
-                Button("Don’t Use", role: .cancel) {
-                    Task { await companion.declineOrphan() }
-                }
-            } message: { orphan in
-                Text("A PDF named “\(orphan.pdf.fileName)” with the same number of pages can no longer be found. You can use its stored data for this PDF.")
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active {

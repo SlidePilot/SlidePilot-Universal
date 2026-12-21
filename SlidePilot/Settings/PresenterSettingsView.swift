@@ -40,13 +40,15 @@ struct PresenterSettingsView: View {
                 Text("Drawings stay on their slides and are stored with the PDF. Turning this off deletes all drawings.")
             }
         }
-        .alert("Delete all drawings?", isPresented: $confirmsDeletingDrawings) {
-            Button("Delete Drawings", role: .destructive) {
-                settings.savesDrawings = false
+        .queuedPresentation($confirmsDeletingDrawings) { view, isPresented in
+            view.alert("Delete all drawings?", isPresented: isPresented) {
+                Button("Delete Drawings", role: .destructive) {
+                    settings.savesDrawings = false
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Turning off Save drawings deletes the drawings of all PDFs. This cannot be undone.")
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Turning off Save drawings deletes the drawings of all PDFs. This cannot be undone.")
         }
         .onChange(of: settings.savesDrawings) { _, savesDrawings in
             // Open documents delete their own drawings (DRAW-06); this removes the stored

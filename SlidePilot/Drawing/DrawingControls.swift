@@ -225,9 +225,11 @@ private struct ColorPalettePopover: ViewModifier {
 
     func body(content: Content) -> some View {
         if isEnabled {
-            content.popover(isPresented: $model.isColorPaletteShown) {
-                ColorPalette(model: model)
-                    .presentationCompactAdaptation(.popover)
+            content.queuedPresentation($model.isColorPaletteShown) { view, isPresented in
+                view.popover(isPresented: isPresented) {
+                    ColorPalette(model: model)
+                        .presentationCompactAdaptation(.popover)
+                }
             }
         } else {
             content
