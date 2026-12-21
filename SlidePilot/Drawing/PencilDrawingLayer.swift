@@ -233,8 +233,9 @@ private struct PencilCanvas: UIViewRepresentable {
                    let size = pkStroke.path.first?.size, size.width > 0 {
                     model.pencilKitPointPadding = PencilKitBridge.pointPadding(pointSize: size.width, lineWidth: lineWidth)
                 }
-                // Added on the slide and canvas where the stroke began. Only the new stroke is converted; sampling the older ones again would let them
-                // drift a little with every stroke.
+                // Added on the slide and canvas where the stroke began. Only the new stroke is
+                // converted; sampling the older ones again would let them drift a little with
+                // every stroke.
                 let strokes = PencilKitBridge.strokes(from: PKDrawing(strokes: [pkStroke]), mapping: start?.mapping ?? mapping)
                 let origin = start ?? strokeStart
                 drawings.addStrokes(strokes, drawnOn: origin.background, onPage: origin.page)

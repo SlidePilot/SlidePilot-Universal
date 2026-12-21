@@ -85,12 +85,12 @@ final class RemoteControl {
     private(set) var drawnPages: [Int: ControllerDrawnPage] = [:]
     private(set) var liveStrokes: [LiveStroke] = []
     private(set) var liveStrokesWithoutOwn: [LiveStroke] = []
-    /// The color of this device's new strokes (DRAW-03); black for another presentation, as in
-    /// a presenter that opens.
+    /// The color of this device's new strokes (DRAW-03); black for each selected
+    /// presentation, as in a presenter that opens.
     private(set) var color = StrokeColor.black
     /// The color used before the current one (DRAW-11).
     private(set) var previousColor: StrokeColor?
-    /// The presentation `color` was chosen for. Stays the same over a reconnect.
+    /// The presentation `color` was chosen for; a reconnect picks it again and keeps the color.
     @ObservationIgnored private var coloredSelection: PresentationID?
     /// Whether two fingers were on the slide since the last touch sequence began; the swipe
     /// beside the slide then leaves that movement to the two-finger swipe (NAV-01).
@@ -448,6 +448,7 @@ final class RemoteControl {
     func select(_ id: PresentationID) {
         slides = nil
         notes = nil
+        coloredSelection = nil
         send(update { $0.select(id) })
     }
 

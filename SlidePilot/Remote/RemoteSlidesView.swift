@@ -77,8 +77,13 @@ struct RemoteSlidesView: View {
         .timeControls(control, isSettingTimer: $isSettingTimer, isBlocked: control.connection != .connected)
         .disabled(control.connection != .connected)
         .onChange(of: control.connection) { _, connection in
-            // A lost connection would leave the open sheet disabled.
-            if connection != .connected { isSettingTimer = false }
+            if connection == .connected {
+                // The disabled view gave up the keyboard.
+                hasKeyboardFocus = true
+            } else {
+                // A lost connection would leave the open sheet disabled.
+                isSettingTimer = false
+            }
         }
         .onChange(of: curtain, initial: true) { _, newCurtain in
             curtainState.apply(newCurtain)
@@ -383,6 +388,8 @@ private struct RemoteDrawingSurface: View {
                     model: tools, page: page, section: control.slideSection, zoom: control.audienceZoom.current,
                     onEscape: onEscape
                 )
+                    // The canvas covers the slide, so VoiceOver finds it first by touch.
+                    .remoteSlideChangeActions(control)
                     // The white canvas would hide the slide's hairline.
                     .slideOutline(control.drawing(onPage: page).background == .white)
             }
@@ -448,7 +455,12 @@ private extension View {
                 @unknown default: break
                 }
             }
-            .accessibilityAction(named: Text("Next Slide")) { control.perform(.nextSlide) }
+            .remoteSlideChangeActions(control)
+    }
+
+    /// Next Slide and Previous Slide by name for VoiceOver.
+    func remoteSlideChangeActions(_ control: RemoteControl) -> some View {
+        accessibilityAction(named: Text("Next Slide")) { control.perform(.nextSlide) }
             .accessibilityAction(named: Text("Previous Slide")) { control.perform(.previousSlide) }
     }
 
