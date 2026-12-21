@@ -74,7 +74,7 @@ What the model needs, from the code as it is:
 - The expiry of settings-only entries (SET-03) counts from the latest open on any device and deletes the record too.
 - Turning sync **off** keeps the data on the device and in iCloud. The user can remove it from iCloud in the system's iCloud storage settings.
 - **Sign-out:** sync stops, the local data stays and keeps working. Signing in to the same account again merges as usual.
-- **Switch to another account:** the sync state of the old account is set aside; see Open question.
+- **Switch to another account** (decided by the product owner on 2026-12-21): the local data stays on the device and keeps working. Entries that were synced with the old account are not uploaded to the new one, also when they are edited later. Entries that were never synced with any account, and entries created after the switch, sync with the new account. The sync state of the old account is set aside and used again when the user signs back in to it, which merges as usual. The Settings status says that some documents belong to another iCloud account and are not synced.
 
 ### Architecture
 - **Packages:** the fingerprint type and matching rules, the sync record model, the merge and the **engine** that decides what to send and what to apply live in `SlidePilotCore`, behind a small **transport protocol** with an in-memory fake, tested with Swift Testing. Computing the fingerprint reads the PDF and lives in `SlidePilotRendering`.
@@ -95,9 +95,7 @@ The data stays in the user's own iCloud; the developer cannot read the private d
 - **SwiftData with CloudKit:** last writer wins per field without a custom merge, no unique constraints, the model must fit its CloudKit rules, and it replaces the JSON companion files of ADR 0012 and their tests with a store that is hard to fake.
 - **Key-value store for document data:** 1 MB and 1024 keys in total; fits a few global settings, not notes and drawings.
 - **A sidecar file next to the PDF as the default:** the sandbox needs a folder grant to write there (ADR 0012), it puts files into the user's LaTeX folders and repositories, and it only syncs when the PDF is in iCloud Drive. The `.slidepilot` export stays the explicit way.
-
-### Open question for the product owner
-**Account switch** (sign-out of one Apple Account, sign-in with another on the same device). Options: (a) keep the local data and upload it to the new account; (b) keep it on the device but do not upload entries synced with the old account, new entries sync; (c) remove the data synced with the old account from the device. Recommendation: (b), because it neither copies one person's notes into another account nor deletes anything. To be decided before #404.
+- **On an account switch, uploading the old account's entries to the new one** would copy one person's notes into another account; **removing them from the device** would delete data in a local-first app.
 
 ## Setup by the maintainer
 Only the account holder can do these, in this order:
