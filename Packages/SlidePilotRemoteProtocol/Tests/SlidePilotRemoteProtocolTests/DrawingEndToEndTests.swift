@@ -275,4 +275,47 @@ struct DrawingEndToEndTests {
         rig.connect(1)
         #expect(rig.controllers[1]?.slideSection == rig.section)
     }
+
+    /// A stroke drawn on the zoomed slide (PRE-03) lands on the place of the page it was drawn
+    /// on, also when the slide is one half of a page with split notes.
+    @Test(arguments: [RelativeRect.fullPage, RelativeRect(x: 0.5, y: 0, width: 0.5, height: 1)])
+    func aStrokeOnAZoomedSlideLandsOnTheRightPlace(section: RelativeRect) throws {
+        rig.section = section
+        rig.update()
+        connectDrawing(1)
+        var zoom = SlideZoom()
+        zoom.zoom(to: 2.5, at: CGPoint(x: 0.9, y: 0.4))
+        let controllerSection = try #require(rig.controllers[1]?.slideSection)
+        // The canvas of the controller, as the drawing layers map it.
+        let mapping = CanvasMapping(section: zoom.visiblePart(of: controllerSection), canvasWidth: 400, canvasHeight: 300)
+        let touches = [CGPoint(x: 40, y: 60), CGPoint(x: 200, y: 150), CGPoint(x: 390, y: 290)]
+        rig.draw(.beginStroke(page: 0, points: [mapping.relative(x: touches[0].x, y: touches[0].y)], color: .magenta), from: 1)
+        rig.draw(.endStroke(points: touches.dropFirst().map { mapping.relative(x: $0.x, y: $0.y) }), from: 1)
+
+        let landed = try #require(drawings.drawing(onPage: 0).strokes.first?.points)
+        #expect(landed.count == touches.count)
+        for (point, touch) in zip(landed, touches) {
+            // Where the host shows this place of the slide under the same zoom. The wire rounds
+            // to a hundred-thousandth of the page, far below a point on the canvas.
+            let slidePoint = CGPoint(x: (point.x - section.x) / section.width, y: (point.y - section.y) / section.height)
+            let shown = zoom.viewPoint(of: slidePoint)
+            #expect(abs(shown.x * 400 - touch.x) < 0.05 && abs(shown.y * 300 - touch.y) < 0.05)
+        }
+    }
+
+    /// The second finger of a pinch cancels the stroke of the first one (PRE-03).
+    @Test func aCancelledStrokeLeavesNothingOnTheHost() {
+        connectDrawing(1)
+        rig.draw(.beginStroke(page: 0, points: points, color: .magenta), from: 1)
+        #expect(drawings.liveStrokes.count == 1)
+        rig.draw(.cancelStroke, from: 1)
+        #expect(drawings.liveStrokes.isEmpty)
+        #expect(drawings.drawing(onPage: 0).strokes.isEmpty)
+        #expect(!drawings.canUndo(onPage: 0))
+        #expect(rig.controllers[1]?.liveStrokes(onPage: 0).isEmpty == true)
+        // The next stroke is drawn as usual.
+        rig.draw(.beginStroke(page: 0, points: points, color: .magenta), from: 1)
+        rig.draw(.endStroke(points: []), from: 1)
+        #expect(drawings.drawing(onPage: 0).strokes == [magenta])
+    }
 }
