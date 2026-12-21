@@ -122,6 +122,18 @@ struct CanvasStrokeStateTests {
         #expect(state.canReplaceCanvas)
     }
 
+    @Test func aCancelledStrokeReportedWithTheNextOneKeepsTheOrder() {
+        var state = CanvasStrokeState()
+        state.touchBegan(first)
+        state.toolBegan(first)
+        state.touchCancelled()
+        state.toolEnded()
+        state.toolBegan(second)
+        state.toolEnded()
+        #expect(state.reported(2) == [first, second])
+        #expect(state.canReplaceCanvas)
+    }
+
     @Test func aTapRecognizedAfterItEndedKeepsItsStart() {
         var state = CanvasStrokeState()
         state.touchBegan(first)

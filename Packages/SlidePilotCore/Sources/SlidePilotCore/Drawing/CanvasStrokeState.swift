@@ -87,12 +87,15 @@ public struct CanvasStrokeState: Sendable, Equatable {
     /// The canvas reported `count` new strokes. Returns how each began, in order; `nil` for a
     /// stroke that was not seen.
     public mutating func reported(_ count: Int) -> [Start?] {
-        var starts: [Start?] = []
-        while starts.count < count, !unreported.isEmpty {
-            let index = unreported.firstIndex { !$0.isCancelled } ?? 0
-            starts.append(unreported.remove(at: index).start)
-        }
-        // Reported before the canvas says that it ended.
+        // Cancelled strokes are the ones to leave out when fewer were reported, but the canvas
+        // reports in the order they were drawn.
+        let live = unreported.indices.filter { !unreported[$0].isCancelled }
+        let cancelled = unreported.indices.filter { unreported[$0].isCancelled }
+        let taken = (live + cancelled).prefix(count).sorted()
+        var starts: [Start?] = taken.map { unreported[$0].start }
+        for index in taken.reversed() { unreported.remove(at: index) }
+        // Reported before the canvas says that it ended. A finished stroke comes first, also a
+        // cancelled one: a late report for it is as likely as an early one for this stroke.
         if starts.count < count, let drawn, !isDrawnReported {
             isDrawnReported = true
             starts.append(drawn)

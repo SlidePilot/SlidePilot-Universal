@@ -50,6 +50,40 @@ struct HostDrawingTests {
 
     // MARK: - Vectors or images
 
+    /// The app skips updates for strokes in progress while no controller gets them.
+    @Test func strokesInProgressAreNeededOnlyByCapableControllersWithASelection() {
+        var state = State()
+        _ = state.update([presentation()], at: start)
+        #expect(!state.needsLiveStrokes)
+        _ = state.controllerVerified(1, drawingSource: source)
+        #expect(!state.needsLiveStrokes)
+        _ = state.receive(.selectPresentation(deckA, imageSize: size, features: nil), from: 1, at: start)
+        #expect(!state.needsLiveStrokes)
+        _ = state.receive(.selectPresentation(deckA, imageSize: size, features: vectors), from: 1, at: start)
+        #expect(state.needsLiveStrokes)
+        _ = state.controllerLeft(1)
+        #expect(!state.needsLiveStrokes)
+    }
+
+    @Test func strokesInProgressAreNotNeededAfterThePresentationClosed() {
+        var state = selectedState()
+        #expect(state.needsLiveStrokes)
+        _ = state.update([presentation(deckB)], at: start)
+        #expect(!state.needsLiveStrokes)
+    }
+
+    /// A stroke cancelled while updates were skipped must not reach a new selection.
+    @Test func updateBeforeASelectionDropsAStrokeThatIsGone() {
+        var state = State()
+        var deck = presentation()
+        deck.liveStrokes = [.local: LiveStroke(page: 0, stroke: DrawingStroke(color: .black, points: points))]
+        _ = state.update([deck], at: start)
+        _ = state.controllerVerified(1, drawingSource: source)
+        _ = state.update([presentation()], at: start)
+        let actions = state.receive(.selectPresentation(deckA, imageSize: size, features: vectors), from: 1, at: start)
+        #expect(liveStrokes(in: actions) == [[]])
+    }
+
     @Test func capableControllerGetsTheDrawingAndPlainImages() {
         var deck = presentation()
         deck.currentDrawing = drawing

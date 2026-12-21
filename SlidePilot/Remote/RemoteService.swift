@@ -173,7 +173,12 @@ final class RemoteService {
         }
         strokesTask = Task { [weak self, registry] in
             for await _ in Observations({ registry.sessions.map(\.drawing.drawings.liveStrokes) }) {
-                if let self { updateControllers() } else { return }
+                // Not kept alive while the loop waits.
+                if let self {
+                    // Reading every open document 30 times a second is only worth it for a
+                    // controller that shows the strokes.
+                    if hostState.needsLiveStrokes { updateControllers() }
+                } else { return }
                 try? await Task.sleep(for: Self.strokesUpdateInterval)
             }
         }
@@ -397,6 +402,8 @@ final class RemoteService {
             case .message(let message):
                 // The session only passes on messages of a verified controller (REM-06),
                 // and the host state ignores controllers it was not told are verified.
+                // `strokesTask` may have skipped changes that a new selection needs.
+                if case .selectPresentation = message { updateControllers() }
                 carryOut(hostState.receive(message, from: token))
             case .pairingRequiredByPeer, .trustRemovedByPeer:
                 break

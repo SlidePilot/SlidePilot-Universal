@@ -93,6 +93,15 @@ import Testing
         #expect(pixel(try pixels(of: image), 50, 50) == [255, 255, 255, 255])
     }
 
+    /// Remotes with and without vectors share the cached slide, so it must stay without the
+    /// drawing (REM-04, REM-08).
+    @Test func compositeLeavesTheSlideItselfUnchanged() throws {
+        let slide = try graySlide()
+        let before = try pixels(of: slide)
+        _ = try #require(DrawingRenderer.composite(PageDrawing(background: .white), onto: slide, section: .fullPage))
+        #expect(try pixels(of: slide) == before)
+    }
+
     @Test func compositeOfAnEmptyDrawingKeepsTheSlide() throws {
         let slide = try graySlide()
         let image = DrawingRenderer.composite(PageDrawing(), onto: slide, section: .fullPage)
