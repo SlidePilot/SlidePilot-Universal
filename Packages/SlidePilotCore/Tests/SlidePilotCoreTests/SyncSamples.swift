@@ -29,8 +29,16 @@ enum SyncSample {
         SyncRecord(fingerprint: fingerprint, pdfModified: pdfModified, content: content, dates: dates)
     }
 
-    /// Stands in for the join of RTF.
-    static func join(_ first: Data, _ second: Data) -> Data? { first + text("|") + second }
+    /// Stands in for the join of RTF, with "|" between the lines: a note that holds the other as
+    /// whole lines stays as it is (`SyncMerge.JoinNotes`).
+    static func join(_ first: Data, _ second: Data) -> Data? {
+        func holds(_ note: Data, _ part: Data) -> Bool {
+            (text("|") + note + text("|")).range(of: text("|") + part + text("|")) != nil
+        }
+        if holds(first, second) { return first }
+        if holds(second, first) { return second }
+        return first + text("|") + second
+    }
 
     static func merge(base: SyncRecord?, local: SyncRecord, remote: SyncRecord) throws -> SyncMerge.Result {
         try SyncMerge.merge(base: base, local: local, remote: remote, joiningNotes: join)
@@ -64,7 +72,7 @@ struct SyncGenerator: RandomNumberGenerator {
     }
 
     private mutating func notes() -> SyncedPageNotes {
-        SyncSample.note(pick(["", "", "a", "b", "c", "dd"]), separate: chance(4))
+        SyncSample.note(pick(["", "", "a", "b", "c", "dd", "a|b", "b|a", "b|c"]), separate: chance(4))
     }
 
     private mutating func drawing() -> SyncedPageDrawing {

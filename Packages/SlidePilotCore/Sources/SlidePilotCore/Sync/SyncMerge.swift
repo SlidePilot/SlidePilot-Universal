@@ -11,8 +11,8 @@ public enum SyncMergeError: Error, Equatable, Sendable {
 /// Per unit, a side that did not change never overrides a side that did. When both changed, strokes
 /// are combined and everything else takes the later change. Without a base nothing is dropped.
 ///
-/// With a base every device comes to the same result, whichever merges first: another device that
-/// merges its own side with `Result.record` gets the same record and has nothing to send.
+/// Every device comes to the same result: another device that merges its own side with
+/// `Result.record` gets the same record and has nothing to send.
 public enum SyncMerge {
     public struct Result: Sendable, Equatable {
         /// What iCloud should hold.
@@ -25,11 +25,18 @@ public enum SyncMerge {
         public let needsSend: Bool
     }
 
-    /// Joins two different, non-empty RTF notes, `first` on top; `nil` if it cannot.
+    /// Joins two different, non-empty RTF notes, `first` on top; `nil` if it cannot. If one already
+    /// holds the text of the other, it must return that one unchanged, with the same bytes.
+    /// Otherwise a repeated merge without a base would duplicate text.
     public typealias JoinNotes = (_ first: Data, _ second: Data) -> Data?
 
     /// `base` is what this device last had in common with iCloud, without drawings if it did not
     /// carry them then; `nil` before the first merge.
+    ///
+    /// The `fingerprint` and `pdfModified` of `local` must be those of the base unless this device's
+    /// own PDF changed since its last sync, in its content or its place in iCloud. Never pass the
+    /// device's own ones only because its file name or place differs from the record's: two devices
+    /// with different names or places would rewrite the record in turns, each as "local changed".
     public static func merge(
         base: SyncRecord?, local: SyncRecord, remote: SyncRecord, joiningNotes join: JoinNotes
     ) throws(SyncMergeError) -> Result {

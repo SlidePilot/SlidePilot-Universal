@@ -190,9 +190,45 @@ struct TextNotesTests {
         #expect(try TextNotes.decode(#require(TextNotes.joined(first: second, second: first))).string == "Second\n\nFirst")
         // The same text with another font is taken once.
         let styled = try TextNotes.encode(text("First", font: .boldSystemFont(ofSize: 20)))
-        #expect(try TextNotes.decode(#require(TextNotes.joined(first: first, second: styled))).string == "First")
-        #expect(try TextNotes.decode(#require(TextNotes.joined(first: blank, second: second))).string == "Second")
+        #expect(TextNotes.joined(first: first, second: styled) == first)
+        #expect(TextNotes.joined(first: styled, second: first) == styled)
+        #expect(TextNotes.joined(first: blank, second: second) == second)
+        #expect(TextNotes.joined(first: second, second: blank) == second)
         #expect(TextNotes.joined(first: blank, second: blank) == blank)
+    }
+
+    // SYNC-02: a repeated first merge must not duplicate notes, so even the bytes stay the same.
+    @Test func joiningAgainChangesNothing() throws {
+        let list = NSMutableParagraphStyle()
+        list.textLists = [NSTextList(markerFormat: .disc, options: 0)]
+        let notes = try [
+            text("First"), text("Second line\n\nafter a gap\n", font: .boldSystemFont(ofSize: 20)), text("  Ümläute & €  \n\n"),
+            text("\n\u{2022} Point\n\u{2022} Another point", extra: [.paragraphStyle: list]),
+        ].map { try TextNotes.encode($0) }
+        for (index, a) in notes.enumerated() {
+            for (other, b) in notes.enumerated() where other != index {
+                let joined = try #require(TextNotes.joined(first: a, second: b))
+                #expect(joined != a && joined != b)
+                #expect(TextNotes.joined(first: joined, second: b) == joined, "\(index), \(other)")
+                #expect(TextNotes.joined(first: b, second: joined) == joined, "\(index), \(other)")
+                #expect(TextNotes.joined(first: joined, second: a) == joined, "\(index), \(other)")
+                #expect(TextNotes.joined(first: a, second: joined) == joined, "\(index), \(other)")
+            }
+        }
+    }
+
+    @Test func onlyWholeLinesAreHeld() throws {
+        let long = try TextNotes.encode(text("Look at this\n  One \nTwo\n\nThree"))
+        for part in ["Look at this", "One\nTwo", " \n\tTwo\n\nThree \n\n", "Three\n"] {
+            let note = try TextNotes.encode(text(part))
+            #expect(TextNotes.joined(first: long, second: note) == long, "\(part)")
+            #expect(TextNotes.joined(first: note, second: long) == long, "\(part)")
+        }
+        for part in ["ok", "Look", "this\nOne", "Two\nThree", "One\nThree", "two", "Three\nFour"] {
+            let note = try TextNotes.encode(text(part))
+            let joined = try TextNotes.decode(#require(TextNotes.joined(first: long, second: note))).string
+            #expect(joined == "Look at this\n  One \nTwo\n\nThree\n\n" + part)
+        }
     }
 
     @Test func doesNotJoinNotesItCannotRead() throws {

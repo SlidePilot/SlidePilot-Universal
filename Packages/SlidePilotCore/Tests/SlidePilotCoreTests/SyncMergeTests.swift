@@ -100,6 +100,20 @@ private typealias Sample = SyncSample
         #expect(try text(side(Sample.note("", separate: true)), side(Sample.note("b"))) == Sample.note("b", separate: true))
     }
 
+    // The base got lost after the upload, or the other device merges for the first time too.
+    @Test func aRepeatedFirstMergeChangesNothing() throws {
+        for (localOpened, remoteOpened) in [(1, 0), (0, 1), (0, 0)] {
+            let mine = side(Sample.note("mine"), changed: 1, opened: localOpened)
+            let theirs = side(Sample.note("theirs"), changed: 2, opened: remoteOpened)
+            let first = try Sample.merge(base: nil, local: mine, remote: theirs).record
+            #expect(first.content.notes[2] == Sample.note(localOpened > remoteOpened ? "mine|theirs" : "theirs|mine"))
+            for local in [mine, theirs] {
+                let again = try Sample.merge(base: nil, local: local, remote: first)
+                #expect(again.record == first && again.needsApply && !again.needsSend)
+            }
+        }
+    }
+
     @Test func notesThatCannotBeJoinedFail() {
         for answer in [nil, Data()] {
             #expect(throws: SyncMergeError.notesNotJoined(page: 2)) {
@@ -316,22 +330,26 @@ private typealias Sample = SyncSample
         }
     }
 
-    // Without a base everything converges but joined notes, which only a device without a base joins
-    // again; `TextNotes.joined` cannot tell them from new ones.
+    // Neither the second device nor a repeated first merge changes the first result, also with
+    // joined notes and when both decks were opened in the same second.
     @Test func firstMergesConverge() throws {
         var random = SyncGenerator(state: 14)
+        var (joined, joinedInTheSameSecond) = (0, 0)
         for _ in 0..<Self.runs {
             let (first, second) = (random.record(), random.record())
             let merged = try Sample.merge(base: nil, local: first, remote: second).record
-            let other = try Sample.merge(base: nil, local: second, remote: merged).record
-            #expect(other.content.drawings == merged.content.drawings && other.dates == merged.dates)
-            #expect(other.fingerprint == merged.fingerprint && other.content.lastOpened == merged.content.lastOpened)
-            #expect(other.content.notesMode == merged.content.notesMode && other.content.notesPosition == merged.content.notesPosition)
-            #expect(other.content.groupsBuildSteps == merged.content.groupsBuildSteps)
-            for page in 0..<4 where first.content.notes[page]?.text != nil && second.content.notes[page] == nil {
-                #expect(other.content.notes[page] == merged.content.notes[page])
+            for local in [first, second] {
+                let again = try Sample.merge(base: nil, local: local, remote: merged)
+                #expect(again.record == merged && again.local == merged && !again.needsSend)
             }
+            let hasJoinedNotes = merged.content.notes.contains { page, notes in
+                ![first, second].contains { ($0.content.notes[page]?.text ?? Data()) == notes.text }
+            }
+            guard hasJoinedNotes else { continue }
+            joined += 1
+            joinedInTheSameSecond += first.content.lastOpened == second.content.lastOpened ? 1 : 0
         }
+        #expect(joined > Self.runs / 4 && joinedInTheSameSecond > Self.runs / 20)
     }
 
     @Test func strokesAreNeitherLostNorBroughtBack() throws {
