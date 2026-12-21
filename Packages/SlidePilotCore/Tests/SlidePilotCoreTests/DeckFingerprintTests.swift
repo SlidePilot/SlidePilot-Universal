@@ -3,7 +3,7 @@ import Testing
 @testable import SlidePilotCore
 
 /// Page texts as PDFKit reads them from a Beamer deck: title, content, footline with the date
-/// and slide number. Pages differ in letters, as digits do not count.
+/// and slide number. Pages differ in letters, as digits do not count in the page hashes.
 private struct SampleDeck {
     var slides: [String]
     var date = "21 December 2026"
@@ -19,12 +19,16 @@ private struct SampleDeck {
         }
     }
 
-    func fingerprint(
-        _ fileName: String = "Flows.pdf", in folderNames: [String] = ["Talks", "Berlin"], title: String? = nil
-    ) -> DeckFingerprint {
-        DeckFingerprint(
-            location: DeckLocation(fileName: fileName, folderNames: folderNames), title: title, pageTexts: pageTexts
-        )
+    /// Compiled again later, with one more slide.
+    var recompiled: SampleDeck {
+        var deck = self
+        deck.date = "3 January 2027"
+        deck.slides.insert("completely new", at: slides.count / 2)
+        return deck
+    }
+
+    func fingerprint(_ location: DeckLocation = local(), title: String? = nil, fileHash: String? = nil) -> DeckFingerprint {
+        DeckFingerprint(location: location, title: title, fileHash: fileHash, pageTexts: pageTexts)
     }
 
     /// A different word for each number: "xa", "xb", …, "xba".
@@ -35,24 +39,44 @@ private struct SampleDeck {
     }
 }
 
+private func local(_ fileName: String = "Flows.pdf") -> DeckLocation {
+    DeckLocation(fileName: fileName)
+}
+
+private func cloud(_ fileName: String = "Flows.pdf", _ folderNames: [String] = ["Talks", "Berlin"]) -> DeckLocation {
+    DeckLocation(fileName: fileName, storage: "com~apple~CloudDocs", folderNames: folderNames)
+}
+
 /// A PDF without text, like scanned slides.
-private func scan(
-    _ fileName: String, pages: Int = 10, in folderNames: [String] = ["Talks", "Berlin"], title: String? = nil
+private func scan(_ location: DeckLocation, pages: Int = 10, title: String? = nil, fileHash: String? = nil) -> DeckFingerprint {
+    DeckFingerprint(location: location, title: title, fileHash: fileHash, pageTexts: Array(repeating: "", count: pages))
+}
+
+/// `count` pages of which the first `shared` are also in every other fingerprint made here.
+private func hashed(
+    _ count: Int, shared: Int, id: String, at location: DeckLocation = local(), title: String? = nil, algorithm: Int = 1
 ) -> DeckFingerprint {
-    DeckFingerprint(
-        location: DeckLocation(fileName: fileName, folderNames: folderNames), title: title,
-        pageTexts: Array(repeating: "", count: pages)
+    let hashes = (0..<count).map { $0 < shared ? "shared\($0)" : "\(id)\($0)" }
+    return DeckFingerprint(
+        algorithm: algorithm, location: location, title: title, pageCount: count,
+        pageHashes: DeckPageHashes(allLines: hashes, without90: hashes, without70: hashes), textHash: id
     )
 }
 
+// MARK: - Page text
+
 @Suite("Deck page text (SYNC-01)") struct DeckPageTextTests {
-    @Test func dropsDigitsLineBreaksAndOrder() {
-        #expect(DeckPageText.normalized(["Table 12\n  Alpha   40 %\n"]) == ["% Alpha Table"])
-        #expect(DeckPageText.normalized(["b a\nc"]) == DeckPageText.normalized(["c\na\nb"]))
+    private func normalized(_ texts: [String], without percentage: Int? = 90) -> [String] {
+        DeckPageText.Pages(texts).normalized(withoutLinesOn: percentage)
+    }
+
+    @Test func dropsDigitsCaseLineBreaksAndOrder() {
+        #expect(normalized(["Table 12\n  Alpha   40 %\n"]) == ["% alpha table"])
+        #expect(normalized(["b a\nC"]) == normalized(["c\nA\nb"]))
     }
 
     @Test func treatsUnicodeFormsAndLigaturesAlike() {
-        #expect(DeckPageText.normalized(["Gr\u{F6}\u{DF}e of\u{FB01}ce"]) == DeckPageText.normalized(["Gro\u{308}\u{DF}e office"]))
+        #expect(normalized(["Gr\u{F6}\u{DF}e of\u{FB01}ce"]) == normalized(["Gro\u{308}\u{DF}e office"]))
     }
 
     // PDFKit joins parts of a Madrid footline with slide text, so no footline line is on most pages.
@@ -62,22 +86,23 @@ private func scan(
                 ? "Slide \(["a", "b", "c", "d", "e"][page / 2])\nA. Author\nFlow Networks 21 December 2026 \(page)"
                 : "Slide \(["f", "g", "h", "i", "j"][page / 2])\nA. Author Flow Networks 21 December 2026 \(page)"
         }
-        #expect(DeckPageText.normalized(pages).allSatisfy { !$0.contains("December") && !$0.contains("Author") })
-        #expect(DeckPageText.normalized(pages)[0] == "Slide a")
+        #expect(normalized(pages)[0] == "a slide")
+        #expect(normalized(pages).allSatisfy { !$0.contains("december") && !$0.contains("author") })
+        #expect(normalized(pages, without: nil).allSatisfy { $0.contains("december") })
     }
 
     // On a few pages, content repeats as often as a footline.
-    @Test(arguments: 1...4) func keepsEveryLineOfAShortDeck(pageCount: Int) {
+    @Test(arguments: 1...4, [90, 70]) func keepsEveryLineOfAShortDeck(pageCount: Int, percentage: Int) {
         let pages = Array(repeating: "Overlay step\nA. Author", count: pageCount)
-        #expect(DeckPageText.normalized(pages) == Array(repeating: "A. Author Overlay step", count: pageCount))
+        #expect(normalized(pages, without: percentage) == Array(repeating: "a. author overlay step", count: pageCount))
     }
 
-    @Test func dropsRepeatedLinesFromFivePages() {
-        let words = ["one", "two", "three", "four", "five"]
-        #expect(DeckPageText.normalized(words.map { "\($0)\nA. Author" }) == words)
-        // On 3 of 5 pages it is content.
-        let some = words.enumerated().map { $0.offset < 3 ? "\($0.element)\nA. Author" : $0.element }
-        #expect(DeckPageText.normalized(some)[0] == "A. Author one")
+    @Test(arguments: [(10, false, false), (9, false, false), (8, true, false), (7, true, false), (6, true, true)])
+    func theVariantsDropLinesFromTheirLimitOn(_ pagesWithLine: Int, _ staysIn90: Bool, _ staysIn70: Bool) {
+        let pages = SampleDeck(slides: 10).slides.enumerated().map { $0.offset < pagesWithLine ? "\($0.element)\nA. Author" : $0.element }
+        #expect(normalized(pages, without: nil)[0].contains("author"))
+        #expect(normalized(pages, without: 90)[0].contains("author") == staysIn90)
+        #expect(normalized(pages, without: 70)[0].contains("author") == staysIn70)
     }
 
     @Test func strictHashKeepsDigitsLinesAndPages() {
@@ -91,430 +116,497 @@ private func scan(
     }
 
     @Test func pagesWithoutTextHaveNoHash() {
-        #expect(DeckPageText.hashes(of: ["", " \n ", "12 40"]) == [nil, nil, nil])
-        #expect(DeckPageText.hashes(of: []) == [])
+        #expect(DeckPageText.hashes(of: ["", " \n ", "12 40"]).variants == Array(repeating: [nil, nil, nil], count: 3))
+        #expect(DeckPageText.hashes(of: []).variants == [[], [], []])
     }
 
     // Computed with another SHA-256 implementation: hashes are stored in iCloud and must never change.
     @Test func hashIsFixed() {
-        #expect(DeckPageText.hashes(of: ["Hello"]) == ["185f8db32271fe25"])
-        #expect(DeckPageText.hashes(of: ["the Gr\u{F6}\u{DF}e 3\naugment Flow"]) == ["5bb3518ff5e00ac6"])
+        #expect(DeckPageText.hashes(of: ["Hello"]).variants == Array(repeating: ["2cf24dba5fb0a30e"], count: 3))
+        #expect(DeckPageText.hashes(of: ["the Gr\u{F6}\u{DF}e 3\naugment Flow"]).allLines == ["e34a7e111928b015"])
     }
 }
 
-@Suite("Deck fingerprint (SYNC-01)") struct DeckFingerprintTests {
-    private let location = DeckLocation(fileName: "Flows.pdf", folderNames: ["Talks", "Berlin"])
+// MARK: - Fingerprint
 
-    // The JSON is part of the iCloud record, so this text must keep decoding.
+@Suite("Deck fingerprint (SYNC-01)") struct DeckFingerprintTests {
+    // The JSON is part of the iCloud record, so this text must keep decoding after the release.
     private let json = """
-        {"algorithm":1,"fileName":"Flows.pdf","folderNames":["Talks","Berlin"],"pageCount":3,\
-        "pageHashes":["00ff00ff00ff00ff",null,"0123456789abcdef"],"textHash":"fedcba9876543210","title":"Flow Networks"}
+        {"algorithm":1,"fileHash":"aa11","fileName":"Flows.pdf","folderNames":["Talks","Berlin"],"isContentRead":true,"pageCount":2,\
+        "pageHashes":{"allLines":["00ff",null],"without70":["22ff",null],"without90":["11ff",null]},\
+        "storage":"com~apple~CloudDocs","textHash":"fedc","title":"Flow Networks"}
         """
+
+    private func encoded(_ fingerprint: DeckFingerprint) throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return try String(decoding: encoder.encode(fingerprint), as: UTF8.self)
+    }
+
+    private func decoded(_ json: String) throws -> DeckFingerprint {
+        try JSONDecoder().decode(DeckFingerprint.self, from: Data(json.utf8))
+    }
 
     @Test func jsonShape() throws {
         let fingerprint = DeckFingerprint(
-            location: location, title: "Flow Networks", pageCount: 3,
-            pageHashes: ["00ff00ff00ff00ff", nil, "0123456789abcdef"], textHash: "fedcba9876543210"
+            location: cloud(), title: "Flow Networks", pageCount: 2, fileHash: "aa11",
+            pageHashes: DeckPageHashes(allLines: ["00ff", nil], without90: ["11ff", nil], without70: ["22ff", nil]), textHash: "fedc"
         )
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        #expect(try String(decoding: encoder.encode(fingerprint), as: UTF8.self) == json)
-        #expect(try JSONDecoder().decode(DeckFingerprint.self, from: Data(json.utf8)) == fingerprint)
+        #expect(try encoded(fingerprint) == json)
+        #expect(try decoded(json) == fingerprint)
     }
 
-    @Test func roundTripWithoutTitleAndHashes() throws {
-        let fingerprint = DeckFingerprint(
-            location: DeckLocation(fileName: "a.pdf", folderNames: []), title: nil, pageCount: 4, pageHashes: []
-        )
-        #expect(try JSONDecoder().decode(DeckFingerprint.self, from: JSONEncoder().encode(fingerprint)) == fingerprint)
+    @Test func roundTrips() throws {
+        for fingerprint in [
+            SampleDeck(slides: 8).fingerprint(cloud("a.pdf", []), fileHash: "aa"), scan(local()),
+            DeckFingerprint(unreadAt: cloud()), DeckFingerprint(unreadAt: local(), title: "Flow Networks", pageCount: 4),
+        ] {
+            #expect(try decoded(encoded(fingerprint)) == fingerprint)
+        }
+        #expect(try encoded(DeckFingerprint(unreadAt: local())) == #"{"algorithm":1,"fileName":"Flows.pdf","isContentRead":false}"#)
     }
 
     @Test func decodesANewerAlgorithmAndUnknownFields() throws {
-        let newer = """
-            {"algorithm":7,"fileName":"Flows.pdf","folderNames":[],"pageCount":1,"pageHashes":["v7:any/format"],"layout":{"a":1}}
-            """
-        let fingerprint = try JSONDecoder().decode(DeckFingerprint.self, from: Data(newer.utf8))
-        #expect(fingerprint.algorithm == 7)
-        #expect(fingerprint.pageHashes == ["v7:any/format"])
-        #expect(fingerprint.textHash == nil)
-    }
-
-    @Test func blankTitleIsNoTitle() {
-        #expect(DeckFingerprint(location: location, title: " \n", pageTexts: []).title == nil)
+        let newer = try decoded("""
+            {"algorithm":7,"fileName":"Flows.pdf","isContentRead":true,"pageCount":1,"pageHashes":{"other":["v7:any/format"]},"layout":{"a":1}}
+            """)
+        #expect(newer.algorithm == 7)
+        #expect(newer.pageHashes == DeckPageHashes())
+        #expect(newer.contentMatch(with: newer) == .unknown)
     }
 
     @Test(arguments: [
-        ("/a/b/c/Flows.pdf", ["b", "c"]), ("/c/Flows.pdf", ["c"]), ("/Flows.pdf", []), ("/a/b%20b/c/Flows.pdf", ["b b", "c"]),
+        (#""pageCount":2"#, #""pageCount":-1"#), (#""pageCount":2"#, #""pageCount":100001"#),
+        (#""pageCount":2"#, #""pageCount":9223372036854775807"#), (#""pageCount":2"#, #""pageCount":3"#),
+        (#""pageCount":2,"#, ""), (#"["11ff",null]"#, #"["11ff"]"#), (#""isContentRead":true"#, #""isContentRead":false"#),
     ])
-    func locationOfAURL(_ path: String, _ folderNames: [String]) throws {
-        let url = try #require(URL(string: "file://\(path)"))
-        #expect(DeckLocation(url: url) == DeckLocation(fileName: "Flows.pdf", folderNames: folderNames))
+    func decodingRejectsImpossibleValues(_ part: String, _ replacement: String) throws {
+        #expect(json.contains(part))
+        #expect(throws: DecodingError.self) { try decoded(json.replacing(part, with: replacement)) }
+    }
+
+    @Test func decodesWithoutHashes() throws {
+        #expect(try decoded(#"{"algorithm":1,"fileName":"a.pdf","isContentRead":true,"pageCount":100000}"#).pageCount == 100_000)
+    }
+
+    @Test func blankTitleIsNoTitle() {
+        #expect(scan(local(), title: " \n").title == nil)
+    }
+
+    @Test func foldersOfALocalFileAreNotKept() throws {
+        #expect(DeckLocation(fileName: "a.pdf", folderNames: ["Users", "Someone"]).folderNames == [])
+        let local = try decoded(#"{"algorithm":1,"fileName":"a.pdf","folderNames":["Someone"],"isContentRead":false}"#)
+        #expect(try !encoded(local).contains("Someone"))
+    }
+
+    @Test(arguments: [
+        ("/Users/someone/Talks/Flows.pdf", nil, []),
+        ("/Flows.pdf", nil, []),
+        ("/Users/someone/Library/Mobile%20Documents/com~apple~CloudDocs/Flows.pdf", "com~apple~CloudDocs", []),
+        ("/Users/someone/Library/Mobile%20Documents/com~apple~CloudDocs/Talks/My%20Berlin/Flows.pdf", "com~apple~CloudDocs", ["Talks", "My Berlin"]),
+        ("/private/var/mobile/Library/Mobile%20Documents/com~apple~CloudDocs/Talks/Flows.pdf", "com~apple~CloudDocs", ["Talks"]),
+        ("/private/var/mobile/Library/Mobile%20Documents/iCloud~org~example/Documents/Flows.pdf", "iCloud~org~example", ["Documents"]),
+        // Only the first one is the system's folder, and only in a Library folder.
+        ("/a/Library/Mobile%20Documents/com~apple~CloudDocs/Library/Mobile%20Documents/x/Flows.pdf", "com~apple~CloudDocs", ["Library", "Mobile Documents", "x"]),
+        ("/Users/someone/Mobile%20Documents/Talks/Flows.pdf", nil, []),
+        ("/Users/someone/Library/Mobile%20Documents/Flows.pdf", nil, []),
+    ] as [(String, String?, [String])])
+    func locationOfAURL(_ path: String, _ storage: String?, _ folderNames: [String]) throws {
+        let location = DeckLocation(url: try #require(URL(string: "file://\(path)")))
+        #expect(location.fileName == "Flows.pdf")
+        #expect(location.storage == storage)
+        #expect(location.folderNames == folderNames)
     }
 }
+
+// MARK: - Matching
 
 @Suite("Deck matching (SYNC-01)") struct DeckMatchingTests {
     private let deck = SampleDeck(slides: 20)
 
-    // MARK: The same deck
+    /// Both directions, which must agree.
+    private func match(_ first: DeckFingerprint, _ second: DeckFingerprint) -> DeckMatch {
+        let result = first.match(with: second)
+        #expect(second.match(with: first) == result)
+        return result
+    }
 
-    // The folders differ and there is no title. A generic name counts as the same name, as the
-    // overlap is the evidence.
-    @Test(arguments: [10, 20, 60], ["Flows.pdf", "main.pdf"]) func recompiledDeckIsStrong(slides: Int, name: String) {
-        let deck = SampleDeck(slides: slides)
-        var dated = deck
-        dated.date = "3 January 2027"
-        var inserted = dated
-        inserted.slides.insert("completely new", at: 4)
-        var removed = dated
+    /// The matches at the same place, with the same name and with another name.
+    private func matches(_ first: (DeckLocation) -> DeckFingerprint, _ second: (DeckLocation) -> DeckFingerprint) -> [DeckMatch] {
+        [
+            match(first(cloud()), second(cloud())), match(first(cloud()), second(cloud("Flows.pdf", ["Talks", "Munich"]))),
+            match(first(cloud()), second(cloud("Other.pdf"))),
+        ]
+    }
+
+    // MARK: The table
+
+    @Test func identicalContentIsStrongEverywhere() {
+        #expect(matches({ deck.fingerprint($0) }, { deck.fingerprint($0) }) == [.strong, .strong, .strong])
+        // The same file: also with one page, without text and when the names say nothing.
+        for texts in [["Poster"], [""], Array(repeating: "", count: 9)] {
+            func copy(_ location: DeckLocation) -> DeckFingerprint {
+                DeckFingerprint(location: location, title: nil, fileHash: "aa", pageTexts: texts)
+            }
+            #expect(matches(copy, copy) == [.strong, .strong, .strong])
+        }
+    }
+
+    @Test(arguments: [10, 20, 60], ["Flows.pdf", "main.pdf"]) func recompiledDeckIsSimilar(slides: Int, name: String) {
+        let before = SampleDeck(slides: slides)
+        var removed = before
+        removed.date = "3 January 2027"
         removed.slides.remove(at: 4)
-        let original = deck.fingerprint(name)
-        for variant in [dated, inserted, removed] {
-            let other = variant.fingerprint(name, in: ["Elsewhere"])
-            #expect(original.match(with: other) == .strong)
-            #expect(other.match(with: original) == .strong)
-            #expect(!original.isExactMatch(with: other))
-            // Recompiled and renamed: the app asks.
-            let renamed = variant.fingerprint("Flows 2.pdf", in: ["Elsewhere"])
-            #expect(original.match(with: renamed) == .weak)
-            #expect(renamed.match(with: original) == .weak)
+        for after in [before.recompiled, removed] {
+            #expect(before.fingerprint().contentMatch(with: after.fingerprint()) == .similar)
+            #expect(match(before.fingerprint(cloud(name)), after.fingerprint(cloud(name))) == .strong)
+            #expect(match(before.fingerprint(cloud(name)), after.fingerprint(cloud(name, ["Archive"]))) == .weak)
+            #expect(match(before.fingerprint(cloud(name)), after.fingerprint(local(name))) == .weak)
+            // A local folder is not the same on another device.
+            #expect(match(before.fingerprint(local(name)), after.fingerprint(local(name))) == .weak)
+            #expect(match(before.fingerprint(local(name)), after.fingerprint(local("Networks.pdf"))) == .weak)
         }
     }
 
-    @Test func renamedOrMovedCopyIsExact() {
-        for copy in [
-            deck.fingerprint("Renamed.pdf"), deck.fingerprint(in: ["Archive", "2025"]), deck.fingerprint("main.pdf", in: []),
-        ] {
-            #expect(deck.fingerprint().isExactMatch(with: copy))
-            #expect(deck.fingerprint().match(with: copy) == .strong)
-        }
+    @Test(arguments: [(10, DeckContentMatch.similar), (5, .similar), (4, .loose), (3, .loose), (2, .different), (0, .different)])
+    func overlapDecidesTheClass(_ shared: Int, _ expected: DeckContentMatch) {
+        #expect(hashed(10, shared: shared, id: "aa").contentMatch(with: hashed(10, shared: shared, id: "bb")) == expected)
     }
 
-    // Two reports from one template, with other numbers in the text and nothing else.
-    @Test func decksThatDifferOnlyInDigits() {
-        func report(_ week: Int, _ fileName: String, in folder: String) -> DeckFingerprint {
-            var deck = SampleDeck(slides: 12)
-            deck.slides = deck.slides.map { "\($0) \(week * 7) %" }
-            return deck.fingerprint(fileName, in: ["Reports", folder])
-        }
-        let first = report(1, "Week 1.pdf", in: "One")
-        let second = report(2, "Week 2.pdf", in: "Two")
-        #expect(first.overlap(with: second) == 1)
-        #expect(!first.isExactMatch(with: second))
-        // Alone, with another name: asks. Digits in names count.
-        #expect(first.match(with: second) == .weak)
-        // With both, each PDF finds its own record, also when it was renamed.
-        #expect(best(report(2, "Copy.pdf", in: "Three"), among: [("first", first), ("second", second)]) == "second")
-        // The limit that stays: equal names in different folders.
-        #expect(report(1, "Report.pdf", in: "One").match(with: report(2, "Report.pdf", in: "Two")) == .strong)
+    // The overlap is 0.5 and 0.67, but two equal pages can be a title and a last slide.
+    @Test(arguments: [3, 4]) func twoEqualPagesAreOnlyLoose(count: Int) {
+        let first = hashed(count, shared: 2, id: "aa", at: cloud())
+        #expect(first.contentMatch(with: hashed(count, shared: 2, id: "bb")) == .loose)
+        #expect(match(first, hashed(count, shared: 2, id: "bb")) == .weak)
+        #expect(match(first, hashed(count, shared: 2, id: "bb", at: cloud())) == .weak)
     }
 
-    // About 90 % equal, as the only candidate.
-    @Test func similarVersionAsTheOnlyCandidate() {
-        var other = deck
-        other.slides[7] = "munich only"
-        other.slides[12] = "munich too"
-        let munich = other.fingerprint("Munich.pdf", in: ["Talks", "Munich"])
-        #expect(munich.bestMatch(among: [(id: 1, fingerprint: deck.fingerprint("Berlin.pdf"))])?.match == .weak)
-        // The limit that stays: equal names in different folders.
-        #expect(other.fingerprint(in: ["Talks", "Munich"]).bestMatch(among: [(id: 1, fingerprint: deck.fingerprint())])?.match == .strong)
+    @Test func looseContentAlwaysAsks() {
+        #expect(matches({ hashed(10, shared: 4, id: "aa", at: $0) }, { hashed(10, shared: 4, id: "bb", at: $0) }) == [.weak, .weak, .weak])
     }
 
-    @Test func withoutATextHashNoMatchIsExact() {
-        var older = deck.fingerprint()
-        older.textHash = nil
-        #expect(!older.isExactMatch(with: older))
-        #expect(older.match(with: deck.fingerprint()) == .strong)
-        #expect(older.match(with: deck.fingerprint("Renamed.pdf")) == .weak)
-    }
-
-    // A word of the content is on 80 % of the pages in one version and on fewer in the other.
-    @Test func commonWordThatCrossesTheLimitKeepsTheMatch() {
-        // "the" is on every page of the sample, except where it is taken out.
-        func fingerprint(_ deck: SampleDeck, without pages: Set<Int>) -> DeckFingerprint {
-            let texts = deck.pageTexts.enumerated().map { index, text in
-                pages.contains(index) ? text.replacing(" the ", with: " ") : text
-            }
-            return DeckFingerprint(location: DeckLocation(fileName: "a.pdf", folderNames: []), title: nil, pageTexts: texts)
-        }
-        let before = SampleDeck(slides: 10)
-        var after = before
-        after.slides.insert("completely new", at: 5)
-        // 8 of 10 pages and 8 of 11.
-        let atLimit = fingerprint(before, without: [0, 1])
-        let belowLimit = fingerprint(after, without: [0, 1, 5])
-        #expect(atLimit.overlap(with: belowLimit) >= 0.9)
-        #expect(atLimit.match(with: belowLimit) == .strong)
-        #expect(belowLimit.match(with: atLimit) == .strong)
-    }
-
-    // A limit that remains (ADR 0025): a line that is as a whole on about 80 % of the pages, like
-    // a title most slides share, changes those pages when it crosses. The deck is only offered.
-    @Test func wholeLineThatCrossesTheLimitIsOnlyWeak() {
-        func fingerprint(slides: Int, plain: Set<Int>) -> DeckFingerprint {
-            let texts = SampleDeck(slides: slides).slides.enumerated().map { index, slide in
-                plain.contains(index) ? slide : "Example\n\(slide)"
-            }
-            return DeckFingerprint(location: DeckLocation(fileName: "Flows.pdf", folderNames: []), title: nil, pageTexts: texts)
-        }
-        #expect(fingerprint(slides: 10, plain: [0, 1]).match(with: fingerprint(slides: 11, plain: [0, 1, 10])) == .weak)
-    }
-
-    // The other limit that remains: a footline on fewer than 80 % of the pages stays in the text,
-    // so a new month changes those pages.
-    @Test func rareFootlineWithANewDateIsOnlyWeak() {
-        func fingerprint(_ month: String) -> DeckFingerprint {
-            let texts = SampleDeck(slides: 10).slides.enumerated().map { index, slide in
-                index < 7 ? "\(slide)\nA. Author \(month)" : slide
-            }
-            return DeckFingerprint(location: DeckLocation(fileName: "Flows.pdf", folderNames: []), title: nil, pageTexts: texts)
-        }
-        #expect(fingerprint("December").match(with: fingerprint("December")) == .strong)
-        #expect(fingerprint("December").match(with: fingerprint("January")) == .weak)
-    }
-
-    // MARK: Thresholds
-
-    /// `count` pages with their own hash, of which `shared` are also in every other fingerprint.
-    private func hashed(
-        _ count: Int, shared: Int, id: String, name: String? = nil, title: String? = nil, folders: [String] = [], algorithm: Int = 1
-    ) -> DeckFingerprint {
-        DeckFingerprint(
-            algorithm: algorithm, location: DeckLocation(fileName: name ?? "\(id).pdf", folderNames: folders), title: title,
-            pageCount: count, pageHashes: (0..<count).map { $0 < shared ? "shared\($0)" : "\(id)\($0)" }
-        )
-    }
-
-    @Test(arguments: [(10, DeckMatch.weak), (8, .weak), (3, .weak), (2, .none), (0, .none)])
-    func overlapWithOtherNames(_ shared: Int, _ expected: DeckMatch) {
-        #expect(hashed(10, shared: shared, id: "aa").match(with: hashed(10, shared: shared, id: "bb")) == expected)
-    }
-
-    // The generic name counts as equal, but is no sign of its own below 0.8.
-    @Test(arguments: [(8, DeckMatch.strong), (7, .weak), (3, .weak), (2, .none)])
-    func overlapWithTheSameGenericName(_ shared: Int, _ expected: DeckMatch) {
-        let second = hashed(10, shared: shared, id: "bb", name: "Main.pdf")
-        #expect(hashed(10, shared: shared, id: "aa", name: "main.pdf").match(with: second) == expected)
-    }
-
-    @Test(arguments: [(5, DeckMatch.strong), (4, .weak)])
-    func overlapWithOneMoreSign(_ shared: Int, _ expected: DeckMatch) {
-        func match(_ make: (String) -> DeckFingerprint) -> DeckMatch { make("aa").match(with: make("bb")) }
-        #expect(match { hashed(10, shared: shared, id: $0, name: "Flows.pdf") } == expected)
-        #expect(match { hashed(10, shared: shared, id: $0, name: "main.pdf", title: "Flow Networks") } == expected)
-        #expect(match { hashed(10, shared: shared, id: $0, name: "main.pdf", folders: ["Talks", "Berlin"]) } == expected)
-        // With other names, the title or folders only make it worth a question.
-        #expect(match { hashed(10, shared: shared, id: $0, title: "Flow Networks", folders: ["Talks", "Berlin"]) } == .weak)
-    }
-
-    @Test func overlapCountsEqualPagesOnce() {
-        func fingerprint(_ hashes: [String?]) -> DeckFingerprint {
-            DeckFingerprint(
-                location: DeckLocation(fileName: "a.pdf", folderNames: []), title: nil, pageCount: hashes.count, pageHashes: hashes
-            )
-        }
-        #expect(fingerprint(["a", "a", "a", "b"]).overlap(with: fingerprint(["a", "c", "d", nil])) == 0.25)
-        #expect(fingerprint([nil, nil]).overlap(with: fingerprint([nil, nil])) == 0)
-    }
-
-    // Two equal pages say too little for a silent match.
-    @Test func fewerThanThreeHashedPagesAreNotEnough() {
-        #expect(hashed(2, shared: 2, id: "aa").match(with: hashed(2, shared: 2, id: "bb")) == .weak)
-        let twoPages = SampleDeck(slides: 2).fingerprint()
-        #expect(!twoPages.isExactMatch(with: twoPages))
-        let threePages = SampleDeck(slides: 3).fingerprint()
-        #expect(threePages.isExactMatch(with: threePages))
+    @Test func differentContent() {
+        let other = SampleDeck("graph", slides: 20)
+        #expect(matches({ deck.fingerprint($0) }, { other.fingerprint($0) }) == [.weak, .weak, .none])
+        // A title or a generic name does not help.
+        #expect(match(deck.fingerprint(local("a.pdf"), title: "Flows"), other.fingerprint(local("b.pdf"), title: "Flows")) == .none)
+        #expect(match(deck.fingerprint(local("main.pdf")), other.fingerprint(local("main.pdf"))) == .none)
+        #expect(match(deck.fingerprint(cloud("main.pdf")), other.fingerprint(cloud("main.pdf"))) == .weak)
+        #expect(match(deck.fingerprint(local("main.pdf")), other.fingerprint(cloud("main.pdf"))) == .none)
     }
 
     @Test(arguments: [(10, 8, DeckMatch.weak), (10, 7, .none), (10, 12, .weak), (10, 13, .none)])
-    func sameNameNeedsASimilarPageCount(_ first: Int, _ second: Int, _ expected: DeckMatch) {
-        let other = SampleDeck("graph", slides: second).fingerprint(in: [])
-        #expect(SampleDeck(slides: first).fingerprint().match(with: other) == expected)
+    func differentContentNeedsASimilarPageCount(_ first: Int, _ second: Int, _ expected: DeckMatch) {
+        #expect(match(SampleDeck(slides: first).fingerprint(), SampleDeck("graph", slides: second).fingerprint()) == expected)
+    }
+
+    @Test func scanAgainstADeckWithText() {
+        #expect(deck.fingerprint().contentMatch(with: scan(local(), pages: 20)) == .different)
+        #expect(matches({ deck.fingerprint($0, title: "Flows") }, { scan($0, pages: 20, title: "Flows") }) == [.weak, .weak, .none])
+    }
+
+    @Test func scans() {
+        #expect(matches({ scan($0) }, { scan($0) }) == [.strong, .weak, .none])
+        #expect(matches({ scan($0) }, { scan($0, pages: 11) }) == [.weak, .weak, .none])
+        #expect(matches({ scan($0) }, { scan($0, pages: 20) }) == [.weak, .none, .none])
+        #expect(matches({ scan($0, title: "Flows") }, { scan($0, pages: 20, title: "Flows") }) == [.weak, .weak, .weak])
+        #expect(match(scan(local("main.pdf")), scan(cloud("main.pdf"))) == .none)
+        // Byte-identical under another name.
+        #expect(match(scan(local("a.pdf"), fileHash: "aa"), scan(cloud("b.pdf"), fileHash: "aa")) == .strong)
+        #expect(match(scan(local("a.pdf"), fileHash: "aa"), scan(cloud("b.pdf"), fileHash: "bb")) == .none)
+    }
+
+    @Test func hashesOfAnotherAlgorithmSayNothing() {
+        func first(_ location: DeckLocation) -> DeckFingerprint { hashed(10, shared: 10, id: "aa", at: location) }
+        func newer(_ location: DeckLocation) -> DeckFingerprint { hashed(10, shared: 10, id: "aa", at: location, algorithm: 2) }
+        #expect(first(local()).contentMatch(with: newer(local())) == .unknown)
+        #expect(first(local()).overlap(with: newer(local())) == 0)
+        #expect(matches(first, newer) == [.strong, .weak, .none])
+    }
+
+    @Test func aPDFThatWasNotRead() {
+        #expect(matches({ deck.fingerprint($0) }, { DeckFingerprint(unreadAt: $0) }) == [.weak, .none, .none])
+        // A known page count helps the name, but is never enough to attach silently.
+        #expect(matches({ deck.fingerprint($0) }, { DeckFingerprint(unreadAt: $0, pageCount: 20) }) == [.weak, .weak, .none])
+        #expect(matches({ DeckFingerprint(unreadAt: $0) }, { DeckFingerprint(unreadAt: $0) }) == [.weak, .none, .none])
+    }
+
+    // MARK: Cases that were wrong before
+
+    // Next year's lecture, or the talk for another venue: similar text, same name, another folder.
+    @Test func otherVersionWithTheSameNameAsks() {
+        var munich = deck
+        munich.slides[7] = "munich only"
+        munich.slides[12] = "munich too"
+        #expect(deck.fingerprint().overlap(with: munich.fingerprint()) == 0.9)
+        #expect(match(deck.fingerprint(cloud("Talk.pdf", ["2026"])), munich.fingerprint(cloud("Talk.pdf", ["2027"]))) == .weak)
+    }
+
+    // Two reports from one template, with other numbers in the text and nothing else.
+    @Test func decksThatDifferOnlyInDigitsAsk() {
+        func report(_ week: Int, _ location: DeckLocation) -> DeckFingerprint {
+            var deck = SampleDeck(slides: 12)
+            deck.slides = deck.slides.map { "\($0) \(week * 7) %" }
+            return deck.fingerprint(location)
+        }
+        let first = report(1, cloud("Report.pdf", ["One"]))
+        let second = report(2, cloud("Report.pdf", ["Two"]))
+        #expect(first.overlap(with: second) == 1)
+        #expect(match(first, second) == .weak)
+        // With both, each PDF finds its own record, also when it was moved.
+        #expect(best(report(2, local("Copy.pdf")), among: [("first", first), ("second", second)]) == "second")
+    }
+
+    @Test(arguments: [1, 2]) func shortPDFs(pages: Int) {
+        func poster(_ prefix: String, _ date: String = "2026", at location: DeckLocation) -> DeckFingerprint {
+            var deck = SampleDeck(prefix, slides: pages)
+            deck.date = date
+            return deck.fingerprint(location)
+        }
+        // Different ones with the same names, and one that was compiled again.
+        for other in [poster("graph", at: cloud()), poster("flow", "2027", at: cloud())] {
+            #expect(poster("flow", at: cloud()).contentMatch(with: other) == .different)
+            #expect(match(poster("flow", at: cloud()), other) == .weak)
+            #expect(match(poster("flow", at: local()), other) == .weak)
+        }
+        // The same text on one or two pages is not enough to attach silently elsewhere.
+        #expect(matches({ poster("flow", at: $0) }, { poster("flow", at: $0) }) == [.strong, .weak, .weak])
+    }
+
+    @Test func threePagesWithTheSameTextAreIdentical() {
+        let short = SampleDeck(slides: 3)
+        #expect(short.fingerprint(local("a.pdf")).contentMatch(with: short.fingerprint(local("b.pdf"))) == .identical)
+    }
+
+    // A line on 16 of 20 pages is on fewer than 80 % after one more slide.
+    @Test(arguments: ["December", "January"]) func sectionLineAndOneMoreSlide(month: String) {
+        func texts(_ deck: SampleDeck, _ month: String) -> [String] {
+            deck.slides.enumerated().map { ($0.offset < 16 ? "Examples and Results\n" : "") + "\($0.element)\nA. Author 21 \(month)" }
+        }
+        let before = DeckFingerprint(location: cloud(), title: nil, fileHash: nil, pageTexts: texts(deck, "December"))
+        var pages = texts(deck, month)
+        pages.insert("completely new\nA. Author 21 \(month)", at: 10)
+        let after = DeckFingerprint(location: cloud(), title: nil, fileHash: nil, pageTexts: pages)
+        #expect(before.overlap(with: after) >= 0.95)
+        #expect(match(before, after) == .strong)
+    }
+
+    @Test func footlineOnThreeQuartersOfThePages() {
+        func fingerprint(_ month: String) -> DeckFingerprint {
+            let texts = deck.slides.enumerated().map { $0.offset < 15 ? "\($0.element)\nA. Author \(month)" : $0.element }
+            return DeckFingerprint(location: cloud(), title: nil, fileHash: nil, pageTexts: texts)
+        }
+        #expect(fingerprint("December").overlap(with: fingerprint("January")) == 1)
+    }
+
+    // A limit that remains (ADR 0025): below five pages no footline can be told from content.
+    @Test func fromFourToFivePages() {
+        let four = SampleDeck(slides: 4)
+        var five = four
+        five.slides.append("completely new")
+        #expect(four.fingerprint().overlap(with: five.fingerprint()) == 0.8)
+        #expect(four.fingerprint().overlap(with: four.recompiled.fingerprint()) == 0)
+        #expect(match(four.fingerprint(cloud()), four.recompiled.fingerprint(cloud())) == .weak)
+    }
+
+    @Test func hugePageCountsDoNotTrap() {
+        for (first, second) in [(Int.max, 1), (Int.max, Int.max), (Int.min, Int.max), (0, Int.max), (0, 0)] {
+            let one = DeckFingerprint(unreadAt: local(), pageCount: first)
+            #expect(match(one, DeckFingerprint(unreadAt: local(), pageCount: second)) == (first == second ? .weak : .none))
+        }
     }
 
     // MARK: Names
 
-    @Test(arguments: ["main.pdf", "slides.pdf", "presentation.pdf", "Main (1).pdf", "slides-v2.pdf", "Vortrag Kopie.pdf"])
-    func differentDecksNeverMatchOnAGenericName(_ name: String) {
-        let first = SampleDeck("flow", slides: 12).fingerprint(name, in: ["Talks", "Berlin"])
-        let second = SampleDeck("graph", slides: 12)
-        #expect(first.match(with: second.fingerprint(name, in: ["Talks", "Munich"])) == .none)
-        #expect(first.match(with: second.fingerprint(name, in: [])) == .none)
-        // In the same folders with the same page count: worth a question, never silent.
-        #expect(first.match(with: second.fingerprint(name)) == .weak)
-    }
-
     @Test(arguments: [
         "main", "MAIN", "Präsentation", "Praesentation", "Présentation", "slides_v1.2", "beamer copy 2", "Copy of talk",
-        "Folien - Kopie (3)", "lecture 05", "untitled", "2026-12-21", "PowerPoint Presentation",
+        "Folien - Kopie (3)", "lecture 05", "untitled", "2026-12-21", "PowerPoint Presentation", "Microsoft PowerPoint", "Keynote",
     ])
     func genericNames(_ name: String) {
         #expect(DeckFingerprint.isGenericName(name))
+        #expect(match(scan(local("\(name).pdf")), scan(cloud("\(name).pdf"))) == .none)
+        #expect(match(scan(local("a.pdf"), title: name), scan(local("b.pdf"), title: name)) == .none)
     }
 
     @Test(arguments: ["Flows", "main-flows", "lecture algebra", "slides berlin 2026", "maintenance", "网络流"])
     func ownNames(_ name: String) {
         #expect(!DeckFingerprint.isGenericName(name))
+        #expect(match(scan(local("\(name).pdf")), scan(cloud("\(name).pdf"))) == .weak)
+        #expect(match(scan(local("a.pdf"), title: name), scan(local("b.pdf"), title: name)) == .weak)
     }
 
-    @Test(arguments: ["PowerPoint Presentation", "Microsoft PowerPoint", "Keynote", "Präsentation 2", "Untitled"])
-    func aGenericTitleIsNoSign(_ title: String) {
-        let first = SampleDeck("flow", slides: 12).fingerprint("Flows.pdf", in: ["Berlin"], title: title)
-        #expect(first.match(with: SampleDeck("graph", slides: 12).fingerprint("Graphs.pdf", in: ["Munich"], title: title)) == .none)
-        // Nor does it support a smaller overlap or a PDF without text.
-        let half = hashed(10, shared: 5, id: "aa", name: "main.pdf", title: title)
-        #expect(half.match(with: hashed(10, shared: 5, id: "bb", name: "main.pdf", title: title)) == .weak)
-        #expect(scan("Flows.pdf", title: title).match(with: scan("Flows.pdf", in: ["Archive"], title: title)) == .weak)
-    }
-
-    @Test func namesCompareWithoutCaseExtensionAndUnicodeForm() {
-        let first = SampleDeck("flow", slides: 10).fingerprint("Fl\u{FC}sse.pdf", in: [])
-        let second = SampleDeck("graph", slides: 10)
-        #expect(first.match(with: second.fingerprint("FLU\u{308}SSE.PDF", in: [])) == .weak)
-        #expect(first.match(with: second.fingerprint("Fluesse.pdf", in: [])) == .none)
-    }
-
-    // MARK: Without text
-
-    @Test func scanNeedsNamePageCountAndOneMoreSign() {
-        let first = scan("Flows.pdf", title: "Flow Networks")
-        #expect(first.match(with: scan("Flows.pdf", in: ["Archive"], title: "Flow Networks")) == .strong)
-        #expect(first.match(with: scan("Flows.pdf")) == .strong)
-        // The name alone, or another page count, only asks.
-        #expect(first.match(with: scan("Flows.pdf", in: ["Archive"])) == .weak)
-        #expect(first.match(with: scan("Flows.pdf", pages: 11, title: "Flow Networks")) == .weak)
-        #expect(first.match(with: scan("Other.pdf")) == .none)
-        #expect(scan("main.pdf", title: "Flow Networks").match(with: scan("main.pdf", title: "Flow Networks")) == .weak)
-        #expect(scan("main.pdf").match(with: scan("main.pdf", in: [])) == .none)
-        // Missing folder names are not the same folder names.
-        #expect(scan("Flows.pdf", in: []).match(with: scan("Flows.pdf", in: [])) == .weak)
-        #expect(!first.isExactMatch(with: first))
-    }
-
-    @Test func scanAndTextDeck() {
-        #expect(scan("a.pdf", pages: 20).match(with: deck.fingerprint("b.pdf")) == .none)
-    }
-
-    // Hashes of another algorithm are not comparable, also if they happen to be equal.
-    @Test func otherAlgorithmCountsAsWithoutText() {
-        let first = hashed(10, shared: 10, id: "aa", name: "Flows.pdf", title: "Flow Networks")
-        #expect(first.match(with: hashed(10, shared: 10, id: "bb", algorithm: 2)) == .none)
-        var newerCopy = deck.fingerprint()
-        newerCopy.algorithm = 2
-        #expect(!deck.fingerprint().isExactMatch(with: newerCopy))
-        let newer = hashed(10, shared: 0, id: "bb", name: "Flows.pdf", title: "Flow Networks", algorithm: 2)
-        #expect(first.match(with: newer) == .strong)
+    @Test func placesCompareWithoutCaseExtensionAndUnicodeForm() {
+        let place = scan(cloud("Fl\u{FC}sse.pdf", ["\u{DC}bung", "B"]))
+        #expect(place.placeMatch(with: scan(cloud("FLU\u{308}SSE.PDF", ["U\u{308}bung", "b"]))) == .samePlace)
+        #expect(place.placeMatch(with: scan(cloud("Fl\u{FC}sse.pdf", ["B"]))) == .sameName)
+        #expect(place.placeMatch(with: scan(cloud("Fl\u{FC}sse.pdf", ["\u{DC}bung B"]))) == .sameName)
+        #expect(place.placeMatch(with: scan(local("Fl\u{FC}sse.pdf"))) == .sameName)
+        #expect(place.placeMatch(with: scan(cloud("Fluesse.pdf", ["\u{DC}bung", "B"]))) == .other)
+        // The same path in the container of another app.
+        let other = DeckLocation(fileName: "Fl\u{FC}sse.pdf", storage: "iCloud~org~example", folderNames: ["\u{DC}bung", "B"])
+        #expect(place.placeMatch(with: scan(other)) == .sameName)
+        // Two local files are never at the same place, two at the top level of iCloud Drive are.
+        #expect(scan(local()).placeMatch(with: scan(local())) == .sameName)
+        #expect(scan(cloud("a.pdf", [])).placeMatch(with: scan(cloud("a.pdf", []))) == .samePlace)
     }
 
     // MARK: Several candidates
 
     private func best(_ fingerprint: DeckFingerprint, among candidates: [(String, DeckFingerprint)]) -> String? {
-        let named = candidates.map { (id: $0.0, fingerprint: $0.1) }
-        let result = fingerprint.bestMatch(among: named)
-        // The order of the candidates must not matter.
-        for start in named.indices {
-            let rotated = Array(named[start...] + named[..<start])
-            for order in [rotated, rotated.reversed()] {
-                let other = fingerprint.bestMatch(among: order)
-                #expect(other?.id == result?.id)
-                #expect(other?.match == result?.match)
-            }
-        }
-        return result?.id
+        fingerprint.bestMatch(among: candidates.map { (id: $0.0, fingerprint: $0.1) })?.id
     }
 
     @Test func noCandidates() {
         #expect(best(deck.fingerprint(), among: []) == nil)
-        #expect(best(deck.fingerprint(), among: [("other", SampleDeck("graph", slides: 40).fingerprint("Other.pdf"))]) == nil)
-    }
-
-    @Test func aSingleExactMatchWins() {
-        var similar = deck
-        similar.slides[3] = "changed"
-        let candidates = [("similar", similar.fingerprint()), ("exact", deck.fingerprint("copy.pdf", in: []))]
-        #expect(best(deck.fingerprint(), among: candidates) == "exact")
+        #expect(best(deck.fingerprint(), among: [("other", SampleDeck("graph", slides: 40).fingerprint())]) == nil)
     }
 
     // The PDF's own record and the one of an identical backup copy.
-    @Test func theFileNameDecidesAmongExactMatches() {
-        let own = ("own", deck.fingerprint("FLOWS.pdf", in: ["Elsewhere"]))
-        let backup = ("backup", deck.fingerprint("Flows backup.pdf"))
-        let second = ("second", deck.fingerprint("Flows.pdf", in: ["Archive"]))
-        #expect(best(deck.fingerprint(), among: [own, backup]) == "own")
-        #expect(best(deck.fingerprint("Flows backup.pdf"), among: [own, backup]) == "backup")
+    @Test func theOwnRecordWinsOverABackupCopy() {
+        let own = ("own", deck.fingerprint(cloud()))
+        let backup = ("backup", deck.fingerprint(cloud("Flows backup.pdf")))
+        let archived = ("archived", deck.fingerprint(cloud("Flows.pdf", ["Archive"])))
+        #expect(best(deck.fingerprint(cloud()), among: [own, backup, archived]) == "own")
+        #expect(best(deck.fingerprint(local()), among: [own, backup]) == "own")
+        #expect(best(deck.fingerprint(local("Flows backup.pdf")), among: [own, backup]) == "backup")
         // Two with the name, or none with it.
-        #expect(best(deck.fingerprint(), among: [own, second, backup]) == nil)
-        #expect(best(deck.fingerprint("Renamed.pdf"), among: [own, backup]) == nil)
-        // A similar one with the name does not replace an exact one.
-        var similar = deck
-        similar.slides[3] = "changed"
-        let candidates = [("similar", similar.fingerprint("Renamed.pdf")), own, backup]
-        #expect(best(deck.fingerprint("Renamed.pdf"), among: candidates) == nil)
+        #expect(best(deck.fingerprint(local()), among: [own, backup, archived]) == nil)
+        #expect(best(deck.fingerprint(local("Renamed.pdf")), among: [own, backup]) == nil)
     }
 
-    /// Candidates for `hashed(100, shared: 100, id: "pdf", name: "Flows.pdf")`, never exact.
-    private func candidate(_ shared: Int, _ name: String, in folders: [String] = []) -> (String, DeckFingerprint) {
-        (name + folders.joined(), hashed(100, shared: shared, id: name, name: name, folders: folders))
+    @Test func theOwnRecordWinsOverASimilarVersion() {
+        var sibling = deck.recompiled
+        sibling.slides[2] = "munich only"
+        let own = ("own", deck.fingerprint(cloud()))
+        let other = ("other", sibling.fingerprint(cloud("Munich.pdf")))
+        // Compiled again at its place, it has more pages in common with the other one.
+        let recompiled = deck.recompiled.fingerprint(cloud())
+        #expect(recompiled.overlap(with: other.1) >= recompiled.overlap(with: own.1))
+        #expect(best(recompiled, among: [own, other]) == "own")
+        #expect(best(deck.fingerprint(local("Renamed.pdf")), among: [own, other]) == "own")
+        // Identical content comes before the place.
+        #expect(best(sibling.fingerprint(cloud()), among: [own, other]) == "other")
     }
 
-    @Test func theOnlyStrongMatchWinsUnlessAnotherOverlapsMore() {
-        let recompiled = hashed(100, shared: 100, id: "pdf", name: "Flows.pdf")
-        #expect(best(recompiled, among: [candidate(95, "Flows.pdf"), candidate(90, "Munich.pdf")]) == "Flows.pdf")
-        #expect(best(recompiled, among: [candidate(90, "Flows.pdf"), candidate(90, "Munich.pdf")]) == "Flows.pdf")
-        #expect(best(recompiled, among: [candidate(82, "Flows.pdf"), candidate(97, "Munich.pdf")]) == nil)
-        // Two strong ones: the lead decides as before.
-        let berlin = candidate(95, "Flows.pdf", in: ["Berlin"])
-        #expect(best(recompiled, among: [berlin, candidate(90, "Flows.pdf", in: ["Munich"])]) == nil)
-        #expect(best(recompiled, among: [berlin, candidate(60, "Flows.pdf", in: ["Munich"])]) == "Flows.pdfBerlin")
+    @Test func identicalContentComesBeforeThePlace() {
+        let candidates = [("place", scan(cloud())), ("copy", scan(local("Copy.pdf"), fileHash: "aa"))]
+        #expect(best(scan(cloud(), fileHash: "aa"), among: candidates) == "copy")
+        #expect(best(scan(cloud()), among: candidates) == "place")
     }
 
-    @Test func aScanGetsItsOnlyStrongMatch() {
-        let candidates = [("strong", scan("Flows.pdf")), ("weak", scan("Flows.pdf", in: ["Archive"]))]
-        #expect(best(scan("Flows.pdf"), among: candidates) == "strong")
-    }
-
-    @Test(arguments: [(10, 8, "best"), (10, 9, nil), (9, 7, "best"), (8, 6, "best"), (8, 7, nil), (4, 3, nil)] as [(Int, Int, String?)])
-    func theLeadDecides(_ first: Int, _ second: Int, _ expected: String?) {
-        // Two pages change places, so that a candidate that shares every page is not exact.
-        func candidate(_ shared: Int, _ id: String) -> DeckFingerprint {
-            var result = hashed(10, shared: shared, id: id)
-            result.pageHashes.swapAt(0, 1)
-            return result
-        }
-        let candidates = [("best", candidate(first, "bb")), ("next", candidate(second, "cc"))]
+    @Test(arguments: [(10, 8, "best"), (10, 9, nil), (9, 7, "best"), (6, 4, "best"), (5, 4, nil)] as [(Int, Int, String?)])
+    func theLeadDecidesAtTheSameRank(_ first: Int, _ second: Int, _ expected: String?) {
+        let candidates = [("best", hashed(10, shared: first, id: "bb")), ("next", hashed(10, shared: second, id: "cc"))]
         #expect(best(hashed(10, shared: 10, id: "aa"), among: candidates) == expected)
-    }
-
-    @Test func aWeakBestMatchIsOffered() throws {
-        let candidates = [(id: 1, fingerprint: hashed(10, shared: 5, id: "bb"))]
-        let result = try #require(hashed(10, shared: 10, id: "aa").bestMatch(among: candidates))
-        #expect(result.id == 1)
-        #expect(result.match == .weak)
+        // A better place comes first, whatever the lead.
+        let named = candidates + [("named", hashed(10, shared: 3, id: "dd", at: local("Talk.pdf")))]
+        #expect(best(hashed(10, shared: 10, id: "aa", at: local("Talk.pdf")), among: named) == "named")
     }
 
     @Test func scansWithTheSameSignsGiveNone() {
-        #expect(best(scan("Flows.pdf"), among: [("a", scan("Flows.pdf")), ("b", scan("Flows.pdf"))]) == nil)
+        #expect(best(scan(local()), among: [("a", scan(cloud())), ("b", scan(local()))]) == nil)
     }
 
-    // Two versions of a talk that are 90 % equal, each in its own folder.
-    @Test func similarVersionsAreNeverMixedUp() {
-        var munichDeck = deck
-        munichDeck.slides[7] = "munich only"
-        munichDeck.slides[12] = "munich too"
-        let berlin = deck.fingerprint(in: ["Talks", "Berlin"])
-        let munich = munichDeck.fingerprint(in: ["Talks", "Munich"])
-        #expect(berlin.overlap(with: munich) == 0.9)
-        let candidates = [("berlin", berlin), ("munich", munich)]
-        #expect(best(deck.fingerprint(in: []), among: candidates) == "berlin")
-        #expect(best(munichDeck.fingerprint(in: []), among: candidates) == "munich")
+    @Test func aWeakBestMatchIsOffered() throws {
+        let result = try #require(deck.recompiled.fingerprint(local()).bestMatch(among: [(id: 1, fingerprint: deck.fingerprint(cloud()))]))
+        #expect(result.id == 1)
+        #expect(result.match == .weak)
+    }
+}
 
-        // Edited and compiled again, it is exactly neither, and the lead is too small.
-        munichDeck.slides[2] = "edited"
-        let edited = munichDeck.fingerprint(in: ["Talks", "Munich"])
-        #expect(edited.overlap(with: munich) == 0.95)
-        #expect(edited.overlap(with: berlin) == 0.85)
-        #expect(best(edited, among: candidates) == nil)
+// MARK: - Properties
 
-        // Intended: alone, the other version counts as the same deck that changed.
-        #expect(edited.bestMatch(among: [(id: "berlin", fingerprint: berlin)])?.match == .strong)
+@Suite("Deck matching properties (SYNC-01)") struct DeckMatchingPropertyTests {
+    /// The same numbers in every run (SplitMix64), so that a failure can be repeated.
+    private struct SeededGenerator: RandomNumberGenerator {
+        var state: UInt64
+
+        mutating func next() -> UInt64 {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var value = state
+            value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
+            return value ^ (value >> 31)
+        }
+    }
+
+    /// From few values, so that all classes of content and place occur.
+    private func randomFingerprint(using random: inout SeededGenerator) -> DeckFingerprint {
+        let location = [
+            local(), local("main.pdf"), local("Other.pdf"), cloud(), cloud("main.pdf"), cloud("Flows.pdf", []), cloud("Other.pdf"),
+        ].randomElement(using: &random)!
+        let title = [nil, nil, "Flow Networks", "Untitled"].randomElement(using: &random)!
+        if Int.random(in: 0..<10, using: &random) == 0 {
+            return DeckFingerprint(unreadAt: location, title: title, pageCount: [nil, 4, 10].randomElement(using: &random)!)
+        }
+        let fileHash = [nil, nil, nil, "aa", "bb"].randomElement(using: &random)!
+        let count = [1, 2, 3, 4, 10, 10, 11].randomElement(using: &random)!
+        let isScan = Int.random(in: 0..<5, using: &random) == 0
+        let shared = Int.random(in: 0...count, using: &random)
+        let own = ["p", "q"].randomElement(using: &random)!
+        let texts = (0..<count).map { page in
+            isScan ? "" : "\(page < shared ? "common" : own) \(UnicodeScalar(UInt8(97 + page))) \(Int.random(in: 0...1, using: &random) / count)"
+        }
+        let fingerprint = DeckFingerprint(location: location, title: title, fileHash: fileHash, pageTexts: texts)
+        guard Int.random(in: 0..<10, using: &random) == 0 else { return fingerprint }
+        return DeckFingerprint(
+            algorithm: 2, location: location, title: title, pageCount: count, fileHash: fileHash,
+            pageHashes: fingerprint.pageHashes, textHash: fingerprint.textHash
+        )
+    }
+
+    @Test func symmetryAndNoUnfoundedSilentMatch() {
+        var random = SeededGenerator(state: 1)
+        var contents: Set<DeckContentMatch> = []
+        for _ in 0..<20_000 {
+            let first = randomFingerprint(using: &random)
+            let second = randomFingerprint(using: &random)
+            let match = first.match(with: second)
+            let content = first.contentMatch(with: second)
+            contents.insert(content)
+            let isSymmetric = match == second.match(with: first) && content == second.contentMatch(with: first)
+                && first.placeMatch(with: second) == second.placeMatch(with: first) && first.overlap(with: second) == second.overlap(with: first)
+            #expect(isSymmetric, "\(first) and \(second)")
+            #expect(match != .strong || content == .identical || first.placeMatch(with: second) == .samePlace, "\(first) and \(second)")
+        }
+        #expect(contents.count == DeckContentMatch.allCases.count)
+    }
+
+    @Test func theOrderOfTheCandidatesDoesNotMatter() {
+        var random = SeededGenerator(state: 2)
+        var found = 0
+        for _ in 0..<3_000 {
+            let fingerprint = randomFingerprint(using: &random)
+            var candidates = (0..<Int.random(in: 2...5, using: &random)).map { (id: $0, fingerprint: randomFingerprint(using: &random)) }
+            let result = fingerprint.bestMatch(among: candidates)
+            found += result == nil ? 0 : 1
+            // The result is never worse than another candidate's.
+            if let result { #expect(candidates.allSatisfy { fingerprint.match(with: $0.fingerprint) <= result.match }) }
+            for _ in 0..<4 {
+                candidates.shuffle(using: &random)
+                let other = fingerprint.bestMatch(among: candidates)
+                #expect(other?.id == result?.id && other?.match == result?.match)
+            }
+        }
+        #expect(found > 500)
+    }
+
+    @Test func betterContentOrPlaceNeverLowersTheResult() {
+        let contents: [DeckContentMatch] = [.different, .loose, .similar, .identical]
+        let places = DeckPlaceMatch.allCases.sorted()
+        for flags in 0..<8 {
+            func match(_ content: DeckContentMatch, _ place: DeckPlaceMatch) -> DeckMatch {
+                DeckMatchRules.match(
+                    content: content, place: place, hasEqualPageCount: flags & 1 != 0, hasOwnName: flags & 2 != 0 && place != .other,
+                    hasSameTitle: flags & 4 != 0
+                )
+            }
+            for place in places {
+                for (worse, better) in zip(contents, contents.dropFirst()) { #expect(match(worse, place) <= match(better, place)) }
+            }
+            for content in DeckContentMatch.allCases {
+                for (worse, better) in zip(places, places.dropFirst()) { #expect(match(content, worse) <= match(content, better)) }
+            }
+        }
     }
 }

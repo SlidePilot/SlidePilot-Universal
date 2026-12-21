@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import PDFKit
 import SlidePilotCore
@@ -17,7 +18,13 @@ public enum DeckFingerprinter {
             texts.append(autoreleasepool { document.page(at: index)?.string ?? "" })
         }
         let title = document.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String
-        let fingerprint = DeckFingerprint(location: location, title: title, pageTexts: texts)
+        // Hashing a large file takes a moment too.
+        if Task.isCancelled { return nil }
+        let fileHash = SHA256.hash(data: data).map { byte in
+            let hex = String(byte, radix: 16)
+            return byte < 16 ? "0" + hex : hex
+        }.joined()
+        let fingerprint = DeckFingerprint(location: location, title: title, fileHash: fileHash, pageTexts: texts)
         return Task.isCancelled ? nil : fingerprint
     }
 }
