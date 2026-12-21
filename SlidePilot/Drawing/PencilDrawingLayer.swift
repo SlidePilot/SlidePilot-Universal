@@ -31,7 +31,8 @@ struct PencilDrawingLayer: View {
                             canvasWidth: proxy.size.width, canvasHeight: proxy.size.height
                         ),
                         color: model.drawings.color,
-                        lineWidth: PageDrawing.lineWidth * zoom.scale,
+                        // As wide as `DrawingCanvas` below draws the strokes (DRAW-02).
+                        lineWidth: PageDrawing.lineWidth(slideWidth: proxy.size.width) * zoom.scale,
                         drawing: model.drawings.drawing(onPage: page),
                         onEscape: onEscape
                     )
@@ -116,6 +117,8 @@ private struct PencilCanvas: UIViewRepresentable {
         /// The mapping when the last stroke began. PencilKit reports the stroke later, and
         /// the zoom may have changed by then (PRE-03).
         private var strokeMapping: CanvasMapping?
+        /// The line width of the tool the last stroke was drawn with.
+        private var strokeLineWidth: Double?
         /// The model's drawing that the canvas shows.
         var synced: PageDrawing?
         var syncedMapping: CanvasMapping?
@@ -132,7 +135,9 @@ private struct PencilCanvas: UIViewRepresentable {
         }
 
         func rebuild(_ canvas: PKCanvasView, from drawing: PageDrawing) {
-            let pointSize = model.pencilKitPointSize ?? PencilKitBridge.defaultPointSize
+            let pointSize = PencilKitBridge.pointSize(
+                forLineWidth: tool?.lineWidth ?? 0, padding: model.pencilKitPointPadding ?? PencilKitBridge.defaultPointPadding
+            )
             isApplying = true
             var pkDrawing = PencilKitBridge.pkDrawing(from: drawing, mapping: mapping, pointSize: pointSize)
             // The layer below draws these strokes; PencilKit keeps them invisible and only
@@ -162,6 +167,7 @@ private struct PencilCanvas: UIViewRepresentable {
         func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
             isUsingTool = true
             strokeMapping = mapping
+            strokeLineWidth = appliedTool?.lineWidth
         }
 
         func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
@@ -182,9 +188,10 @@ private struct PencilCanvas: UIViewRepresentable {
                 return
             }
             let added = Array(pkStrokes[syncedStrokeCount...])
-            // Measured at the normal line width, not at a zoomed one.
-            if model.pencilKitPointSize == nil, appliedTool?.lineWidth == PageDrawing.lineWidth, let size = added.last?.path.first?.size, size.width > 0 {
-                model.pencilKitPointSize = size.width
+            // The padding is the same at every line width, so any stroke can measure it.
+            if model.pencilKitPointPadding == nil, let lineWidth = strokeLineWidth,
+               let size = added.last?.path.first?.size, size.width > 0 {
+                model.pencilKitPointPadding = PencilKitBridge.pointPadding(pointSize: size.width, lineWidth: lineWidth)
             }
             // Only the new strokes are converted; sampling the older ones again would let
             // them drift a little with every stroke.

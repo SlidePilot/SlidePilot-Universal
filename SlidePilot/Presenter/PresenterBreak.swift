@@ -37,10 +37,12 @@ private struct PresenterBreak: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(isPresented: $session.isChoosingBreakDuration) {
-                SetTimerSheet(duration: seconds, title: "Break", confirmTitle: "Start", allowsZero: false) { newSeconds in
-                    seconds = newSeconds
-                    session.startBreak(seconds: newSeconds)
+            .queuedPresentation($session.isChoosingBreakDuration) { view, isPresented in
+                view.sheet(isPresented: isPresented) {
+                    SetTimerSheet(duration: seconds, title: "Break", confirmTitle: "Start", allowsZero: false) { newSeconds in
+                        seconds = newSeconds
+                        session.startBreak(seconds: newSeconds)
+                    }
                 }
             }
             // What VoiceOver says when the freeze begins and ends; the same place as the break's.

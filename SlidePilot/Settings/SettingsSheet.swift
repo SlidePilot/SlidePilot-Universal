@@ -65,8 +65,10 @@ private struct SettingsSheetModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.showSettings, showSettings)
-            .sheet(isPresented: $isShowingSettings) {
-                SettingsView()
+            .queuedPresentation($isShowingSettings) { view, isPresented in
+                view.sheet(isPresented: isPresented) {
+                    SettingsView()
+                }
             }
             .focusedSceneValue(\.showSettings, showSettings)
     }

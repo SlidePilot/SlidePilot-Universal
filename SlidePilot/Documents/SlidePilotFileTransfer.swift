@@ -121,14 +121,16 @@ private struct SlidePilotFileTransferModifier: ViewModifier {
             // on the same view would not both work.
             .background {
                 Color.clear
-                    .fileImporter(isPresented: $isImporting, allowedContentTypes: UTType.slidePilotFileTypes) { result in
-                        switch result {
-                        case .success(let url):
-                            pickedFile = PickedFile(url: url)
-                        case .failure(let error) where !error.isUserCancellation:
-                            failure = Failure(title: "The SlidePilot File Couldn’t Be Imported", message: error.localizedDescription)
-                        case .failure:
-                            break
+                    .queuedPresentation($isImporting) { view, isPresented in
+                        view.fileImporter(isPresented: isPresented, allowedContentTypes: UTType.slidePilotFileTypes) { result in
+                            switch result {
+                            case .success(let url):
+                                pickedFile = PickedFile(url: url)
+                            case .failure(let error) where !error.isUserCancellation:
+                                failure = Failure(title: "The SlidePilot File Couldn’t Be Imported", message: error.localizedDescription)
+                            case .failure:
+                                break
+                            }
                         }
                     }
                     // Next to the PDF, where its exported file most likely is, like Import Notes….
@@ -153,32 +155,36 @@ private struct SlidePilotFileTransferModifier: ViewModifier {
                 session.slidePilotFileRequest = nil
                 begin(request.file, named: request.fileName)
             }
-            .alert(
-                Text(pendingImport?.replacesData == true ? "Replace the Data of This PDF?" : "Import the SlidePilot File?"),
-                isPresented: $pendingImport.isPresented,
-                presenting: pendingImport
-            ) { pending in
-                Button("Import", role: pending.replacesData ? .destructive : nil) {
-                    if session.drawing.isActive {
-                        // Draw mode started while the confirmation was up (DRAW-05): the file
-                        // waits like one handed over, and is asked for again when it ends.
-                        session.slidePilotFileRequest = SlidePilotFileRequest(file: pending.file, fileName: pending.fileName)
-                    } else {
-                        apply(pending.file)
+            .queuedPresentation($pendingImport.isPresented) { view, isPresented in
+                view.alert(
+                    Text(pendingImport?.replacesData == true ? "Replace the Data of This PDF?" : "Import the SlidePilot File?"),
+                    isPresented: isPresented,
+                    presenting: pendingImport
+                ) { pending in
+                    Button("Import", role: pending.replacesData ? .destructive : nil) {
+                        if session.drawing.isActive {
+                            // Draw mode started while the confirmation was up (DRAW-05): the file
+                            // waits like one handed over, and is asked for again when it ends.
+                            session.slidePilotFileRequest = SlidePilotFileRequest(file: pending.file, fileName: pending.fileName)
+                        } else {
+                            apply(pending.file)
+                        }
                     }
+                    Button("Cancel", role: .cancel) {}
+                } message: { pending in
+                    Text(pending.message)
                 }
-                Button("Cancel", role: .cancel) {}
-            } message: { pending in
-                Text(pending.message)
             }
-            .alert(
-                failure.map { Text($0.title) } ?? Text(verbatim: ""),
-                isPresented: $failure.isPresented,
-                presenting: failure
-            ) { _ in
-                Button("OK") {}
-            } message: { failure in
-                Text(failure.message)
+            .queuedPresentation($failure.isPresented) { view, isPresented in
+                view.alert(
+                    failure.map { Text($0.title) } ?? Text(verbatim: ""),
+                    isPresented: isPresented,
+                    presenting: failure
+                ) { _ in
+                    Button("OK") {}
+                } message: { failure in
+                    Text(failure.message)
+                }
             }
     }
 

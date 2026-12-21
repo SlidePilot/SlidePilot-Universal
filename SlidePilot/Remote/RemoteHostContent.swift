@@ -70,13 +70,13 @@ enum RemoteSlideImages {
         do {
             let current = try await encoded(
                 cache.image(page: request.slideIndex, region: audience, fitting: box),
-                drawing: request.currentDrawing, pageSizes: cache.info.pageSizes
+                drawing: request.currentDrawing
             )
             var next: EncodedImage?
             if let nextIndex = request.nextSlideIndex {
                 next = try await encoded(
                     cache.image(page: nextIndex, region: audience, fitting: box),
-                    drawing: request.nextDrawing, pageSizes: cache.info.pageSizes
+                    drawing: request.nextDrawing
                 )
             }
             var notes: EncodedImage?
@@ -90,13 +90,11 @@ enum RemoteSlideImages {
     }
 
     private nonisolated static func encoded(
-        _ slide: RenderedSlide, drawing: PageDrawing? = nil, pageSizes: [CGSize] = []
+        _ slide: RenderedSlide, drawing: PageDrawing? = nil
     ) throws -> EncodedImage {
         var image = slide.image
-        if let drawing, pageSizes.indices.contains(slide.pageIndex) {
-            image = DrawingRenderer.composite(
-                drawing, onto: image, section: slide.region.drawingSection, pageSize: pageSizes[slide.pageIndex]
-            ) ?? image
+        if let drawing {
+            image = DrawingRenderer.composite(drawing, onto: image, section: slide.region.drawingSection) ?? image
         }
         return EncodedImage(
             format: .jpeg,

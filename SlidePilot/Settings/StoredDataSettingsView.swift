@@ -91,22 +91,24 @@ struct StoredDataList: View {
                 .disabled(overview?.notFoundItems.isEmpty ?? true)
             }
         }
-        .confirmationDialog(
-            dialogTitle,
-            isPresented: $deletion.isPresented,
-            titleVisibility: .visible,
-            presenting: deletion
-        ) { deletion in
-            Button("Delete", role: .destructive) {
-                delete(deletion)
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: { deletion in
-            switch deletion {
-            case .items:
-                Text("The notes, drawings and settings that SlidePilot stores are deleted. This can’t be undone.")
-            case .notFound:
-                Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted. This can’t be undone.")
+        .queuedPresentation($deletion.isPresented) { view, isPresented in
+            view.confirmationDialog(
+                dialogTitle,
+                isPresented: isPresented,
+                titleVisibility: .visible,
+                presenting: deletion
+            ) { deletion in
+                Button("Delete", role: .destructive) {
+                    delete(deletion)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { deletion in
+                switch deletion {
+                case .items:
+                    Text("The notes, drawings and settings that SlidePilot stores are deleted. This can’t be undone.")
+                case .notFound:
+                    Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted. This can’t be undone.")
+                }
             }
         }
         .fileExport($exportRequest, failureTitle: "The SlidePilot File Couldn’t Be Exported") { request in

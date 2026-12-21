@@ -88,16 +88,18 @@ struct SlideNavigatorSplitView<Detail: View, SlidesChrome: ViewModifier, Chrome:
                     }
                 }
         }
-        .sheet(isPresented: sheetBinding) {
-            // No bar of its own: the document scene puts its back button into every bar,
-            // and in the sheet that button only closes the sheet. Swipe down closes it.
-            SlideNavigator(session: session, presentation: .sheet)
-                .padding(.top)
-                // A sheet is its own presentation: the presenter's keys don't reach it, so
-                // Esc and the clicker keys are handled here too (LAY-06, NAV-01).
-                .navigatorSheetKeys(session)
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
+        .queuedPresentation(sheetBinding) { view, isPresented in
+            view.sheet(isPresented: isPresented) {
+                // No bar of its own: the document scene puts its back button into every bar,
+                // and in the sheet that button only closes the sheet. Swipe down closes it.
+                SlideNavigator(session: session, presentation: .sheet)
+                    .padding(.top)
+                    // A sheet is its own presentation: the presenter's keys don't reach it, so
+                    // Esc and the clicker keys are handled here too (LAY-06, NAV-01).
+                    .navigatorSheetKeys(session)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
         }
         .modifier(KeyboardHandBack(session: session))
     }
