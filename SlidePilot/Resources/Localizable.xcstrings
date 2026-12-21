@@ -3401,6 +3401,28 @@
         }
       }
     },
+    "Local Network Access Is Off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugriff auf lokales Netzwerk ist deaktiviert"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’accès au réseau local est désactivé"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地网络访问已关闭"
+          }
+        }
+      }
+    },
     "Magenta" : {
       "localizations" : {
         "de" : {
@@ -4270,6 +4292,50 @@
         }
       }
     },
+    "Open Settings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einstellungen öffnen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir Réglages"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开“设置”"
+          }
+        }
+      }
+    },
+    "Open System Settings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Systemeinstellungen öffnen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir Réglages Système"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开“系统设置”"
+          }
+        }
+      }
+    },
     "Open SlidePilot on another device on the same network. “Allow remote control” must be on there." : {
       "localizations" : {
         "de" : {
@@ -4422,6 +4488,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "其他设备可以发现此设备、与其配对并控制其演示。"
+          }
+        }
+      }
+    },
+    "Other devices can’t find this device without it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne diesen Zugriff können andere Geräte dieses Gerät nicht finden."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans cet accès, les autres appareils ne peuvent pas trouver cet appareil."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有此权限，其他设备无法找到此设备。"
           }
         }
       }
@@ -6424,6 +6512,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "幻灯片边距"
+          }
+        }
+      }
+    },
+    "SlidePilot can’t find other devices without it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne diesen Zugriff kann SlidePilot keine anderen Geräte finden."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans cet accès, SlidePilot ne peut pas trouver d’autres appareils."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有此权限，SlidePilot 无法找到其他设备。"
           }
         }
       }
@@ -8439,6 +8549,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "开启"
+          }
+        }
+      }
+    },
+    "Turn on Local Network for SlidePilot in Settings." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiviere „Lokales Netzwerk“ für SlidePilot in den Einstellungen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activez « Réseau local » pour SlidePilot dans Réglages."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在“设置”中为 SlidePilot 打开“本地网络”。"
+          }
+        }
+      }
+    },
+    "Turn on SlidePilot in System Settings ▸ Privacy & Security ▸ Local Network." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiviere SlidePilot in den Systemeinstellungen ▸ Datenschutz & Sicherheit ▸ Lokales Netzwerk."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activez SlidePilot dans Réglages Système ▸ Confidentialité et sécurité ▸ Réseau local."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在“系统设置 ▸ 隐私与安全性 ▸ 本地网络”中打开 SlidePilot。"
           }
         }
       }

@@ -103,6 +103,13 @@ final class RemoteService {
     /// The start offer of this launch for remote mode windows (PRO-04), shared by all of them.
     let controllerStartOffers = TrialStartOffers()
 
+    /// The system keeps this app off the local network, because the user declined the
+    /// permission or turned it off: no device is found and none finds this one (REM-02).
+    var isLocalNetworkDenied: Bool { localNetworkAccess.isDenied }
+    private var localNetworkAccess = LocalNetworkAccessTracker()
+    /// Longer than the system takes to deny a browser or listener that just became ready.
+    private static let localNetworkRecoveryDelay = Duration.seconds(1)
+
     /// Hosts found by the browsers of the open remote mode windows.
     private var nearbyHosts: [NearbyHost] = []
     /// Controllers verified on this host, by session.
@@ -138,6 +145,11 @@ final class RemoteService {
     #if DEBUG
     /// The demo device of the App Store screenshots (STORE-03), from the launch arguments.
     @ObservationIgnored var demoHost: RemoteDemoHost?
+    /// Debug builds only: with `-SlidePilotLocalNetworkDenied YES` the hints for a denied
+    /// local network access show, for the simulator, which never denies it.
+    private static var showsLocalNetworkDenied: Bool {
+        UserDefaults.standard.bool(forKey: "SlidePilotLocalNetworkDenied")
+    }
     #endif
 
     init(settings: AppSettings, identity: LocalIdentity, trustStore: any TrustStore, registry: SessionRegistry, pro: ProStore) {
@@ -147,6 +159,9 @@ final class RemoteService {
         self.trustStore = trustStore
         self.registry = registry
         trustedDevices = trustStore.devices()
+        #if DEBUG
+        localNetworkAccess = LocalNetworkAccessTracker(isDenied: Self.showsLocalNetworkDenied)
+        #endif
         updateHosting()
         contentTask = Task { [weak self, registry, settings] in
             let presentations = Observations {
@@ -248,14 +263,47 @@ final class RemoteService {
             browsers -= 1
             if browsers == 0 {
                 nearbyHosts = []
+                forgetLocalNetworkAccessIfIdle()
             }
         }
+        #if DEBUG
+        // Like the real denial: nothing is found, until the window closes.
+        while Self.showsLocalNetworkDenied, !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(60))
+        }
+        #endif
         while !Task.isCancelled {
-            try? await RemoteNetwork.browse(excluding: identity.instanceID) { @MainActor [weak self] hosts in
+            try? await RemoteNetwork.browse(excluding: identity.instanceID) { [weak self] access in
+                self?.localNetworkAccessChanged(access)
+            } onChange: { @MainActor [weak self] hosts in
                 self?.nearbyHosts = hosts
             }
-            // Browsing failed (e.g. no network); try again shortly.
+            // Browsing failed (e.g. no network, no local network access); try again shortly.
             try? await Task.sleep(for: .seconds(2))
+        }
+    }
+
+    private func localNetworkAccessChanged(_ access: LocalNetworkAccess) {
+        #if DEBUG
+        if Self.showsLocalNetworkDenied { return }
+        #endif
+        guard let recovery = localNetworkAccess.report(access) else { return }
+        // Only a browser or listener that keeps working takes the hint away; a later
+        // report makes this recovery stale.
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.localNetworkRecoveryDelay)
+            self?.localNetworkAccess.confirm(recovery)
+        }
+    }
+
+    /// Nothing browses or advertises any more: the next attempt finds out anew, so a hint
+    /// never shows from a state the user changed in the meantime.
+    private func forgetLocalNetworkAccessIfIdle() {
+        #if DEBUG
+        if Self.showsLocalNetworkDenied { return }
+        #endif
+        if browsers == 0, listenerTask == nil {
+            localNetworkAccess.reset()
         }
     }
 
@@ -295,11 +343,13 @@ final class RemoteService {
                     // Controllers could not reach this device until now; that pause is no
                     // sign that the user connects again (PRO-04).
                     self?.hostTrials.becameReachable()
-                    try? await RemoteNetwork.listen(as: identity) { @MainActor connection in
+                    try? await RemoteNetwork.listen(as: identity) { access in
+                        self?.localNetworkAccessChanged(access)
+                    } handler: { @MainActor connection in
                         await self?.serveController(over: connection)
                     }
-                    // The listener failed, e.g. while the app was in the background (iPad);
-                    // advertise again shortly.
+                    // The listener failed, e.g. while the app was in the background (iPad)
+                    // or without local network access; advertise again shortly.
                     try? await Task.sleep(for: .seconds(2))
                 }
             }
@@ -308,6 +358,7 @@ final class RemoteService {
             listenerTask?.cancel()
             stoppingListenerTask = listenerTask
             listenerTask = nil
+            forgetLocalNetworkAccessIfIdle()
         }
     }
 
