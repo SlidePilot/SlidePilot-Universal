@@ -1,4 +1,13 @@
+import Foundation
 import Observation
+
+/// A device that draws on a document (ADR 0024).
+public enum DrawingSource: Sendable, Hashable {
+    /// The device that holds the document.
+    case local
+    /// A remote controller (REM-08), with one id per connection, chosen by the app.
+    case remote(UUID)
+}
 
 /// The stroke being drawn right now, before it is added to the page. Read-only views show
 /// it live, so the audience sees the line while it is drawn (DRAW-01).
@@ -29,21 +38,33 @@ public enum DrawingChange: Sendable, Hashable {
 /// iPad PencilKit) writes here, and the read-only views (presentation, next-slide preview,
 /// thumbnails) render from here. Each page has its own undo history, so undo only ever
 /// changes the visible slide (DRAW-08).
+///
+/// Several sources can draw at the same time (ADR 0024): this device and remote controllers,
+/// each with its own draw mode, color and stroke in progress. The drawings and the undo
+/// histories are shared. The calls without a source act for `.local`.
 @MainActor
 @Observable
 public final class DocumentDrawings {
-    /// Whether draw mode is on (DRAW-01).
-    public private(set) var isDrawing = false
+    /// The sources in draw mode.
+    public private(set) var drawingSources: Set<DrawingSource> = []
 
-    /// The color of new strokes; black when a document opens.
+    /// Whether this device's own draw mode is on (DRAW-01). It locks the layout (DRAW-05);
+    /// remote controllers never change it.
+    public var isDrawing: Bool { drawingSources.contains(.local) }
+
+    /// Whether any source is in draw mode. The undo histories live that long (DRAW-08), and
+    /// so do the drawings without "Save drawings" (DRAW-06).
+    public var isInDrawSession: Bool { !drawingSources.isEmpty }
+
+    /// The color of this device's new strokes; black when a document opens.
     public private(set) var color: StrokeColor = .black
 
     /// The color used before the current one, for the Apple Pencil "switch to last used"
     /// action (DRAW-11).
     public private(set) var previousColor: StrokeColor?
 
-    /// "Save drawings" (DRAW-06). Off: the drawings of all slides are deleted when draw
-    /// mode ends. On: drawings stay per page. Slides can change while drawing either way
+    /// "Save drawings" (DRAW-06). Off: the drawings of all slides are deleted when the draw
+    /// session ends. On: drawings stay per page. Slides can change while drawing either way
     /// (NAV-04, #297). The app sets it from `AppSettings.savesDrawings`.
     public var keepsDrawings = false
 
@@ -60,8 +81,11 @@ public final class DocumentDrawings {
     /// Called after every change of `pages`, so the app can store them (DRAW-07).
     @ObservationIgnored public var onPagesChange: ((_ pages: [Int: PageDrawing]) -> Void)?
 
-    /// The stroke in progress, `nil` when no pen or mouse is down.
-    public private(set) var liveStroke: LiveStroke?
+    /// The strokes in progress, at most one per source.
+    public private(set) var liveStrokes: [DrawingSource: LiveStroke] = [:]
+
+    /// This device's own stroke in progress, `nil` when no pen or mouse is down.
+    public var liveStroke: LiveStroke? { liveStrokes[.local] }
 
     private var histories: [Int: PageHistory] = [:]
 
@@ -69,27 +93,32 @@ public final class DocumentDrawings {
 
     // MARK: - Draw mode
 
-    /// Turns draw mode on (DRAW-01). Without "Save drawings" it starts on clean slides.
+    /// Turns this device's draw mode on (DRAW-01).
     public func startDrawing() {
-        guard !isDrawing else { return }
-        isDrawing = true
-        if !keepsDrawings {
-            pages = [:]
-        }
-        histories.removeAll()
+        startDrawing(source: .local)
     }
 
-    /// Turns draw mode off (DRAW-01). Without "Save drawings" the drawings of every slide
-    /// drawn on in this draw mode are deleted (DRAW-06). The undo history always ends with
-    /// draw mode (DRAW-08).
+    /// Turns this device's draw mode off (DRAW-01).
     public func stopDrawing() {
-        guard isDrawing else { return }
-        isDrawing = false
-        liveStroke = nil
-        if !keepsDrawings {
-            pages = [:]
-        }
-        histories.removeAll()
+        stopDrawing(source: .local)
+    }
+
+    /// `source` starts to draw. The first one begins the draw session, without "Save
+    /// drawings" on clean slides (DRAW-06).
+    public func startDrawing(source: DrawingSource) {
+        let isFirst = drawingSources.isEmpty
+        guard drawingSources.insert(source).inserted, isFirst else { return }
+        resetForDrawSession()
+    }
+
+    /// `source` stops drawing, which drops its stroke in progress. The last one ends the draw
+    /// session: without "Save drawings" the drawings of every slide drawn on are deleted
+    /// (DRAW-06), and the undo history always ends (DRAW-08).
+    public func stopDrawing(source: DrawingSource) {
+        guard drawingSources.remove(source) != nil else { return }
+        cancelLiveStroke(source: source)
+        guard drawingSources.isEmpty else { return }
+        resetForDrawSession()
     }
 
     // MARK: - Color
@@ -114,54 +143,89 @@ public final class DocumentDrawings {
         pages[page] ?? PageDrawing()
     }
 
+    /// The strokes in progress of every source on `page`, bottom to top: the remote
+    /// controllers in a fixed order, then this device's own.
+    public func liveStrokes(onPage page: Int) -> [DrawingStroke] {
+        liveStrokes
+            .filter { $0.value.page == page }
+            .sorted { $0.key.stackingKey < $1.key.stackingKey }
+            .map(\.value.stroke)
+    }
+
     // MARK: - Editing
 
-    /// Starts showing a stroke in progress on `page`.
+    /// Starts showing this device's stroke in progress on `page`, in its current color.
     public func beginLiveStroke(onPage page: Int, at points: [RelativePoint]) {
-        liveStroke = LiveStroke(page: page, stroke: DrawingStroke(color: color, points: points))
+        beginLiveStroke(onPage: page, at: points, color: color, source: .local)
     }
 
-    /// Adds points to the stroke in progress.
+    /// Adds points to this device's stroke in progress.
     public func extendLiveStroke(with points: [RelativePoint]) {
-        guard !points.isEmpty else { return }
-        liveStroke?.stroke.points += points
+        extendLiveStroke(with: points, source: .local)
     }
 
-    /// Drops the stroke in progress, e.g. when a second finger touches the screen.
+    /// Drops this device's stroke in progress, e.g. when a second finger touches the screen.
     public func cancelLiveStroke() {
-        liveStroke = nil
+        cancelLiveStroke(source: .local)
     }
 
-    /// Adds the stroke in progress to its page. Returns the page when something changed.
+    /// Adds this device's stroke in progress to its page. Returns the page when something
+    /// changed.
     @discardableResult
     public func commitLiveStroke() -> Int? {
-        guard let liveStroke else { return nil }
-        self.liveStroke = nil
+        commitLiveStroke(source: .local)
+    }
+
+    /// Starts showing a stroke in progress of `source` on `page`. One that `source` has not
+    /// ended yet is dropped.
+    public func beginLiveStroke(onPage page: Int, at points: [RelativePoint], color: StrokeColor, source: DrawingSource) {
+        liveStrokes[source] = LiveStroke(page: page, stroke: DrawingStroke(color: color, points: points))
+    }
+
+    /// Adds points to the stroke in progress of `source`. Points can still arrive after it was
+    /// cancelled; checking first keeps them from updating the views in vain.
+    public func extendLiveStroke(with points: [RelativePoint], source: DrawingSource) {
+        guard !points.isEmpty, liveStrokes[source] != nil else { return }
+        liveStrokes[source]?.stroke.points += points
+    }
+
+    /// Drops the stroke in progress of `source`.
+    public func cancelLiveStroke(source: DrawingSource) {
+        cancelLiveStrokes { key, _ in key == source }
+    }
+
+    /// Adds the stroke in progress of `source` to its page. Returns the page when something
+    /// changed.
+    @discardableResult
+    public func commitLiveStroke(source: DrawingSource) -> Int? {
+        guard let liveStroke = liveStrokes[source] else { return nil }
+        liveStrokes[source] = nil
         guard !liveStroke.stroke.points.isEmpty else { return nil }
         let page = liveStroke.page
         change(page, .stroke) { $0.strokes.append(liveStroke.stroke) }
         return page
     }
 
-    /// Replaces the strokes of `page` with what an input layer reports, e.g. PencilKit after
-    /// a stroke ends. Ends the stroke in progress on that page. Returns whether something
-    /// changed.
+    /// Replaces the strokes of `page` with what this device's input layer reports, e.g.
+    /// PencilKit after a stroke ends. Ends this device's stroke in progress on that page; the
+    /// other sources keep theirs. Returns whether something changed.
     @discardableResult
     public func replaceStrokes(_ strokes: [DrawingStroke], onPage page: Int) -> Bool {
         if liveStroke?.page == page {
-            liveStroke = nil
+            cancelLiveStroke()
         }
         return change(page, .stroke) { $0.strokes = strokes }
     }
 
     /// Removes the visible strokes of `page`; the canvas and the strokes of the other
-    /// canvas stay (DRAW-04).
+    /// canvas stay (DRAW-04). Strokes in progress go on and are added when they end.
     @discardableResult
     public func clear(page: Int) -> Bool {
         change(page, .clear) { $0.clear() }
     }
 
     /// Shows the slide or the white canvas on `page`, each with its own strokes (DRAW-04).
+    /// Switching drops the strokes in progress on `page`.
     @discardableResult
     public func setBackground(_ background: CanvasBackground, onPage page: Int) -> Bool {
         change(page, .background) { $0.setBackground(background) }
@@ -170,15 +234,10 @@ public final class DocumentDrawings {
     // MARK: - Undo (DRAW-08)
 
     // Every query and step names its page: the caller passes the visible slide, so undo can
-    // never change another one. The histories of the other pages stay until draw mode ends.
-
-    public func canUndo(onPage page: Int) -> Bool {
-        undoChange(onPage: page) != nil
-    }
-
-    public func canRedo(onPage page: Int) -> Bool {
-        redoChange(onPage: page) != nil
-    }
+    // never change another one. The histories of the other pages stay until the draw session
+    // ends. All sources share them: undo takes back the latest change, whoever made it. A
+    // stroke in progress is no change yet, so undo and redo leave it alone, unless the step
+    // switches the canvas. `canUndo` and `canRedo` come from `DrawingControlling`.
 
     /// The change that `undo(onPage:)` would take back, `nil` when there is none.
     public func undoChange(onPage page: Int) -> DrawingChange? {
@@ -217,6 +276,7 @@ public final class DocumentDrawings {
     public func loadStoredPages(_ stored: [Int: PageDrawing]) {
         var merged = pages
         for (page, drawing) in stored where merged[page] != drawing {
+            cancelLiveStrokes(onPage: page, switchingTo: drawing.background)
             merged[page] = drawing.isEmpty ? nil : drawing
             histories[page] = nil
         }
@@ -228,26 +288,48 @@ public final class DocumentDrawings {
     public func deleteAll() {
         pages = [:]
         histories.removeAll()
-        liveStroke = nil
+        cancelLiveStrokes { _, _ in true }
     }
 
     // MARK: - Reload
 
     /// A recompiled PDF has `pageCount` pages (DOC-08). Drawings of pages it no longer has
     /// are kept, like the notes (NOTES-10), so a deck that is short for one compile gets
-    /// them back; only their undo history and a stroke in progress end. Without "Save
+    /// them back; only their undo history and strokes in progress end. Without "Save
     /// drawings" they are removed, since they are not stored (DRAW-06).
     public func pageCountChanged(to pageCount: Int) {
         if !keepsDrawings {
             pages = pages.filter { $0.key < pageCount }
         }
         histories = histories.filter { $0.key < pageCount }
-        if let liveStroke, liveStroke.page >= pageCount {
-            self.liveStroke = nil
-        }
+        cancelLiveStrokes { _, stroke in stroke.page >= pageCount }
     }
 
     // MARK: - Private
+
+    /// The first start and the last stop of a draw session (DRAW-06, DRAW-08).
+    private func resetForDrawSession() {
+        if !keepsDrawings {
+            pages = [:]
+        }
+        histories.removeAll()
+    }
+
+    /// Drops the matching strokes in progress. Writes only when there are some, so nothing
+    /// that shows them updates in vain.
+    private func cancelLiveStrokes(where matches: (DrawingSource, LiveStroke) -> Bool) {
+        let kept = liveStrokes.filter { !matches($0.key, $0.value) }
+        if kept.count != liveStrokes.count {
+            liveStrokes = kept
+        }
+    }
+
+    /// Drops the strokes in progress on `page` when it is about to switch to the canvas
+    /// `background`, so a stroke never lands on a canvas it was not drawn on (ADR 0024).
+    private func cancelLiveStrokes(onPage page: Int, switchingTo background: CanvasBackground) {
+        guard background != drawing(onPage: page).background else { return }
+        cancelLiveStrokes { _, stroke in stroke.page == page }
+    }
 
     /// Applies `edit` to the drawing of `page` and records the old drawing for undo, unless
     /// nothing changed, so undo never steps through a no-op clear.
@@ -262,8 +344,23 @@ public final class DocumentDrawings {
         return true
     }
 
+    /// Every edit, undo and redo ends here, so this also covers undoing a canvas switch.
     private func store(_ drawing: PageDrawing, onPage page: Int) {
+        cancelLiveStrokes(onPage: page, switchingTo: drawing.background)
         pages[page] = drawing.isEmpty ? nil : drawing
+    }
+}
+
+/// The host's own controls act on the model directly, as `.local` (ADR 0024).
+extension DocumentDrawings: DrawingControlling {}
+
+extension DrawingSource {
+    /// Sorts strokes in progress into a stable order with `.local` on top.
+    fileprivate var stackingKey: (Int, String) {
+        switch self {
+        case .remote(let id): (0, id.uuidString)
+        case .local: (1, "")
+        }
     }
 }
 
