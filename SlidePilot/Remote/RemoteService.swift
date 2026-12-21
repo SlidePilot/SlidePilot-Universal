@@ -82,6 +82,8 @@ final class RemoteService {
     /// What goes to one controller, in order.
     private enum Delivery {
         case message(HostMessage)
+        /// Strokes in progress (REM-08), always all of them.
+        case liveStrokes(HostMessage, sequence: Int)
         /// `sequence` tells a request from an equal one queued later.
         case images(SlideImageRequest, sequence: Int)
         /// Measured when it is sent (TIME-07).
@@ -133,9 +135,16 @@ final class RemoteService {
     @ObservationIgnored private var deliveries: [SessionToken: AsyncStream<Delivery>.Continuation] = [:]
     /// The newest images each controller needs; older requests still queued are skipped.
     @ObservationIgnored private var latestImages: [SessionToken: Int] = [:]
-    @ObservationIgnored private var nextImageSequence = 0
+    /// The newest strokes in progress for each controller; older ones still queued are skipped.
+    @ObservationIgnored private var latestLiveStrokes: [SessionToken: Int] = [:]
+    @ObservationIgnored private var lastSequence = 0
     /// Watches the open presentations for changes the controllers need.
     @ObservationIgnored private var contentTask: Task<Void, Never>?
+    /// Watches the strokes in progress, which are sent more often than the rest.
+    @ObservationIgnored private var strokesTask: Task<Void, Never>?
+    /// Sends the strokes in progress that `hostState` held back, once they are due.
+    @ObservationIgnored private var dueStrokesTask: Task<Void, Never>?
+    @ObservationIgnored private var dueStrokesTime: ContinuousClock.Instant?
     /// The trial of each controller, by device (PRO-04).
     @ObservationIgnored private let hostTrials: RemoteTrials<InstanceID>
     /// Applies the Pro status to the trials and ends them in time.
@@ -164,20 +173,28 @@ final class RemoteService {
         #endif
         updateHosting()
         contentTask = Task { [weak self, registry, settings] in
-            let presentations = Observations {
+            let changes = Observations {
                 let warnings = settings.timerWarnings
-                return registry.sessions.map { $0.hostedPresentation(timerWarnings: warnings) }
+                return registry.sessions.map { $0.hostedContent(timerWarnings: warnings) }
             }
-            for await presentations in presentations {
-                do {
-                    // Not kept alive while the loop waits.
-                    guard let self else { return }
-                    carryOut(hostState.update(presentations))
-                }
+            for await _ in changes {
+                // Not kept alive while the loop waits.
+                if let self { updateControllers() } else { return }
                 // A pinch or zoom animation changes the zoom with every frame. Waiting a
                 // moment limits the updates to about 20 a second; `Observations` then
                 // yields the newest state, so the last value is always sent.
                 try? await Task.sleep(for: Self.contentUpdateInterval)
+            }
+        }
+        strokesTask = Task { [weak self, registry] in
+            for await _ in Observations({ registry.sessions.map(\.drawing.drawings.liveStrokes) }) {
+                // Not kept alive while the loop waits.
+                if let self {
+                    // Reading every open document 30 times a second is only worth it for a
+                    // controller that shows the strokes.
+                    if hostState.needsLiveStrokes { updateControllers() }
+                } else { return }
+                try? await Task.sleep(for: Self.strokesUpdateInterval)
             }
         }
         trialTask = Task { [weak self, hostTrials] in
@@ -191,9 +208,13 @@ final class RemoteService {
 
     /// The shortest time between two updates of the controllers.
     private static let contentUpdateInterval = Duration.milliseconds(50)
+    /// The same for the strokes in progress of this device: about 30 a second (ADR 0024).
+    private static let strokesUpdateInterval = Duration.milliseconds(33)
 
     isolated deinit {
         contentTask?.cancel()
+        strokesTask?.cancel()
+        dueStrokesTask?.cancel()
         trialTask?.cancel()
         listenerTask?.cancel()
     }
@@ -428,10 +449,12 @@ final class RemoteService {
                 }
                 admittedController = verified.instanceID
                 connectedControllers[token] = verified
-                carryOut(hostState.controllerVerified(token))
+                carryOut(hostState.controllerVerified(token, drawingSource: Self.drawingSource(of: token)))
             case .message(let message):
                 // The session only passes on messages of a verified controller (REM-06),
                 // and the host state ignores controllers it was not told are verified.
+                // `strokesTask` may have skipped changes that a new selection needs.
+                if case .selectPresentation = message { updateControllers() }
                 carryOut(hostState.receive(message, from: token))
             case .pairingRequiredByPeer, .trustRemovedByPeer:
                 break
@@ -447,30 +470,77 @@ final class RemoteService {
         }
     }
 
-    /// Queues the host state's messages and applies the controllers' commands.
+    /// The source a controller draws with (REM-08). A session is one connection, so its token
+    /// is unique per connection.
+    private static func drawingSource(of token: SessionToken) -> DrawingSource {
+        .remote(token)
+    }
+
+    /// Sends the controllers what changed. The presentations are always read here, after the
+    /// last drawing command: an older state would settle a stroke without its page (ADR 0024).
+    private func updateControllers() {
+        let warnings = settings.timerWarnings
+        carryOut(hostState.update(registry.sessions.map { $0.hostedPresentation(timerWarnings: warnings) }))
+    }
+
+    /// Queues the host state's messages and applies the controllers' commands. Every call that
+    /// changes the host state ends here.
     private func carryOut(_ actions: [HostAction<SessionToken>]) {
+        var hasDrawn = false
         for action in actions {
             switch action {
             case .send(let message, to: let token):
+                if case .liveStrokes = message {
+                    lastSequence += 1
+                    latestLiveStrokes[token] = lastSequence
+                    deliveries[token]?.yield(.liveStrokes(message, sequence: lastSequence))
+                    continue
+                }
                 deliveries[token]?.yield(.message(message))
             case .sendImages(let request, to: let token):
-                nextImageSequence += 1
-                latestImages[token] = nextImageSequence
-                deliveries[token]?.yield(.images(request, sequence: nextImageSequence))
+                lastSequence += 1
+                latestImages[token] = lastSequence
+                deliveries[token]?.yield(.images(request, sequence: lastSequence))
             case .sendTime(let timer, warnings: let warnings, of: let id, to: let token):
                 deliveries[token]?.yield(.time(timer, warnings: warnings, of: id))
             case .perform(let command, on: let id):
                 registry.session(for: id.rawValue)?.perform(command)
-            case .performDrawing:
-                // Not offered yet (#403): controllers are verified without a drawing source.
-                break
+            case .performDrawing(let command, from: let token, on: let id):
+                hasDrawn = true
+                // The document may have closed in the meantime.
+                registry.session(for: id.rawValue)?.drawing.drawings.perform(command, from: Self.drawingSource(of: token))
+            }
+        }
+        if hasDrawn {
+            // Once after the whole list, even if nothing changed: this settles the strokes.
+            updateControllers()
+        } else {
+            scheduleDueStrokes()
+        }
+    }
+
+    /// Sends the strokes in progress that the rate limit holds back once they are due, so the
+    /// last state always arrives.
+    private func scheduleDueStrokes() {
+        let due = hostState.nextLiveStrokesSend
+        guard due != dueStrokesTime else { return }
+        dueStrokesTask?.cancel()
+        dueStrokesTime = due
+        dueStrokesTask = due.map { due in
+            Task { [weak self] in
+                try? await Task.sleep(until: due, clock: .continuous)
+                guard !Task.isCancelled, let self else { return }
+                dueStrokesTime = nil
+                carryOut(hostState.sendDueLiveStrokes())
             }
         }
     }
 
-    /// Stops content and commands for a controller and hides the pointer it left.
+    /// Stops content and commands for a controller, hides the pointer it left and ends its
+    /// drawing.
     private func endHosting(_ token: SessionToken) {
         latestImages[token] = nil
+        latestLiveStrokes[token] = nil
         carryOut(hostState.controllerLeft(token))
     }
 
@@ -494,11 +564,15 @@ final class RemoteService {
 
     /// Sends one controller's queue in order. Images are rendered here, so a status never
     /// overtakes the images queued before it; images that a newer request replaced while
-    /// they waited are skipped.
+    /// they waited are skipped, and so are strokes in progress, so a slow connection builds up
+    /// no backlog.
     private func deliver(_ queue: AsyncStream<Delivery>, over session: HostSession, token: SessionToken) async {
         for await delivery in queue {
             switch delivery {
             case .message(let message):
+                try? await session.send(message)
+            case .liveStrokes(let message, let sequence):
+                guard latestLiveStrokes[token] == sequence else { continue }
                 try? await session.send(message)
             case .time(let timer, warnings: let warnings, of: let id):
                 try? await session.send(.time(id, RemoteTime(timer, warnings: warnings, at: Date())))

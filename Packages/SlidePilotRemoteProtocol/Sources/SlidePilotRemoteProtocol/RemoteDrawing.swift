@@ -206,8 +206,10 @@ public struct RemoteSection: Codable, Sendable, Equatable {
         guard rect != .fullPage, [rect.x, rect.y, rect.width, rect.height].allSatisfy(\.isFinite) else { return nil }
         x = RemotePoints.wireValue(rect.x)
         y = RemotePoints.wireValue(rect.y)
-        width = RemotePoints.wireValue(rect.width)
-        height = RemotePoints.wireValue(rect.height)
+        // The far edges are rounded, not the size: rounded on their own, `x` and `width` could
+        // add up to more than the page, and the controller would drop the update.
+        width = RemotePoints.wireValue(rect.x + rect.width) - x
+        height = RemotePoints.wireValue(rect.y + rect.height) - y
     }
 
     /// `nil` if it is no part of a page.

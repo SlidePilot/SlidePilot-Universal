@@ -68,6 +68,7 @@ struct DrawingSourcesTests {
         #expect(drawings.liveStrokes(onPage: 0).map(\.color) == [.blue, .green, .black])
         #expect(drawings.liveStrokes(onPage: 1).map(\.color) == [.magenta])
         #expect(drawings.liveStrokes(onPage: 2).isEmpty)
+        #expect(drawings.liveStrokes(onPage: 0, excluding: .local).map(\.color) == [.blue, .green])
     }
 
     @Test func secondBeginDropsTheStrokeInProgress() {

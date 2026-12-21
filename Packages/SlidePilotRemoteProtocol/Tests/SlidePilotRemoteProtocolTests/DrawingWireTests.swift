@@ -141,6 +141,23 @@ struct DrawingWireTests {
         #expect(huge.relativeRect == nil)
     }
 
+    /// Edges between two units: a section that ends with the page still does after rounding.
+    @Test(arguments: 1..<997)
+    func roundedSectionStaysInsideThePage(step: Int) throws {
+        let edge = Double(step) / 997
+        let right = try #require(RemoteSection(RelativeRect(x: edge, y: 0, width: 1 - edge, height: 1)))
+        #expect(right.x + right.width == 100_000)
+        let bottom = try #require(RemoteSection(RelativeRect(x: 0, y: edge, width: 1, height: 1 - edge)))
+        #expect(bottom.y + bottom.height == 100_000)
+        #expect(right.relativeRect != nil && bottom.relativeRect != nil)
+    }
+
+    /// Both values end in half a unit; rounded on their own they add up to one unit too much.
+    @Test func roundedSectionNeverExceedsThePage() throws {
+        let section = try #require(RemoteSection(RelativeRect(x: 0.333335, y: 0, width: 0.666665, height: 1)))
+        #expect(section.x + section.width == 100_000)
+    }
+
     // MARK: Size
 
     /// ADR 0024 estimates about 270 KB for a heavily annotated page and 20 KB for a typical

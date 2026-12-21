@@ -237,6 +237,13 @@ public struct RemoteHostState<Controller: Hashable & Sendable>: Sendable {
         return actions
     }
 
+    /// Whether a controller gets strokes in progress. While none does, the app may skip `update`
+    /// when only those changed, but then calls it before it passes on a selection, which can
+    /// turn them on: a skipped change could be a stroke that no longer exists.
+    public var needsLiveStrokes: Bool {
+        controllers.values.contains { $0.selection != nil && $0.drawing.sendsVectors }
+    }
+
     /// When strokes in progress that the rate limit held back are due; `nil` if none are. The
     /// app calls `sendDueLiveStrokes` then, so the last state always arrives.
     public var nextLiveStrokesSend: ContinuousClock.Instant? {

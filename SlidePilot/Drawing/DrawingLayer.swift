@@ -19,9 +19,10 @@ extension View {
     }
 }
 
-/// Shows the stored drawing and the stroke in progress, so the audience sees a line while it
-/// is drawn. Never takes clicks or touches, so links below keep working. The presentation's
-/// `SlideSurface` draws it on each slide image, so it fades with its slide (LAY-07).
+/// Shows the stored drawing and the strokes in progress of every device (ADR 0024), so the
+/// audience sees a line while it is drawn. Never takes clicks or touches, so links below keep
+/// working. The presentation's `SlideSurface` draws it on each slide image, so it fades with its
+/// slide (LAY-07).
 struct ReadOnlyDrawingLayer: View {
     let drawings: DocumentDrawings
     let page: Int
@@ -30,9 +31,9 @@ struct ReadOnlyDrawingLayer: View {
 
     var body: some View {
         let drawing = drawings.drawing(onPage: page)
-        let live = drawings.liveStroke.flatMap { $0.page == page ? $0.stroke : nil }
-        if !drawing.isEmpty || live != nil {
-            DrawingCanvas(drawing: drawing, liveStroke: live, section: region.drawingSection, zoom: zoom)
+        let live = drawings.liveStrokes(onPage: page)
+        if !drawing.isEmpty || !live.isEmpty {
+            DrawingCanvas(drawing: drawing, liveStrokes: live, section: region.drawingSection, zoom: zoom)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
@@ -43,7 +44,8 @@ struct ReadOnlyDrawingLayer: View {
 /// (ADR 0016). Part of the drawing layer, one of the custom-drawn surfaces of ADR 0010.
 struct DrawingCanvas: View {
     let drawing: PageDrawing
-    var liveStroke: DrawingStroke?
+    /// The strokes in progress, bottom to top.
+    var liveStrokes: [DrawingStroke] = []
     var section: RelativeRect = .fullPage
     /// The visible part of `section`; its lines get thicker like the rest of the slide (PRE-03).
     var zoom = SlideZoom()
@@ -55,7 +57,7 @@ struct DrawingCanvas: View {
                 // The canvas has the frame of the unzoomed section, so its width is the slide
                 // width of DRAW-02 on every surface.
                 DrawingRenderer.draw(
-                    drawing, liveStroke: liveStroke, in: cgContext, mapping: mapping,
+                    drawing, liveStrokes: liveStrokes, in: cgContext, mapping: mapping,
                     lineWidth: PageDrawing.lineWidth(slideWidth: size.width) * zoom.scale
                 )
             }
@@ -104,8 +106,8 @@ private struct MacDrawingLayer: View {
 
     var body: some View {
         let drawings = model.drawings
-        let live = drawings.liveStroke.flatMap { $0.page == page ? $0.stroke : nil }
-        DrawingCanvas(drawing: drawings.drawing(onPage: page), liveStroke: live, section: section, zoom: zoom)
+        let live = drawings.liveStrokes(onPage: page)
+        DrawingCanvas(drawing: drawings.drawing(onPage: page), liveStrokes: live, section: section, zoom: zoom)
             .overlay {
                 MacDrawingInput(model: model, page: page, section: zoom.visiblePart(of: section), onEscape: onEscape)
             }
