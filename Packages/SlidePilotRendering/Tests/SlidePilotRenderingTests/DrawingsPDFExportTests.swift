@@ -37,9 +37,22 @@ import Testing
         #expect(annotations.count == 2)
         for annotation in annotations {
             #expect(annotation.type == "Ink")
-            // The line width shown on screen, 2 pt.
-            #expect(annotation.border?.lineWidth == 2)
+            // A 400th of the page width, at least 1 pt (DRAW-02).
+            #expect(annotation.border.map { Double($0.lineWidth) } == PageDrawing.lineWidth(slideWidth: TestPDF.pageSize.width))
         }
+    }
+
+    /// The line follows the width of the page, or of the audience half with split notes.
+    @Test(arguments: [
+        (width: 362.8, region: PageRegion.full, expected: 1.0),
+        (width: 1600, region: PageRegion.full, expected: 4.0),
+        (width: 1600, region: PageRegion.leftHalf, expected: 2.0),
+    ])
+    func lineWidthFollowsThePageSection(width: Double, region: PageRegion, expected: Double) throws {
+        let pdf = TestPDF.make(pages: 1, size: CGSize(width: width, height: width * 0.75))
+        let data = try DrawingsPDFExporter.export(pdf: pdf, drawings: [0: PageDrawing(strokes: [line])], region: region)
+        let annotation = try #require(try reopen(data).page(at: 0)?.annotations.first)
+        #expect(abs(Double(annotation.border?.lineWidth ?? 0) - expected) < 0.001)
     }
 
     @Test func inkPathsLieWhereTheStrokeWasDrawn() throws {

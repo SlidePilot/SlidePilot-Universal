@@ -17,9 +17,9 @@ final class DrawingModel {
     /// Whether the color popover is shown; also opened by the Apple Pencil (DRAW-11).
     var isColorPaletteShown = false
 
-    /// The point size PencilKit gives a stroke drawn at `PageDrawing.lineWidth`, measured
+    /// How much larger than the tool width PencilKit makes the points of a stroke, measured
     /// from the first drawn stroke. Kept here because rotating the iPad can recreate the canvas.
-    @ObservationIgnored var pencilKitPointSize: Double?
+    @ObservationIgnored var pencilKitPointPadding: Double?
 
     var isActive: Bool { drawings.isDrawing }
 

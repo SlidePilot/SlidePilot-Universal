@@ -77,9 +77,10 @@ import Testing
 
     @Test func compositeDrawsTheStrokesOnTheSlideTopDown() throws {
         let slide = try graySlide()
-        // A line near the top: the image must not come out upside down.
-        let drawing = PageDrawing(strokes: [horizontalLine(atY: 0.2, color: .black)])
-        let image = try #require(DrawingRenderer.composite(drawing, onto: slide, section: .fullPage, pageSize: CGSize(width: 100, height: 100)))
+        // A line near the top: the image must not come out upside down. A 100-px image gets
+        // the 1-px minimum line, so it runs through the middle of row 20.
+        let drawing = PageDrawing(strokes: [horizontalLine(atY: 0.205, color: .black)])
+        let image = try #require(DrawingRenderer.composite(drawing, onto: slide, section: .fullPage))
         let result = try pixels(of: image)
         #expect(pixel(result, 50, 20) == [0, 0, 0, 255])
         #expect(pixel(result, 50, 80) == [128, 128, 128, 255])
@@ -87,39 +88,63 @@ import Testing
 
     @Test func compositeWithWhiteCanvasCoversTheSlide() throws {
         let image = try #require(DrawingRenderer.composite(
-            PageDrawing(background: .white), onto: try graySlide(), section: .fullPage, pageSize: CGSize(width: 100, height: 100)
+            PageDrawing(background: .white), onto: try graySlide(), section: .fullPage
         ))
         #expect(pixel(try pixels(of: image), 50, 50) == [255, 255, 255, 255])
     }
 
     @Test func compositeOfAnEmptyDrawingKeepsTheSlide() throws {
         let slide = try graySlide()
-        let image = DrawingRenderer.composite(PageDrawing(), onto: slide, section: .fullPage, pageSize: CGSize(width: 100, height: 100))
+        let image = DrawingRenderer.composite(PageDrawing(), onto: slide, section: .fullPage)
         #expect(image === slide)
     }
 
     /// With split notes the image shows the audience half; the strokes map into it (NOTES-02).
     @Test func compositeMapsTheSectionTheImageShows() throws {
         let leftHalf = PageRegion.leftHalf.drawingSection
-        // A vertical line at a quarter of the page is in the middle of the left half.
+        // A vertical line at a quarter of the page is in the middle of the left half; the
+        // 1-px line runs through the middle of column 50.
         let drawing = PageDrawing(strokes: [
-            DrawingStroke(color: .black, points: [RelativePoint(x: 0.25, y: 0.1), RelativePoint(x: 0.25, y: 0.9)]),
+            DrawingStroke(color: .black, points: [RelativePoint(x: 0.2525, y: 0.1), RelativePoint(x: 0.2525, y: 0.9)]),
         ])
-        let image = try #require(DrawingRenderer.composite(drawing, onto: try graySlide(), section: leftHalf, pageSize: CGSize(width: 200, height: 100)))
+        let image = try #require(DrawingRenderer.composite(drawing, onto: try graySlide(), section: leftHalf))
         let result = try pixels(of: image)
         #expect(pixel(result, 50, 50) == [0, 0, 0, 255])
         #expect(pixel(result, 20, 50) == [128, 128, 128, 255])
     }
 
-    /// The line is 2 pt on the page, so a bigger image gets a proportionally thicker line.
-    @Test func compositeScalesTheLineWithTheImage() throws {
-        let drawing = PageDrawing(strokes: [horizontalLine(atY: 0.5, color: .black)])
-        // A 25-pt page in a 100-px image: 4 px per point, an 8-px line.
-        let image = try #require(DrawingRenderer.composite(drawing, onto: try graySlide(), section: .fullPage, pageSize: CGSize(width: 25, height: 25)))
+    /// The rows of column `x` of `image` that a black line covers.
+    private func blackRows(in image: CGImage, column x: Int) throws -> Int {
         let result = try pixels(of: image)
-        #expect(pixel(result, 50, 47) == [0, 0, 0, 255])
-        #expect(pixel(result, 50, 52) == [0, 0, 0, 255])
-        #expect(pixel(result, 50, 40) == [128, 128, 128, 255])
+        return (0..<image.height).filter { y in
+            let index = (y * image.width + x) * 4
+            return result[index] == 0 && result[index + 3] == 255
+        }.count
+    }
+
+    /// The line is a 400th of the image width, like on every surface (DRAW-02): an 8-px line
+    /// in a 3200-px image, 2 px in an 800-px image, so it keeps its weight relative to the slide.
+    @Test(arguments: [(width: 800, line: 2), (width: 3200, line: 8)])
+    func compositeLineFollowsTheImageWidth(width: Int, line: Int) throws {
+        let drawing = PageDrawing(strokes: [horizontalLine(atY: 0.5, color: .black)])
+        let image = try #require(DrawingRenderer.composite(drawing, onto: try graySlide(width: width, height: 100), section: .fullPage))
+        #expect(try blackRows(in: image, column: width / 2) == line)
+    }
+
+    /// With split notes the image shows half the page; its own width counts, not the page's.
+    @Test func compositeLineFollowsTheWidthOfTheSectionShown() throws {
+        let drawing = PageDrawing(strokes: [horizontalLine(atY: 0.5, color: .black)])
+        let leftHalf = PageRegion.leftHalf.drawingSection
+        let image = try #require(DrawingRenderer.composite(drawing, onto: try graySlide(width: 1600, height: 100), section: leftHalf))
+        // The line runs from 0.1 to 0.9 of the page, so it crosses the image's middle.
+        #expect(try blackRows(in: image, column: 800) == 4)
+    }
+
+    /// A small image still gets the 1-px minimum.
+    @Test func compositeLineIsAtLeastOneUnit() throws {
+        let drawing = PageDrawing(strokes: [horizontalLine(atY: 0.505, color: .black)])
+        let image = try #require(DrawingRenderer.composite(drawing, onto: try graySlide(width: 100, height: 100), section: .fullPage))
+        #expect(try blackRows(in: image, column: 50) >= 1)
     }
 
     // A stroke that cannot be drawn does not stop the following ones.
@@ -172,7 +197,7 @@ import Testing
     )
 
     @Test func roundTripKeepsColorsAndEndPoints() throws {
-        let pk = PencilKitBridge.pkDrawing(from: drawing, mapping: mapping, pointSize: PencilKitBridge.defaultPointSize)
+        let pk = PencilKitBridge.pkDrawing(from: drawing, mapping: mapping, pointSize: PencilKitBridge.pointSize(forLineWidth: 2))
         #expect(pk.strokes.count == 2)
         let back = PencilKitBridge.strokes(from: pk, mapping: mapping)
         #expect(back.map(\.color) == [.magenta, .orange])
@@ -196,27 +221,33 @@ import Testing
         #expect(size == CGSize(width: 4, height: 4))
     }
 
-    @Test(arguments: [1.0, 2.5, 5.0])
-    func inkingToolIsMonolineAtHalfTheLineWidth(zoom: Double) {
-        let lineWidth = PageDrawing.lineWidth * zoom
+    @Test(arguments: [1.0, 2.0, 4.8, 12.0])
+    func inkingToolIsMonolineAtHalfTheLineWidth(lineWidth: Double) {
         let tool = PencilKitBridge.inkingTool(color: .black, lineWidth: lineWidth)
         #expect(tool.ink.inkType == .monoline)
         #expect(abs(tool.width - lineWidth / 2) < 0.0001)
         #expect(PencilKitBridge.pointSize(forLineWidth: lineWidth) == lineWidth / 2 + 2)
-        #expect(PencilKitBridge.defaultPointSize == 3)
+    }
+
+    /// The padding measured at one line width gives the point size at every other one, so the
+    /// measurement no longer depends on the width the first stroke was drawn with (DRAW-02).
+    @Test func measuredPaddingAppliesToEveryLineWidth() {
+        let padding = PencilKitBridge.pointPadding(pointSize: 3.5, lineWidth: 3)
+        #expect(padding == 2)
+        #expect(PencilKitBridge.pointSize(forLineWidth: 4.8, padding: padding) == 4.4)
+        #expect(PencilKitBridge.pointSize(forLineWidth: 1, padding: 1.5) == 2)
     }
 
     /// PencilKit draws the stroke in progress; it has to be as wide as `DrawingRenderer` draws
-    /// the finished stroke, at 100 % and zoomed (ADR 0016). Guards the measured PencilKit
+    /// the finished stroke, from the 1 pt minimum to a zoomed audience slide (ADR 0016). Guards the measured PencilKit
     /// relation (point size = tool width + 2, rendered width = 2 × tool width).
     ///
     /// Serialized: `PKDrawing.image(from:scale:)` blocks its thread while PencilKit loads its
     /// Metal textures. With three cases at once, all three threads of the CI runner's pool
     /// waited inside PencilKit (two for its resource queue, one for a texture load that never
     /// finished) and `swift test` hung until the job timed out (#348). One at a time passes.
-    @Test(.serialized, arguments: [1.0, 2.5, 5.0])
-    func pencilKitRendersTheLineWidth(zoom: Double) throws {
-        let lineWidth = PageDrawing.lineWidth * zoom
+    @Test(.serialized, arguments: [1.0, 2.0, 5.0, 10.0])
+    func pencilKitRendersTheLineWidth(lineWidth: Double) throws {
         let size = PencilKitBridge.pointSize(forLineWidth: lineWidth)
         let points = (0...80).map { i in
             PKStrokePoint(
