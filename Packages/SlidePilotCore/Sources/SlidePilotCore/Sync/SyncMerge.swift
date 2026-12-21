@@ -1,0 +1,210 @@
+import Foundation
+
+public enum SyncMergeError: Error, Equatable, Sendable {
+    /// Both sides have notes on this page that could not be joined. Keep the two decks apart.
+    case notesNotJoined(page: Int)
+}
+
+/// Merges the data of a deck on this device with its iCloud record (SYNC-02). The table of rules is
+/// in ADR 0025, "Merging".
+///
+/// Per unit, a side that did not change never overrides a side that did. When both changed, strokes
+/// are combined and everything else takes the later change. Without a base nothing is dropped.
+///
+/// Every device comes to the same result: another device that merges its own side with
+/// `Result.record` gets the same record and has nothing to send.
+public enum SyncMerge {
+    public struct Result: Sendable, Equatable {
+        /// What iCloud should hold.
+        public let record: SyncRecord
+        /// What this device should hold: the same, without drawings if it does not carry them.
+        public let local: SyncRecord
+        /// Whether `local` has other content than this device now.
+        public let needsApply: Bool
+        /// Whether `record` differs from the one in iCloud, also if only in a date.
+        public let needsSend: Bool
+    }
+
+    /// Joins two different, non-empty RTF notes, `first` on top; `nil` if it cannot. If one already
+    /// holds the text of the other, it must return that one unchanged, with the same bytes.
+    /// Otherwise a repeated merge without a base would duplicate text.
+    public typealias JoinNotes = (_ first: Data, _ second: Data) -> Data?
+
+    /// `base` is what this device last had in common with iCloud, without drawings if it did not
+    /// carry them then; `nil` before the first merge.
+    ///
+    /// The `fingerprint` and `pdfModified` of `local` must be those of the base unless this device's
+    /// own PDF changed since its last sync, in its content or its place in iCloud. Never pass the
+    /// device's own ones only because its file name or place differs from the record's: two devices
+    /// with different names or places would rewrite the record in turns, each as "local changed".
+    public static func merge(
+        base: SyncRecord?, local: SyncRecord, remote: SyncRecord, joiningNotes join: JoinNotes
+    ) throws(SyncMergeError) -> Result {
+        let isLocalOpenedLast = local.content.lastOpened > remote.content.lastOpened
+        var dates = SyncChangeDates()
+
+        func setting<Value: Equatable>(
+            _ value: KeyPath<SyncedDeck, Value?>, _ date: WritableKeyPath<SyncChangeDates, SyncTimestamp?>
+        ) -> Value? {
+            let localUnit = Dated(value: local.content[keyPath: value], date: local.dates[keyPath: date])
+            let remoteUnit = Dated(value: remote.content[keyPath: value], date: remote.dates[keyPath: date])
+            let merged = if let base {
+                Dated.merged(base: base.content[keyPath: value], local: localUnit, remote: remoteUnit)
+            } else {
+                Dated.united(localUnit, remoteUnit, prefersLocal: remoteUnit.value == nil || (localUnit.value != nil && isLocalOpenedLast))
+            }
+            dates[keyPath: date] = merged.date
+            return merged.value
+        }
+        let notesMode = setting(\.notesMode, \.notesMode)
+        let notesPosition = setting(\.notesPosition, \.notesPosition)
+        let groupsBuildSteps = setting(\.groupsBuildSteps, \.groupsBuildSteps)
+
+        var notes: [Int: SyncedPageNotes] = [:]
+        let notePages = [local, remote].flatMap { Array($0.content.notes.keys) + Array($0.dates.notes.keys) }
+        for page in Set(notePages).sorted() {
+            let localUnit = Dated(value: local.content.notes[page] ?? SyncedPageNotes(), date: local.dates.notes[page])
+            let remoteUnit = Dated(value: remote.content.notes[page] ?? SyncedPageNotes(), date: remote.dates.notes[page])
+            let merged: Dated<SyncedPageNotes>
+            if let base {
+                merged = .merged(base: base.content.notes[page] ?? SyncedPageNotes(), local: localUnit, remote: remoteUnit)
+            } else if let united = unitedNotes(localUnit, remoteUnit, isLocalFirst: isLocalOpenedLast, join: join) {
+                merged = united
+            } else {
+                throw .notesNotJoined(page: page)
+            }
+            notes[page] = merged.value
+            dates.notes[page] = merged.date
+        }
+
+        let drawings = mergedDrawings(
+            base: base, local: local, remote: remote, isLocalOpenedLast: isLocalOpenedLast, dates: &dates.backgrounds
+        )
+        let pdf = mergedFingerprint(base: base, local: local, remote: remote)
+        let record = SyncRecord(
+            fingerprint: pdf.value, pdfModified: pdf.date,
+            content: SyncedDeck(
+                notesMode: notesMode, notesPosition: notesPosition, groupsBuildSteps: groupsBuildSteps, notes: notes,
+                drawings: drawings, lastOpened: max(local.content.lastOpened, remote.content.lastOpened)
+            ),
+            dates: dates
+        )
+        let newLocal = local.content.drawings == nil ? record.withoutDrawings() : record
+        return Result(
+            record: record, local: newLocal, needsApply: newLocal.content != local.content, needsSend: record != remote
+        )
+    }
+
+    /// The notes of a page without a base: both texts are kept. `nil` if they cannot be joined.
+    private static func unitedNotes(
+        _ local: Dated<SyncedPageNotes>, _ remote: Dated<SyncedPageNotes>, isLocalFirst: Bool, join: JoinNotes
+    ) -> Dated<SyncedPageNotes>? {
+        if local.value == remote.value { return .equal(local, remote) }
+        let (localText, remoteText) = (local.value.text, remote.value.text)
+        let text: Data
+        if localText == remoteText || remoteText.isEmpty {
+            text = localText
+        } else if localText.isEmpty {
+            text = remoteText
+        } else {
+            guard let joined = isLocalFirst ? join(localText, remoteText) : join(remoteText, localText), !joined.isEmpty
+            else { return nil }
+            text = joined
+        }
+        let united = SyncedPageNotes(text: text, isSeparate: local.value.isSeparate || remote.value.isSeparate)
+        // The date of the side whose value it is, so that the other device gets the same one.
+        if united == remote.value { return remote }
+        if united == local.value { return local }
+        return Dated(value: united, date: local.date.later(remote.date))
+    }
+
+    /// Fills `dates` with those of the backgrounds.
+    private static func mergedDrawings(
+        base: SyncRecord?, local: SyncRecord, remote: SyncRecord, isLocalOpenedLast: Bool, dates: inout [Int: SyncTimestamp]
+    ) -> [Int: SyncedPageDrawing]? {
+        // A side without drawings says nothing about them, so those of the other side stay.
+        guard let localDrawings = local.content.drawings else {
+            dates = remote.dates.backgrounds
+            return remote.content.drawings
+        }
+        guard let remoteDrawings = remote.content.drawings else {
+            dates = local.dates.backgrounds
+            return localDrawings
+        }
+        // Without drawings in the base this is their first merge, also if the rest has a base.
+        let baseDrawings = base?.content.drawings
+        let dated = Set(local.dates.backgrounds.keys).union(remote.dates.backgrounds.keys)
+        var pages: [Int: SyncedPageDrawing] = [:]
+        for page in dated.union(localDrawings.keys).union(remoteDrawings.keys) {
+            let localUnit = Dated(value: localDrawings.background(onPage: page), date: local.dates.backgrounds[page])
+            let remoteUnit = Dated(value: remoteDrawings.background(onPage: page), date: remote.dates.backgrounds[page])
+            let background = if let baseDrawings {
+                Dated.merged(base: baseDrawings.background(onPage: page), local: localUnit, remote: remoteUnit)
+            } else {
+                Dated.united(
+                    localUnit, remoteUnit,
+                    prefersLocal: remoteDrawings[page] == nil || (localDrawings[page] != nil && isLocalOpenedLast)
+                )
+            }
+            dates[page] = background.date
+            func strokes(_ canvas: KeyPath<SyncedPageDrawing, [SyncedStroke]>) -> [SyncedStroke] {
+                mergedStrokes(
+                    base: baseDrawings?[page]?[keyPath: canvas] ?? [],
+                    local: localDrawings[page]?[keyPath: canvas] ?? [], remote: remoteDrawings[page]?[keyPath: canvas] ?? []
+                )
+            }
+            pages[page] = SyncedPageDrawing(
+                background: background.value, slideStrokes: strokes(\.slideStrokes), whiteStrokes: strokes(\.whiteStrokes)
+            )
+        }
+        return pages
+    }
+
+    /// The remote strokes that stay, then those only this device has. With an empty base, as in a
+    /// first merge, no stroke counts as removed.
+    private static func mergedStrokes(base: [SyncedStroke], local: [SyncedStroke], remote: [SyncedStroke]) -> [SyncedStroke] {
+        if local == remote || remote == base { return local }
+        if local == base { return remote }
+        let baseIDs = Set(base.map(\.identity))
+        let localIDs = Set(local.map(\.identity))
+        let remoteIDs = Set(remote.map(\.identity))
+        return remote.filter { !baseIDs.contains($0.identity) || localIDs.contains($0.identity) }
+            + local.filter { !baseIDs.contains($0.identity) && !remoteIDs.contains($0.identity) }
+    }
+
+    /// Its date is the PDF's modification date. Unlike a change date, a missing one is unknown and
+    /// not old, so then the remote fingerprint stays.
+    private static func mergedFingerprint(base: SyncRecord?, local: SyncRecord, remote: SyncRecord) -> Dated<DeckFingerprint> {
+        let localUnit = Dated(value: local.fingerprint, date: local.pdfModified)
+        let remoteUnit = Dated(value: remote.fingerprint, date: remote.pdfModified)
+        if local.fingerprint == remote.fingerprint { return .equal(localUnit, remoteUnit) }
+        if remote.fingerprint == base?.fingerprint { return localUnit }
+        if local.fingerprint == base?.fingerprint { return remoteUnit }
+        guard let localDate = local.pdfModified, let remoteDate = remote.pdfModified else { return remoteUnit }
+        return localDate > remoteDate ? localUnit : remoteUnit
+    }
+}
+
+/// The value of a unit on one side and when it changed.
+private struct Dated<Value: Equatable> {
+    var value: Value
+    var date: SyncTimestamp?
+
+    /// Both sides have the same value.
+    static func equal(_ local: Dated, _ remote: Dated) -> Dated {
+        Dated(value: remote.value, date: local.date.later(remote.date))
+    }
+
+    static func merged(base: Value, local: Dated, remote: Dated) -> Dated {
+        if local.value == remote.value { return equal(local, remote) }
+        if remote.value == base { return local }
+        if local.value == base { return remote }
+        return local.date.isLater(than: remote.date) ? local : remote
+    }
+
+    /// Without a base.
+    static func united(_ local: Dated, _ remote: Dated, prefersLocal: Bool) -> Dated {
+        if local.value == remote.value { return equal(local, remote) }
+        return prefersLocal ? local : remote
+    }
+}

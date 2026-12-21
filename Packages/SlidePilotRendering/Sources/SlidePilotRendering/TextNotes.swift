@@ -98,6 +98,32 @@ public struct TextNotes: Sendable, Equatable {
         return try encode(result)
     }
 
+    /// Joins the notes that two devices have for one page (SYNC-02, `SyncMerge.JoinNotes`): the
+    /// text of `first`, an empty line, the text of `second`. If one already holds the text of the
+    /// other as whole lines, it is returned unchanged; with the same text in both, `first`. `nil`
+    /// if one cannot be read, so its text is never dropped.
+    public static func joined(first: Data, second: Data) -> Data? {
+        guard let firstLines = try? lines(of: first), let secondLines = try? lines(of: second) else { return nil }
+        if holds(firstLines, secondLines) { return first }
+        if holds(secondLines, firstLines) { return second }
+        return try? combined([first, second])
+    }
+
+    /// The lines of a note without white space around them and without empty lines at both ends.
+    private static func lines(of note: Data) throws(LegacyNotesRTFError) -> [String] {
+        let lines = try decode(note).string.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        guard let start = lines.firstIndex(where: { !$0.isEmpty }), let end = lines.lastIndex(where: { !$0.isEmpty })
+        else { return [] }
+        return Array(lines[start...end])
+    }
+
+    /// Whether `part` is a run of whole lines of `lines`; one without text always is.
+    private static func holds(_ lines: [String], _ part: [String]) -> Bool {
+        guard part.count <= lines.count else { return false }
+        return (0...(lines.count - part.count)).contains { lines[$0...].starts(with: part) }
+    }
+
     // MARK: - Conversion
 
     private static func setFontSize(_ size: CGFloat, in text: NSMutableAttributedString) {
