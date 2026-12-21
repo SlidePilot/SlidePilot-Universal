@@ -90,18 +90,19 @@ extension DeckFingerprint {
     }
 
     /// The one candidate to attach (strong) or to ask about (weak), or `nil`. Only the best result
-    /// counts, then identical content, then the best place. Several that are still left are told
-    /// apart by their equal pages, and only if one is clearly ahead.
+    /// counts, then the best place, then identical content: the same path is the same file on every
+    /// device, while an identical file elsewhere is another one. Several that are still left are
+    /// told apart by their equal pages, and only if one is clearly ahead.
     public func bestMatch<ID>(among candidates: [(id: ID, fingerprint: DeckFingerprint)]) -> (id: ID, match: DeckMatch)? {
         let matches = candidates.map { (id: $0.id, fingerprint: $0.fingerprint, match: match(with: $0.fingerprint)) }
         guard let best = matches.map(\.match).max(), best != .none else { return nil }
         var left = matches.filter { $0.match == best }
 
-        let identical = left.filter { contentMatch(with: $0.fingerprint) == .identical }
-        if !identical.isEmpty { left = identical }
-
         let bestPlace = left.map { placeMatch(with: $0.fingerprint) }.max()
         left = left.filter { placeMatch(with: $0.fingerprint) == bestPlace }
+
+        let identical = left.filter { contentMatch(with: $0.fingerprint) == .identical }
+        if !identical.isEmpty { left = identical }
         if left.count == 1 { return (left[0].id, best) }
 
         guard left.allSatisfy({ isComparable(with: $0.fingerprint) }) else { return nil }

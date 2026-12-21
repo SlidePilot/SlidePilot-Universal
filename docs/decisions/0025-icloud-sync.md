@@ -71,7 +71,7 @@ A **deck fingerprint** is compared with the decision matrix below. The matrix wa
 - **Similar page counts** differ by at most 20 % of the larger one.
 - An **own name** is not generic. Generic are names made only of these words, version and copy words, numbers and punctuation: main, slides, presentation, talk, lecture, document, untitled, beamer, folien, vortrag, praesentation, powerpoint, microsoft, keynote. A generic title, like "PowerPoint Presentation", counts as missing.
 
-**Several candidates.** Only one is ever attached or offered: of those with the best result (strong before weak) the identical ones if there are any, of these the ones at the best place (same place, then same name, then other). If several are left, the one with the highest overlap wins if all of them are comparable with the PDF and it leads the next by at least 0.2. Otherwise there is no match, the PDF opens without the synced data, and nothing is lost.
+**Several candidates.** Only one is ever attached or offered: of those with the best result (strong before weak) the ones at the best place (same place, then same name, then other), of these the identical ones if there are any. The place comes before identical content, because the same path is the same file on every device, while an identical file elsewhere is another one: a recompiled PDF gets its own record and not that of a copy. If several are left, the one with the highest overlap wins if all of them are comparable with the PDF and it leads the next by at least 0.2. Otherwise there is no match, the PDF opens without the synced data, and nothing is lost.
 
 **Measured** in #398 with 23 decks compiled with pdfTeX (7 themes, some with notes on the right or at the bottom), each compiled again with a later month and one slide inserted or removed, and with constructed cases. The last column is the first rule, one limit of 80 %:
 
@@ -90,7 +90,7 @@ Whole lines are not compared, because PDFKit joins parts of a footline with slid
 **Limits that remain**
 - Decks that differ only in their images are identical by their text.
 - An identical copy that is opened first on a device takes the record; the original then starts without data.
-- A PDF at its own place that is identical to the record of another copy gets the record of that copy, because identical content comes before the place.
+- A similar deck saved at the exact iCloud path that the record of another deck still names counts as that deck: the path was reused before the record learned that the old file moved.
 - A recompiled local file asks once on another device, also with the same name.
 - A deck that grows from 4 to 5 pages and has a new month looks different.
 - The iCloud paths on iPad and iPhone are not verified. #400 checks them on devices; a place that is not recognized counts as local, so the app asks.

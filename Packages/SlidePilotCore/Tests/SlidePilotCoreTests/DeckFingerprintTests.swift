@@ -484,14 +484,28 @@ private func hashed(
         #expect(recompiled.overlap(with: other.1) >= recompiled.overlap(with: own.1))
         #expect(best(recompiled, among: [own, other]) == "own")
         #expect(best(deck.fingerprint(local("Renamed.pdf")), among: [own, other]) == "own")
-        // Identical content comes before the place.
-        #expect(best(sibling.fingerprint(cloud()), among: [own, other]) == "other")
     }
 
-    @Test func identicalContentComesBeforeThePlace() {
-        let candidates = [("place", scan(cloud())), ("copy", scan(local("Copy.pdf"), fileHash: "aa"))]
-        #expect(best(scan(cloud(), fileHash: "aa"), among: candidates) == "copy")
-        #expect(best(scan(cloud()), among: candidates) == "place")
+    // The same path is the same file on every device, an identical file elsewhere is another one.
+    @Test func thePlaceComesBeforeIdenticalContent() {
+        // The PDF was compiled again and copied; its own record still has the text from before.
+        let stale = ("own", deck.fingerprint(cloud()))
+        let recompiled = deck.recompiled
+        for location in [cloud("Copy.pdf"), cloud("Flows.pdf", ["Archive"]), local()] {
+            let candidates = [stale, ("copy", recompiled.fingerprint(location, fileHash: "aa"))]
+            #expect(best(recompiled.fingerprint(cloud(), fileHash: "aa"), among: candidates) == "own")
+        }
+        let scans = [("own", scan(cloud())), ("copy", scan(local("Copy.pdf"), fileHash: "aa"))]
+        #expect(best(scan(cloud(), fileHash: "aa"), among: scans) == "own")
+    }
+
+    @Test func identicalContentDecidesAtTheSamePlace() {
+        let similar = ("similar", deck.recompiled.fingerprint(cloud()))
+        #expect(best(deck.fingerprint(cloud()), among: [similar, ("identical", deck.fingerprint(cloud()))]) == "identical")
+        // For a local file the identical one is strong and the similar one weak, whatever the names.
+        for name in ["Flows.pdf", "Copy.pdf"] {
+            #expect(best(deck.fingerprint(local()), among: [similar, ("identical", deck.fingerprint(cloud(name, [])))]) == "identical")
+        }
     }
 
     @Test(arguments: [(10, 8, "best"), (10, 9, nil), (9, 7, "best"), (6, 4, "best"), (5, 4, nil)] as [(Int, Int, String?)])
