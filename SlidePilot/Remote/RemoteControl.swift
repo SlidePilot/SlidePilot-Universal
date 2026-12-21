@@ -56,7 +56,7 @@ final class RemoteControl {
     private(set) var deviceID: InstanceID?
     private(set) var deviceName = ""
     private(set) var connection = Connection.idle
-    private(set) var state = RemoteControllerState()
+    private(set) var state = RemoteControl.newState()
     private(set) var slides: Slides?
     /// The notes text of the current slide.
     private(set) var notes: AttributedString?
@@ -66,6 +66,9 @@ final class RemoteControl {
     var offer: ProOfferReason?
 
     @ObservationIgnored private let remote: RemoteService
+    #if DEBUG
+    @ObservationIgnored private let testDrawing = RemoteTestDrawing()
+    #endif
     /// The trial of each device this window connects to; `connect(to:)` starts it over.
     @ObservationIgnored private let trials: RemoteTrials<InstanceID>
     /// Changes with every `connect` and `disconnect`; the window restarts `keepConnected()`
@@ -154,7 +157,7 @@ final class RemoteControl {
         outgoingOwner = nil
         deviceID = nil
         connection = .idle
-        state = RemoteControllerState()
+        state = Self.newState()
         slides = nil
         notes = nil
         gestures = RemoteGestureInterpreter()
@@ -165,6 +168,14 @@ final class RemoteControl {
         zoomRecheck = nil
         zoomRecheckDeadline = nil
         zoomSync = RemoteZoomSync()
+    }
+
+    /// Remote mode shows no drawing of its own yet (#406), so it gets slide images with it.
+    private static func newState() -> RemoteControllerState {
+        #if DEBUG
+        if RemoteTestDrawing.isEnabled { return RemoteControllerState(features: RemoteTestDrawing.features) }
+        #endif
+        return RemoteControllerState()
     }
 
     private enum SessionEnd {
@@ -345,6 +356,12 @@ final class RemoteControl {
         if state.status?.notesRTF != previousStatus?.notesRTF || state.status == nil {
             notes = state.status?.notesRTF.flatMap(RemoteNotesText.attributedString(from:))
         }
+        #if DEBUG
+        testDrawing.stateChanged(state) { [weak self] command in
+            guard let self else { return }
+            send(state.draw(command))
+        }
+        #endif
     }
 
     private func decode(_ images: SlideImages) {

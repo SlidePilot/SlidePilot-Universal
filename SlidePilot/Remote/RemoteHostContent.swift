@@ -8,7 +8,16 @@ extension PresentationSession {
     /// What a remote controller sees of this document (REM-04), with the app-wide timer
     /// warnings (TIME-08).
     func hostedPresentation(timerWarnings: TimerWarningThresholds) -> HostedPresentation {
-        HostedPresentation(
+        var hosted = hostedContent(timerWarnings: timerWarnings)
+        hosted.liveStrokes = drawing.drawings.liveStrokes
+        return hosted
+    }
+
+    /// The same without the strokes in progress. They change far more often than the rest, so
+    /// `RemoteService` watches them on their own.
+    func hostedContent(timerWarnings: TimerWarningThresholds) -> HostedPresentation {
+        let drawings = drawing.drawings
+        return HostedPresentation(
             id: PresentationID(rawValue: id),
             title: title,
             slideIndex: currentPage,
@@ -16,15 +25,17 @@ extension PresentationSession {
             curtain: RemoteCurtain(curtainState),
             notesRTF: remoteNotesRTF,
             contentVersion: contentVersion,
-            // Only committed strokes: a stroke in progress is not streamed, the images are
-            // resent once it ends.
-            currentDrawing: drawing.drawings.drawing(onPage: currentPage),
-            nextDrawing: currentPage + 1 < position.pageCount ? drawing.drawings.drawing(onPage: currentPage + 1) : nil,
+            // Only committed strokes: baked into images they are resent once a stroke ends.
+            currentDrawing: drawings.drawing(onPage: currentPage),
+            nextDrawing: currentPage + 1 < position.pageCount ? drawings.drawing(onPage: currentPage + 1) : nil,
             counter: slideNumbers?.counter(ofPage: currentPage),
             timer: timer,
             // Where a running animation ends, so the controller gets it once.
             zoom: zoom.target,
-            timerWarnings: timerWarnings
+            timerWarnings: timerWarnings,
+            currentDrawingHistory: HostedDrawingHistory(of: drawings, page: currentPage),
+            nextDrawingHistory: HostedDrawingHistory(of: drawings, page: currentPage + 1),
+            slideSection: audienceRegion.drawingSection
         )
     }
 

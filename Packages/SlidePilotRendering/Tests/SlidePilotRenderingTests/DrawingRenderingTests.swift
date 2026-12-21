@@ -6,7 +6,7 @@ import Testing
 
 @Suite struct DrawingRendererTests {
     /// A 100 × 100 RGBA bitmap with a top-left origin, like a view's context.
-    private func render(_ drawing: PageDrawing, liveStroke: DrawingStroke? = nil) throws -> [UInt8] {
+    private func render(_ drawing: PageDrawing, liveStrokes: [DrawingStroke] = []) throws -> [UInt8] {
         let size = 100
         var pixels = [UInt8](repeating: 0, count: size * size * 4)
         try pixels.withUnsafeMutableBytes { buffer in
@@ -18,7 +18,7 @@ import Testing
             context.translateBy(x: 0, y: CGFloat(size))
             context.scaleBy(x: 1, y: -1)
             DrawingRenderer.draw(
-                drawing, liveStroke: liveStroke, in: context,
+                drawing, liveStrokes: liveStrokes, in: context,
                 mapping: CanvasMapping(canvasWidth: Double(size), canvasHeight: Double(size)),
                 lineWidth: 4
             )
@@ -157,9 +157,13 @@ import Testing
         #expect(pixel(pixels, 50, 50) == [255, 255, 255, 255])
     }
 
-    @Test func liveStrokeIsDrawnOnTop() throws {
-        let pixels = try render(PageDrawing(), liveStroke: horizontalLine(atY: 0.2, color: .white))
+    /// Several devices can draw at once (ADR 0024); the last one is on top.
+    @Test func liveStrokesAreDrawnOnTopInOrder() throws {
+        let pixels = try render(PageDrawing(strokes: [horizontalLine(atY: 0.2, color: .black)]), liveStrokes: [
+            horizontalLine(atY: 0.2, color: .black), horizontalLine(atY: 0.2, color: .white), horizontalLine(atY: 0.6, color: .black),
+        ])
         #expect(pixel(pixels, 50, 20) == [255, 255, 255, 255])
+        #expect(pixel(pixels, 50, 60) == [0, 0, 0, 255])
     }
 
     @Test func singlePointIsADot() throws {

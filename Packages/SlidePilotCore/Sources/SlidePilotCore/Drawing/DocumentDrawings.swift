@@ -146,8 +146,14 @@ public final class DocumentDrawings {
     /// The strokes in progress of every source on `page`, bottom to top: the remote
     /// controllers in a fixed order, then this device's own.
     public func liveStrokes(onPage page: Int) -> [DrawingStroke] {
+        liveStrokes(onPage: page, excluding: nil)
+    }
+
+    /// The same without the stroke of `excluded`, for an input layer that shows this device's
+    /// own stroke itself.
+    public func liveStrokes(onPage page: Int, excluding excluded: DrawingSource?) -> [DrawingStroke] {
         liveStrokes
-            .filter { $0.value.page == page }
+            .filter { $0.value.page == page && $0.key != excluded }
             .sorted { $0.key.stackingKey < $1.key.stackingKey }
             .map(\.value.stroke)
     }
