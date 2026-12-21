@@ -71,3 +71,11 @@ Slide images for capable controllers carry no drawing (`SlideImageRequest` witho
 - Switching the canvas of a page cancels the strokes in progress of every source on that page, so a stroke never lands on a canvas it was not drawn on. This also holds when undo, redo or an import switches the canvas.
 - Stopping a source cancels only its own stroke in progress. `pageCountChanged(to:)` cancels the strokes in progress on removed pages and `deleteAll()` all of them, whatever their source; `replaceStrokes(_:onPage:)` ends only the local one.
 - A source that begins a stroke while it still has one in progress drops the old one.
+
+## Amendment (2026-12-21, #401): details of the protocol
+- `RemoteDrawingUpdate` has a fourth, optional field `section` (`x`, `y`, `width`, `height` in 1/100 000 of the page): the part of the page the slide images show. Drawings are relative to the page, and with split notes the slides show only the audience half, which the controller could not know. Missing means the full page.
+- Points outside the page are kept, not clamped, like in the host's own drawing: a stroke that leaves the slide and comes back must not run along its edge. More than 20 pages outside, or an odd count, is malformed; the message is dropped, and a malformed end cancels its stroke.
+- A stroke is settled in the same update that shows its effect. A stroke in progress that the host drops (for example by switching the canvas) is settled right away, so the controller stops drawing it.
+- When the shown pages change, both are sent; otherwise only the page that changed.
+- The host sends vectors only for a controller for which the app named a `DrawingSource`, so the protocol could be built before the host side (#403).
+- Measured: 274 KB for the heavily annotated page above and 20 KB for the typical one.

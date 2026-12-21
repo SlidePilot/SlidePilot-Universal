@@ -112,6 +112,9 @@ final class RemoteDemoHost {
                 try? await session.send(.time(id, RemoteTime(timer, warnings: warnings, at: Date())))
             case .perform(let command, on: _):
                 presentation.perform(command)
+            case .performDrawing:
+                // Not offered: the controller was verified without a drawing source.
+                break
             }
         }
     }
