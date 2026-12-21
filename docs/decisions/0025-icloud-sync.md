@@ -14,7 +14,7 @@ Facts checked during the evaluation:
 
 ### Transport
 - The user's **private CloudKit database** through **`CKSyncEngine`**, in one custom zone. **One record per companion entry**: the synced data as a JSON **asset** (drawings can exceed the 1 MB record limit) plus plain fields for the format version, file name, page count and change date.
-- **One iCloud container** for the App Store app and the free download, so they sync with each other although their bundle IDs differ.
+- **One iCloud container** for the App Store app and the free download, so they can sync with each other although their bundle IDs differ.
 - Conflicts reported by CloudKit (`serverRecordChanged`) are merged (see Merging) and sent again.
 
 ### What syncs
@@ -74,7 +74,8 @@ What the model needs, from the code as it is:
 
 ### Switch, states and cost
 - **On by default**, one switch and a status line in Settings: up to date, syncing, or paused with the reason. Sync follows the system's iCloud state: signed out, iCloud off for SlidePilot, no network or iCloud storage full **pause** it; local data keeps working, nothing is lost, and sync resumes on its own.
-- **No Pro gate** (ADR 0020 unchanged). The free download syncs too.
+- **No Pro gate** (ADR 0020 unchanged).
+- **Free download: decided later** (product owner, 2026-12-21). Whether the free download syncs is decided in #405, once sync works in the App Store app. Until then `SLIDEPILOT_ICLOUD_SYNC` is off in its build configuration, so it is built and signed as before: no iCloud or push entitlement, no registered App ID, no provisioning profile. Turning it on later is that one setting plus the maintainer steps 2 and 4; the container, the records and the code are the same. With sync on, a build whose profile is missing or does not match does not launch, and the free download has no update mechanism (ADR 0011), so #405 makes the release steps check the signed app before notarization.
 
 ### Deleting and accounts
 - Deleting an entry in Settings ▸ Stored Document Data (SET-07) deletes the record, so the entry is removed on every device; the confirmation says so while sync is on. An incoming deletion clears an open document's data as SET-07 does.
@@ -86,7 +87,7 @@ What the model needs, from the code as it is:
 ### Architecture
 - **Packages:** the fingerprint type and matching rules, the sync record model, the merge and the **engine** that decides what to send and what to apply live in `SlidePilotCore`, behind a small **transport protocol** with an in-memory fake, tested with Swift Testing. Computing the fingerprint reads the PDF and lives in `SlidePilotRendering`.
 - **App target:** only the CloudKit transport (`CKSyncEngine`) and the settings UI.
-- **Entitlements per build:** today the app has no `.entitlements` file; its sandbox entitlements come from build settings. Sync adds an entitlements file with iCloud (CloudKit, the container) and push notifications, and an Info.plist key with the container ID. **One build setting of its own, `SLIDEPILOT_ICLOUD_SYNC`, sets both together.** It is on in the Release configuration (App Store, TestFlight, free download) and off in Debug; the git-ignored `Config/Local.xcconfig` can turn it on for Debug, for the maintainer's own device runs. A switch on `SLIDEPILOT_BUNDLE_ID_SUFFIX` alone is not enough: an ad-hoc signed Mac build with these entitlements does not launch, and a team-signed one needs a provisioning profile with iCloud, which `xcodebuild` creates only with `-allowProvisioningUpdates`. So the Mac test build, the Mac snapshots (also their ad-hoc fallback), CI (`CODE_SIGNING_ALLOWED=NO`) and the build and test commands of local sessions never carry the entitlement and need no profile. Without the Info.plist key the app uses a transport that reports "unavailable" and **never creates a `CKContainer`**; the Settings row then explains that this build does not sync. App-hosted tests never start the CloudKit transport. #402 verifies that Xcode merges the build-setting entitlements into the file.
+- **Entitlements per build:** today the app has no `.entitlements` file; its sandbox entitlements come from build settings. Sync adds an entitlements file with iCloud (CloudKit, the container) and push notifications, and an Info.plist key with the container ID. **One build setting of its own, `SLIDEPILOT_ICLOUD_SYNC`, sets both together.** It is on in the Release configuration (App Store, TestFlight), off in Debug and, until the decision in #405, off in the `FreeDownload` configuration; the git-ignored `Config/Local.xcconfig` can turn it on for Debug, for the maintainer's own device runs. A switch on `SLIDEPILOT_BUNDLE_ID_SUFFIX` alone is not enough: an ad-hoc signed Mac build with these entitlements does not launch, and a team-signed one needs a provisioning profile with iCloud, which `xcodebuild` creates only with `-allowProvisioningUpdates`. So the Mac test build, the Mac snapshots (also their ad-hoc fallback), CI (`CODE_SIGNING_ALLOWED=NO`) and the build and test commands of local sessions never carry the entitlement and need no profile. Without the Info.plist key the app uses a transport that reports "unavailable" and **never creates a `CKContainer`**; the Settings row then explains that this build does not sync. App-hosted tests never start the CloudKit transport. #402 verifies that Xcode merges the build-setting entitlements into the file.
 - The container ID is derived from `BUNDLE_ID_PREFIX` in `Config/Shared.xcconfig`; no code hard-codes it.
 
 ### Privacy
@@ -107,13 +108,13 @@ The data stays in the user's own iCloud; the developer cannot read the private d
 ## Setup by the maintainer
 Only the account holder can do these, in this order:
 1. In the developer account, create the **iCloud container** for SlidePilot (identifier derived from `BUNDLE_ID_PREFIX`, as `Config/Shared.xcconfig` will define it in #402).
-2. Enable **iCloud (CloudKit)** with that container and **Push Notifications** for the App IDs of the App Store app (`$(BUNDLE_ID_PREFIX).SlidePilot`) and of the free download (`$(BUNDLE_ID_PREFIX).SlidePilot.FreeDownload`).
+2. Enable **iCloud (CloudKit)** with that container and **Push Notifications** for the App ID of the App Store app (`$(BUNDLE_ID_PREFIX).SlidePilot`). The same for the free download (`$(BUNDLE_ID_PREFIX).SlidePilot.FreeDownload`) only if #405 decides that it syncs.
 3. Before the first TestFlight build or release with sync, **deploy the CloudKit schema to production** in the CloudKit Console (TestFlight and App Store builds use production); again whenever a release adds record fields.
-4. Create the **Developer ID provisioning profile** with the iCloud entitlement for the free download, and use it in its release steps (#405).
+4. Only if the free download syncs: create the **Developer ID provisioning profile** with the iCloud entitlement for it, and use it in its release steps (#405).
 
 ## Consequences
 - Notes, drawings and deck settings follow the user to every device with the same Apple Account, with no action needed. `.slidepilot` files stay for sharing with others and for copies.
 - Two devices may briefly show different notes until sync completes; edits made offline merge later.
 - Strokes get an optional ID in the drawing model and the companion file.
-- The free download needs a Developer ID provisioning profile, and releases need a schema deployment.
+- Releases need a schema deployment. If the free download syncs, it needs a Developer ID provisioning profile.
 - New feature rows SYNC-01 to SYNC-07. Implementation: #398, #400, #402, #404, #405.
