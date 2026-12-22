@@ -9,7 +9,8 @@ public enum SyncMergeError: Error, Equatable, Sendable {
 /// in ADR 0025, "Merging".
 ///
 /// Per unit, a side that did not change never overrides a side that did. When both changed, strokes
-/// are combined and everything else takes the later change. Without a base nothing is dropped.
+/// are combined, both texts of a page's notes are kept, and settings and backgrounds take the later
+/// change. Without a base nothing is dropped.
 ///
 /// Every device comes to the same result: another device that merges its own side with
 /// `Result.record` gets the same record and has nothing to send.
@@ -25,9 +26,12 @@ public enum SyncMerge {
         public let needsSend: Bool
     }
 
-    /// Joins two different, non-empty RTF notes, `first` on top; `nil` if it cannot. If one already
-    /// holds the text of the other, it must return that one unchanged, with the same bytes.
-    /// Otherwise a repeated merge without a base would duplicate text.
+    /// Joins two different, non-empty RTF notes, `first` on top; `nil` if it cannot. It joins by
+    /// paragraphs (runs of lines between empty lines), because joined notes meet each other again
+    /// (three devices, a refused save): if `first` holds every paragraph of `second`, it returns
+    /// `first` unchanged, the same bytes; otherwise if `second` holds every paragraph of `first`,
+    /// `second`; otherwise `first`, an empty line and the paragraphs of `second` that `first` does
+    /// not hold. Otherwise a repeated merge would write text twice.
     public typealias JoinNotes = (_ first: Data, _ second: Data) -> Data?
 
     /// `base` is what this device last had in common with iCloud, without drawings if it did not
@@ -67,7 +71,10 @@ public enum SyncMerge {
             let remoteUnit = Dated(value: remote.content.notes[page] ?? SyncedPageNotes(), date: remote.dates.notes[page])
             let merged: Dated<SyncedPageNotes>
             if let base {
-                merged = .merged(base: base.content.notes[page] ?? SyncedPageNotes(), local: localUnit, remote: remoteUnit)
+                guard let notes = mergedNotes(
+                    base: base.content.notes[page] ?? SyncedPageNotes(), local: localUnit, remote: remoteUnit, join: join
+                ) else { throw .notesNotJoined(page: page) }
+                merged = notes
             } else if let united = unitedNotes(localUnit, remoteUnit, isLocalFirst: isLocalOpenedLast, join: join) {
                 merged = united
             } else {
@@ -93,6 +100,44 @@ public enum SyncMerge {
         return Result(
             record: record, local: newLocal, needsApply: newLocal.content != local.content, needsSend: record != remote
         )
+    }
+
+    /// The notes of a page with a base. If both sides changed them, the text and the separate flag
+    /// merge on their own and both texts are kept: emptying a page never wins over a change of the
+    /// other device, and two texts are joined, the one with the later change first (with equal
+    /// dates the remote one). `nil` if they cannot be joined.
+    ///
+    /// When the join gives back the text of the base (each side removed another paragraph), the
+    /// device that merges next sees the record unchanged and keeps its own text. The devices agree
+    /// one round later; a paragraph is then gone only because a device that had it removed it.
+    private static func mergedNotes(
+        base: SyncedPageNotes, local: Dated<SyncedPageNotes>, remote: Dated<SyncedPageNotes>, join: JoinNotes
+    ) -> Dated<SyncedPageNotes>? {
+        if local.value == remote.value { return .equal(local, remote) }
+        if remote.value == base { return local }
+        if local.value == base { return remote }
+        let (localText, remoteText) = (local.value.text, remote.value.text)
+        let text: Data
+        if localText == remoteText || remoteText == base.text {
+            text = localText
+        } else if localText == base.text {
+            text = remoteText
+        } else if localText.isEmpty || remoteText.isEmpty {
+            // Both changed it: emptying a page never wins over a change of the other device.
+            text = localText.isEmpty ? remoteText : localText
+        } else {
+            let isLocalFirst = local.date.isLater(than: remote.date)
+            guard let joined = isLocalFirst ? join(localText, remoteText) : join(remoteText, localText), !joined.isEmpty
+            else { return nil }
+            text = joined
+        }
+        // A side can only have changed the flag away from the base.
+        let isSeparate = remote.value.isSeparate == base.isSeparate ? local.value.isSeparate : remote.value.isSeparate
+        let notes = SyncedPageNotes(text: text, isSeparate: isSeparate)
+        // The date of the side whose value it is, so that the other device gets the same one.
+        if notes == remote.value { return remote }
+        if notes == local.value { return local }
+        return Dated(value: notes, date: local.date.later(remote.date))
     }
 
     /// The notes of a page without a base: both texts are kept. `nil` if they cannot be joined.

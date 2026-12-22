@@ -29,15 +29,13 @@ enum SyncSample {
         SyncRecord(fingerprint: fingerprint, pdfModified: pdfModified, content: content, dates: dates)
     }
 
-    /// Stands in for the join of RTF, with "|" between the lines: a note that holds the other as
-    /// whole lines stays as it is (`SyncMerge.JoinNotes`).
+    /// Stands in for the join of RTF, with "|" between the paragraphs (`SyncMerge.JoinNotes`).
     static func join(_ first: Data, _ second: Data) -> Data? {
-        func holds(_ note: Data, _ part: Data) -> Bool {
-            (text("|") + note + text("|")).range(of: text("|") + part + text("|")) != nil
-        }
-        if holds(first, second) { return first }
-        if holds(second, first) { return second }
-        return first + text("|") + second
+        func paragraphs(_ note: Data) -> [Data] { note.split(separator: UInt8(ascii: "|")).map { Data($0) } }
+        let (firstParagraphs, secondParagraphs) = (paragraphs(first), paragraphs(second))
+        if secondParagraphs.allSatisfy(firstParagraphs.contains) { return first }
+        if firstParagraphs.allSatisfy(secondParagraphs.contains) { return second }
+        return Data(([first] + secondParagraphs.filter { !firstParagraphs.contains($0) }).joined(separator: text("|")))
     }
 
     static func merge(base: SyncRecord?, local: SyncRecord, remote: SyncRecord) throws -> SyncMerge.Result {
