@@ -1,7 +1,7 @@
 import Foundation
 
 /// What the presenter's time display counts (TIME-04). The timer is on while a time is set.
-public enum TimeMode: String, Sendable, CaseIterable {
+public enum TimeMode: String, Codable, Sendable, CaseIterable {
     /// Counts up from 00:00:00 (TIME-02).
     case stopwatch
     /// Counts down from the set time and continues into negative overtime (TIME-03).
@@ -24,8 +24,9 @@ public enum AutoStart: Sendable, Equatable {
 /// drift (TIME-07). Every method takes the
 /// current time, so tests can drive it without waiting.
 public struct PresentationTimer: Sendable, Equatable {
-    /// The app starts in stopwatch mode; the mode is not saved (TIME-04). Setting a timer
-    /// switches to timer mode, turning it off goes back to the stopwatch.
+    /// A new document starts in stopwatch mode (TIME-04). Setting a timer switches to timer
+    /// mode, turning it off goes back to the stopwatch. Mode and set time are stored per
+    /// document (SET-02, `applyStoredTimer(from:)`).
     public private(set) var mode: TimeMode = .stopwatch
     /// The time the timer counts down from, in whole seconds (TIME-03). Kept while the timer
     /// is off, so Set Timer offers it again.
@@ -162,6 +163,22 @@ public struct PresentationTimer: Sendable, Equatable {
         guard mode == .timer else { return }
         mode = .stopwatch
         reset()
+    }
+
+    /// Shows the mode and set time stored for the document (TIME-03, TIME-04, SET-02), after
+    /// opening it, importing a SlidePilot file (NOTES-11) or taking over orphaned data
+    /// (NOTES-12). A changed timer shows its full time, stopped, like Set Timer; unchanged
+    /// values and a new set time while the stopwatch shows leave the time alone. The
+    /// auto-start stays as it is, so a newly opened document starts on the first next slide
+    /// (TIME-05). A timer mode without a set time above zero reads as the stopwatch.
+    public mutating func applyStoredTimer(from settings: DocumentSettings) {
+        let duration = settings.timerDuration.map { max($0, 0) } ?? timerDuration
+        var newMode = settings.timerMode ?? mode
+        if newMode == .timer, duration == 0 { newMode = .stopwatch }
+        let shownTimeChanges = newMode != mode || (newMode == .timer && duration != timerDuration)
+        timerDuration = duration
+        mode = newMode
+        if shownTimeChanges { reset() }
     }
 
     private mutating func start(at now: Date) {

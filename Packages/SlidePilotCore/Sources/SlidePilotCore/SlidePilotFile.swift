@@ -104,6 +104,8 @@ extension DocumentSettings {
         if let notesMode = other.notesMode { result.notesMode = notesMode }
         if let notesPosition = other.notesPosition { result.notesPosition = notesPosition }
         if let groupsBuildSteps = other.groupsBuildSteps { result.groupsBuildSteps = groupsBuildSteps }
+        if let timerMode = other.timerMode { result.timerMode = timerMode }
+        if let timerDuration = other.timerDuration { result.timerDuration = timerDuration }
         return result
     }
 }

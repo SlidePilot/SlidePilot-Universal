@@ -42,6 +42,11 @@ public struct DocumentSettings: Sendable, Equatable {
     public var notesPosition: NotesPosition?
     /// Whether build steps are grouped into frames (NAV-10).
     public var groupsBuildSteps: Bool?
+    /// Whether the timer is on (TIME-04). Not the elapsed time or whether it runs.
+    public var timerMode: TimeMode?
+    /// The set time in whole seconds (TIME-03), kept while the timer is off so Set Timer
+    /// offers it again.
+    public var timerDuration: Int?
 
     public init(
         layout: PresenterLayout? = nil, isNavigatorDisplayed: Bool? = nil, declinedLegacyNotes: Bool? = nil,
@@ -55,6 +60,13 @@ public struct DocumentSettings: Sendable, Equatable {
     }
 
     public var isEmpty: Bool { self == DocumentSettings() }
+
+    /// Stores the timer's mode and set time (TIME-03, TIME-04): after Set Timer and Turn Off
+    /// Timer, also from a remote controller.
+    public mutating func storeTimer(of timer: PresentationTimer) {
+        timerMode = timer.mode
+        timerDuration = timer.timerDuration
+    }
 }
 
 extension DocumentSettings: Codable {
@@ -63,6 +75,7 @@ extension DocumentSettings: Codable {
         case isPointerDisplayed, pointerAppearance
         case notesMode, notesPosition
         case groupsBuildSteps
+        case timerMode, timerDuration
     }
 
     /// A damaged or unknown field falls back to "not saved" instead of failing the entry.
@@ -76,6 +89,8 @@ extension DocumentSettings: Codable {
         notesMode = try? container.decodeIfPresent(NotesMode.self, forKey: .notesMode)
         notesPosition = try? container.decodeIfPresent(NotesPosition.self, forKey: .notesPosition)
         groupsBuildSteps = try? container.decodeIfPresent(Bool.self, forKey: .groupsBuildSteps)
+        timerMode = try? container.decodeIfPresent(TimeMode.self, forKey: .timerMode)
+        timerDuration = try? container.decodeIfPresent(Int.self, forKey: .timerDuration)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -88,6 +103,8 @@ extension DocumentSettings: Codable {
         try container.encodeIfPresent(notesMode, forKey: .notesMode)
         try container.encodeIfPresent(notesPosition, forKey: .notesPosition)
         try container.encodeIfPresent(groupsBuildSteps, forKey: .groupsBuildSteps)
+        try container.encodeIfPresent(timerMode, forKey: .timerMode)
+        try container.encodeIfPresent(timerDuration, forKey: .timerDuration)
     }
 }
 
