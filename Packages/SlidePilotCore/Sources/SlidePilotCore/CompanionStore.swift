@@ -137,7 +137,7 @@ public actor CompanionStore {
         orphan.lastOpened = now()
         let owner = owners.removeValue(forKey: entry.id)
         if cache?[entry.id] != nil {
-            delete(entry.id, cause: .replaced)
+            delete(entry.id, cause: .replaced(by: orphanID))
         } else if unstored.removeValue(forKey: entry.id) != nil {
             // Never stored, so no deletion: sync only forgets what it kept for it.
             observer?(.released(entry.id))

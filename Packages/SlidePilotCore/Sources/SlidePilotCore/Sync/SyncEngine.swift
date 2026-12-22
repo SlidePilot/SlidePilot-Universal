@@ -801,6 +801,9 @@ public actor SyncEngine: SyncTransportDelegate {
     /// The rules of ADR 0025, "Deleting": content leaves a device only through a user action on a
     /// device that had seen it. When in doubt, keep.
     private func entryDeleted(_ id: UUID, cause: CompanionDeletionCause) async throws {
+        if case .replaced(let successor) = cause {
+            await passDeclined(from: id, to: successor)
+        }
         await forgetUnlinked(id)
         guard cause != .sync, let ref = self.ref(ofEntry: id), var link = self.link(ref) else { return }
         held[ref] = nil
@@ -1252,6 +1255,17 @@ public actor SyncEngine: SyncTransportDelegate {
             await stateStore.saveUnlinkedPDFs(keptPDFs)
         }
         return pdf
+    }
+
+    /// A no is about the PDF (SYNC-04): when its entry gives way in a takeover (NOTES-12), the
+    /// entry that took the PDF over keeps it, in every account and before the old one is forgotten.
+    private func passDeclined(from id: UUID, to successor: UUID) async {
+        for (accountID, var account) in accounts where !account.isFromLaterVersion && account.declined.contains(where: { $0.entryID == id }) {
+            let passed = account.declined.filter { $0.entryID == id }.map { SyncDeclinedPair(entryID: successor, recordName: $0.recordName) }
+            account.declined = account.declined.filter { $0.entryID != id }.union(passed)
+            accounts[accountID] = account
+            await stateStore.saveAccount(account)
+        }
     }
 
     /// The entry is gone: everything kept for it goes too.

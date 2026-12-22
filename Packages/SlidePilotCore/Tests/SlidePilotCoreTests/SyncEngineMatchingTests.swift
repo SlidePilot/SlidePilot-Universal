@@ -568,6 +568,50 @@ struct SyncEngineMatchingTests {
         #expect(await second.engine.declinedPairs().isEmpty)
     }
 
+    /// A no is about the PDF: when the PDF takes a lost entry over, that entry keeps the no.
+    @MainActor
+    @Test func aNoPassesToTheEntryThatTakesThePDFOver() async throws {
+        let first = await device()
+        await first.createEntry { $0.setNote("one") }
+        await first.sync()
+        let record = try #require(await cloud.records().keys.first)
+
+        let handout = "Optics handout.pdf"
+        let old = "Old handout.pdf"
+        let second = await device([
+            handout: MatchingPDF.handout,
+            old: MatchingPDF.read(old, inCloud: false, hash: "h-handout", texts: ["Handout cover"] + MatchingPDF.changed(MatchingPDF.texts).dropFirst()),
+        ])
+        await second.fetch()
+        // An entry of the same file elsewhere, with notes and without a record (it waits).
+        let (oldDocument, _) = try await open(old, on: second)
+        oldDocument.setNotes(CompanionNotes(format: .rtf, pages: [Data("x".utf8)]))
+        await oldDocument.close()
+        await second.settle()
+        let lostID = try #require(await second.entry(named: old)?.id)
+
+        let (document, _) = try await open(handout, on: second)
+        let question = try #require(await second.engine.questions.first { $0.recordName == record })
+        await second.engine.answer(question, use: false)
+        await second.settle()
+        let id = try #require(document.entry?.id)
+        await document.close()
+        await second.settle()
+
+        second.locator.files[old] = nil
+        let (reopened, outcome) = try await open(handout, on: second)
+        #expect(outcome == .takeOver(lostID))
+        #expect(reopened.entry?.id == lostID)
+        #expect(await second.engine.questions.isEmpty)
+        #expect(await second.engine.declinedPairs() == [SyncDeclinedPair(entryID: lostID, recordName: record)])
+        #expect(!(await second.engine.declinedPairs().contains(SyncDeclinedPair(entryID: id, recordName: record))))
+        await second.sync()
+        let links = await second.engine.links()
+        #expect(links[record] == .some(nil))
+        #expect(links.values.contains(lostID))
+        #expect(await cloud.records().count == 2)
+    }
+
     // MARK: - A refused first save
 
     @Test func aRefusedFirstSaveOfAnotherVersionGivesTheNameUp() async throws {

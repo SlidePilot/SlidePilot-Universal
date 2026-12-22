@@ -7,7 +7,8 @@ public enum CompanionDeletionCause: Sendable, Equatable {
     /// Settings-only data expired (SET-03): the record is deleted only if it expired too.
     case expired
     /// The entry gave way to another one that took over its PDF (NOTES-12): the record stays.
-    case replaced
+    /// `by` is the entry that took the PDF over.
+    case replaced(by: UUID)
     /// iCloud deleted the record; this deletion only follows it.
     case sync
 }
