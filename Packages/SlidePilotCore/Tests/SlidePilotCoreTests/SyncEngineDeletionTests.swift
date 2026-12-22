@@ -115,15 +115,9 @@ struct SyncEngineDeletionTests {
         #expect(await second.transport.pending.isEmpty)
     }
 
-    /// A window that is closing holds the entry but no longer clears it.
-    private final class ClosingOwner: CompanionEntryOwner {
-        func applySynced(_ deck: SyncedDeck, toEntry id: UUID, expected: SyncedDeck, includingDrawings: Bool) async -> Bool { false }
-        func deleteSynced(entry id: UUID, expected: SyncedDeck, includingDrawings: Bool) async -> Bool { false }
-    }
-
     @Test func aMarkWhileAWindowClosesDeletesOnceItIsReleased() async throws {
         let (first, second) = await twoDevices()
-        let owner = ClosingOwner()
+        let owner = RefusingOwner()
         _ = await second.companions.open(pdfAt: second.pdfURL, pageCount: 3, owner: owner)
         try await delete(on: first)
         await first.sync()

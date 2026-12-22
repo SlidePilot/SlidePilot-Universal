@@ -34,11 +34,20 @@ struct SyncEnginePropertyTests {
         }
         var accounts = ["A", "A", "A"]
         var paused: [SyncPauseReason?] = [nil, nil, nil]
+        // An owner per device that holds its entry and refuses every apply, as a window with
+        // unsaved changes; no edits on that device meanwhile.
+        var holders: [RefusingOwner?] = [nil, nil, nil]
+        var carriesDrawings = [true, true, true]
 
-        for _ in 0..<50 {
+        for _ in 0..<60 {
             let index = Int.random(in: 0..<devices.count, using: &random)
             let device = devices[index]
-            let operation = Int.random(in: 0..<15, using: &random)
+            // Save drawings and held entries more often: their losses only show together.
+            var operation = Int.random(in: 0..<21, using: &random)
+            if operation >= 19 { operation = operation % 2 == 0 ? 15 : 16 }
+            if operation >= 17, holders[index] != nil || !carriesDrawings[index] || paused[index] != nil { operation = 6 }
+            if holders[index] != nil, (0...5).contains(operation) { operation = 6 }
+            if !carriesDrawings[index], (2...4).contains(operation) { operation = 6 }
             scenario.log.append("d\(index) op\(operation)")
             switch operation {
             case 0, 1:
@@ -80,6 +89,46 @@ struct SyncEnginePropertyTests {
                 await device.setStatus(.available(accountID: accounts[index]))
             case 12:
                 await device.restart()
+                holders[index] = nil
+            case 15:
+                carriesDrawings[index].toggle()
+                if !carriesDrawings[index] {
+                    await scenario.exemptUnsentDrawings(of: device, cloud: cloud)
+                }
+                scenario.log.append(carriesDrawings[index] ? "drawings on" : "drawings off")
+                await device.engine.setCarriesDrawings(carriesDrawings[index])
+                await device.settle()
+            case 16:
+                if let owner = holders[index] {
+                    holders[index] = nil
+                    if let id = await device.entry()?.id {
+                        await device.companions.release(id, owner: owner)
+                    }
+                    scenario.log.append("released")
+                } else {
+                    let owner = RefusingOwner()
+                    if await device.companions.open(pdfAt: device.pdfURL, pageCount: 3, owner: owner) != nil {
+                        holders[index] = owner
+                        scenario.log.append("held")
+                    }
+                }
+                await device.settle()
+            case 17, 18:
+                // Save drawings off, a send built then, its entry held by a window, then on again.
+                await scenario.exemptUnsentDrawings(of: device, cloud: cloud)
+                await device.engine.setCarriesDrawings(false)
+                await device.settle()
+                await scenario.editNote(on: device, using: &random)
+                await device.fetch()
+                let drops = Bool.random(using: &random)
+                await device.send(dropsConfirmations: drops)
+                let owner = RefusingOwner()
+                if await device.companions.open(pdfAt: device.pdfURL, pageCount: 3, owner: owner) != nil {
+                    holders[index] = owner
+                }
+                await device.engine.setCarriesDrawings(true)
+                await device.settle()
+                scenario.log.append("off, sent\(drops ? " (unconfirmed)" : ""), held, on")
             case 14:
                 // A record that cannot be read for a while, as from a damaged upload.
                 await scenario.damageOrRestore(cloud)
@@ -93,6 +142,7 @@ struct SyncEnginePropertyTests {
                     scenario.crashes += 1
                     scenario.log.append("crashed")
                     await device.restart()
+                    holders[index] = nil
                 }
             }
         }
@@ -100,6 +150,15 @@ struct SyncEnginePropertyTests {
         // The record readable again, every device back online with the first account, then
         // deliveries until nothing moves.
         if scenario.damaged != nil { await scenario.damageOrRestore(cloud) }
+        for (index, device) in devices.enumerated() {
+            if let owner = holders[index], let id = await device.entry()?.id {
+                await device.companions.release(id, owner: owner)
+            }
+            if !carriesDrawings[index] {
+                await device.engine.setCarriesDrawings(true)
+            }
+            await device.settle()
+        }
         for (index, device) in devices.enumerated() {
             if let reason = paused[index] {
                 await Self.resume(device, from: reason, account: accounts[index])
@@ -134,7 +193,7 @@ struct SyncEnginePropertyTests {
             #expect(deck.drawings == record.content.drawings, "drawings of device \(index)")
             #expect(deck.groupsBuildSteps == record.content.groupsBuildSteps, "settings of device \(index)")
         }
-        for (number, page) in scenario.added {
+        for (number, page) in scenario.added where !scenario.exempt.contains(number) {
             let isThere = record.content.drawings?[page]?.slideStrokes.contains { $0.identity == SyncSample.stroke(number).identity } ?? false
             #expect(isThere == !scenario.removed.contains(number), "stroke \(number)\n\(scenario.log.joined(separator: "\n"))")
         }
@@ -175,6 +234,9 @@ struct SyncEnginePropertyTests {
         /// Each stroke number with its page.
         var added: [Int: Int] = [:]
         var removed: Set<Int> = []
+        /// Strokes only a device held when Save drawings went off there (they may go), and
+        /// erasures it had not sent then (they may be undone).
+        var exempt: Set<Int> = []
         /// Each text with its page, and those a device replaced or removed while it had them.
         var texts: [String: Int] = ["t0": 0]
         var replacedTexts: Set<String> = []
@@ -210,6 +272,23 @@ struct SyncEnginePropertyTests {
             }
             if choice != 2 { texts[token] = page }
             await device.setNote(text, page: page)
+        }
+
+        mutating func exemptUnsentDrawings(of device: SyncDevice, cloud: FakeCloud) async {
+            var held: Set<Int> = []
+            for page in SyncEnginePropertyTests.pages {
+                held.formUnion(await device.entry()?.strokeNumbers(page: page) ?? [])
+            }
+            guard let record = await cloud.decodedRecords().first else {
+                exempt.formUnion(held)
+                exempt.formUnion(removed)
+                return
+            }
+            let inCloud = Set(added.keys.filter { number in
+                record.content.drawings?.values.contains { $0.slideStrokes.contains { $0.identity == SyncSample.stroke(number).identity } } ?? false
+            })
+            exempt.formUnion(held.subtracting(inCloud))
+            exempt.formUnion(removed.intersection(inCloud).subtracting(held))
         }
 
         mutating func damageOrRestore(_ cloud: FakeCloud) async {

@@ -374,7 +374,9 @@ public actor SyncStateStore {
     }
 }
 
-/// A record this device sent, with the lineage of that payload.
+/// A record this device sent, with the lineage of that payload. It never holds more than the
+/// entry held when it was built: without drawings if the device did not carry them then, even
+/// though the payload passed the record's strokes through. It may become the base.
 struct SyncSentRecord: Sendable, Equatable {
     var record: SyncRecord
     var lineage: SyncLineage

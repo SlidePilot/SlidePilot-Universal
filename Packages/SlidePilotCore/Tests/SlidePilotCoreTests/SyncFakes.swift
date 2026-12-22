@@ -523,3 +523,9 @@ extension CompanionEntry {
         return Set((0..<300).filter { identities.contains(SyncSample.stroke($0).identity) })
     }
 }
+
+/// An owner that refuses every apply, as a window that is closing or holds unsaved changes.
+final class RefusingOwner: CompanionEntryOwner {
+    func applySynced(_ deck: SyncedDeck, toEntry id: UUID, expected: SyncedDeck, includingDrawings: Bool) async -> Bool { false }
+    func deleteSynced(entry id: UUID, expected: SyncedDeck, includingDrawings: Bool) async -> Bool { false }
+}

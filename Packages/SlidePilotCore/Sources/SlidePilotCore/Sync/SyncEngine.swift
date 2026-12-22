@@ -313,7 +313,9 @@ public actor SyncEngine: SyncTransportDelegate {
             let lineage = SyncLineage.replacing(link.fetched.flatMap { SyncRecord.lineage(of: $0.payload) })
             guard let payload = try? record.encoded(lineage: lineage) else { return }
             link.sentOwnPDF = link.ownPDF
-            let sent = SyncSentRecord(record: record, lineage: lineage)
+            // What the entry held: a device without drawings passes the record's strokes through
+            // in the payload, but they never become its base through this send.
+            let sent = SyncSentRecord(record: self.carriesDrawings ? record : record.withoutDrawings(), lineage: lineage)
             link.unconfirmed = Array((link.unconfirmed + [sent]).suffix(Self.unconfirmedLimit))
             await self.save(link, ref)
             outgoing = SyncOutgoingRecord(name: name, payload: payload, changeTag: link.fetched?.changeTag)

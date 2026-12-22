@@ -94,6 +94,51 @@ struct SyncEngineLineageTests {
         #expect(await cloud.decodedRecords().first?.content.drawings?[0]?.slideStrokes.count == 2)
     }
 
+    // A send built while Save drawings was off passed the record's strokes through. After it is
+    // turned on again, with the entry held by a window that refuses the strokes, that send becomes
+    // the base: it must not hold them, or they would look erased here and go everywhere.
+    @Test(arguments: [false, true])
+    func aSendWithoutDrawingsNeverMakesTheirStrokesLookErased(foundThroughLineage: Bool) async throws {
+        let (first, second) = await twoDevices()
+        await second.editDrawing(adding: [1, 2])
+        await second.sync()
+        await first.sync()
+        await first.setCarriesDrawings(false)
+        await first.sync()
+        await second.sync()
+        await first.setNote("sent while drawings were off")
+        await first.fetch()
+        let outgoing = await first.transport.payloads()
+        let owner = RefusingOwner()
+        _ = await first.companions.open(pdfAt: first.pdfURL, pageCount: 3, owner: owner)
+        await first.setCarriesDrawings(true)
+        for record in outgoing {
+            guard case .saved(let tag) = await cloud.save(record, account: "A") else { continue }
+            if !foundThroughLineage {
+                let saved = SyncFetchedRecord(name: record.name, payload: record.payload, changeTag: tag)
+                await first.transport.deliver(.saved([saved], accountID: "A"))
+            }
+        }
+        if foundThroughLineage {
+            await second.sync()
+            await second.setNote("edited on second", page: 1)
+            await second.sync()
+            await first.fetch()
+        }
+        await first.settle()
+        await first.sync()
+        await second.sync()
+        let id = try #require(await first.entry()?.id)
+        await first.companions.release(id, owner: owner)
+        await first.settle()
+        for _ in 0..<2 {
+            await first.sync()
+            await second.sync()
+        }
+        #expect(await second.entry()?.strokeNumbers() == [1, 2])
+        #expect(await cloud.decodedRecords().first?.content.drawings?[0]?.slideStrokes.count == 2)
+    }
+
     // A refused send never reached the server: no version descends from it, both texts stay.
     @Test func aRefusedSendIsNeverAnAncestor() async {
         let (first, second) = await twoDevices()
