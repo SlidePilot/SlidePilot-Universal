@@ -48,15 +48,17 @@ import Testing
         ink: .highlighter, points: [RelativePoint(x: 0.1, y: 0.5), RelativePoint(x: 0.9, y: 0.5)]
     )
 
-    /// A highlighter stroke is a wide ink annotation below the pen strokes,
-    /// whatever the drawing order was.
-    @Test func highlighterStrokesAreWideInkBelowThePenStrokes() throws {
+    /// A highlighter stroke is a wide ink annotation; the annotations keep the drawing order.
+    @Test func highlighterStrokesAreWideInkInDrawingOrder() throws {
         let pdf = TestPDF.make(pages: 1, size: CGSize(width: 1200, height: 900))
         let drawing = PageDrawing(strokes: [line, highlight])
         let document = try reopen(try DrawingsPDFExporter.export(pdf: pdf, drawings: [0: drawing]))
         let annotations = try #require(document.page(at: 0)?.annotations)
         #expect(annotations.map(\.type) == ["Ink", "Ink"])
-        #expect(annotations.map { Double($0.border?.lineWidth ?? 0) } == [40, 3])
+        #expect(annotations.map { Double($0.border?.lineWidth ?? 0) } == [3, 40])
+        let reversed = try reopen(try DrawingsPDFExporter.export(pdf: pdf, drawings: [0: PageDrawing(strokes: [highlight, line])]))
+        let reversedAnnotations = try #require(reversed.page(at: 0)?.annotations)
+        #expect(reversedAnnotations.map { Double($0.border?.lineWidth ?? 0) } == [40, 3])
     }
 
     /// The page shows through the highlighter: red stays reddish and blue bluish.

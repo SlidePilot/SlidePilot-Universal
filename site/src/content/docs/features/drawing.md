@@ -17,7 +17,7 @@ On iPhone the slide gets extra room while you draw: its title is hidden and the 
 
 Draw with the mouse or trackpad on the Mac, and with a finger or Apple Pencil on iPad and iPhone.
 
-The **Highlighter** at the end of the color list draws a wide, see-through yellow stroke, so you can mark a word or a formula and it stays readable. Choose a color to go back to the pen. Highlighter strokes always lie below pen strokes. Undo, Clear Drawing, saved drawings and the PDF export treat them like any other stroke.
+The **Highlighter** at the end of the color list draws a wide, see-through yellow stroke, so you can mark a word or a formula and it stays readable. Choose a color to go back to the pen. Strokes lie in the order you draw them, so a highlight over a pen stroke tints it. Undo, Clear Drawing, saved drawings and the PDF export treat them like any other stroke.
 
 Drawings with highlighter strokes open in earlier versions of SlidePilot too; those do not show the highlighter strokes, but keep them.
 

@@ -25,8 +25,8 @@ public enum DrawingsPDFExportError: Error, Sendable, Equatable {
 /// Every stroke becomes one ink annotation, so the drawings stay editable
 /// in other PDF apps, and the crop box of every page is reset to its media box (the app shows
 /// the media box). The line width follows the width of the page section the canvas covered,
-/// like on screen (DRAW-02). A highlighter stroke is a wide translucent ink annotation
-/// below the pen strokes (#300).
+/// like on screen (DRAW-02). A highlighter stroke is a wide translucent ink annotation;
+/// the annotations keep the drawing order (#300).
 ///
 /// Every slide has two canvases (DRAW-04, #297). The strokes on the slide go onto its page.
 /// A white canvas with strokes becomes an extra page right after it: a copy of the slide
@@ -85,10 +85,9 @@ public enum DrawingsPDFExporter {
         try export(pdf: pdf, drawings: drawings, section: region.drawingSection)
     }
 
-    /// Highlighter strokes first, so they lie below the pen strokes like on screen (#300);
-    /// each stroke as wide as its tool draws it on a slide `slideWidth` wide.
+    /// In drawing order, like on screen (#300); each stroke as wide as its tool draws it on a slide `slideWidth` wide.
     private static func add(_ strokes: [DrawingStroke], to page: PDFPage, mapping: ExportMapping, slideWidth: Double) {
-        for stroke in DrawingStroke.stacked(strokes) {
+        for stroke in strokes {
             let lineWidth = PageDrawing.lineWidth(of: stroke.tool, slideWidth: slideWidth)
             if let annotation = ink(stroke, mapping: mapping, lineWidth: lineWidth) {
                 page.addAnnotation(annotation)

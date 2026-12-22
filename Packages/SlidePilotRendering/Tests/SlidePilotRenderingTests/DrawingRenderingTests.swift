@@ -88,16 +88,21 @@ import Testing
         #expect(abs(Int(pixel(pixels, 50, 50)[3]) - 163) <= 1)
     }
 
-    /// Highlighter strokes lie below pen strokes, also one drawn later or still in progress.
-    @Test func highlighterIsDrawnBelowPenStrokes() throws {
+    /// Strokes keep the drawing order: a highlighter stroke drawn after a pen stroke tints
+    /// it, also while it is in progress, and a pen stroke drawn after it stays pure.
+    @Test func highlighterKeepsTheDrawingOrder() throws {
         // The 1-px pen line runs through the middle of row 50.
         let pen = horizontalLine(atY: 0.505, color: .black)
-        let later = try render(PageDrawing(strokes: [pen, highlight(atY: 0.5)]), slideWidth: 300)
-        #expect(pixel(later, 50, 50) == [0, 0, 0, 255])
-        #expect(pixel(later, 50, 47) == highlighterPixel)
+        let above = try render(PageDrawing(strokes: [pen, highlight(atY: 0.5)]), slideWidth: 300)
+        let tinted = pixel(above, 50, 50)
+        // 40 % yellow over black.
+        #expect(abs(Int(tinted[0]) - 102) <= 2 && abs(Int(tinted[1]) - 92) <= 2 && tinted[2] == 0 && tinted[3] == 255)
+        #expect(pixel(above, 50, 47) == highlighterPixel)
         let live = try render(PageDrawing(strokes: [pen]), liveStrokes: [highlight(atY: 0.5)], slideWidth: 300)
-        #expect(pixel(live, 50, 50) == [0, 0, 0, 255])
-        #expect(pixel(live, 50, 47) == highlighterPixel)
+        #expect(pixel(live, 50, 50) == tinted)
+        let below = try render(PageDrawing(strokes: [highlight(atY: 0.5), pen]), slideWidth: 300)
+        #expect(pixel(below, 50, 50) == [0, 0, 0, 255])
+        #expect(pixel(below, 50, 47) == highlighterPixel)
     }
 
     /// The slide shows through: gray under 40 % yellow, on the remote's slide images too.

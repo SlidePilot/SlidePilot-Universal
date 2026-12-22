@@ -119,14 +119,6 @@ public struct DrawingStroke: Sendable, Hashable {
     public init(ink: DrawingInk, points: [RelativePoint] = []) {
         self.init(color: ink.color, points: points, tool: ink.tool)
     }
-
-    /// `strokes` and the strokes in progress `live` from bottom to top (#300): highlighter
-    /// strokes lie below pen strokes, so a highlight never dims handwriting. Within a tool
-    /// the drawing order stays, with the strokes in progress on top.
-    public static func stacked(_ strokes: [DrawingStroke], live: [DrawingStroke] = []) -> [DrawingStroke] {
-        let all = strokes + live
-        return all.filter { $0.tool == .highlighter } + all.filter { $0.tool != .highlighter }
-    }
 }
 
 // MARK: Stored form of a stroke (ADR 0012, #300)

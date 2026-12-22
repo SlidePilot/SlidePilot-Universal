@@ -58,16 +58,6 @@ struct HighlighterTests {
         #expect(PageDrawing.lineWidth(of: .pen, slideWidth: 150) == 1)
     }
 
-    @Test func highlighterStrokesLieBelowPenStrokes() {
-        let secondPen = DrawingStroke(color: .orange, points: [b])
-        let secondHighlight = DrawingStroke(ink: .highlighter, points: [b])
-        #expect(DrawingStroke.stacked([pen, highlight, secondPen, secondHighlight]) == [highlight, secondHighlight, pen, secondPen])
-        // Strokes in progress are on top within their tool.
-        let liveHighlight = DrawingStroke(ink: .highlighter, points: [a])
-        let livePen = DrawingStroke(color: .green, points: [a])
-        #expect(DrawingStroke.stacked([pen, highlight], live: [livePen, liveHighlight]) == [highlight, liveHighlight, pen, livePen])
-    }
-
     // MARK: Choosing and drawing
 
     @Test func choosingTheHighlighterDrawsHighlighterStrokes() {
