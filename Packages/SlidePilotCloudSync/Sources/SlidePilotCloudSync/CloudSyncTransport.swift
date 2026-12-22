@@ -68,6 +68,9 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     /// A send or fetch failed for lack of network; ends with the next success.
     private var networkFailed = false
     private var isStorageFull = false
+    /// Raised by every account change the engine reports, so a refresh that was suspended
+    /// meanwhile does not start a session for the old account.
+    private var accountChanges = 0
 
     private var running: Running?
     private var candidateState: Data?
@@ -215,8 +218,9 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             store.setLastAccountID(id)
             let wasAvailable = if case .available = reported { true } else { false }
             let current = availableStatus(id)
+            let changes = accountChanges
             guard await report(current, force: force) else { return }
-            guard isActive, accountID == id else { return }
+            guard isActive, delegate != nil, accountID == id, accountChanges == changes else { return }
             if running == nil {
                 startSession(accountID: id)
             } else if !wasAvailable, case .available = current {
@@ -397,6 +401,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     }
 
     private func retryTimerFired() {
+        // A timer cancelled after its sleep ended must not drop a newer one.
+        guard !Task.isCancelled else { return }
         retryTask = nil
         commandSink.yield(.retry)
     }
@@ -436,6 +442,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         case .accountChange(let currentAccountID):
             // A fresh engine learning its own account is no change.
             guard currentAccountID != accountID else { return }
+            accountChanges += 1
             endSession()
             commandSink.yield(.refresh(force: false))
 
@@ -533,6 +540,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
                 }
                 guard running?.id == id else { return nil }
                 if let outgoing, outgoing.name == name {
+                    // Keyed by name: CKSyncEngine asks for one batch at a time and reports its
+                    // result before the next, so one record is never in two sends at once.
                     batch.saves.append(outgoing)
                     inFlight[name] = outgoing.payload
                     bytes += outgoing.payload.count

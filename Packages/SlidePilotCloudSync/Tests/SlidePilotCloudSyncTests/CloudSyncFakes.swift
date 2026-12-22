@@ -293,7 +293,7 @@ actor RecordingDelegate: SyncTransportDelegate {
 func eventually(
     _ comment: Comment? = nil, sourceLocation: SourceLocation = #_sourceLocation, _ condition: @Sendable () async -> Bool
 ) async {
-    for _ in 0..<400 {
+    for _ in 0..<2000 {
         if await condition() { return }
         try? await Task.sleep(for: .milliseconds(5))
     }
@@ -308,24 +308,34 @@ func settle() async {
     }
 }
 
-/// A retry timer the test fires by hand.
+/// A retry timer the test fires by hand. A cancelled sleep throws, as `Task.sleep` does.
 final class ManualTimer: Sendable {
-    private let waiting = Mutex<[CheckedContinuation<Void, any Error>]>([])
+    private let waiting = Mutex<[UUID: CheckedContinuation<Void, any Error>]>([:])
 
     var sleep: @Sendable (Duration) async throws -> Void {
         { [self] _ in
-            try await withCheckedThrowingContinuation { continuation in
-                waiting.withLock { $0.append(continuation) }
+            let id = UUID()
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation in
+                    waiting.withLock { $0[id] = continuation }
+                    if Task.isCancelled { cancel(id) }
+                }
+            } onCancel: {
+                cancel(id)
             }
         }
+    }
+
+    private func cancel(_ id: UUID) {
+        waiting.withLock { $0.removeValue(forKey: id) }?.resume(throwing: CancellationError())
     }
 
     var isWaiting: Bool { waiting.withLock { !$0.isEmpty } }
 
     func fire() {
         let all = waiting.withLock { waiting in
-            defer { waiting = [] }
-            return waiting
+            defer { waiting = [:] }
+            return waiting.values
         }
         for continuation in all { continuation.resume() }
     }

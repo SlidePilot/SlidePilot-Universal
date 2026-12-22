@@ -146,7 +146,9 @@ final class CloudKitSession: CloudSession, CKSyncEngineDelegate {
 
     /// The handler, only for events of the running engine.
     private func handler(for engine: CKSyncEngine) -> (any CloudSessionHandler)? {
-        state.withLock { $0.engine === engine ? $0.handler : nil }
+        // Also before init stored the engine: a fresh engine can report at once. `end()` clears
+        // the handler, so an ended session drops its events.
+        state.withLock { $0.engine == nil || $0.engine === engine ? $0.handler : nil }
     }
 
     private static func pendingChange(_ change: SyncPendingChange) -> CKSyncEngine.PendingRecordZoneChange {
