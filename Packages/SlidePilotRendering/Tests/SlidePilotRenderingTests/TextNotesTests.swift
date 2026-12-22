@@ -231,6 +231,50 @@ struct TextNotesTests {
         }
     }
 
+    // SYNC-02: notes that were joined before meet again (three devices, a refused save).
+    @Test func joinedNotesMeetWithoutTextTwice() throws {
+        let cb = try TextNotes.encode(text("C\n\nB"))
+        let ba = try TextNotes.encode(text("B\n\nA"))
+        let joined = try #require(TextNotes.joined(first: cb, second: ba))
+        #expect(try TextNotes.decode(joined).string == "C\n\nB\n\nA")
+        let a = try TextNotes.encode(text("A"))
+        let b = try TextNotes.encode(text("B"))
+        let c = try TextNotes.encode(text("C"))
+        for note in [a, b, c, cb, ba] {
+            #expect(TextNotes.joined(first: joined, second: note) == joined)
+            #expect(TextNotes.joined(first: note, second: joined) == joined)
+        }
+    }
+
+    @Test func joiningInAnyOrderGivesTheSameBytes() throws {
+        let notes = try ["A", "B\n\nA", "C\n\nB", "A\n\nD\nE", "D"].map { try TextNotes.encode(text($0)) }
+        var all = notes[0]
+        for note in notes.dropFirst() {
+            all = try #require(TextNotes.joined(first: all, second: note))
+        }
+        for note in notes + [all] {
+            #expect(TextNotes.joined(first: all, second: note) == all)
+            #expect(TextNotes.joined(first: note, second: all) == all)
+        }
+        #expect(try TextNotes.decode(all).string == "B\n\nA\n\nC\n\nD\nE")
+    }
+
+    @Test func aParagraphThatDiffersInOneLineIsKeptToo() throws {
+        let first = try TextNotes.encode(text("Intro\n\nOne\nTwo"))
+        let second = try TextNotes.encode(text("Intro\n\nOne\nTwo, changed"))
+        let joined = try TextNotes.decode(#require(TextNotes.joined(first: first, second: second))).string
+        #expect(joined == "Intro\n\nOne\nTwo\n\nOne\nTwo, changed")
+    }
+
+    @Test func keptParagraphsKeepTheirFormatting() throws {
+        let first = try TextNotes.encode(text("Plain"))
+        let second = try TextNotes.encode(text("Plain\n\nBold", font: .boldSystemFont(ofSize: 20)))
+        let joined = try TextNotes.decode(#require(TextNotes.joined(first: first, second: second)))
+        #expect(joined.string == "Plain\n\nBold")
+        let font = try #require(joined.attribute(.font, at: joined.length - 1, effectiveRange: nil) as? NotesFont)
+        #expect(font.pointSize == 20)
+    }
+
     @Test func doesNotJoinNotesItCannotRead() throws {
         let readable = try TextNotes.encode(text("First"))
         let damaged = Data("not RTF".utf8)

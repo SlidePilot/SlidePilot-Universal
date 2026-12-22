@@ -77,14 +77,53 @@ private typealias Sample = SyncSample
         let (local, remote) = (side(Sample.note("b"), changed: 5), side(Sample.note("c"), changed: 6))
         #expect(try merged(base, local, base) == local)
         #expect(try merged(base, base, remote) == remote)
-        #expect(try merged(base, local, remote) == remote)
-        #expect(try merged(base, side(Sample.note("b"), changed: 7), remote) == side(Sample.note("b"), changed: 7))
-        #expect(try merged(base, side(Sample.note("b"), changed: 6), remote) == remote)
-        // The text and the separate flag are one unit.
-        #expect(try merged(base, side(Sample.note("a", separate: true), changed: 7), remote) == side(Sample.note("a", separate: true), changed: 7))
-        // Removed notes are a change.
+        // Both changed the text: both are kept, the later change first, with equal dates the record's.
+        #expect(try merged(base, local, remote) == side(Sample.note("c|b"), changed: 6))
+        #expect(try merged(base, side(Sample.note("b"), changed: 7), remote) == side(Sample.note("b|c"), changed: 7))
+        #expect(try merged(base, side(Sample.note("b"), changed: 6), remote) == side(Sample.note("c|b"), changed: 6))
+        // The text and the separate flag merge on their own.
+        #expect(try merged(base, side(Sample.note("a", separate: true), changed: 7), remote) == side(Sample.note("c", separate: true), changed: 7))
+        #expect(try merged(base, side(Sample.note("b"), changed: 7), side(Sample.note("a", separate: true), changed: 8)) == side(Sample.note("b", separate: true), changed: 8))
+        // Removed notes are a change, but never win over a change of the other device.
         #expect(try merged(base, side(Sample.note(""), changed: 7), base).content.notes.isEmpty)
         #expect(try merged(base, side(Sample.note(""), changed: 5), remote) == remote)
+        #expect(try merged(base, side(Sample.note(""), changed: 9), remote) == remote)
+        #expect(try merged(base, local, side(Sample.note(""), changed: 9)) == local)
+    }
+
+    // SYNC-02, decision of 2026-12-22: two devices that change the notes of a page before they
+    // sync both keep their text.
+    @Test func bothTextsAreKeptAndTheOtherDeviceSendsNothing() throws {
+        let base = side(Sample.note("a"), changed: 1)
+        let (first, second) = (side(Sample.note("b"), changed: 5), side(Sample.note("c"), changed: 6))
+        let uploaded = try Sample.merge(base: base, local: first, remote: second).record
+        #expect(uploaded.content.notes[2] == Sample.note("c|b"))
+        let other = try Sample.merge(base: second, local: second, remote: uploaded)
+        #expect(other.record == uploaded && other.local == uploaded && !other.needsSend)
+        // A third device that changed the page too joins its text without writing one twice.
+        let third = side(Sample.note("d"), changed: 7)
+        let all = try Sample.merge(base: base, local: third, remote: uploaded).record
+        #expect(all.content.notes[2] == Sample.note("d|c|b"))
+        for local in [first, second, third] {
+            let again = try Sample.merge(base: local, local: local, remote: all)
+            #expect(again.record == all && !again.needsSend)
+        }
+    }
+
+    // A refused save: the device joins again with a record that already holds its text.
+    @Test func joinedTextsMeetWithoutTextTwice() throws {
+        let base = side(Sample.note("a"), changed: 1)
+        let mine = side(Sample.note("c|b"), changed: 7)
+        let server = side(Sample.note("b|a2"), changed: 6)
+        let result = try merged(base, mine, server)
+        #expect(result.content.notes[2] == Sample.note("c|b|a2"))
+    }
+
+    @Test func notesThatCannotBeJoinedWithABaseFail() {
+        let base = side(Sample.note("a"), changed: 1)
+        #expect(throws: SyncMergeError.notesNotJoined(page: 2)) {
+            try SyncMerge.merge(base: base, local: side(Sample.note("b"), changed: 2), remote: side(Sample.note("c"), changed: 3)) { _, _ in nil }
+        }
     }
 
     @Test func notesWithoutBase() throws {
@@ -301,33 +340,71 @@ private typealias Sample = SyncSample
 
     @Test func devicesConverge() throws {
         var random = SyncGenerator(state: 12)
-        var conflicts = 0
+        var (conflicts, rounds) = (0, 0)
         for _ in 0..<Self.runs {
             let base = random.record()
             let (first, second) = (random.edited(base), random.edited(base))
             let merged = try Sample.merge(base: base, local: first, remote: second)
             conflicts += merged.record != first && merged.record != second ? 1 : 0
             let other = try Sample.merge(base: base, local: second, remote: merged.record)
-            #expect(other.record == merged.record && other.local == merged.record && !other.needsSend)
+            try Self.expectAgreement(merged.record, other: other, rounds: &rounds)
             for base in [merged.record, base, nil] {
                 let again = try Sample.merge(base: base, local: merged.record, remote: merged.record)
                 #expect(again.record == merged.record && !again.needsApply && !again.needsSend)
             }
         }
-        #expect(conflicts > Self.runs / 4)
+        #expect(conflicts > Self.runs / 4 && rounds < Self.runs / 50)
+    }
+
+    /// The second device merges the first one's result. Only when a join of notes gave back the
+    /// text of the base does it send once more, and the first device then takes that.
+    private static func expectAgreement(_ merged: SyncRecord, other: SyncMerge.Result, rounds: inout Int) throws {
+        guard other.needsSend else {
+            #expect(other.record == merged)
+            return
+        }
+        rounds += 1
+        let (mine, theirs) = (other.record.content, merged.content)
+        #expect(mine.drawings == theirs.drawings && mine.notesMode == theirs.notesMode && mine.notesPosition == theirs.notesPosition)
+        let back = try Sample.merge(base: merged, local: merged, remote: other.record)
+        #expect(back.record == other.record && !back.needsSend)
+    }
+
+    // The engine commits the fetched record as the base and the result as the local side, and
+    // builds the payload by merging that state again (ADR 0025): it must be the same record.
+    @Test func mergingTheCommittedStateAgainGivesTheSameRecord() throws {
+        var random = SyncGenerator(state: 17)
+        for run in 0..<Self.runs {
+            let original = random.record()
+            let carriesDrawings = run % 3 != 0
+            let remote = random.edited(original)
+            var local = random.edited(original)
+            if !carriesDrawings { local = local.withoutDrawings() }
+            for base in [original, nil] {
+                let base = carriesDrawings ? base : base?.withoutDrawings()
+                let merged = try Sample.merge(base: base, local: local, remote: remote)
+                let committedBase = carriesDrawings ? remote : remote.withoutDrawings()
+                let again = try Sample.merge(base: committedBase, local: merged.local, remote: remote)
+                #expect(again.record == merged.record)
+                #expect(again.local == merged.local && !again.needsApply)
+                #expect(again.needsSend == merged.needsSend)
+            }
+        }
     }
 
     // The device that merges first carries no drawings.
     @Test func devicesConvergeWithoutDrawingsOnOne() throws {
         var random = SyncGenerator(state: 13)
+        var rounds = 0
         for _ in 0..<Self.runs {
             let base = random.record()
             let (first, second) = (random.edited(base).withoutDrawings(), random.edited(base))
             let merged = try Sample.merge(base: base.withoutDrawings(), local: first, remote: second)
             #expect(merged.record.content.drawings == second.content.drawings && merged.local == merged.record.withoutDrawings())
             let other = try Sample.merge(base: base, local: second, remote: merged.record)
-            #expect(other.record == merged.record && !other.needsSend)
+            try Self.expectAgreement(merged.record, other: other, rounds: &rounds)
         }
+        #expect(rounds < Self.runs / 50)
     }
 
     // Neither the second device nor a repeated first merge changes the first result, also with
@@ -385,7 +462,9 @@ private typealias Sample = SyncSample
                 for side in [local, remote] {
                     guard let notes = side.content.notes[page] else { continue }
                     let merged = try #require(result.content.notes[page])
-                    #expect(notes.text.isEmpty || merged.text.range(of: notes.text) != nil)
+                    // Joined by paragraph ("|" in the samples): each one stays.
+                    let paragraphs = Set(merged.text.split(separator: UInt8(ascii: "|")).map { Data($0) })
+                    #expect(notes.text.split(separator: UInt8(ascii: "|")).allSatisfy { paragraphs.contains(Data($0)) })
                     #expect(!notes.isSeparate || merged.isSeparate)
                 }
             }

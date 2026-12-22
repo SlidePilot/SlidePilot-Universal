@@ -21,6 +21,12 @@ public actor CompanionStore {
         var isReadOnly: Bool
     }
 
+    /// Weak, so a document that closes without `release` does not stay in memory. It is only
+    /// released after its last save ran, as its pending saves hold it.
+    private struct Owner {
+        weak var owner: (any CompanionEntryOwner)?
+    }
+
     private let directory: URL
     private let locator: any PDFLocator
     private let now: @Sendable () -> Date
@@ -30,6 +36,13 @@ public actor CompanionStore {
     /// holds a deleted entry (it was loading or closing during the delete) cannot bring the
     /// deleted data back (SET-07).
     private var deletedIDs: Set<UUID> = []
+    /// Why each entry of `deletedIDs` was deleted, for iCloud sync.
+    private var deletionCauses: [UUID: CompanionDeletionCause] = [:]
+    /// The open documents that hold entries in memory (SYNC-02): while a document is open, its
+    /// entry may only be changed through it.
+    private var owners: [UUID: Owner] = [:]
+    private var observer: (@Sendable (CompanionChange) -> Void)?
+    private var observerOwner: ObjectIdentifier?
 
     public init(directory: URL, locator: any PDFLocator = FileBookmarkLocator(), now: @escaping @Sendable () -> Date = { Date() }) {
         self.directory = directory
@@ -51,7 +64,9 @@ public actor CompanionStore {
     /// bookmarks, so renames and moves keep the match. A stale bookmark (the PDF was
     /// replaced, e.g. by a recompile) is refreshed. `nil` when no bookmark can be created
     /// for the PDF; the document then opens without stored data.
-    public func open(pdfAt url: URL, pageCount: Int) -> Opening? {
+    ///
+    /// `owner` is the open document that holds the entry from now on, until it calls `release`.
+    public func open(pdfAt url: URL, pageCount: Int, owner: (any CompanionEntryOwner)? = nil) -> Opening? {
         let entries = storedEntries()
         let documentIdentifier = locator.documentIdentifier(of: url)
         // Filled while scanning the bookmarks; `nil` after a document-identifier match.
@@ -82,6 +97,7 @@ public actor CompanionStore {
             entry.pdf.pageCount = pageCount
             entry.pdf.documentIdentifier = documentIdentifier ?? entry.pdf.documentIdentifier
             entry.lastOpened = now()
+            hold(entry.id, by: owner)
             write(entry)
             // NOTES-12 applies only to PDFs without stored data.
             let orphan = entry.hasStoredData ? nil : orphan(among: notFoundEntries(in: entries, scanned: notFound), for: entry)
@@ -99,6 +115,7 @@ public actor CompanionStore {
             pdf: PDFReference(bookmark: bookmark, fileName: url.lastPathComponent, pageCount: pageCount, documentIdentifier: documentIdentifier),
             lastOpened: now()
         )
+        hold(entry.id, by: owner)
         return Opening(entry: entry, isStored: false, orphan: orphan(among: notFoundEntries(in: entries, scanned: notFound), for: entry))
     }
 
@@ -108,8 +125,12 @@ public actor CompanionStore {
         guard var orphan = cache?[orphanID]?.entry else { return nil }
         orphan.pdf = entry.pdf
         orphan.lastOpened = now()
+        let owner = owners.removeValue(forKey: entry.id)
         if cache?[entry.id] != nil {
-            delete(entry.id)
+            delete(entry.id, cause: .replaced)
+        }
+        if let owner = owner?.owner {
+            hold(orphanID, by: owner)
         }
         write(orphan)
         return orphan
@@ -139,8 +160,10 @@ public actor CompanionStore {
 
     // MARK: - Saving
 
-    /// Writes `entry`. Entries from a later app version are not overwritten.
-    public func save(_ entry: CompanionEntry) {
+    /// Writes `entry`. Entries from a later app version are not overwritten. `owner` is the open
+    /// document that holds it (see `open`).
+    public func save(_ entry: CompanionEntry, owner: (any CompanionEntryOwner)? = nil) {
+        hold(entry.id, by: owner)
         write(entry)
     }
 
@@ -182,15 +205,26 @@ public actor CompanionStore {
         return (locator.lastKnownURL(of: entry.pdf.bookmark), false)
     }
 
-    public func delete(_ id: UUID) {
+    /// Deletes the entry. `cause` tells iCloud sync whether to delete its record too (SYNC-02).
+    public func delete(_ id: UUID, cause: CompanionDeletionCause = .user) {
         _ = storedEntries()
         deletedIDs.insert(id)
-        cache?[id] = nil
+        if cache?[id] != nil {
+            deletionCauses[id] = cause
+        }
+        owners[id] = nil
+        let wasStored = cache?.removeValue(forKey: id) != nil
         try? FileManager.default.removeItem(at: fileURL(of: id))
+        if wasStored {
+            observer?(.deleted(id, cause: cause))
+        }
     }
 
     /// Removes the drawings of every entry, when "Save drawings" is turned off (DRAW-06).
     /// Entries from a later app version are left alone. Returns the IDs of the changed entries.
+    /// With sync, call `SyncEngine.setCarriesDrawings(false)` instead: it strips the sync bases
+    /// first and then calls this in the same step. Called alone, a send in between would read
+    /// the removal as the user's and delete the drawings on every device.
     @discardableResult
     public func removeAllDrawings() -> [UUID] {
         var changed: [UUID] = []
@@ -210,9 +244,76 @@ public actor CompanionStore {
         let date = now()
         let expired = storedEntries().filter { !$0.isReadOnly && $0.entry.isExpired(at: date) }.map(\.entry.id)
         for id in expired {
-            delete(id)
+            delete(id, cause: .expired)
         }
         return expired
+    }
+
+    // MARK: - iCloud sync
+
+    /// Reports every write and deletion with its cause, and every document that releases its
+    /// entry (SYNC-02). Called on the store's actor, so it must return at once.
+    func setObserver(_ observer: @escaping @Sendable (CompanionChange) -> Void, owner: ObjectIdentifier) {
+        self.observer = observer
+        observerOwner = owner
+    }
+
+    /// Removes the observer only if `owner` set it, so a stopped engine never detaches a newer one.
+    func removeObserver(owner: ObjectIdentifier) {
+        guard observerOwner == owner else { return }
+        observer = nil
+        observerOwner = nil
+    }
+
+    /// Why the entry was deleted in this run, if it was.
+    func deletionCause(of id: UUID) -> CompanionDeletionCause? {
+        deletionCauses[id]
+    }
+
+    /// The document `owner` closed: the store owns its entry again.
+    public func release(_ id: UUID, owner: any CompanionEntryOwner) {
+        guard owners[id]?.owner === owner else { return }
+        owners[id] = nil
+        observer?(.released(id))
+    }
+
+    /// The stored entry and the open document that holds it, if any. An open document may hold
+    /// changes that are not saved yet; the stored entry is what it saved last.
+    func syncTarget(_ id: UUID) -> SyncTarget? {
+        _ = storedEntries()
+        guard let stored = cache?[id] else { return nil }
+        return SyncTarget(entry: stored.entry, isReadOnly: stored.isReadOnly, owner: owners[id]?.owner)
+    }
+
+    /// Writes `deck` to the stored entry if its synced content still is `expected` and no open
+    /// document holds it. Atomic with `open`, so an apply and an open never cross.
+    func applySynced(_ deck: SyncedDeck, to id: UUID, expected: SyncedDeck, includingDrawings: Bool) -> SyncApplyOutcome {
+        _ = storedEntries()
+        guard let stored = cache?[id], !stored.isReadOnly else { return .missing }
+        if owners[id]?.owner != nil { return .held }
+        guard SyncedDeck(stored.entry, includingDrawings: includingDrawings) == expected else { return .changed }
+        let entry = deck.applied(to: stored.entry)
+        if entry != stored.entry {
+            write(entry)
+        }
+        return .applied
+    }
+
+    /// Deletes the entry because another device deleted the deck's data (a deletion mark), if its
+    /// synced content still is `expected` and no open document holds it: then the document has to
+    /// clear its data itself.
+    func deleteSynced(_ id: UUID, expected: SyncedDeck, includingDrawings: Bool) -> SyncApplyOutcome {
+        _ = storedEntries()
+        guard let stored = cache?[id], !stored.isReadOnly else { return .missing }
+        if owners[id]?.owner != nil { return .held }
+        guard SyncedDeck(stored.entry, includingDrawings: includingDrawings) == expected else { return .changed }
+        delete(id, cause: .sync)
+        return .applied
+    }
+
+    private func hold(_ id: UUID, by owner: (any CompanionEntryOwner)?) {
+        guard let owner, !deletedIDs.contains(id) else { return }
+        owners[id] = Owner(owner: owner)
     }
 
     // MARK: - Files
@@ -247,6 +348,7 @@ public actor CompanionStore {
             // The entry stays in memory for this run; the next save tries again.
             companionLog.error("Writing a companion entry failed: \(error.localizedDescription, privacy: .public)")
         }
+        observer?(.written(entry.id))
     }
 
     private func fileURL(of id: UUID) -> URL {

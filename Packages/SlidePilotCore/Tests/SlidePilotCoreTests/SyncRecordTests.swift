@@ -57,6 +57,37 @@ import Testing
         #expect(SyncRecord.decode(data) == .laterVersion(2, data: data))
     }
 
+    // The lineage is beside the record: equality and decoding of the record never see it.
+    @Test func lineageRoundTripsBesideTheRecord() throws {
+        let lineage = SyncLineage(revision: "r3", ancestors: ["r2", "r1"])
+        let data = try sample().encoded(lineage: lineage)
+        #expect(SyncRecord.decode(data) == .record(sample()))
+        #expect(SyncRecord.lineage(of: data) == lineage)
+        #expect(SyncRecord.lineage(of: try sample().encoded()) == nil)
+        #expect(lineage.descends(from: "r1") && lineage.descends(from: "r3") && !lineage.descends(from: "r4"))
+        let next = SyncLineage.replacing(lineage)
+        #expect(next.ancestors == ["r3", "r2", "r1"])
+        let long = SyncLineage(revision: "x", ancestors: (0..<100).map(String.init))
+        #expect(SyncLineage.replacing(long).ancestors.count == SyncLineage.ancestorLimit)
+        #expect(SyncLineage.replacing(nil).ancestors.isEmpty)
+    }
+
+    // ADR 0025, Deleting: the format version and the date, nothing else.
+    @Test func deletionMarks() throws {
+        let date = try #require(SyncTimestamp(milliseconds: 1_800_000_000_123))
+        let lineage = SyncLineage(revision: "r2", ancestors: ["r1"])
+        let data = try SyncRecord.deletionMark(deletedAt: date, lineage: lineage)
+        #expect(String(decoding: data, as: UTF8.self) == #"{"ancestors":["r1"],"deleted":1800000000123,"formatVersion":1,"revision":"r2"}"#)
+        #expect(SyncRecord.decode(data) == .deletionMark(deleted: date))
+        #expect(SyncRecord.lineage(of: data) == lineage)
+        #expect(SyncRecord.decode(Data(#"{"deleted":5,"formatVersion":1}"#.utf8)) == .deletionMark(deleted: SyncTimestamp(milliseconds: 5)!))
+        // Anything more or less is no mark, so it never deletes.
+        for text in [#"{"deleted":5,"formatVersion":1,"x":1}"#, #"{"formatVersion":1,"deleted":"5"}"#, #"{"deleted":5}"#] {
+            #expect(SyncRecord.decode(Data(text.utf8)) != .deletionMark(deleted: SyncTimestamp(milliseconds: 5)!), "\(text)")
+        }
+        #expect(SyncRecord.decode(Data(#"{"deleted":5,"formatVersion":2}"#.utf8)) == .laterVersion(2, data: Data(#"{"deleted":5,"formatVersion":2}"#.utf8)))
+    }
+
     /// The JSON of the sample with `old` replaced.
     private func json(_ old: String, _ new: String) throws -> Data {
         let json = String(decoding: try sample().encoded(), as: UTF8.self)

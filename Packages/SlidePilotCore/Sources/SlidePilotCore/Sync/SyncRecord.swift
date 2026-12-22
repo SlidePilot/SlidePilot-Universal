@@ -35,9 +35,47 @@ public struct SyncRecord: Sendable, Equatable {
     }
 }
 
+/// Where a version of a record comes from (ADR 0025, The engine). Not content: a record's
+/// equality, the merge and the decision to send never see it. It lives in the payload beside the
+/// record, so a device can tell that a version on the server descends from one of its own sends
+/// whose confirmation it never got.
+public struct SyncLineage: Sendable, Equatable {
+    /// At most this many ancestors are kept, newest first.
+    public static let ancestorLimit = 64
+
+    /// A random ID, made when the payload was built. Random rather than counted per device: a
+    /// sync state copied to another Mac (a migration) would repeat a device's IDs, and a wrong
+    /// "descends from my send" would replace text that was never sent.
+    public let revision: String
+    /// The revisions of the versions this one replaced on the server, newest first.
+    public let ancestors: [String]
+
+    public init(revision: String, ancestors: [String]) {
+        self.revision = revision
+        self.ancestors = Array(ancestors.prefix(Self.ancestorLimit))
+    }
+
+    /// The lineage of a new version that replaces `replaced` on the server (`nil`: a record with
+    /// no version there yet).
+    public static func replacing(_ replaced: SyncLineage?) -> SyncLineage {
+        SyncLineage(
+            revision: UUID().uuidString,
+            ancestors: replaced.map { [$0.revision] + $0.ancestors } ?? []
+        )
+    }
+
+    /// Whether this version is `revision` or descends from it.
+    public func descends(from revision: String) -> Bool {
+        self.revision == revision || ancestors.contains(revision)
+    }
+}
+
 /// What the bytes of a record turned out to be.
 public enum SyncRecordDecoding: Sendable, Equatable {
     case record(SyncRecord)
+    /// The user deleted the deck's data on a device that had seen it (SET-07). Only the date and the
+    /// lineage stay: no names, fingerprint or content. Marks stay in iCloud for good.
+    case deletionMark(deleted: SyncTimestamp)
     /// Written by a later app version. Keep `data` as it is; never apply or overwrite the record.
     case laterVersion(Int, data: Data)
     /// Skip it.
@@ -45,18 +83,90 @@ public enum SyncRecordDecoding: Sendable, Equatable {
 }
 
 extension SyncRecord {
-    public func encoded() throws -> Data {
+    /// The payload. Every payload that goes to the server carries a `lineage`; stored copies on
+    /// the device (a base, the local side) have none.
+    public func encoded(lineage: SyncLineage? = nil) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        return try encoder.encode(Payload(self))
+        var payload = Payload(self)
+        payload.revision = lineage?.revision
+        payload.ancestors = lineage?.ancestors
+        return try encoder.encode(payload)
+    }
+
+    /// The lineage of a record's or a mark's payload; `nil` for a payload without one or of a later
+    /// format version. Reads only these fields, not the content.
+    public static func lineage(of data: Data) -> SyncLineage? {
+        guard let fields = try? JSONDecoder().decode(LineageOnly.self, from: data),
+              fields.formatVersion >= 1, fields.formatVersion <= formatVersion, let revision = fields.revision
+        else { return nil }
+        return SyncLineage(revision: revision, ancestors: fields.ancestors ?? [])
+    }
+
+    private struct LineageOnly: Decodable {
+        var formatVersion: Int
+        var revision: String?
+        var ancestors: [String]?
+    }
+
+    /// The payload of a deletion mark (`SyncRecordDecoding.deletionMark`).
+    /// `lineage` is built as for a record: it replaces the version the mark overwrites.
+    public static func deletionMark(deletedAt date: SyncTimestamp, lineage: SyncLineage) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return try encoder.encode(DeletionMark(
+            formatVersion: formatVersion, deleted: date.milliseconds, revision: lineage.revision, ancestors: lineage.ancestors
+        ))
     }
 
     public static func decode(_ data: Data) -> SyncRecordDecoding {
         let decoder = JSONDecoder()
         guard let version = try? decoder.decode(VersionOnly.self, from: data).formatVersion, version >= 1 else { return .damaged }
         guard version <= formatVersion else { return .laterVersion(version, data: data) }
-        guard let record = try? decoder.decode(Payload.self, from: data).record() else { return .damaged }
-        return .record(record)
+        if let record = try? decoder.decode(Payload.self, from: data).record() {
+            return .record(record)
+        }
+        if let mark = try? decoder.decode(DeletionMark.self, from: data), let date = SyncTimestamp(milliseconds: mark.deleted) {
+            return .deletionMark(deleted: date)
+        }
+        return .damaged
+    }
+
+    /// Exactly these keys (the lineage may be missing); anything else is no mark.
+    private struct DeletionMark: Codable {
+        var formatVersion: Int
+        var deleted: Int
+        var revision: String?
+        var ancestors: [String]?
+
+        enum CodingKeys: String, CodingKey { case formatVersion, deleted, revision, ancestors }
+
+        init(formatVersion: Int, deleted: Int, revision: String?, ancestors: [String]?) {
+            self.formatVersion = formatVersion
+            self.deleted = deleted
+            self.revision = revision
+            self.ancestors = ancestors
+        }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: AnyKey.self)
+            let keys = Set(container.allKeys.map(\.stringValue))
+            guard keys.isSuperset(of: ["formatVersion", "deleted"]),
+                  keys.isSubset(of: ["formatVersion", "deleted", "revision", "ancestors"])
+            else { throw InvalidPayload() }
+            let keyed = try decoder.container(keyedBy: CodingKeys.self)
+            formatVersion = try keyed.decode(Int.self, forKey: .formatVersion)
+            deleted = try keyed.decode(Int.self, forKey: .deleted)
+            revision = try keyed.decodeIfPresent(String.self, forKey: .revision)
+            ancestors = try keyed.decodeIfPresent([String].self, forKey: .ancestors)
+        }
+    }
+
+    private struct AnyKey: CodingKey {
+        var stringValue: String
+        var intValue: Int? { nil }
+        init(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
     }
 
     private struct VersionOnly: Decodable {
@@ -111,9 +221,12 @@ extension SyncRecord {
         /// As in a companion file. Missing if no device that carries drawings wrote the record.
         var drawings: CompanionDrawings?
         var changeDates: Dates
+        /// `SyncLineage`; missing in stored copies.
+        var revision: String?
+        var ancestors: [String]?
 
         enum CodingKeys: String, CodingKey {
-            case formatVersion, fingerprint, pdfModified, lastOpened, settings, notes, drawings, changeDates
+            case formatVersion, fingerprint, pdfModified, lastOpened, settings, notes, drawings, changeDates, revision, ancestors
         }
 
         init(_ record: SyncRecord) {
