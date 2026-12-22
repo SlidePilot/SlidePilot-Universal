@@ -116,6 +116,20 @@ struct SyncEngineRuleTests {
         #expect(await second.entry()?.strokeNumbers() == [1, 2])
     }
 
+    // The engine's one call removes the store's drawings itself, after the bases lost theirs.
+    @Test func turningSaveDrawingsOffWhileSyncingKeepsTheOtherDevicesStrokes() async {
+        let (first, second) = await twoDevices()
+        await first.editDrawing(adding: [1, 2])
+        await first.sync()
+        await second.sync()
+        await second.engine.setCarriesDrawings(false)
+        #expect(await second.entry()?.drawings == nil)
+        await second.sync()
+        await first.sync()
+        #expect(await cloud.decodedRecords().first?.content.drawings?[0]?.slideStrokes.count == 2)
+        #expect(await first.entry()?.strokeNumbers() == [1, 2])
+    }
+
     @Test func deviceWithoutDrawingsKeepsThoseOfTheRecord() async {
         let (first, second) = await twoDevices()
         await first.editDrawing(adding: [1, 2])

@@ -195,14 +195,19 @@ public actor SyncEngine: SyncTransportDelegate {
         }
     }
 
-    /// Save drawings (DRAW-06). When it is off, every base loses its drawings before anything
-    /// else merges, so the drawings this device deleted never count as removed in iCloud.
+    /// Save drawings (DRAW-06). With sync, this is the one call that turns it off: in one step
+    /// every base loses its drawings and then the store removes the entries' drawings, so no
+    /// payload is built in between and the drawings this device removed never count as removed
+    /// in iCloud. The store's `removeAllDrawings()` alone would let a send remove them everywhere.
     public func setCarriesDrawings(_ carriesDrawings: Bool) async {
         await perform {
-            guard self.carriesDrawings != carriesDrawings else { return }
-            self.carriesDrawings = carriesDrawings
             if !carriesDrawings {
+                self.carriesDrawings = false
                 await self.removeDrawingsFromState()
+                await self.companions.removeAllDrawings()
+            } else {
+                guard !self.carriesDrawings else { return }
+                self.carriesDrawings = true
             }
             await self.markEverything()
             try await self.drain()

@@ -476,13 +476,10 @@ final class SyncDevice {
         await settle()
     }
 
-    /// Save drawings, as the app turns it off: the store loses its drawings, the engine its bases'.
+    /// Save drawings, as the app turns it off: one engine call strips the bases and the store.
     func setCarriesDrawings(_ carriesDrawings: Bool) async {
         self.carriesDrawings = carriesDrawings
         await engine.setCarriesDrawings(carriesDrawings)
-        if !carriesDrawings {
-            await companions.removeAllDrawings()
-        }
         await settle()
     }
 }

@@ -222,6 +222,9 @@ public actor CompanionStore {
 
     /// Removes the drawings of every entry, when "Save drawings" is turned off (DRAW-06).
     /// Entries from a later app version are left alone. Returns the IDs of the changed entries.
+    /// With sync, call `SyncEngine.setCarriesDrawings(false)` instead: it strips the sync bases
+    /// first and then calls this in the same step. Called alone, a send in between would read
+    /// the removal as the user's and delete the drawings on every device.
     @discardableResult
     public func removeAllDrawings() -> [UUID] {
         var changed: [UUID] = []
