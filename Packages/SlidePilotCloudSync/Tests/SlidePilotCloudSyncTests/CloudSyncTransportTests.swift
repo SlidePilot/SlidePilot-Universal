@@ -14,9 +14,10 @@ import Testing
         _ backend: FakeBackend = FakeBackend(), isActive: Bool = true, timer: ManualTimer = ManualTimer()
     ) async -> (CloudSyncTransport, RecordingDelegate) {
         let transport = CloudSyncTransport(
-            backend: backend, folder: folder, isActive: isActive, options: .init(retryDelay: .seconds(1), sleep: timer.sleep)
+            backend: backend, folder: folder, options: .init(retryDelay: .seconds(1), sleep: timer.sleep)
         )
         keeper.keep(transport)
+        if isActive { await transport.setActive(true) }
         let delegate = RecordingDelegate()
         await transport.start(delegate: delegate)
         return (transport, delegate)
@@ -62,6 +63,31 @@ import Testing
         backend.signal(.network(isAvailable: true))
         await eventually { await delegate.statuses.last == .available(accountID: "A") }
         await eventually("Fetches again once available") { await delegate.fetchFinishedCount == 2 }
+    }
+
+    @Test func startsInactiveAndWorksOnlyWithSwitchAndDelegate() async {
+        let backend = FakeBackend()
+        let transport = CloudSyncTransport(backend: backend, folder: folder)
+        keeper.keep(transport)
+        let delegate = RecordingDelegate()
+        await transport.start(delegate: delegate)
+        await eventually { await delegate.statuses == [.paused(.switchedOff, accountID: nil)] }
+        #expect(backend.accountReads == 0)
+        await transport.setActive(true)
+        await eventually { await delegate.statuses.last == .available(accountID: "A") }
+
+        // The other order: switched on first, nothing happens until a delegate is there.
+        let otherBackend = FakeBackend()
+        let other = CloudSyncTransport(backend: otherBackend, folder: folder.appending(path: "Other"))
+        keeper.keep(other)
+        await other.setActive(true)
+        await settle()
+        #expect(otherBackend.accountReads == 0)
+        #expect(otherBackend.sessions.isEmpty)
+        let otherDelegate = RecordingDelegate()
+        await other.start(delegate: otherDelegate)
+        await eventually { await otherDelegate.statuses == [.available(accountID: "A")] }
+        await eventually { otherBackend.session != nil }
     }
 
     @Test func switchedOffTouchesNothing() async {
@@ -145,8 +171,9 @@ import Testing
 
     @Test func savesScheduledBeforeTheSessionRunsArePending() async throws {
         let backend = FakeBackend()
-        let transport = CloudSyncTransport(backend: backend, folder: folder, isActive: true)
+        let transport = CloudSyncTransport(backend: backend, folder: folder)
         keeper.keep(transport)
+        await transport.setActive(true)
         let delegate = ReportingScheduler(transport: transport)
         await transport.start(delegate: delegate)
         await eventually { backend.session?.pending == [.save("r")] }

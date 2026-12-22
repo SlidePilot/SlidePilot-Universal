@@ -7,9 +7,9 @@ import SlidePilotCore
 /// and never in a test run or the Mac test host build. Otherwise the unavailable one, and no
 /// CKContainer is ever created.
 enum SyncTransportFactory {
-    static func makeTransport(stateFolder: URL, isActive: Bool) -> any SyncTransport {
+    static func makeTransport(stateFolder: URL) -> any SyncTransport {
         guard let container = containerIdentifier() else { return UnavailableSyncTransport() }
-        return CloudSyncTransport(backend: CloudKitBackend(containerIdentifier: container), folder: stateFolder, isActive: isActive)
+        return CloudSyncTransport(backend: CloudKitBackend(containerIdentifier: container), folder: stateFolder)
     }
 
     static func containerIdentifier(

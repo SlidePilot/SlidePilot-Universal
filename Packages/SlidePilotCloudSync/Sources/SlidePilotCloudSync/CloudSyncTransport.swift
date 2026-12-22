@@ -54,7 +54,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     private let options: Options
 
     private weak var delegate: (any SyncTransportDelegate)?
-    private var isActive: Bool
+    /// Starts inactive: no CloudKit call until `setActive(true)`, and none without a delegate.
+    private var isActive = false
     /// Commands run one after another, so status reports keep their order.
     private let commands: AsyncStream<Command>
     private let commandSink: AsyncStream<Command>.Continuation
@@ -96,13 +97,12 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     private var ownFetchReportedFinish = false
     private var retryTask: Task<Void, Never>?
 
-    /// - Parameters:
-    ///   - folder: Where the transport keeps its state; one subfolder per account.
-    ///   - isActive: The user's switch at launch.
-    public init(backend: any CloudSyncBackend, folder: URL, isActive: Bool, options: Options = Options()) {
+    /// The transport starts inactive; the engine turns it on with `setActive(_:)`, before or
+    /// after `start(delegate:)`.
+    /// - Parameter folder: Where the transport keeps its state; one subfolder per account.
+    public init(backend: any CloudSyncBackend, folder: URL, options: Options = Options()) {
         self.backend = backend
         store = TransportStateStore(folder: folder)
-        self.isActive = isActive
         self.options = options
         (commands, commandSink) = AsyncStream.makeStream()
     }
@@ -152,7 +152,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             retryTask?.cancel()
             retryTask = nil
         }
-        commandSink.yield(.refresh(force: false))
+        // Without a delegate, `start(delegate:)` reports the first status.
+        if delegate != nil { commandSink.yield(.refresh(force: false)) }
     }
 
     public func schedule(_ changes: [SyncPendingChange], accountID: String) async {

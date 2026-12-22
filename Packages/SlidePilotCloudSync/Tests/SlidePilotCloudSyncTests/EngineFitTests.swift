@@ -19,7 +19,7 @@ import Testing
     @Test func engineSavesFetchesAndMergesThroughTheTransport() async throws {
         let server = FakeServer()
         let backend = FakeBackend(server: server)
-        let transport = CloudSyncTransport(backend: backend, folder: folder.appending(path: "Transport"), isActive: true)
+        let transport = CloudSyncTransport(backend: backend, folder: folder.appending(path: "Transport"))
         let companions = CompanionStore(directory: folder.appending(path: "Documents"), locator: PathLocator())
         let engine = SyncEngine(
             companions: companions, state: SyncStateStore(directory: folder.appending(path: "Sync")), transport: transport,
@@ -28,6 +28,9 @@ import Testing
                 SyncPDF(fingerprint: DeckFingerprint(unreadAt: DeckLocation(fileName: entry.pdf.fileName), pageCount: entry.pdf.pageCount), modified: nil)
             }
         )
+        // The transport starts inactive. SyncEngine.start() switches it on once the matching
+        // PR is merged; until then the test does it.
+        await transport.setActive(true)
         await engine.start()
         await eventually { backend.session != nil }
         let session = try #require(backend.session)
