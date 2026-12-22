@@ -3,3 +3,7 @@
 
 BUNDLE_ID_PREFIX = com.yourcompany
 DEVELOPMENT_TEAM = YOURTEAMID
+
+// iCloud sync (ADR 0025) for Debug device runs. Needs the iCloud container and a provisioning
+// profile with iCloud and push notifications for your App ID.
+// SLIDEPILOT_ICLOUD_SYNC = YES

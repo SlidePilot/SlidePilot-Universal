@@ -81,6 +81,17 @@
 	     Empty in the free Mac download. -->
 	<key>SlidePilotProProductID</key>
 	<string>$(SLIDEPILOT_PRO_PRODUCT_ID)</string>
+	<!-- iCloud sync (ADR 0025): the container ID, from SLIDEPILOT_ICLOUD_CONTAINER in
+	     Config/Shared.xcconfig. Empty in builds without sync; the app then never creates a
+	     CKContainer. -->
+	<key>SlidePilotICloudContainer</key>
+	<string>$(SLIDEPILOT_ICLOUD_CONTAINER)</string>
+	<!-- iPadOS and iOS: CKSyncEngine fetches changes on silent pushes (ADR 0025). macOS ignores
+	     this key. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
 	<key>UISupportsDocumentBrowser</key>

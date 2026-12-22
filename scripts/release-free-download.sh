@@ -360,6 +360,23 @@ run "Archived $scheme" archive xcodebuild -project "$source_dir/SlidePilot.xcode
     -derivedDataPath "$derived_data" -allowProvisioningUpdates -quiet archive \
     || fail "Archiving failed."
 
+# iCloud sync (ADR 0025): while SLIDEPILOT_ICLOUD_SYNC is off for this configuration, the app must
+# carry no iCloud or push entitlement. With one it would need a provisioning profile, and a build
+# whose profile is missing does not launch; the free download cannot be updated in place.
+step "Checking the iCloud entitlements"
+archived_app="$archive/Products/Applications/$app_name"
+icloud_sync=$(xcodebuild -project "$source_dir/SlidePilot.xcodeproj" -scheme "$scheme" -configuration "$configuration" \
+    -destination 'generic/platform=macOS' -derivedDataPath "$derived_data" -showBuildSettings 2>/dev/null \
+    | awk -F' = ' '!found && $1 ~ /^ *SLIDEPILOT_ICLOUD_SYNC$/ { print $2; found = 1 }' || true)
+[[ -n $icloud_sync ]] || fail "Could not read SLIDEPILOT_ICLOUD_SYNC for $configuration."
+entitlements=$(codesign -d --entitlements - --xml "$archived_app" 2>/dev/null || true)
+[[ -n $entitlements ]] || fail "Could not read the entitlements of the archived app."
+if [[ $icloud_sync != YES && $entitlements =~ 'com\.apple\.developer\.(icloud|ubiquity)|aps-environment' ]]; then
+    fail "The app carries an iCloud or push entitlement, but SLIDEPILOT_ICLOUD_SYNC is $icloud_sync." \
+        "Check CODE_SIGN_ENTITLEMENTS for $configuration (see docs/release.md, iCloud sync)."
+fi
+ok "SLIDEPILOT_ICLOUD_SYNC is $icloud_sync; the entitlements match"
+
 step "Signing and submitting for notarization"
 run "Signed with Developer ID and uploaded to Apple" export xcodebuild -exportArchive -archivePath "$archive" \
     -exportOptionsPlist "$source_dir/Config/ExportOptions-DeveloperID.plist" \

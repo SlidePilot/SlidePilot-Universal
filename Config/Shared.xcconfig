@@ -9,6 +9,13 @@ DEVELOPMENT_TEAM = FFSR8KUJW2
 // Product flags. Only the free Mac download shows the donation hint (ADR 0011).
 SLIDEPILOT_EDITION_FLAGS =
 
+// iCloud sync (ADR 0025). YES gives the app the iCloud (CloudKit) and push entitlements and the
+// Info.plist key SlidePilotICloudContainer; NO gives neither, so the build needs no provisioning
+// profile and never creates a CKContainer. On only for Release (App Store, TestFlight).
+// Config/Local.xcconfig may turn it on for Debug, for device runs with a profile.
+SLIDEPILOT_ICLOUD_SYNC = NO
+SLIDEPILOT_ICLOUD_SYNC[config=Release] = YES
+
 // Optional, git-ignored overrides, e.g. for a fork signed with its own team
 // (see Config/Local.xcconfig.example).
 #include? "Local.xcconfig"
@@ -24,6 +31,21 @@ PRODUCT_BUNDLE_IDENTIFIER = $(BUNDLE_ID_PREFIX).SlidePilot$(SLIDEPILOT_BUNDLE_ID
 // Config/SlidePilot.storekit and App Store Connect use the same ID. The .storekit file
 // cannot read build settings: a fork with its own BUNDLE_ID_PREFIX changes the ID there too.
 SLIDEPILOT_PRO_PRODUCT_ID = $(BUNDLE_ID_PREFIX).SlidePilot.pro
+// The one iCloud container of the App Store app and the free download (ADR 0025), and what
+// SLIDEPILOT_ICLOUD_SYNC derives from it. Nothing else writes the container ID out.
+SLIDEPILOT_ICLOUD_CONTAINER_ID = iCloud.$(BUNDLE_ID_PREFIX).SlidePilot
+SLIDEPILOT_ICLOUD_CONTAINER_YES = $(SLIDEPILOT_ICLOUD_CONTAINER_ID)
+SLIDEPILOT_ICLOUD_CONTAINER_NO =
+// Read by the app from the Info.plist key SlidePilotICloudContainer; empty without sync.
+SLIDEPILOT_ICLOUD_CONTAINER = $(SLIDEPILOT_ICLOUD_CONTAINER_$(SLIDEPILOT_ICLOUD_SYNC))
+// The push entitlement key differs between macOS and iOS, hence one file per platform. The
+// sandbox entitlements still come from build settings (ENABLE_APP_SANDBOX and the others);
+// Xcode merges them into the file. Only the app target sets CODE_SIGN_ENTITLEMENTS to this.
+SLIDEPILOT_ICLOUD_ENTITLEMENTS_YES[sdk=macosx*] = Config/iCloud-macOS.entitlements
+SLIDEPILOT_ICLOUD_ENTITLEMENTS_YES[sdk=iphone*] = Config/iCloud-iOS.entitlements
+SLIDEPILOT_ICLOUD_ENTITLEMENTS_NO =
+SLIDEPILOT_ICLOUD_ENTITLEMENTS = $(SLIDEPILOT_ICLOUD_ENTITLEMENTS_$(SLIDEPILOT_ICLOUD_SYNC))
+
 MARKETING_VERSION = 2.2
 CURRENT_PROJECT_VERSION = 1
 
