@@ -22,7 +22,9 @@ public protocol SyncTransport: AnyObject, Sendable {
     /// `start`. A change the transport could not hand over stays pending in its own state (a
     /// fetched change is fetched again).
     func stop(delegate: any SyncTransportDelegate) async
-    /// The user's switch. While inactive the transport neither fetches nor sends.
+    /// The user's switch. A transport is inactive until `setActive(true)`, and it fetches and
+    /// sends only while it is active and has a delegate. Either order of `setActive` and
+    /// `start(delegate:)` works.
     func setActive(_ isActive: Bool) async
     /// Adds pending changes for the account. A save asks the delegate for its payload and a
     /// deletion whether it still holds, both when the transport is ready to send them. Adding one

@@ -95,7 +95,8 @@ actor FakeTransport: SyncTransport {
     let cloud: FakeCloud
     private weak var delegate: (any SyncTransportDelegate)?
     private(set) var status: SyncTransportStatus
-    private(set) var isActive = true
+    /// Inactive until the engine passes the user's switch, as the contract asks.
+    private(set) var isActive = false
     private(set) var pending: [SyncPendingChange] = []
     private var positions: [String: Int] = [:]
     /// Sends fail and stay pending, as with a server error.

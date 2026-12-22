@@ -180,6 +180,8 @@ public actor SyncEngine: SyncTransportDelegate {
     public func start() async {
         await perform { try await self.load() }
         guard !isStopped else { return }
+        // A transport starts inactive: without this it would never sync, or sync while off.
+        await transport.setActive(isEnabled)
         await transport.start(delegate: self)
     }
 

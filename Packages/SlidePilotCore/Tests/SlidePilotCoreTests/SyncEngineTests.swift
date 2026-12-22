@@ -23,6 +23,25 @@ struct SyncEngineTests {
         return (first, second)
     }
 
+    // MARK: - Start
+
+    // The engine passes the user's switch to the transport at launch, which starts inactive.
+    @Test(arguments: [true, false])
+    func startPassesTheSwitchToTheTransport(isEnabled: Bool) async throws {
+        let transport = FakeTransport(cloud: cloud)
+        let directory = FileManager.default.temporaryDirectory.appending(path: "SyncStart-\(UUID().uuidString)")
+        let engine = SyncEngine(
+            companions: CompanionStore(directory: directory.appending(path: "Documents"), locator: FakeLocator()),
+            state: SyncStateStore(directory: directory.appending(path: "Sync")), transport: transport,
+            isEnabled: isEnabled, carriesDrawings: true, joiningNotes: SyncSample.join,
+            fingerprints: { SyncPDF(fingerprint: SyncSample.fingerprint($0.pdf.fileName), modified: nil as Date?) }
+        )
+        #expect(await transport.isActive == false)
+        await engine.start()
+        #expect(await transport.isActive == isEnabled)
+        await engine.stop()
+    }
+
     // MARK: - Records
 
     // A waiter whose barrier was still queued when the engine stopped returns too.
