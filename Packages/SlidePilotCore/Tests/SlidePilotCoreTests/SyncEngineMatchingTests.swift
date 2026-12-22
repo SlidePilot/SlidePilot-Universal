@@ -143,6 +143,36 @@ struct SyncEngineMatchingTests {
         #expect(Set(document.notes.map { String(decoding: $0.pages.first ?? Data(), as: UTF8.self) }?.split(separator: "|").map(String.init) ?? []) == ["one", "lost"])
     }
 
+    /// A lost entry with a record keeps it when taken over; a free record of the same file stays
+    /// free, and records are never merged into each other.
+    @MainActor
+    @Test func aTakenOverEntryKeepsItsRecordAndAFreeRecordStaysFree() async throws {
+        let moved = "Moved.pdf"
+        let device = await device([moved: MatchingPDF.read(moved, inCloud: false, hash: "h-original", texts: MatchingPDF.texts)])
+        let entry = await device.createEntry { $0.setNote("lost") }
+        await device.sync()
+        let own = try #require(await device.engine.links().first { $0.value == entry.id }?.key)
+        // A record of the same file under another name, as another device may have created it.
+        let record = try #require(await cloud.decodedRecords().first)
+        var otherEntry = entry
+        otherEntry.setNote("other")
+        let other = SyncRecord(
+            fingerprint: record.fingerprint, pdfModified: record.pdfModified,
+            content: try #require(SyncedDeck(otherEntry, includingDrawings: true)), dates: record.dates
+        )
+        _ = await cloud.put("other record", payload: try other.encoded(), account: "A")
+        await device.fetch()
+        device.locator.files[SyncDevice.pdfName] = nil
+
+        let (document, outcome) = try await open(moved, on: device)
+        #expect(outcome == .takeOver(entry.id))
+        await device.sync()
+        #expect(await device.companions.entries().map(\.id) == [entry.id])
+        #expect(await device.engine.links() == [own: entry.id, "other record": nil])
+        #expect(document.notes.map { String(decoding: $0.pages.first ?? Data(), as: UTF8.self) } == "lost")
+        #expect(Set(await recordNotes()) == [["lost"], ["other"]])
+    }
+
     @MainActor
     @Test func twoStrongLostEntriesAreNotTakenOver() async throws {
         let names = ["One.pdf", "Two.pdf"]
