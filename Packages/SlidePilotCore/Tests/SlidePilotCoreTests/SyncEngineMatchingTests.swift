@@ -71,6 +71,104 @@ struct SyncEngineMatchingTests {
 
     // MARK: - Lost bookmarks (NOTES-12)
 
+    enum Unreachable: CaseIterable {
+        case noNetwork, beforeTheFirstStatus, duringAFetch
+    }
+
+    /// A moved and renamed PDF takes its lost entry over without iCloud, so a note written then
+    /// goes to that entry and its record: the deck never gets a second record.
+    @MainActor
+    @Test(arguments: Unreachable.allCases)
+    func aLostEntryIsTakenOverWithoutICloud(_ state: Unreachable) async throws {
+        let moved = "Moved.pdf"
+        let device = await device([moved: MatchingPDF.read(moved, inCloud: false, hash: "h-original", texts: MatchingPDF.texts)])
+        let entry = await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        device.locator.files[SyncDevice.pdfName] = nil
+        switch state {
+        case .noNetwork:
+            await device.setStatus(.paused(.noNetwork, accountID: "A"))
+        case .beforeTheFirstStatus:
+            await device.transport.setReportsStatusOnStart(false)
+            await device.restart()
+        case .duringAFetch:
+            let records = Array(await cloud.records().values)
+            await device.transport.deliver(.fetched(changed: records, deleted: [], accountID: "A"))
+            await device.settle()
+        }
+
+        let (document, outcome) = try await open(moved, on: device)
+        #expect(outcome == .takeOver(entry.id))
+        #expect(document.entry?.id == entry.id)
+        document.setNotes(CompanionNotes(format: .rtf, pages: [Data("one|two".utf8)]))
+        await document.flush()
+        switch state {
+        case .noNetwork: await device.setStatus(.available(accountID: "A"))
+        case .beforeTheFirstStatus: await device.transport.reportStatus()
+        case .duringAFetch: await device.transport.deliver(.fetchFinished(accountID: "A"))
+        }
+        await device.settle()
+        await device.sync()
+        #expect(await device.companions.entries().map(\.id) == [entry.id])
+        #expect(await cloud.records().count == 1)
+        #expect(await device.engine.links().values.compactMap { $0 } == [entry.id])
+        #expect(await recordNotes() == [["one", "two"]])
+    }
+
+    /// The lost entry comes back first; the table then joins it with the record of the
+    /// identical file, and both notes stay.
+    @MainActor
+    @Test func aTakenOverEntryIsThenAttachedToTheRecordOfItsFile() async throws {
+        let first = await device()
+        await first.createEntry { $0.setNote("one") }
+        await first.sync()
+
+        let moved = "Moved.pdf"
+        let second = await device([moved: MatchingPDF.read(moved, inCloud: false, hash: "h-original", texts: MatchingPDF.texts)])
+        await second.setStatus(.paused(.noNetwork, accountID: "A"))
+        let (lost, _) = try await open(on: second)
+        lost.setNotes(CompanionNotes(format: .rtf, pages: [Data("lost".utf8)]))
+        await lost.close()
+        await second.settle()
+        let lostID = try #require(await second.entry()?.id)
+        second.locator.files[SyncDevice.pdfName] = nil
+
+        let (document, outcome) = try await open(moved, on: second)
+        #expect(outcome == .takeOver(lostID))
+        await second.setStatus(.available(accountID: "A"))
+        await second.sync()
+        #expect(await second.companions.entries().map(\.id) == [lostID])
+        #expect(await cloud.records().count == 1)
+        #expect(await second.engine.links().values.compactMap { $0 } == [lostID])
+        #expect(Set(document.notes.map { String(decoding: $0.pages.first ?? Data(), as: UTF8.self) }?.split(separator: "|").map(String.init) ?? []) == ["one", "lost"])
+    }
+
+    @MainActor
+    @Test func twoStrongLostEntriesAreNotTakenOver() async throws {
+        let names = ["One.pdf", "Two.pdf"]
+        var pdfs = Dictionary(uniqueKeysWithValues: names.map { ($0, MatchingPDF.read($0, inCloud: false, hash: "h-original", texts: MatchingPDF.texts)) })
+        pdfs["Moved.pdf"] = MatchingPDF.read("Moved.pdf", inCloud: false, hash: "h-original", texts: MatchingPDF.texts)
+        let device = await device(pdfs)
+        for name in names { await device.createEntry(named: name) { $0.setNote(name) } }
+        await device.sync()
+        for name in names { device.locator.files[name] = nil }
+        await device.setStatus(.paused(.noNetwork, accountID: "A"))
+        let (_, outcome) = try await open("Moved.pdf", on: device)
+        #expect(outcome == .none)
+    }
+
+    @MainActor
+    @Test func aWeakLostEntryIsNotTakenOverWithoutICloud() async throws {
+        let handout = "Optics handout.pdf"
+        let device = await device([handout: MatchingPDF.handout])
+        await device.createEntry(named: handout) { $0.setNote("one") }
+        await device.sync()
+        device.locator.files[handout] = nil
+        await device.setStatus(.paused(.noNetwork, accountID: "A"))
+        let (_, outcome) = try await open(on: device)
+        #expect(outcome == .none)
+    }
+
     @MainActor
     @Test func aLostBookmarkIsTakenOverWithoutASecondEntryOrRecord() async throws {
         let device = await device(["Moved.pdf": MatchingPDF.read("Moved.pdf", inCloud: false, hash: "h-original", texts: MatchingPDF.texts)])

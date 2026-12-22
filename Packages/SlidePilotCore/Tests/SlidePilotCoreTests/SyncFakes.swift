@@ -109,9 +109,22 @@ actor FakeTransport: SyncTransport {
         self.status = status
     }
 
+    /// Off: a started engine hears no status until `reportStatus()`, as at launch before the
+    /// account is known.
+    private var reportsStatusOnStart = true
+
     func start(delegate: any SyncTransportDelegate) async {
         self.delegate = delegate
+        guard reportsStatusOnStart else { return }
         try? await delegate.transport(didReport: .status(status))
+    }
+
+    func setReportsStatusOnStart(_ reports: Bool) {
+        reportsStatusOnStart = reports
+    }
+
+    func reportStatus() async {
+        try? await delegate?.transport(didReport: .status(status))
     }
 
     func stop(delegate stopped: any SyncTransportDelegate) async {

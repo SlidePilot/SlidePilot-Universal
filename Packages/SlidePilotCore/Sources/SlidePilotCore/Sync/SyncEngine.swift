@@ -250,11 +250,12 @@ public actor SyncEngine: SyncTransportDelegate {
     /// when the document closes or the app leaves the foreground. Also call it for the entry that
     /// took over this PDF (NOTES-12).
     ///
-    /// Returns what the document has to do about NOTES-12. Decided now only when an entry
-    /// without a link may be matched (sync on, the account fetched, no fetch under way); else
-    /// `.none`, and NOTES-12 works as without sync. The app passes every outcome, `.none` too, to
-    /// `DocumentCompanion.applySyncOutcome`: until the document has no NOTES-12 decision left, an
-    /// entry without stored data takes no record.
+    /// Returns what the document has to do about NOTES-12. A single strong match among this
+    /// device's entries whose PDF is lost is taken over at any time, offline too. Anything else is
+    /// decided only when an entry without a link may be matched (sync on, the account fetched, no
+    /// fetch under way); else `.none`, and NOTES-12 works as without sync. The app passes every
+    /// outcome, `.none` too, to `DocumentCompanion.applySyncOutcome`: until the document has no
+    /// NOTES-12 decision left, an entry without stored data takes no record.
     @discardableResult
     public func pdfDidOpen(entry id: UUID, pdf: SyncPDF) async -> SyncOpenOutcome {
         var outcome = SyncOpenOutcome.none
@@ -273,8 +274,8 @@ public actor SyncEngine: SyncTransportDelegate {
             await self.keep(pdf, for: id)
             self.lostMatches.remove(id)
             let mayDecide = self.decidingAccount() != nil
-            let lost = mayDecide ? await self.matchLostEntries(for: id, pdf: pdf) : nil
-            if !mayDecide, await self.mayGetOrphanOffer(id) {
+            let lost = await self.matchLostEntries(for: id, pdf: pdf)
+            if lost == nil, !mayDecide, await self.mayGetOrphanOffer(id) {
                 // The document may offer a lost entry by name (NOTES-12); a record attached
                 // later would be replaced if the user takes the offer.
                 self.lostMatches.insert(id)
@@ -1160,19 +1161,31 @@ public actor SyncEngine: SyncTransportDelegate {
     // MARK: - Lost bookmarks (NOTES-12)
 
     /// For an open PDF whose own entry holds no data: whether its match is an entry of this device
-    /// whose PDF is not found. Such entries and the records without an entry are candidates of one
-    /// decision; `nil` when a record wins or nothing is lost, so the record path decides.
+    /// whose PDF is not found. First among those entries alone, whether or not records may be
+    /// decided: a single strong match is this device's own entry of the PDF and is taken over.
+    /// Otherwise, when records may be decided, lost entries and records without an entry are
+    /// candidates of one decision. `nil` when a record wins, nothing is lost or nothing can be
+    /// decided yet, so the record path or NOTES-12 by name decides.
     private func matchLostEntries(for id: UUID, pdf: SyncPDF) async -> SyncOpenOutcome? {
-        guard let accountID = decidingAccount(), let target = await companions.syncTarget(id), !target.entry.hasStoredData,
+        guard let target = await companions.syncTarget(id), !target.entry.hasStoredData,
               let deck = SyncedDeck(target.entry, includingDrawings: carriesDrawings)
         else { return nil }
         var candidates: [SyncMatching.Candidate<CandidateID>] = []
+        var lostIDs: [(id: UUID, fingerprint: DeckFingerprint)] = []
         for lost in await companions.entriesWithLostPDF(except: id) where !target.entry.declinedOrphans.contains(lost.id) {
             guard let fingerprint = lostFingerprint(of: lost.id) else { continue }
             let hasNotesOrDrawings = SyncedDeck(lost, includingDrawings: true)?.hasNotesOrDrawings ?? lost.holdsUserContent
             candidates.append(SyncMatching.Candidate(id: .entry(lost.id), fingerprint: fingerprint, hasNotesOrDrawings: hasNotesOrDrawings))
+            lostIDs.append((lost.id, fingerprint))
         }
         guard !candidates.isEmpty else { return nil }
+        // Needs only fingerprints this device holds, so it works offline too; the entry taken
+        // over is then decided against the records as any other.
+        if let own = pdf.fingerprint.bestMatch(among: lostIDs), own.match == .strong {
+            lostMatches.insert(id)
+            return .takeOver(own.id)
+        }
+        guard let accountID = decidingAccount() else { return nil }
         candidates += freeRecords(for: id, inAccount: accountID).map {
             SyncMatching.Candidate(id: .record($0.id), fingerprint: $0.fingerprint, hasNotesOrDrawings: $0.hasNotesOrDrawings)
         }
