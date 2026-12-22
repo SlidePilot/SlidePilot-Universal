@@ -84,6 +84,19 @@ xcodebuild -exportArchive -archivePath ./build/SlidePilot-FreeDownload.xcarchive
 
 With `destination` `upload`, the export signs with Developer ID and sends the app to Apple's notary service. Once Apple has notarized it, `xcodebuild -exportNotarizedApp -archivePath ./build/SlidePilot-FreeDownload.xcarchive -exportPath ./build/notarized-FreeDownload` writes the stapled app. Alternatively, archive the scheme in Xcode and use Distribute App ▸ Direct Distribution in the Organizer. Zip that `SlidePilot.app` (`ditto -c -k --keepParent`) and attach it to the GitHub release.
 
+## iCloud sync: entitlements and the CloudKit schema (ADR 0025)
+- **Which builds sync:** the build setting `SLIDEPILOT_ICLOUD_SYNC` (`Config/Shared.xcconfig`) is `YES` only in the Release configuration (App Store, TestFlight). It gives the app the entitlements file `Config/iCloud-macOS.entitlements` or `Config/iCloud-iOS.entitlements` (iCloud with CloudKit and the container, push notifications) and the Info.plist key `SlidePilotICloudContainer`. Debug, the Mac test host build, the snapshots, CI and the `FreeDownload` configuration have neither, so they need no provisioning profile. The container ID is `iCloud.$(BUNDLE_ID_PREFIX).SlidePilot`, defined once in `Config/Shared.xcconfig`. The free download turns sync on with one line in `Config/FreeDownload.xcconfig` (#405); until then its release script refuses an app that carries an iCloud or push entitlement.
+- **Before the first archive with sync** (product owner, once): create the container and enable iCloud (CloudKit, that container) and Push Notifications for the App ID (ADR 0025, Setup by the maintainer). Automatic signing then adds them to the profiles.
+- **The schema** lives in the user's private database:
+
+  | Zone | Record type | Field | Type |
+  |---|---|---|---|
+  | `Decks` (custom zone) | `Deck` | `payload` | Asset |
+
+  The record name is the sync record's name (a UUID); the payload is the sync record's JSON (`SyncRecord`, with its own format version). Nothing is queried or indexed.
+- **Development environment:** CloudKit creates the record type and field the first time a development build (a Debug device run with `SLIDEPILOT_ICLOUD_SYNC = YES` in `Config/Local.xcconfig`, or a build run from Xcode with the Release configuration) saves a record. Check it in the [CloudKit Console](https://icloud.developer.apple.com) ▸ the container ▸ Schema ▸ Record Types: `Deck` with the field `payload` (Asset).
+- **Deploy to production** before the first TestFlight build or release with sync, because TestFlight and App Store builds use the production environment: CloudKit Console ▸ the container ▸ Deploy Schema Changes. Deploy again whenever a release adds a record type or field; a new payload format version alone changes no schema. A production schema can only grow: never rename or remove the type or field.
+
 ## What each build contains
 - **App icon:** `SlidePilot/Resources/AppIcon.icon` (Icon Composer; design notes in [`design/app-icon`](design/app-icon/README.md)).
 - **Export compliance:** `ITSAppUsesNonExemptEncryption = NO` in the generated Info.plist, so App Store Connect asks no encryption questions per build. The remote encrypts and authenticates its connection (ADR 0017), but only with CryptoKit (X25519, HKDF, ChaCha20-Poly1305, HMAC-SHA256), i.e. the encryption within Apple's operating system; the app has no cryptography of its own and no other crypto library. App Store Connect therefore needs no export documentation (no CCATS, no French encryption declaration). If App Store Connect asks anyway, the answer to "What type of encryption algorithms does your app implement?" is "None of the algorithms mentioned above". Decided for 2.0 (#41). Revisit this if the app adds a crypto library or its own implementation of an algorithm.
