@@ -98,7 +98,7 @@ public struct DrawingInk: Sendable, Hashable {
     /// The list's entries in order: the six pen colors, then the highlighter.
     public static let choices: [DrawingInk] = StrokeColor.presets.map(DrawingInk.pen) + [.highlighter]
 
-    private init(tool: StrokeTool, color: StrokeColor) {
+    fileprivate init(tool: StrokeTool, color: StrokeColor) {
         self.tool = tool
         self.color = color
     }
@@ -152,6 +152,22 @@ extension DrawingStroke {
             color.alpha = 1
         }
         self.init(color: color, points: points, tool: tool)
+    }
+}
+
+extension DrawingInk {
+    /// The ink of a stroke.
+    public init(of stroke: DrawingStroke) {
+        self.init(tool: stroke.tool, color: stroke.color)
+    }
+
+    /// The color that stands for this ink where only a color is stored or sent (the remote
+    /// protocol, the sync record): see `DrawingStroke.storedColor`.
+    public var storedColor: StrokeColor { DrawingStroke(ink: self).storedColor }
+
+    /// The ink a stored or sent color stands for; a fully transparent one is the highlighter.
+    public init(storedColor: StrokeColor) {
+        self.init(of: DrawingStroke(storedColor: storedColor, points: [], toolName: nil))
     }
 }
 

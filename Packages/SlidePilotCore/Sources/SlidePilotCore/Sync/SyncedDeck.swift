@@ -201,7 +201,8 @@ public struct SyncedStroke: Sendable, Equatable {
             }
             return result
         }
-        let color = stroke.color
+        // A highlighter stroke has a fully transparent color, as in the companion file (#300).
+        let color = stroke.storedColor
         guard let channels = integers([color.red, color.green, color.blue, color.alpha], CompanionDrawings.colorScale),
               let points = integers(stroke.points.flatMap { [$0.x, $0.y] }, CompanionDrawings.pointScale)
         else { return nil }
@@ -222,8 +223,9 @@ public struct SyncedStroke: Sendable, Equatable {
         let channels = color.map { Double($0) / CompanionDrawings.colorScale }
         let values = points.map { Double($0) / CompanionDrawings.pointScale }
         return DrawingStroke(
-            color: StrokeColor(red: channels[0], green: channels[1], blue: channels[2], alpha: channels[3]),
-            points: stride(from: 0, to: values.count, by: 2).map { RelativePoint(x: values[$0], y: values[$0 + 1]) }
+            storedColor: StrokeColor(red: channels[0], green: channels[1], blue: channels[2], alpha: channels[3]),
+            points: stride(from: 0, to: values.count, by: 2).map { RelativePoint(x: values[$0], y: values[$0 + 1]) },
+            toolName: nil
         )
     }
 }

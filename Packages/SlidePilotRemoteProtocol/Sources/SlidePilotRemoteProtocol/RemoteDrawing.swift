@@ -54,6 +54,8 @@ public struct RemotePoints: Codable, Sendable, Equatable {
 }
 
 /// A stroke color, encoded as sRGB `[red, green, blue, alpha]`, 0…1; alpha is 1 when missing.
+/// A fully transparent color stands for the highlighter (#300, `DrawingStroke.storedColor`),
+/// so the messages need no field for the tool.
 public struct RemoteColor: Codable, Sendable, Equatable {
     /// Four digits, like the companion format, keep the message small.
     private static let scale = 10_000.0
@@ -144,14 +146,14 @@ public struct RemoteStroke: Codable, Sendable, Equatable {
     public let points: RemotePoints
 
     public init(_ stroke: DrawingStroke) {
-        color = RemoteColor(stroke.color)
+        color = RemoteColor(stroke.storedColor)
         points = RemotePoints(stroke.points)
     }
 
     /// `nil` if the color or the points are malformed.
     public var drawingStroke: DrawingStroke? {
         guard let color = color.strokeColor, let points = points.relativePoints else { return nil }
-        return DrawingStroke(color: color, points: points)
+        return DrawingStroke(storedColor: color, points: points, toolName: nil)
     }
 }
 
@@ -164,14 +166,14 @@ public struct RemoteLiveStroke: Codable, Sendable, Equatable {
 
     public init(_ liveStroke: LiveStroke) {
         page = liveStroke.page
-        color = RemoteColor(liveStroke.stroke.color)
+        color = RemoteColor(liveStroke.stroke.storedColor)
         points = RemotePoints(liveStroke.stroke.points)
     }
 
     /// `nil` if the color or the points are malformed.
     public var liveStroke: LiveStroke? {
         guard let color = color.strokeColor, let points = points.relativePoints else { return nil }
-        return LiveStroke(page: page, stroke: DrawingStroke(color: color, points: points))
+        return LiveStroke(page: page, stroke: DrawingStroke(storedColor: color, points: points, toolName: nil))
     }
 }
 
@@ -184,10 +186,10 @@ public struct RemoteStrokeStart: Codable, Sendable, Equatable {
     public let color: RemoteColor
     public let points: RemotePoints
 
-    public init(id: UInt32, page: Int, color: StrokeColor, points: [RelativePoint]) {
+    public init(id: UInt32, page: Int, ink: DrawingInk, points: [RelativePoint]) {
         self.id = id
         self.page = page
-        self.color = RemoteColor(color)
+        self.color = RemoteColor(ink.storedColor)
         self.points = RemotePoints(points)
     }
 }
@@ -288,7 +290,7 @@ public enum RemoteDrawingCommand: Sendable, Equatable {
     case startDrawing
     case stopDrawing
     /// Starts a stroke; one that has not ended yet is dropped.
-    case beginStroke(page: Int, points: [RelativePoint], color: StrokeColor)
+    case beginStroke(page: Int, points: [RelativePoint], ink: DrawingInk)
     case extendStroke(points: [RelativePoint])
     /// Adds the last points and commits the stroke.
     case endStroke(points: [RelativePoint])

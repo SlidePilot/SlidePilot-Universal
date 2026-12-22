@@ -78,7 +78,7 @@ public enum DrawingRenderer {
     private static func draw(_ stroke: DrawingStroke, in context: CGContext, mapping: CanvasMapping) {
         guard let path = path(of: stroke, mapping: mapping) else { return }
         context.addPath(path)
-        context.setStrokeColor(stroke.color.cgColor)
+        context.setStrokeColor(stroke.renderedColor.cgColor)
         context.strokePath()
     }
 }
@@ -88,6 +88,22 @@ extension CanvasMapping {
     public func canvasPoint(_ point: RelativePoint) -> CGPoint {
         let p = canvas(point)
         return CGPoint(x: p.x, y: p.y)
+    }
+}
+
+extension DrawingStroke {
+    /// The color the stroke is drawn in: its color at its tool's opacity (#300).
+    public var renderedColor: StrokeColor {
+        var rendered = color
+        rendered.alpha *= tool.opacity
+        return rendered
+    }
+}
+
+extension DrawingInk {
+    /// The color a stroke of this ink is drawn in.
+    public var renderedColor: StrokeColor {
+        DrawingStroke(ink: self).renderedColor
     }
 }
 

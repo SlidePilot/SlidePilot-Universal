@@ -124,7 +124,7 @@ struct DrawingSourcesTests {
         let drawings = sharedDrawings()
         draw(drawings, color: .blue, source: first)
         drawings.beginLiveStroke(onPage: 0, at: [a])
-        drawings.beginLiveStroke(onPage: 0, at: [c], color: .green, source: second)
+        drawings.beginLiveStroke(onPage: 0, at: [c], ink: .pen(.green), source: second)
         #expect(drawings.liveStrokesWithoutOwn(onPage: 0).map(\.color) == [.green])
         #expect(drawings.liveStrokesWithoutOwn(onPage: 1).isEmpty)
         let reported = DrawingStroke(color: .black, points: [a, c])
