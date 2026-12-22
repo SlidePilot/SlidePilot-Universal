@@ -20,8 +20,8 @@ struct SyncEngineMatchingTests {
     /// Opens a PDF in a document, as the app does with sync on: the NOTES-12 offer waits for the
     /// engine's outcome.
     @MainActor
-    private func open(_ name: String = SyncDevice.pdfName, on device: SyncDevice) async throws -> (DocumentCompanion, SyncOpenOutcome) {
-        let url = device.locator.files[name]?.url ?? device.locator.add(name)
+    private func open(_ name: String = SyncDevice.pdfName, at url: URL? = nil, on device: SyncDevice) async throws -> (DocumentCompanion, SyncOpenOutcome) {
+        let url = url ?? device.locator.files[name]?.url ?? device.locator.add(name)
         let document = DocumentCompanion(store: device.companions, saveDelay: .zero)
         document.holdsOrphanOfferForSync = true
         await document.open(pdfAt: url, pageCount: 3)
@@ -328,34 +328,116 @@ struct SyncEngineMatchingTests {
         #expect(await second.engine.links() == [records[0].name: entry.id])
     }
 
-    /// A PDF opened while a fetch is under way gets the store's NOTES-12 offer. Its empty entry
-    /// then takes no record until it holds data, so taking the offer replaces nothing synced.
+    /// At launch windows open before the transport reports its status. With an entry whose PDF is
+    /// lost but no NOTES-12 offer for this PDF, the record fetched later is attached and applied.
     @MainActor
-    @Test func aPDFOpenedDuringAFetchLeavesNOTES12ToTheDocument() async throws {
+    @Test func aRecordFetchedAfterLaunchIsAttachedToAnOpenPDF() async throws {
         let first = await device()
         await first.createEntry { $0.setNote("one") }
         await first.sync()
 
-        let second = await device(["Lost.pdf": MatchingPDF.budget])
+        let second = await SyncDevice(cloud: cloud, clock: clock, account: nil)
+        second.pdfs[SyncDevice.pdfName] = MatchingPDF.original
+        second.pdfs["Lost.pdf"] = MatchingPDF.budget
         await second.createEntry(named: "Lost.pdf") { $0.setNote("lost") }
-        await second.sync()
         second.locator.files["Lost.pdf"] = nil
+
+        let (document, outcome) = try await open(on: second)
+        #expect(outcome == .none)
+        #expect(document.orphan == nil)
+        await second.setStatus(.available(accountID: "A"))
+        let opened = try #require(document.entry?.id)
+        #expect(await second.engine.links().values.contains(opened))
+        #expect(document.notes.map { String(decoding: $0.pages.first ?? Data(), as: UTF8.self) } == "one")
+    }
+
+    /// A PDF opened while a fetch is under way gets the store's NOTES-12 offer. Until the user
+    /// answers it, the empty entry takes no record, so a takeover replaces nothing synced; after a
+    /// decline it is decided as any other.
+    @MainActor
+    @Test func anOpenNOTES12OfferHoldsTheEntryUntilItIsDeclined() async throws {
+        let first = await device()
+        await first.createEntry { $0.setNote("one") }
+        await first.sync()
+
+        // An entry of another deck under the same name, whose PDF is then lost.
+        let second = await device([SyncDevice.pdfName: MatchingPDF.budget])
+        await second.createEntry { $0.setNote("lost") }
+        await second.sync()
+        second.pdfs[SyncDevice.pdfName] = MatchingPDF.original
+        second.locator.files[SyncDevice.pdfName] = nil
+        let url = second.locator.add(SyncDevice.pdfName, id: "copy")
 
         let records = Array(await cloud.records().values)
         await second.transport.deliver(.fetched(changed: records, deleted: [], accountID: "A"))
         await second.settle()
-        let (document, outcome) = try await open(on: second)
+        let (document, outcome) = try await open(at: url, on: second)
         #expect(outcome == .none)
+        #expect(document.orphan != nil)
         await second.transport.deliver(.fetchFinished(accountID: "A"))
         await second.settle()
         let opened = try #require(document.entry?.id)
         #expect(!(await second.engine.links().values.contains(opened)))
 
-        // Once it holds data, it is decided as usual.
-        document.setNotes(CompanionNotes(format: .rtf, pages: [Data("two".utf8)]))
-        await document.flush()
+        await document.declineOrphan()
         await second.settle()
         #expect(await second.engine.links().values.contains(opened))
+        #expect(document.notes.map { String(decoding: $0.pages.first ?? Data(), as: UTF8.self) } == "one")
+    }
+
+    /// A record created while the PDF is open is attached once the open settled NOTES-12.
+    @MainActor
+    @Test func aRecordThatArrivesWhileThePDFIsOpenIsAttached() async throws {
+        let second = await device(["Lost.pdf": MatchingPDF.budget])
+        await second.createEntry(named: "Lost.pdf") { $0.setNote("lost") }
+        await second.sync()
+        second.locator.files["Lost.pdf"] = nil
+        let (document, _) = try await open(on: second)
+
+        let first = await device()
+        await first.createEntry { $0.setNote("one") }
+        await first.sync()
+        await second.sync()
+        let opened = try #require(document.entry?.id)
+        #expect(await second.engine.links().values.contains(opened))
+        #expect(document.notes.map { String(decoding: $0.pages.first ?? Data(), as: UTF8.self) } == "one")
+    }
+
+    // MARK: - A no
+
+    /// A no stores the PDF's entry, so the PDF keeps it and is not asked again at the next open.
+    @MainActor
+    @Test func aNoHoldsAfterTheDocumentCloses() async throws {
+        let first = await device()
+        await first.createEntry { $0.setNote("one") }
+        await first.sync()
+        let saves = await cloud.saveCount
+        let handout = "Optics handout.pdf"
+        let second = await device([handout: MatchingPDF.handout])
+        await second.fetch()
+
+        let (document, _) = try await open(handout, on: second)
+        let question = try #require(await second.engine.questions.first)
+        #expect(!question.joinsData)
+        await second.engine.answer(question, use: false)
+        await second.settle()
+        let id = try #require(document.entry?.id)
+        await document.close()
+        await second.settle()
+        #expect(await second.companions.entries().map(\.id) == [id])
+
+        let (reopened, _) = try await open(handout, on: second)
+        #expect(reopened.entry?.id == id)
+        #expect(await second.engine.questions.isEmpty)
+        await second.sync()
+        #expect(!(await second.engine.links().values.contains(id)))
+        #expect(await cloud.saveCount == saves)
+        #expect(await second.engine.declinedPairs().map(\.entryID) == [id])
+
+        await reopened.close()
+        await second.companions.delete(id)
+        await second.settle()
+        #expect(await second.engine.declinedPairs().isEmpty)
     }
 
     // MARK: - A refused first save
@@ -385,6 +467,33 @@ struct SyncEngineMatchingTests {
         #expect(await notes(second) == ["two"])
         #expect(await second.engine.status.waitingEntryCount == 1)
         #expect(await second.engine.links().values.compactMap { $0 }.isEmpty)
+    }
+
+    /// The same name is the same file: a version this app cannot read keeps the name and the
+    /// link, holds the entry, and merges once it is readable.
+    @Test func aRefusedFirstSaveOfAnUnreadableVersionKeepsTheName() async throws {
+        let first = await device()
+        let second = await device()
+        await second.fetch()
+        await first.createEntry { $0.setNote("one") }
+        await first.sync()
+        let (name, readable) = try #require(await cloud.records().first.map { ($0.key, $0.value.payload) })
+        _ = await cloud.put(name, payload: Data(#"{ "formatVersion": 99 }"#.utf8), account: "A")
+
+        let entry = await second.createEntry { $0.setNote("two") }
+        await second.send()
+        for _ in 0..<2 { await second.sync() }
+        #expect(await second.engine.links() == [name: entry.id])
+        #expect(await cloud.records().count == 1)
+        #expect(await cloud.records()[name]?.payload == Data(#"{ "formatVersion": 99 }"#.utf8))
+        #expect(await notes(second) == ["two"])
+
+        _ = await cloud.put(name, payload: readable, account: "A")
+        for _ in 0..<2 { await second.sync() }
+        #expect(await second.engine.links() == [name: entry.id])
+        #expect(await cloud.records().count == 1)
+        #expect(await notes(second) == ["one", "two"])
+        #expect(await recordNotes() == [["one", "two"]])
     }
 
     @Test func aRefusedFirstSaveOnADeletionMarkTakesARandomName() async throws {

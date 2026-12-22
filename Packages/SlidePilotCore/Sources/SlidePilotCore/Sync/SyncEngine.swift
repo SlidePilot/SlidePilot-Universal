@@ -252,7 +252,9 @@ public actor SyncEngine: SyncTransportDelegate {
     ///
     /// Returns what the document has to do about NOTES-12. Decided now only when an entry
     /// without a link may be matched (sync on, the account fetched, no fetch under way); else
-    /// `.none`, and NOTES-12 works as without sync.
+    /// `.none`, and NOTES-12 works as without sync. The app passes every outcome, `.none` too, to
+    /// `DocumentCompanion.applySyncOutcome`: until the document has no NOTES-12 decision left, an
+    /// entry without stored data takes no record.
     @discardableResult
     public func pdfDidOpen(entry id: UUID, pdf: SyncPDF) async -> SyncOpenOutcome {
         var outcome = SyncOpenOutcome.none
@@ -304,6 +306,10 @@ public actor SyncEngine: SyncTransportDelegate {
                 account.declined.insert(SyncDeclinedPair(entryID: id, recordName: question.recordName))
                 self.accounts[accountID] = account
                 await self.stateStore.saveAccount(account)
+                // Stored, so the PDF keeps this entry and the no holds after the document closes.
+                if let target = await self.companions.syncTarget(id), !target.isStored, let owner = target.owner {
+                    _ = await owner.storeEntry(id)
+                }
                 self.mark(entry: id)
             }
             try await self.drain()
@@ -333,6 +339,11 @@ public actor SyncEngine: SyncTransportDelegate {
     func links() -> [String: UUID?] {
         guard let accountID = currentAccountID else { return [:] }
         return (accounts[accountID]?.links ?? [:]).mapValues(\.entryID)
+    }
+
+    /// The answers no of the current account (SYNC-04).
+    func declinedPairs() -> Set<SyncDeclinedPair> {
+        currentAccountID.flatMap { accounts[$0]?.declined } ?? []
     }
 
     /// Returns once every change the companion store reported so far is handled.
@@ -532,6 +543,14 @@ public actor SyncEngine: SyncTransportDelegate {
         let keptBefore = keptPDFs
         keptPDFs = keptPDFs.filter { entryIDs.contains($0.key) && ref(ofEntry: $0.key) == nil }
         if keptPDFs != keptBefore { await stateStore.saveUnlinkedPDFs(keptPDFs) }
+        // A no whose entry was never stored (a crash between the two writes) answers nothing.
+        for (accountID, var account) in accounts where !account.isFromLaterVersion {
+            let declined = account.declined.filter { entryIDs.contains($0.entryID) }
+            guard declined != account.declined else { continue }
+            account.declined = declined
+            accounts[accountID] = account
+            await stateStore.saveAccount(account)
+        }
         await markEverything()
         try await drain()
     }
@@ -575,6 +594,9 @@ public actor SyncEngine: SyncTransportDelegate {
     private func handle(_ change: CompanionChange) async throws {
         switch change {
         case .written(let id), .released(let id):
+            mark(entry: id)
+        case .orphanSettled(let id):
+            lostMatches.remove(id)
             mark(entry: id)
         case .deleted(let id, let cause):
             try await entryDeleted(id, cause: cause)
@@ -1088,10 +1110,18 @@ public actor SyncEngine: SyncTransportDelegate {
     /// table of `SyncMatching` as if it had just arrived as a record without an entry. Returns
     /// whether the entry keeps the name and merges as usual; otherwise the entry gives the name up,
     /// the record stays without an entry here, and the entry is decided again. The name is taken
-    /// then, so this cannot repeat.
+    /// then, so this cannot repeat. A version this app cannot read keeps the name and the link.
     private func matchFirstConflict(_ ref: LinkRef, link: SyncLink, server record: SyncFetchedRecord) async -> Bool {
         guard let id = link.entryID else { return true }
         let decoded = SyncRecord.decode(record.payload)
+        switch decoded {
+        case .laterVersion, .damaged:
+            // The same name is the same file. Kept as any unreadable record of a linked entry:
+            // held, nothing sent or overwritten; a readable version later merges as usual.
+            return true
+        case .record, .deletionMark:
+            break
+        }
         if case .record(let remote) = decoded,
            !(accounts[ref.account]?.declined.contains(SyncDeclinedPair(entryID: id, recordName: ref.name)) ?? false) {
             let target = await companions.syncTarget(id)

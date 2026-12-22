@@ -302,7 +302,12 @@ public actor CompanionStore {
             return SyncTarget(entry: stored.entry, isReadOnly: stored.isReadOnly, owner: owners[id]?.owner)
         }
         guard let entry = unstored[id], let owner = owners[id]?.owner else { return nil }
-        return SyncTarget(entry: entry, isReadOnly: false, owner: owner)
+        return SyncTarget(entry: entry, isReadOnly: false, owner: owner, isStored: false)
+    }
+
+    /// The open document of `id` has no NOTES-12 decision left (`CompanionChange.orphanSettled`).
+    func orphanSettled(_ id: UUID) {
+        observer?(.orphanSettled(id))
     }
 
     /// The IDs of the entries sync knows: the stored ones and those that open documents hold

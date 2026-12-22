@@ -550,4 +550,5 @@ final class PDFFingerprints: Sendable {
 final class RefusingOwner: CompanionEntryOwner {
     func applySynced(_ deck: SyncedDeck, toEntry id: UUID, expected: SyncedDeck, includingDrawings: Bool) async -> Bool { false }
     func deleteSynced(entry id: UUID, expected: SyncedDeck, includingDrawings: Bool) async -> Bool { false }
+    func storeEntry(_ id: UUID) async -> Bool { false }
 }

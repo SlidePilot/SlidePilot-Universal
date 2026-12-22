@@ -18,6 +18,9 @@ public enum CompanionChange: Sendable, Equatable {
     case deleted(UUID, cause: CompanionDeletionCause)
     /// The open document that held the entry closed.
     case released(UUID)
+    /// The open document has no NOTES-12 decision left about its entry: nothing was offered, the
+    /// offer was declined or a takeover did not happen. Sync then decides the entry as any other.
+    case orphanSettled(UUID)
 }
 
 /// An open document that holds an entry in memory (SYNC-02). While it does, the entry has this
@@ -33,6 +36,10 @@ public protocol CompanionEntryOwner: AnyObject, Sendable {
     /// synced content of the entry still is `expected`. `false` if it changed meanwhile, the entry
     /// is another one or the document released it.
     func deleteSynced(entry id: UUID, expected: SyncedDeck, includingDrawings: Bool) async -> Bool
+    /// Stores the entry as it is, as declining a NOTES-12 offer does, so the PDF keeps it after
+    /// the document closes (a no to a SYNC-04 question). `false` if the entry is another one or
+    /// the document released it.
+    func storeEntry(_ id: UUID) async -> Bool
 }
 
 /// The stored entry and who holds it, for iCloud sync.
@@ -41,6 +48,8 @@ struct SyncTarget: Sendable {
     /// Written by a later app version: its writes are never stored, so it does not sync.
     var isReadOnly: Bool
     var owner: (any CompanionEntryOwner)?
+    /// It has a file; else only an open document holds it.
+    var isStored = true
 }
 
 enum SyncApplyOutcome: Sendable, Equatable {

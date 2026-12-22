@@ -176,7 +176,9 @@ public final class DocumentCompanion {
         guard let orphan else { return nil }
         // Cleared before the first suspension, so the alert closes at once.
         self.orphan = nil
-        return await takeOver(orphan.id)
+        let settings = await takeOver(orphan.id)
+        if settings == nil { await settleOrphan() }
+        return settings
     }
 
     /// Carries out what iCloud sync found for this PDF (`SyncEngine.pdfDidOpen`, NOTES-12 with
@@ -185,11 +187,14 @@ public final class DocumentCompanion {
     public func applySyncOutcome(_ outcome: SyncOpenOutcome) async -> DocumentSettings? {
         let held = heldOrphan
         heldOrphan = nil
+        let settings: DocumentSettings?
         switch outcome {
         case .none:
             setOrphan(held)
+            settings = nil
         case .synced:
             setOrphan(nil)
+            settings = nil
         case .offer(let id):
             // A declined orphan is not offered again; the store's candidate is then offered.
             if let current = entry, !current.declinedOrphans.contains(id), let store,
@@ -198,13 +203,27 @@ public final class DocumentCompanion {
             } else {
                 setOrphan(held)
             }
+            settings = nil
         case .takeOver(let id):
             setOrphan(nil)
             // Only while this PDF's own entry holds nothing; otherwise both entries stay.
-            guard let current = entry, !current.hasStoredData, !isEdited, current.id != id else { return nil }
-            return await takeOver(id)
+            if let current = entry, !current.hasStoredData, !isEdited, current.id != id {
+                settings = await takeOver(id)
+            } else {
+                settings = nil
+            }
         }
-        return nil
+        // Nothing left to decide for NOTES-12 (no offer shown, no takeover): sync decides the
+        // entry as any other from now on. A takeover replaced it; an offer waits for the user.
+        if settings == nil, orphan == nil {
+            await settleOrphan()
+        }
+        return settings
+    }
+
+    private func settleOrphan() async {
+        guard !isReleased, let store, let id = entry?.id else { return }
+        await store.orphanSettled(id)
     }
 
     private func setOrphan(_ orphan: CompanionEntry?) {
@@ -238,6 +257,7 @@ public final class DocumentCompanion {
         // Only the decline is taken over; changes made meanwhile stay.
         entry?.declinedOrphans = updated.declinedOrphans
         isStored = true
+        await settleOrphan()
     }
 
     /// The PDF was reloaded (DOC-08): refresh the bookmark, so a recompile that replaced
@@ -372,5 +392,12 @@ extension DocumentCompanion: CompanionEntryOwner {
         else { return false }
         await clearStoredData(cause: .sync)
         return true
+    }
+
+    public func storeEntry(_ id: UUID) async -> Bool {
+        guard !isReleased, entry?.id == id else { return false }
+        isStored = true
+        await flush()
+        return entry?.id == id
     }
 }
