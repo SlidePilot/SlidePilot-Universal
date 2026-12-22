@@ -64,6 +64,36 @@ struct SyncEngineLineageTests {
         #expect(await cloud.decodedRecords().first?.content.drawings?[0]?.slideStrokes.count == 1)
     }
 
+    // Save drawings went off and on while a send with strokes waited for its confirmation: the
+    // send no longer holds them, so taking it as the base never removes them elsewhere.
+    @Test(arguments: [false, true])
+    func drawingsOffAndOnWhileASendIsUnconfirmedKeepTheStrokes(confirmedLater: Bool) async {
+        let (first, second) = await twoDevices()
+        await first.editDrawing(adding: [1, 2])
+        if confirmedLater {
+            await first.fetch()
+            let outgoing = await first.transport.payloads()
+            await first.setCarriesDrawings(false)
+            await first.setCarriesDrawings(true)
+            for record in outgoing {
+                if case .saved(let tag) = await cloud.save(record, account: "A") {
+                    let saved = SyncFetchedRecord(name: record.name, payload: record.payload, changeTag: tag)
+                    await first.transport.deliver(.saved([saved], accountID: "A"))
+                }
+            }
+            await first.settle()
+        } else {
+            await first.send(dropsConfirmations: true)
+            await first.setCarriesDrawings(false)
+            await first.setCarriesDrawings(true)
+        }
+        await first.sync()
+        await second.sync()
+        await first.sync()
+        #expect(await second.entry()?.strokeNumbers() == [1, 2])
+        #expect(await cloud.decodedRecords().first?.content.drawings?[0]?.slideStrokes.count == 2)
+    }
+
     // A refused send never reached the server: no version descends from it, both texts stay.
     @Test func aRefusedSendIsNeverAnAncestor() async {
         let (first, second) = await twoDevices()

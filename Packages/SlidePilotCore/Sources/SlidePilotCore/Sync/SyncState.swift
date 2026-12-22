@@ -111,6 +111,8 @@ struct SyncLink: Sendable, Equatable {
     mutating func removeDrawings() {
         base = base?.withoutDrawings()
         local = local?.withoutDrawings()
+        // A send may still become the base (its confirmation or a version descending from it).
+        unconfirmed = unconfirmed.map { SyncSentRecord(record: $0.record.withoutDrawings(), lineage: $0.lineage) }
         if let apply {
             self.apply = Apply(base: apply.base?.withoutDrawings(), local: apply.local.withoutDrawings(), expected: apply.expected.withoutDrawings())
         }

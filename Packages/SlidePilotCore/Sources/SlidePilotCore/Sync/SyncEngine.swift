@@ -524,6 +524,12 @@ public actor SyncEngine: SyncTransportDelegate {
                     }
                     link.fetched = record
                     adoptSentAncestor(&link)
+                    // A pending expiry deletion of a record that got content or was opened stops
+                    // here already, not only when the transport asks (rule 4).
+                    if link.needsDeletion, case .record(let fetched) = SyncRecord.decode(record.payload),
+                       !Self.isExpired(fetched, at: now()) {
+                        link.needsDeletion = false
+                    }
                     await save(link, ref)
                     mark(ref)
                     continue
@@ -575,7 +581,7 @@ public actor SyncEngine: SyncTransportDelegate {
                         // A send from before the deletion: this device knows it, so it is the base
                         // of what the deletion removes; the mark is still to go.
                         if case .record(let sent) = decoded {
-                            link.base = carriesDrawings ? sent : sent.withoutDrawings()
+                            link.base = confirmedBase(sent, payload: record.payload, of: link)
                         }
                         link.fetched = record
                         link.unconfirmed = []
@@ -592,7 +598,7 @@ public actor SyncEngine: SyncTransportDelegate {
                 // What the server confirmed is what this device has in common with it now; sends
                 // made after it stay unconfirmed.
                 if case .record(let confirmed) = SyncRecord.decode(record.payload), link.entryID != nil {
-                    link.base = carriesDrawings ? confirmed : confirmed.withoutDrawings()
+                    link.base = confirmedBase(confirmed, payload: record.payload, of: link)
                     link.syncedOwnPDF = link.sentOwnPDF ?? link.syncedOwnPDF
                     link.isFingerprintDue = false
                 }
@@ -1011,6 +1017,17 @@ public actor SyncEngine: SyncTransportDelegate {
 
     /// At most this many sent records wait for a confirmation; older ones are forgotten.
     static let unconfirmedLimit = 8
+
+    /// The base after the server confirmed `confirmed`: the send as this device keeps it, which
+    /// lost its drawings if Save drawings was turned off since. Without that send its drawings
+    /// are left out, so they merge as a first merge and are never taken as removed here.
+    private func confirmedBase(_ confirmed: SyncRecord, payload: Data, of link: SyncLink) -> SyncRecord {
+        let revision = SyncRecord.lineage(of: payload)?.revision
+        if let sent = link.unconfirmed.last(where: { $0.lineage.revision == revision }) {
+            return carriesDrawings ? sent.record : sent.record.withoutDrawings()
+        }
+        return confirmed.withoutDrawings()
+    }
 
     /// A fetched, conflicting or confirmed version whose lineage holds one of this device's
     /// unconfirmed sends descends from it: the newest such send is what both sides have in common,
