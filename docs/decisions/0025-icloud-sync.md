@@ -14,7 +14,7 @@ Facts checked during the evaluation:
 
 ### Transport
 - The user's **private CloudKit database** through **`CKSyncEngine`**, in one custom zone. **One record per companion entry** (record type `Deck` in the zone `Decks`) with one field, the **asset** `payload`: the synced data as JSON with its own format version (drawings can exceed the 1 MB record limit). Nothing else is stored in plain fields.
-- After a removal of the app's data from iCloud (zone purged) or a reset of encrypted data, the device keeps its data and sync waits (Deleting and accounts, rule 8). Apple's guidance for these cases is to delete the local copy; not doing so is intended, because data is never deleted automatically.
+- After a removal of the app's data from iCloud (zone purged), the device keeps its data and sync waits (Deleting and accounts, rule 8). After a reset of encrypted data, and after any other loss of the zone, the device keeps its data and the entries go up again under their record names (rule 2); sync does not wait. Apple's guidance for a purge and a reset is to delete the local copy; not doing so is intended, because data is never deleted automatically.
 - **One iCloud container** for the App Store app and the free download, so they can sync with each other although their bundle IDs differ.
 - Conflicts reported by CloudKit (`serverRecordChanged`) are merged (see Merging) and sent again.
 
