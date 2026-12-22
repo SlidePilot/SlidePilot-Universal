@@ -34,22 +34,12 @@ struct SyncEnginePropertyTests {
         }
         var accounts = ["A", "A", "A"]
         var paused: [SyncPauseReason?] = [nil, nil, nil]
-        // Devices whose last send was not confirmed. Such a device fetches before any other
-        // device acts, as an app does when it starts again: a device cannot tell a stroke that
-        // never reached iCloud from one that another device removed before it fetched (a limit
-        // of ADR 0025, "The engine").
-        var unconfirmed: Set<Int> = []
 
         for _ in 0..<50 {
             let index = Int.random(in: 0..<devices.count, using: &random)
             let device = devices[index]
             let operation = Int.random(in: 0..<15, using: &random)
             scenario.log.append("d\(index) op\(operation)")
-            for other in unconfirmed.sorted() where other != index || [10, 11].contains(operation) {
-                await devices[other].restart()
-                await devices[other].fetch()
-                unconfirmed.remove(other)
-            }
             switch operation {
             case 0, 1:
                 await scenario.editNote(on: device, using: &random)
@@ -73,10 +63,7 @@ struct SyncEnginePropertyTests {
                 await device.fetch()
             case 8, 9:
                 let drops = Int.random(in: 0..<5, using: &random) == 0
-                if drops, paused[index] == nil, accounts[index] == "A" {
-                    scenario.log.append("drops confirmations")
-                    unconfirmed.insert(index)
-                }
+                if drops { scenario.log.append("drops confirmations") }
                 await device.send(dropsConfirmations: drops)
             case 10:
                 if let reason = paused[index] {

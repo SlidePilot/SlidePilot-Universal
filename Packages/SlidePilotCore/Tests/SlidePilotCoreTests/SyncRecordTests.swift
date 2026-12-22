@@ -57,6 +57,21 @@ import Testing
         #expect(SyncRecord.decode(data) == .laterVersion(2, data: data))
     }
 
+    // The lineage is beside the record: equality and decoding of the record never see it.
+    @Test func lineageRoundTripsBesideTheRecord() throws {
+        let lineage = SyncLineage(revision: "r3", ancestors: ["r2", "r1"])
+        let data = try sample().encoded(lineage: lineage)
+        #expect(SyncRecord.decode(data) == .record(sample()))
+        #expect(SyncRecord.lineage(of: data) == lineage)
+        #expect(SyncRecord.lineage(of: try sample().encoded()) == nil)
+        #expect(lineage.descends(from: "r1") && lineage.descends(from: "r3") && !lineage.descends(from: "r4"))
+        let next = SyncLineage.replacing(lineage)
+        #expect(next.ancestors == ["r3", "r2", "r1"])
+        let long = SyncLineage(revision: "x", ancestors: (0..<100).map(String.init))
+        #expect(SyncLineage.replacing(long).ancestors.count == SyncLineage.ancestorLimit)
+        #expect(SyncLineage.replacing(nil).ancestors.isEmpty)
+    }
+
     // ADR 0025, Deleting: the format version and the date, nothing else.
     @Test func deletionMarks() throws {
         let date = try #require(SyncTimestamp(milliseconds: 1_800_000_000_123))

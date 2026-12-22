@@ -150,7 +150,7 @@ struct SyncEngineTests {
         await device.sync()
         let payload = try #require(await cloud.records().values.first?.payload)
         let json = try #require(try JSONSerialization.jsonObject(with: payload) as? [String: Any])
-        let allowed: Set<String> = ["formatVersion", "fingerprint", "pdfModified", "lastOpened", "settings", "notes", "drawings", "changeDates"]
+        let allowed: Set<String> = ["formatVersion", "fingerprint", "pdfModified", "lastOpened", "settings", "notes", "drawings", "changeDates", "revision", "ancestors"]
         #expect(Set(json.keys).isSubset(of: allowed))
         let text = String(decoding: payload, as: UTF8.self)
         for forbidden in ["layout", "Navigator", "Pointer", "pointerAppearance", "declined", "targetRed", orphan.uuidString, "bookmark", "/decks/"] {

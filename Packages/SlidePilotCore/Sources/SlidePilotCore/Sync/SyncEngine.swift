@@ -300,11 +300,12 @@ public actor SyncEngine: SyncTransportDelegate {
             }
             // Built by the same step from the current state, never from a stored snapshot, and
             // only after its content was applied to the entry.
-            guard let record = try await self.reconcile(ref, forPayload: true), var link = self.link(ref),
-                  let payload = try? record.encoded()
-            else { return }
+            guard let record = try await self.reconcile(ref, forPayload: true), var link = self.link(ref) else { return }
+            let lineage = SyncLineage.replacing(link.fetched.flatMap { SyncRecord.lineage(of: $0.payload) })
+            guard let payload = try? record.encoded(lineage: lineage) else { return }
             link.sentOwnPDF = link.ownPDF
-            link.unconfirmed = Array((link.unconfirmed + [record]).suffix(Self.unconfirmedLimit))
+            let sent = SyncSentRecord(record: record, lineage: lineage)
+            link.unconfirmed = Array((link.unconfirmed + [sent]).suffix(Self.unconfirmedLimit))
             await self.save(link, ref)
             outgoing = SyncOutgoingRecord(name: name, payload: payload, changeTag: link.fetched?.changeTag)
         }
@@ -513,7 +514,7 @@ public actor SyncEngine: SyncTransportDelegate {
                         continue
                     }
                     link.fetched = record
-                    confirmIfSent(&link)
+                    adoptSentAncestor(&link)
                     await save(link, ref)
                     mark(ref)
                     continue
@@ -579,14 +580,20 @@ public actor SyncEngine: SyncTransportDelegate {
                     link.local = nil
                 }
                 link.fetched = record
-                // What the server confirmed is what this device has in common with it now.
+                // What the server confirmed is what this device has in common with it now; sends
+                // made after it stay unconfirmed.
                 if case .record(let confirmed) = SyncRecord.decode(record.payload), link.entryID != nil {
                     link.base = carriesDrawings ? confirmed : confirmed.withoutDrawings()
                     link.syncedOwnPDF = link.sentOwnPDF ?? link.syncedOwnPDF
                     link.isFingerprintDue = false
                 }
                 link.sentOwnPDF = nil
-                link.unconfirmed = []
+                if let revision = SyncRecord.lineage(of: record.payload)?.revision,
+                   let index = link.unconfirmed.lastIndex(where: { $0.lineage.revision == revision }) {
+                    link.unconfirmed.removeFirst(index + 1)
+                } else {
+                    link.unconfirmed = []
+                }
                 link.needsSend = false
                 await save(link, ref)
                 mark(ref)
@@ -598,7 +605,7 @@ public actor SyncEngine: SyncTransportDelegate {
                 guard var link = self.link(ref) else { continue }
                 link.fetched = record
                 link.sentOwnPDF = nil
-                confirmIfSent(&link)
+                adoptSentAncestor(&link)
                 await save(link, ref)
                 mark(ref)
             }
@@ -770,7 +777,7 @@ public actor SyncEngine: SyncTransportDelegate {
         }
         let result: SyncMerge.Result
         do {
-            guard let base = Self.base(of: link, remote: remote) else { throw SyncMergeError.notesNotJoined(page: -1) }
+            guard let base = link.base else { throw SyncMergeError.notesNotJoined(page: -1) }
             result = try SyncMerge.merge(base: base, local: deletedSide(like: base), remote: remote, joiningNotes: join)
         } catch {
             if link.base == nil {
@@ -795,7 +802,8 @@ public actor SyncEngine: SyncTransportDelegate {
         if !result.record.content.hasContent {
             return markPayload.map { SyncOutgoingRecord(name: ref.name, payload: $0, changeTag: changeTag) }
         }
-        guard let payload = try? result.record.encoded() else { return nil }
+        let lineage = SyncLineage.replacing(link.fetched.flatMap { SyncRecord.lineage(of: $0.payload) })
+        guard let payload = try? result.record.encoded(lineage: lineage) else { return nil }
         // Kept apart from `unconfirmed`, which may make a record the base: this one never is.
         link.local = result.record
         await save(link, ref)
@@ -952,7 +960,7 @@ public actor SyncEngine: SyncTransportDelegate {
         }
         let result: SyncMerge.Result
         do {
-            result = try SyncMerge.merge(base: Self.base(of: link, remote: remote), local: local, remote: remote, joiningNotes: join)
+            result = try SyncMerge.merge(base: link.base, local: local, remote: remote, joiningNotes: join)
         } catch {
             held[ref] = .cannotMerge
             if link != previous { await save(link, ref) }
@@ -995,53 +1003,18 @@ public actor SyncEngine: SyncTransportDelegate {
     /// At most this many sent records wait for a confirmation; older ones are forgotten.
     static let unconfirmedLimit = 8
 
-    /// A fetched record that is exactly one this device sent confirms that send, also when its
-    /// confirmation was lost.
-    private func confirmIfSent(_ link: inout SyncLink) {
-        guard let fetched = link.fetched, case .record(let record) = SyncRecord.decode(fetched.payload),
-              link.unconfirmed.contains(record), link.entryID != nil || link.needsDeletionMark
+    /// A fetched, conflicting or confirmed version whose lineage holds one of this device's
+    /// unconfirmed sends descends from it: the newest such send is what both sides have in common,
+    /// so it becomes the base, and it and every older send are done. A send that no fetched version
+    /// descends from stays unconfirmed and changes nothing (it may still be on its way, or refused).
+    private func adoptSentAncestor(_ link: inout SyncLink) {
+        guard link.entryID != nil || link.needsDeletionMark, let fetched = link.fetched,
+              let lineage = SyncRecord.lineage(of: fetched.payload),
+              let index = link.unconfirmed.lastIndex(where: { lineage.descends(from: $0.lineage.revision) })
         else { return }
-        link.base = carriesDrawings ? record : record.withoutDrawings()
-        link.unconfirmed = []
-    }
-
-    /// The base to merge `remote` with. While sends are unconfirmed, a stroke that this device sent
-    /// and that `remote` holds counts as known to both sides: the server got it, so a removal on
-    /// this device since then is a change. Without this, the stored base (from before the send)
-    /// would make it look added in iCloud and bring it back. Strokes have no dates; every other
-    /// unit is decided by its change date.
-    static func base(of link: SyncLink, remote: SyncRecord) -> SyncRecord? {
-        guard let base = link.base, let baseDrawings = base.content.drawings, let remoteDrawings = remote.content.drawings,
-              !link.unconfirmed.isEmpty
-        else { return link.base }
-        var drawings = baseDrawings
-        for page in Set(remoteDrawings.keys) {
-            let remotePage = remoteDrawings[page]
-            func known(_ canvas: KeyPath<SyncedPageDrawing, [SyncedStroke]>) -> [SyncedStroke] {
-                let stored = baseDrawings[page]?[keyPath: canvas] ?? []
-                let storedIDs = Set(stored.map(\.identity))
-                let remoteIDs = Set((remotePage?[keyPath: canvas] ?? []).map(\.identity))
-                var added: [SyncedStroke] = []
-                for sent in link.unconfirmed {
-                    for stroke in sent.content.drawings?[page]?[keyPath: canvas] ?? []
-                    where remoteIDs.contains(stroke.identity) && !storedIDs.contains(stroke.identity) {
-                        added.append(stroke)
-                    }
-                }
-                return stored + added
-            }
-            let (slide, white) = (known(\.slideStrokes), known(\.whiteStrokes))
-            guard slide.count != baseDrawings[page]?.slideStrokes.count || white.count != baseDrawings[page]?.whiteStrokes.count
-            else { continue }
-            drawings[page] = SyncedPageDrawing(
-                background: baseDrawings.background(onPage: page), slideStrokes: slide, whiteStrokes: white
-            )
-        }
-        let content = SyncedDeck(
-            notesMode: base.content.notesMode, notesPosition: base.content.notesPosition, groupsBuildSteps: base.content.groupsBuildSteps,
-            notes: base.content.notes, drawings: drawings, lastOpened: base.content.lastOpened
-        )
-        return SyncRecord(fingerprint: base.fingerprint, pdfModified: base.pdfModified, content: content, dates: base.dates)
+        let sent = link.unconfirmed[index].record
+        link.base = carriesDrawings ? sent : sent.withoutDrawings()
+        link.unconfirmed.removeFirst(index + 1)
     }
 
     /// Writes `deck` through the entry's owner, by compare-and-swap against `expected`.

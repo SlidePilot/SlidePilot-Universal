@@ -35,6 +35,41 @@ public struct SyncRecord: Sendable, Equatable {
     }
 }
 
+/// Where a version of a record comes from (ADR 0025, The engine). Not content: a record's
+/// equality, the merge and the decision to send never see it. It lives in the payload beside the
+/// record, so a device can tell that a version on the server descends from one of its own sends
+/// whose confirmation it never got.
+public struct SyncLineage: Sendable, Equatable {
+    /// At most this many ancestors are kept, newest first.
+    public static let ancestorLimit = 64
+
+    /// A random ID, made when the payload was built. Random rather than counted per device: a
+    /// sync state copied to another Mac (a migration) would repeat a device's IDs, and a wrong
+    /// "descends from my send" would replace text that was never sent.
+    public let revision: String
+    /// The revisions of the versions this one replaced on the server, newest first.
+    public let ancestors: [String]
+
+    public init(revision: String, ancestors: [String]) {
+        self.revision = revision
+        self.ancestors = Array(ancestors.prefix(Self.ancestorLimit))
+    }
+
+    /// The lineage of a new version that replaces `replaced` on the server (`nil`: a record with
+    /// no version there yet).
+    public static func replacing(_ replaced: SyncLineage?) -> SyncLineage {
+        SyncLineage(
+            revision: UUID().uuidString,
+            ancestors: replaced.map { [$0.revision] + $0.ancestors } ?? []
+        )
+    }
+
+    /// Whether this version is `revision` or descends from it.
+    public func descends(from revision: String) -> Bool {
+        self.revision == revision || ancestors.contains(revision)
+    }
+}
+
 /// What the bytes of a record turned out to be.
 public enum SyncRecordDecoding: Sendable, Equatable {
     case record(SyncRecord)
@@ -48,10 +83,24 @@ public enum SyncRecordDecoding: Sendable, Equatable {
 }
 
 extension SyncRecord {
-    public func encoded() throws -> Data {
+    /// The payload. Every payload that goes to the server carries a `lineage`; stored copies on
+    /// the device (a base, the local side) have none.
+    public func encoded(lineage: SyncLineage? = nil) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        return try encoder.encode(Payload(self))
+        var payload = Payload(self)
+        payload.revision = lineage?.revision
+        payload.ancestors = lineage?.ancestors
+        return try encoder.encode(payload)
+    }
+
+    /// The lineage of a record's payload; `nil` for a mark, a payload without one, or bytes that
+    /// are not a record of this format version.
+    public static func lineage(of data: Data) -> SyncLineage? {
+        guard case .record = decode(data),
+              let payload = try? JSONDecoder().decode(Payload.self, from: data), let revision = payload.revision
+        else { return nil }
+        return SyncLineage(revision: revision, ancestors: payload.ancestors ?? [])
     }
 
     /// The payload of a deletion mark (`SyncRecordDecoding.deletionMark`).
@@ -154,9 +203,12 @@ extension SyncRecord {
         /// As in a companion file. Missing if no device that carries drawings wrote the record.
         var drawings: CompanionDrawings?
         var changeDates: Dates
+        /// `SyncLineage`; missing in stored copies.
+        var revision: String?
+        var ancestors: [String]?
 
         enum CodingKeys: String, CodingKey {
-            case formatVersion, fingerprint, pdfModified, lastOpened, settings, notes, drawings, changeDates
+            case formatVersion, fingerprint, pdfModified, lastOpened, settings, notes, drawings, changeDates, revision, ancestors
         }
 
         init(_ record: SyncRecord) {

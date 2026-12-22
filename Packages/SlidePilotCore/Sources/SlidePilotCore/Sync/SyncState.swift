@@ -60,9 +60,10 @@ struct SyncLink: Sendable, Equatable {
     var syncedOwnPDF: SyncPDF?
     /// The own PDF of the payload that is on its way, which becomes `syncedOwnPDF` when confirmed.
     var sentOwnPDF: SyncPDF?
-    /// Records this device sent since the server last confirmed one. Without a confirmation (the
-    /// app ended right after a send) the server may hold any of them; see `SyncEngine.base(for:)`.
-    var unconfirmed: [SyncRecord] = []
+    /// Records this device sent since the server last confirmed one, oldest first. Without a
+    /// confirmation (the app ended right after a send) the server may hold any of them; a fetched
+    /// version whose lineage holds one tells (`SyncEngine.adoptSentAncestor`).
+    var unconfirmed: [SyncSentRecord] = []
     var needsSend = false
     /// The user deleted the entry (SET-07): a deletion mark goes up, or, if iCloud holds changes
     /// this device never saw, those alone. The link keeps its base and the fetched record for it.
@@ -322,7 +323,7 @@ public actor SyncStateStore {
             ownPDF = link.ownPDF.map(PDFFile.init)
             syncedOwnPDF = link.syncedOwnPDF.map(PDFFile.init)
             sentOwnPDF = link.sentOwnPDF.map(PDFFile.init)
-            unconfirmed = link.unconfirmed.compactMap { try? $0.encoded() }
+            unconfirmed = link.unconfirmed.compactMap { try? $0.record.encoded(lineage: $0.lineage) }
             needsSend = link.needsSend
             needsDeletionMark = link.needsDeletionMark
             needsDeletion = link.needsDeletion
@@ -351,7 +352,11 @@ public actor SyncStateStore {
             link.ownPDF = try ownPDF?.pdf()
             link.syncedOwnPDF = try syncedOwnPDF?.pdf()
             link.sentOwnPDF = try sentOwnPDF?.pdf()
-            link.unconfirmed = try (unconfirmed ?? []).map(record)
+            // A stored send without its lineage (written before it had one) can tell nothing.
+            link.unconfirmed = try (unconfirmed ?? []).compactMap { data in
+                let sent = try record(data)
+                return SyncRecord.lineage(of: data).map { SyncSentRecord(record: sent, lineage: $0) }
+            }
             link.needsSend = needsSend
             link.needsDeletionMark = needsDeletionMark
             link.needsDeletion = needsDeletion
@@ -365,4 +370,10 @@ public actor SyncStateStore {
             return link
         }
     }
+}
+
+/// A record this device sent, with the lineage of that payload.
+struct SyncSentRecord: Sendable, Equatable {
+    var record: SyncRecord
+    var lineage: SyncLineage
 }
