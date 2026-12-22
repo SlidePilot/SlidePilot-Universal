@@ -208,6 +208,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             await report(.paused(.switchedOff, accountID: accountID ?? store.lastAccountID), force: force)
             return
         }
+        let changes = accountChanges
         let status = await backend.accountStatus()
         // A command queued meanwhile handles a change of the switch or the delegate.
         guard isActive, delegate != nil else { return }
@@ -218,7 +219,6 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             store.setLastAccountID(id)
             let wasAvailable = if case .available = reported { true } else { false }
             let current = availableStatus(id)
-            let changes = accountChanges
             guard await report(current, force: force) else { return }
             guard isActive, delegate != nil, accountID == id, accountChanges == changes else { return }
             if running == nil {
@@ -540,8 +540,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
                 }
                 guard running?.id == id else { return nil }
                 if let outgoing, outgoing.name == name {
-                    // Keyed by name: CKSyncEngine asks for one batch at a time and reports its
-                    // result before the next, so one record is never in two sends at once.
+                    // Keyed by name: assumes CKSyncEngine asks for one batch at a time and reports its
+                    // result before the next (observed, not documented by Apple).
                     batch.saves.append(outgoing)
                     inFlight[name] = outgoing.payload
                     bytes += outgoing.payload.count
