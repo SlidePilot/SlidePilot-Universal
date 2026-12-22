@@ -28,10 +28,10 @@ struct SyncEngineDeletionTests {
         let marks = await cloud.marks()
         #expect(marks.count == 1)
         #expect(await cloud.records().count == 1)
-        // The mark holds the format version and the date only.
+        // The mark holds the format version, the date and the lineage only.
         let payload = try #require(await cloud.records().values.first?.payload)
         let object = try #require(try JSONSerialization.jsonObject(with: payload) as? [String: Any])
-        #expect(Set(object.keys) == ["formatVersion", "deleted"])
+        #expect(Set(object.keys) == ["formatVersion", "deleted", "revision", "ancestors"])
         await second.sync()
         #expect(await second.companions.entries().isEmpty)
         // A device that applied a mark sends nothing of its own.

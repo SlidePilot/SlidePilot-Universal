@@ -765,7 +765,10 @@ public actor SyncEngine: SyncTransportDelegate {
     /// nothing needs to go up.
     private func deletionPayload(_ ref: LinkRef) async -> SyncOutgoingRecord? {
         guard var link = self.link(ref) else { return nil }
-        let markPayload = try? SyncRecord.deletionMark(deletedAt: SyncTimestamp(now()))
+        let markPayload = try? SyncRecord.deletionMark(
+            deletedAt: SyncTimestamp(now()),
+            lineage: SyncLineage.replacing(link.fetched.flatMap { SyncRecord.lineage(of: $0.payload) })
+        )
         let remote: SyncRecord
         switch link.fetched.map({ SyncRecord.decode($0.payload) }) {
         case nil:

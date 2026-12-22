@@ -139,6 +139,27 @@ struct SyncEngineLineageTests {
         #expect(await cloud.decodedRecords().first?.content.drawings?[0]?.slideStrokes.count == 2)
     }
 
+    // The mark names the send it replaced, so the text of a send whose confirmation was lost is
+    // deleted as a synced one (rule 3), not kept and uploaded again.
+    @Test func aMarkDeletesTheTextOfASendWhoseConfirmationWasLost() async throws {
+        let (first, second) = await twoDevices()
+        await first.setNote("one|two")
+        await first.send(dropsConfirmations: true)
+        await first.restart()
+        await second.sync()
+        #expect(await second.entry()?.note() == "one|two")
+        let id = try #require(await second.entry()?.id)
+        await second.companions.delete(id)
+        await second.settle()
+        await second.sync()
+        await first.sync()
+        await second.sync()
+        #expect(await first.companions.entries().isEmpty)
+        #expect(await second.companions.entries().isEmpty)
+        #expect(await cloud.marks().count == 1)
+        #expect(await cloud.decodedRecords().isEmpty)
+    }
+
     // A refused send never reached the server: no version descends from it, both texts stay.
     @Test func aRefusedSendIsNeverAnAncestor() async {
         let (first, second) = await twoDevices()

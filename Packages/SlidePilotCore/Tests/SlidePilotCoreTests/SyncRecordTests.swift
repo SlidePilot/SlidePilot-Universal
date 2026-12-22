@@ -75,9 +75,12 @@ import Testing
     // ADR 0025, Deleting: the format version and the date, nothing else.
     @Test func deletionMarks() throws {
         let date = try #require(SyncTimestamp(milliseconds: 1_800_000_000_123))
-        let data = try SyncRecord.deletionMark(deletedAt: date)
-        #expect(String(decoding: data, as: UTF8.self) == #"{"deleted":1800000000123,"formatVersion":1}"#)
+        let lineage = SyncLineage(revision: "r2", ancestors: ["r1"])
+        let data = try SyncRecord.deletionMark(deletedAt: date, lineage: lineage)
+        #expect(String(decoding: data, as: UTF8.self) == #"{"ancestors":["r1"],"deleted":1800000000123,"formatVersion":1,"revision":"r2"}"#)
         #expect(SyncRecord.decode(data) == .deletionMark(deleted: date))
+        #expect(SyncRecord.lineage(of: data) == lineage)
+        #expect(SyncRecord.decode(Data(#"{"deleted":5,"formatVersion":1}"#.utf8)) == .deletionMark(deleted: SyncTimestamp(milliseconds: 5)!))
         // Anything more or less is no mark, so it never deletes.
         for text in [#"{"deleted":5,"formatVersion":1,"x":1}"#, #"{"formatVersion":1,"deleted":"5"}"#, #"{"deleted":5}"#] {
             #expect(SyncRecord.decode(Data(text.utf8)) != .deletionMark(deleted: SyncTimestamp(milliseconds: 5)!), "\(text)")
