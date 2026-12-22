@@ -86,10 +86,12 @@ extension CompanionEntry {
 
 extension DocumentSettings {
     /// The settings without the state of one device: whether the legacy notes file next to
-    /// the PDF was declined (NOTES-08) only applies to that file.
+    /// the PDF was declined (NOTES-08) only applies to that file, and a timer's end time
+    /// (TIME-10) belongs to one talk on this device, not to the document's data.
     var withoutDeviceState: DocumentSettings {
         var settings = self
         settings.declinedLegacyNotes = nil
+        settings.timerEndTime = nil
         return settings
     }
 

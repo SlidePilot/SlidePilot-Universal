@@ -154,6 +154,12 @@ struct MacSnapshots {
     func setTimer(appearance: WindowSnapshot.Appearance) async throws {
         let view = SetTimerSheet(duration: 20 * 60) { _ in }
         try await WindowSnapshot.record(view, name: "set-timer", size: CGSize(width: 480, height: 300), appearance: appearance)
+        // TIME-10: the choice between a duration and an end time, with each side selected.
+        let byDuration = SetTimerSheet(duration: 20 * 60, endTime: .init(current: nil) { _ in }) { _ in }
+        try await WindowSnapshot.record(byDuration, name: "set-timer-by-duration", size: CGSize(width: 480, height: 300), appearance: appearance)
+        let endTime = SetTimerSheet.EndTime(current: Date().addingTimeInterval(43 * 60)) { _ in }
+        let byEndTime = SetTimerSheet(duration: 20 * 60, endTime: endTime) { _ in }
+        try await WindowSnapshot.record(byEndTime, name: "set-timer-by-end-time", size: CGSize(width: 480, height: 300), appearance: appearance)
     }
 
     // DOC-05 (iPad): the external display while no document is open. Rendered on the Mac

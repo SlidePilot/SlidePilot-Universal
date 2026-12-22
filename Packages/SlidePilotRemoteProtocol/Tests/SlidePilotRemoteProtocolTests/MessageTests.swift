@@ -36,6 +36,7 @@ struct MessageTests {
         .resetTime,
         .setTimer(seconds: 900),
         .turnOffTimer,
+        .setEndTime(secondsSince1970: 1_800_003_600),
         .setZoom(RemoteZoom(scale: 1, x: 0, y: 0), slideIndex: 0, animated: true),
         .setZoom(RemoteZoom(scale: 3, x: 0.5, y: 0.25), slideIndex: 7, animated: false),
     ]

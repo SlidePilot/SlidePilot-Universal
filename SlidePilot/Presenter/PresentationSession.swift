@@ -43,6 +43,8 @@ final class PresentationSession: Identifiable {
     /// Stopwatch/timer of this document; starts in stopwatch mode or with the stored timer
     /// (TIME-02 to TIME-05, SET-02).
     var timer = PresentationTimer()
+    /// Turns Reset Time on when the timer's end time passes (TIME-10).
+    @ObservationIgnored let endTimeWatch = EndTimeWatch()
     /// Counts reloads, so the remote knows the slide images changed (REM-04).
     private(set) var contentVersion = 0
     /// Counts only reloads, unlike `contentVersion`; the frames are found again for each.

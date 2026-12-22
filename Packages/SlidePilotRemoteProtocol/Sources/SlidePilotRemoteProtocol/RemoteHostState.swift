@@ -129,6 +129,9 @@ public enum HostCommand: Sendable, Equatable {
     /// Whole seconds; zero turns the timer off (TIME-03).
     case setTimer(seconds: Int)
     case turnOffTimer
+    /// Counts down to this point in time (TIME-10). The host ignores one that is not in the
+    /// future or farther away than the Set Timer sheet can set.
+    case setEndTime(Date)
     case setZoom(SlideZoom, animated: Bool)
 }
 
@@ -294,6 +297,10 @@ public struct RemoteHostState<Controller: Hashable & Sendable>: Sendable {
         case .resetTime: return command(.resetTime, from: state)
         case .setTimer(let seconds): return command(.setTimer(seconds: seconds), from: state)
         case .turnOffTimer: return command(.turnOffTimer, from: state)
+        case .setEndTime(let seconds):
+            // A value no date can hold is dropped here; the host checks the range on its clock.
+            guard seconds.isFinite, abs(seconds) < 1e11 else { return [] }
+            return command(.setEndTime(Date(timeIntervalSince1970: seconds)), from: state)
         case .setZoom(let zoom, let slideIndex, let animated):
             // Meant for a slide the host no longer shows: a slide change shows the whole
             // slide (PRE-03).

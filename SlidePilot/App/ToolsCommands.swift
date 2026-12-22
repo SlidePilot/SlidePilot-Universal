@@ -29,13 +29,15 @@ private struct TimerMenuItems: View {
             time(for: .startStopTime)?.controller.toggleTime()
         }
         .plainKeyShortcut("s")
-        .disabled(time(for: .startStopTime) == nil)
+        // Off while the timer counts down to an end time (TIME-10).
+        .disabled(time(for: .startStopTime)?.controller.canToggleTime != true)
 
         Button("Reset Time") {
             time(for: .resetTime)?.controller.resetTime()
         }
         .plainKeyShortcut("r")
-        .disabled(time(for: .resetTime) == nil)
+        // Off until an end time has passed (TIME-10).
+        .disabled(time(for: .resetTime)?.controller.canResetTime != true)
 
         Button("Set Timer…") {
             time(for: .setTimer)?.showSetTimer?()

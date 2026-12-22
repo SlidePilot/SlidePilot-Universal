@@ -41,27 +41,68 @@ public struct RemoteTime: Codable, Sendable, Equatable {
     public let isRunning: Bool
     /// The host's timer warnings (TIME-08, #299); `nil` from a host that sends none.
     public let warnings: RemoteTimerWarnings?
+    /// The timer counts down to an end time (TIME-10, new in 2.3). The four fields above then
+    /// describe it as a running timer with the same remaining time, so a controller that
+    /// does not know this field shows the right countdown: `timerDuration - elapsed` seconds
+    /// are left (negative in overtime). `nil` from older hosts and without an end time.
+    public let endTime: RemoteEndTime?
+    /// The host understands `ControllerMessage.setEndTime` (2.3); `nil` from older hosts, so
+    /// the controller does not offer an end time there.
+    public let acceptsEndTime: Bool?
 
-    public init(mode: RemoteTimeMode, timerDuration: Int, elapsed: Double, isRunning: Bool, warnings: RemoteTimerWarnings? = nil) {
+    public init(
+        mode: RemoteTimeMode, timerDuration: Int, elapsed: Double, isRunning: Bool, warnings: RemoteTimerWarnings? = nil,
+        endTime: RemoteEndTime? = nil, acceptsEndTime: Bool? = nil
+    ) {
         self.mode = mode
         self.timerDuration = timerDuration
         self.elapsed = elapsed
         self.isRunning = isRunning
         self.warnings = warnings
+        self.endTime = endTime
+        self.acceptsEndTime = acceptsEndTime
     }
 
     /// The host's `timer` as measured at `now`, with its warnings.
     public init(_ timer: PresentationTimer, warnings: TimerWarningThresholds? = nil, at now: Date) {
+        let warnings = warnings.map(RemoteTimerWarnings.init)
+        guard let endTime = timer.endTime else {
+            self.init(
+                mode: RemoteTimeMode(timer.mode), timerDuration: timer.timerDuration,
+                elapsed: timer.elapsed(at: now), isRunning: timer.isRunning,
+                warnings: warnings, acceptsEndTime: true
+            )
+            return
+        }
+        // The remaining time as a duration in whole seconds and the part of a second that
+        // has passed of it; in overtime a duration of zero and the time since the end.
+        let remaining = endTime.timeIntervalSince(now)
+        let duration = max(0, Int(remaining.rounded(.up)))
         self.init(
-            mode: RemoteTimeMode(timer.mode), timerDuration: timer.timerDuration,
-            elapsed: timer.elapsed(at: now), isRunning: timer.isRunning,
-            warnings: warnings.map(RemoteTimerWarnings.init)
+            mode: .timer, timerDuration: duration, elapsed: Double(duration) - remaining, isRunning: true,
+            warnings: warnings, endTime: RemoteEndTime(setDuration: timer.timerDuration), acceptsEndTime: true
         )
     }
 
     /// The time as the controller shows it, received at `now`.
     public func timer(at now: Date) -> PresentationTimer {
-        PresentationTimer(mode: mode.timeMode, timerDuration: timerDuration, elapsed: elapsed, isRunning: isRunning, at: now)
+        if let endTime {
+            return PresentationTimer(endingIn: Double(timerDuration) - elapsed, timerDuration: endTime.setDuration, at: now)
+        }
+        return PresentationTimer(mode: mode.timeMode, timerDuration: timerDuration, elapsed: elapsed, isRunning: isRunning, at: now)
+    }
+}
+
+/// Marks a host's time as tied to an end time (TIME-10). The remaining time travels in
+/// `RemoteTime` itself, relative like every time, so the clocks of the two devices need not
+/// agree (TIME-07).
+public struct RemoteEndTime: Codable, Sendable, Equatable {
+    /// The duration that was set last, in whole seconds: what Reset Time falls back to after
+    /// the end and what Set Timer offers as duration.
+    public let setDuration: Int
+
+    public init(setDuration: Int) {
+        self.setDuration = setDuration
     }
 }
 

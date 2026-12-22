@@ -61,6 +61,10 @@ extension PresentationSession {
         // Limited to what Set Timer offers (23:59:59).
         case .setTimer(let seconds): timer.setTimer(seconds: TimerDurationComponents(totalSeconds: seconds).totalSeconds)
         case .turnOffTimer: timer.turnOffTimer()
+        // Limited to what Set Timer offers: the next occurrence of a time of day (TIME-10).
+        case .setEndTime(let endTime):
+            guard endTime.timeIntervalSinceNow <= TimerEndTime.longestTimeAhead else { return }
+            timer.setEndTime(endTime)
         case .setZoom(let newZoom, let animated): zoom.show(newZoom, animated: animated && !AudienceZoomMotion.isReduced)
         }
     }
