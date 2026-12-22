@@ -56,7 +56,14 @@ final class RemoteControl {
     private(set) var deviceID: InstanceID?
     private(set) var deviceName = ""
     private(set) var connection = Connection.idle
-    private(set) var state = RemoteControllerState()
+    /// What the host sent. Follows everything but the drawing: that changes with every point of
+    /// a stroke, so it has properties of its own below, and views that show none of it stay as
+    /// they are (REM-08).
+    var state: RemoteControllerState {
+        access(keyPath: \.state)
+        return machine
+    }
+    @ObservationIgnored private var machine = RemoteControl.newState()
     private(set) var slides: Slides?
     /// The notes text of the current slide.
     private(set) var notes: AttributedString?
@@ -64,6 +71,30 @@ final class RemoteControl {
     /// The purchase offer to show: when remote mode starts for the first time in this launch
     /// and when a trial ends (PRO-04).
     var offer: ProOfferReason?
+
+    // The drawing (REM-08), see `RemoteControl+Drawing.swift`. Copied from `machine` by
+    // `publishDrawing()`, each only when it changed.
+
+    /// Whether Draw is offered: a host older than 2.3 sends no drawing.
+    private(set) var canDraw = false
+    /// This device's draw mode; ends with the selection and the connection.
+    private(set) var isDrawing = false
+    /// The part of the page the slide images show.
+    private(set) var slideSection = RelativeRect.fullPage
+    /// The host's drawing of the shown pages, by page index.
+    private(set) var drawnPages: [Int: ControllerDrawnPage] = [:]
+    private(set) var liveStrokes: [LiveStroke] = []
+    private(set) var liveStrokesWithoutOwn: [LiveStroke] = []
+    /// The color of this device's new strokes (DRAW-03); black for each selected
+    /// presentation, as in a presenter that opens.
+    private(set) var color = StrokeColor.black
+    /// The color used before the current one (DRAW-11).
+    private(set) var previousColor: StrokeColor?
+    /// The presentation `color` was chosen for; a reconnect picks it again and keeps the color.
+    @ObservationIgnored private var coloredSelection: PresentationID?
+    /// Whether two fingers were on the slide since the last touch sequence began; the swipe
+    /// beside the slide then leaves that movement to the two-finger swipe (NAV-01).
+    @ObservationIgnored var touchesHadTwoFingers = false
 
     @ObservationIgnored private let remote: RemoteService
     /// The trial of each device this window connects to; `connect(to:)` starts it over.
@@ -123,7 +154,7 @@ final class RemoteControl {
     /// The navigation stack went back (back button, swipe or Escape).
     func navigate(to newRoute: [Route]) {
         if newRoute.count < 2, state.selection != nil {
-            send(state.deselect())
+            send(update { $0.deselect() })
             slides = nil
             notes = nil
         }
@@ -154,7 +185,7 @@ final class RemoteControl {
         outgoingOwner = nil
         deviceID = nil
         connection = .idle
-        state = RemoteControllerState()
+        update { $0 = Self.newState() }
         slides = nil
         notes = nil
         gestures = RemoteGestureInterpreter()
@@ -165,6 +196,35 @@ final class RemoteControl {
         zoomRecheck = nil
         zoomRecheckDeadline = nil
         zoomSync = RemoteZoomSync()
+    }
+
+    /// Remote mode shows the drawing itself, so the host sends slide images without it (REM-08).
+    private static func newState() -> RemoteControllerState {
+        RemoteControllerState(features: ControllerFeatures(vectorDrawings: true))
+    }
+
+    /// Changes `machine` and tells the views.
+    @discardableResult
+    private func update<Result>(_ change: (inout RemoteControllerState) -> Result) -> Result {
+        let result = withMutation(keyPath: \.state) { change(&machine) }
+        publishDrawing()
+        return result
+    }
+
+    private func publishDrawing() {
+        if canDraw != machine.canDraw { canDraw = machine.canDraw }
+        if isDrawing != machine.isDrawing { isDrawing = machine.isDrawing }
+        if slideSection != machine.slideSection { slideSection = machine.slideSection }
+        if drawnPages != machine.drawnPages { drawnPages = machine.drawnPages }
+        let strokes = machine.liveStrokes
+        if liveStrokes != strokes { liveStrokes = strokes }
+        let otherStrokes = machine.liveStrokesWithoutOwn
+        if liveStrokesWithoutOwn != otherStrokes { liveStrokesWithoutOwn = otherStrokes }
+        if let selection = machine.selection, selection != coloredSelection {
+            coloredSelection = selection
+            color = .black
+            previousColor = nil
+        }
     }
 
     private enum SessionEnd {
@@ -254,7 +314,7 @@ final class RemoteControl {
                 wasVerified = true
                 outgoing = continuation
                 outgoingOwner = owner
-                state.connectionVerified()
+                update { $0.connectionVerified() }
                 slides = nil
                 notes = nil
                 connection = .connected
@@ -269,6 +329,7 @@ final class RemoteControl {
         if outgoingOwner == owner {
             outgoing = nil
             outgoingOwner = nil
+            update { $0.connectionLost() }
         }
         // A cancelled connection was replaced by `connect` or `disconnect`; a new trial's
         // record must not count its close.
@@ -330,7 +391,15 @@ final class RemoteControl {
 
     private func receive(_ message: HostMessage) {
         let previousStatus = state.status
-        send(state.receive(message))
+        switch message {
+        case .drawing, .liveStrokes:
+            // Nothing outside the drawing changes, so `state` is not reported.
+            send(machine.receive(message))
+            publishDrawing()
+            return
+        default:
+            send(update { $0.receive(message) })
+        }
         switch message {
         case .slideImages(let images) where state.images == images:
             decode(images)
@@ -379,11 +448,44 @@ final class RemoteControl {
     func select(_ id: PresentationID) {
         slides = nil
         notes = nil
-        send(state.select(id))
+        coloredSelection = nil
+        send(update { $0.select(id) })
     }
 
     func perform(_ command: ControllerCommand) {
         send(state.command(command))
+    }
+
+    /// A drawing command of the user (REM-08). Returns whether it was sent.
+    @discardableResult
+    func draw(_ command: RemoteDrawingCommand) -> Bool {
+        sendDrawing { $0.draw(command) }
+    }
+
+    /// PencilKit's finished strokes instead of the stroke in progress (ADR 0024).
+    @discardableResult
+    func addStrokes(_ strokes: [DrawingStroke], drawnOn background: CanvasBackground, onPage page: Int) -> Bool {
+        sendDrawing { $0.addStrokes(strokes, drawnOn: background, onPage: page) }
+    }
+
+    /// Nothing without a connection: the host would never see the stroke.
+    private func sendDrawing(_ change: (inout RemoteControllerState) -> [ControllerMessage]) -> Bool {
+        guard outgoing != nil else { return false }
+        let messages = change(&machine)
+        publishDrawing()
+        send(messages)
+        return !messages.isEmpty
+    }
+
+    func selectColor(_ newColor: StrokeColor) {
+        guard newColor != color else { return }
+        previousColor = color
+        color = newColor
+    }
+
+    func switchToPreviousColor() {
+        guard let previousColor else { return }
+        selectColor(previousColor)
     }
 
     /// The slide area is `size` points large at `scale` pixels per point.
@@ -397,7 +499,7 @@ final class RemoteControl {
         guard let slideAreaPixels else { return }
         let zoomScale = zoom == nil ? 1 : RemoteZoomSync.imageScale(for: audienceZoom.target)
         let size = RemoteZoomSync.zoomedImageSize(slideAreaPixels, imageScale: zoomScale)
-        send(state.setImageSize(RemoteControllerState.requestedImageSize(width: size.width, height: size.height)))
+        send(update { $0.setImageSize(RemoteControllerState.requestedImageSize(width: size.width, height: size.height)) })
     }
 
     /// A finger (or the mouse) moved on the current slide.

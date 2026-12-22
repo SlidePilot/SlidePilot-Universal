@@ -20,6 +20,7 @@ Turn on **Settings ▸ Presenter ▸ Save drawings**. See [Drawing](/features/dr
 
 - Both devices must be on the same network, with SlidePilot open on both.
 - On the presenting device, **Settings ▸ Remote ▸ Allow remote control** must be on.
+- Both devices need access to the local network. If you chose **Don't Allow** when SlidePilot asked for it, SlidePilot shows "Local Network Access Is Off"; choose **Open Settings** there and turn it on. On the Mac it is in **System Settings ▸ Privacy & Security ▸ Local Network**, on iPad and iPhone in **Settings ▸ Apps ▸ SlidePilot ▸ Local Network**.
 - If a device no longer trusts the other one, select it again to pair.
 
 ## My notes are on the wrong slides after I changed the PDF

@@ -176,7 +176,7 @@ public enum KeyAction: Sendable, Hashable {
 ///   presentation window only ends a break.
 /// - The remote takes ← ↑ Page Up ⇧Space for the previous slide and → ↓ Page Down Space
 ///   Return for the next (⇧ with the arrows too), ".", B, W and F for the host's curtain and Esc
-///   to leave; while it reconnects only Esc. Home, End and frames have no remote command.
+///   to end draw mode, then to leave; while it reconnects only Esc. Home, End and frames have no remote command.
 /// - A held key repeats only slide and match steps (`KeyAction.repeats`).
 public struct KeyRules: Sendable, Hashable {
     public let platform: ToolbarRules.Platform
@@ -223,10 +223,10 @@ public struct KeyRules: Sendable, Hashable {
             self.isDrawing = false
             self.isNavigatorOpen = true
         case .remote:
-            // The remote shows no break, draws nothing and has no navigator.
+            // The remote shows no break and has no navigator.
             self.text = text == .sheet ? .sheet : .none
             self.isBreakRunning = false
-            self.isDrawing = false
+            self.isDrawing = isDrawing
             self.isNavigatorOpen = false
         }
         self.navigatorHoldsSearch = self.isNavigatorOpen && navigatorHoldsSearch
@@ -303,7 +303,7 @@ public struct KeyRules: Sendable, Hashable {
             }
         case .period: return .toggleCurtain(.black)
         case let .curtain(choice): return .toggleCurtain(choice)
-        case .escape: return .leaveRemote
+        case .escape: return isDrawing ? .finishDrawing : .leaveRemote
         }
     }
 }

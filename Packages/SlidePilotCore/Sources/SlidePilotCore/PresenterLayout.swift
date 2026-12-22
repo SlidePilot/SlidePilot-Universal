@@ -363,6 +363,19 @@ public enum LayoutPadding: Int, Sendable, CaseIterable {
     public static let `default` = LayoutPadding.normal
 
     public var points: Double { Double(rawValue) }
+
+    /// The padding in draw mode (DRAW-12): on an iPhone at most `small`, so the slide gets the
+    /// room; elsewhere the setting.
+    public func whileDrawing(onPhone isPhone: Bool) -> LayoutPadding {
+        guard isPhone, self != .none else { return self }
+        return .small
+    }
+
+    /// The space to leave inside a safe area whose inset on that edge is `inset`, when the
+    /// margin counts from the screen edge: the larger of the two wins, they do not add up.
+    public func points(insideSafeAreaInset inset: Double) -> Double {
+        max(0, points - inset)
+    }
 }
 
 // Encodes dictionaries keyed by these enums as JSON objects instead of key-value arrays.

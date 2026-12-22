@@ -34,7 +34,7 @@ enum StoreDemoScene: String {
             session.layout.applyStoredLayout(layout)
         }
         // The document may keep the drawings and navigator of an earlier capture.
-        session.drawing.replaceStrokes([], onPage: session.currentPage)
+        session.drawing.drawings.replaceStrokes([], onPage: session.currentPage)
         session.isNavigatorDisplayed = false
         switch self {
         case .presenter:
@@ -43,7 +43,7 @@ enum StoreDemoScene: String {
             session.drawing.start()
             session.drawing.drawings.selectColor(.magenta)
             // Page coordinates: the slide is the left half of the store fixture's notes pages.
-            session.drawing.replaceStrokes([
+            session.drawing.drawings.replaceStrokes([
                 Self.circle(center: RelativePoint(x: 0.182, y: 0.322), radius: (0.0354, 0.100)),
                 Self.circle(center: RelativePoint(x: 0.317, y: 0.398), radius: (0.0413, 0.088)),
             ], onPage: session.currentPage)

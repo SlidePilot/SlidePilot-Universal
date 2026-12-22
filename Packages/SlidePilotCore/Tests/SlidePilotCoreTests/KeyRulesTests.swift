@@ -128,8 +128,13 @@ import Testing
     // REM-07: Space and Return show the next slide and ⇧Space the previous one too (decided in
     // the review of #336); Home, End and frames have no remote command.
     @Test func remote() {
-        let rules = KeyRules(platform: .touch, window: .remote, text: .fieldWithText, isBreakRunning: true, isDrawing: true)
+        let rules = KeyRules(platform: .touch, window: .remote, text: .fieldWithText, isBreakRunning: true)
         #expect(Self.row(rules) == [Self.next, Self.next, Self.previous, Self.next, Self.next, Self.previous, Self.next, nil, Self.black, .leaveRemote, .toggleCurtain(.freeze)])
+        // Esc ends draw mode first; every other key stays (REM-08).
+        let drawing = KeyRules(platform: .touch, window: .remote, isDrawing: true)
+        for key in Self.allKeys {
+            #expect(drawing.action(for: key) == (key == .escape ? .finishDrawing : rules.action(for: key)))
+        }
         #expect(rules.action(for: .slide(.pageUp, shift: false)) == Self.previous)
         #expect(rules.action(for: .slide(.end, shift: false)) == nil)
         #expect(rules.action(for: .curtain(.white)) == .toggleCurtain(.white))

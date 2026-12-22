@@ -160,7 +160,11 @@ private struct RemoteDeviceList: View {
             }
         }
         .overlay {
-            if remote.controllableDevices.isEmpty {
+            if !remote.controllableDevices.isEmpty {
+                EmptyView()
+            } else if remote.isLocalNetworkDenied {
+                LocalNetworkDeniedView()
+            } else {
                 ContentUnavailableView {
                     Label("Searching for Devices", systemImage: "antenna.radiowaves.left.and.right")
                 } description: {

@@ -7,8 +7,6 @@ import SwiftUI
 extension RemoteControl: AudienceZoomTarget {
     var isEditingNotes: Bool { false }
     var isPointerShown: Bool { false }
-    /// Draw mode stays with the host.
-    var isDrawing: Bool { false }
     /// The host's curtain does not change the remote's gestures.
     var isCovered: Bool { false }
 

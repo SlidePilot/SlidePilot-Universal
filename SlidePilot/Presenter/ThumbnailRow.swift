@@ -84,7 +84,7 @@ struct ThumbnailRow: View {
 
     private var thumbnail: some View {
         SlideThumbnail(cache: cache, page: page, region: region)
-            .drawingOverlay(drawings, page: page, region: region)
+            .drawingOverlay(drawings, page: page, section: region.drawingSection)
             // The frame sits just outside the thumbnail, so it grows with it.
             .padding(Self.frameInset)
             .overlay {

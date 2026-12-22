@@ -22,7 +22,8 @@ import SwiftUI
 /// A compact bar (iPhone in portrait, a narrow iPad window) keeps navigation,
 /// the status, Time and Draw; the system moves Time and Draw into the overflow menu too when
 /// there is no room (a long title). The curtain stays one tap away: the warning turns it off,
-/// a double tap on the current slide toggles it.
+/// a double tap on the current slide toggles it. In draw mode an iPhone in portrait has the
+/// drawing tools in the bottom bar (DRAW-12).
 struct PresenterToolbar: ToolbarContent {
     let session: PresentationSession
     let rules: ToolbarRules
@@ -73,7 +74,7 @@ struct PresenterToolbar: ToolbarContent {
     /// Draw and, while drawing, its tools (DRAW-03).
     @ToolbarContentBuilder private var drawingItems: some ToolbarContent {
         ToolbarSeparator(rules: rules, group: .drawing)
-        DrawingToolbar(session: session, placement: rules.placement(.draw), isCompact: rules.isCompact)
+        DrawingToolbar(commands: session.drawingCommands, rules: rules)
     }
 
     /// The curtain or freeze warning (CUR-02, CUR-05), or the break (CUR-04).

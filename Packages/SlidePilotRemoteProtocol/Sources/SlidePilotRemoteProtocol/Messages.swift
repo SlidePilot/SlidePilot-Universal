@@ -235,6 +235,13 @@ public enum HostMessage: RemoteWireMessage, Equatable {
     /// on selection and on change, at most about 20 times a second during a pinch; the last
     /// value always arrives. Older controllers skip it (ADR 0017).
     case zoom(PresentationID, RemoteZoom)
+    /// The committed drawing of the current and the next slide (REM-08), only to controllers
+    /// with `ControllerFeatures.vectorDrawings`. Sent on selection and on every change; the
+    /// first one tells the controller that it may draw (ADR 0024).
+    case drawing(PresentationID, RemoteDrawingUpdate)
+    /// The strokes in progress of the other devices on those slides, all of them in full, to
+    /// the same controllers. At most about 30 times a second; the last state always arrives.
+    case liveStrokes(PresentationID, [RemoteLiveStroke])
     /// The host user removed this controller from the trusted devices (REM-03); the host
     /// closes the connection next. The controller deletes its key and stops reconnecting.
     /// Only a verified host can send it, so a stranger cannot remove trust (REM-06).
@@ -243,7 +250,7 @@ public enum HostMessage: RemoteWireMessage, Equatable {
     public static let sender = RemoteRole.host
 
     private enum Kind: String {
-        case presentations, status, slideImages, presentationClosed, trustRemoved, time, zoom
+        case presentations, status, slideImages, presentationClosed, trustRemoved, time, zoom, drawing, liveStrokes
     }
 
     private struct TimeUpdate: Codable {
@@ -256,6 +263,16 @@ public enum HostMessage: RemoteWireMessage, Equatable {
         let zoom: RemoteZoom
     }
 
+    private struct DrawingUpdate: Codable {
+        let presentationID: PresentationID
+        let drawing: RemoteDrawingUpdate
+    }
+
+    private struct LiveStrokesUpdate: Codable {
+        let presentationID: PresentationID
+        let strokes: [RemoteLiveStroke]
+    }
+
     public func wireData() throws(RemoteProtocolError) -> Data {
         switch self {
         case .presentations(let list): try Wire.encode(type: Kind.presentations.rawValue, payload: list)
@@ -265,6 +282,10 @@ public enum HostMessage: RemoteWireMessage, Equatable {
         case .trustRemoved: try Wire.encode(type: Kind.trustRemoved.rawValue)
         case .time(let id, let time): try Wire.encode(type: Kind.time.rawValue, payload: TimeUpdate(presentationID: id, time: time))
         case .zoom(let id, let zoom): try Wire.encode(type: Kind.zoom.rawValue, payload: ZoomUpdate(presentationID: id, zoom: zoom))
+        case .drawing(let id, let drawing):
+            try Wire.encode(type: Kind.drawing.rawValue, payload: DrawingUpdate(presentationID: id, drawing: drawing))
+        case .liveStrokes(let id, let strokes):
+            try Wire.encode(type: Kind.liveStrokes.rawValue, payload: LiveStrokesUpdate(presentationID: id, strokes: strokes))
         }
     }
 
@@ -278,6 +299,8 @@ public enum HostMessage: RemoteWireMessage, Equatable {
         case .trustRemoved: .trustRemoved
         case .time: try Wire.skippablePayload(TimeUpdate.self, from: data).map { .time($0.presentationID, $0.time) }
         case .zoom: try Wire.skippablePayload(ZoomUpdate.self, from: data).map { .zoom($0.presentationID, $0.zoom) }
+        case .drawing: try Wire.skippablePayload(DrawingUpdate.self, from: data).map { .drawing($0.presentationID, $0.drawing) }
+        case .liveStrokes: try Wire.skippablePayload(LiveStrokesUpdate.self, from: data).map { .liveStrokes($0.presentationID, $0.strokes) }
         }
     }
 }
@@ -287,7 +310,8 @@ public enum HostMessage: RemoteWireMessage, Equatable {
 /// Messages a verified controller sends to the host (REM-05).
 public enum ControllerMessage: RemoteWireMessage, Equatable {
     /// Picks one of the offered presentations; the host answers with status and images.
-    case selectPresentation(PresentationID, imageSize: PixelSize)
+    /// `features` is new in 2.3; older hosts ignore it.
+    case selectPresentation(PresentationID, imageSize: PixelSize, features: ControllerFeatures? = nil)
     /// The controller's slide area changed size.
     case setImageSize(PixelSize)
     case nextSlide
@@ -309,12 +333,27 @@ public enum ControllerMessage: RemoteWireMessage, Equatable {
     /// slide the controller zoomed; the host ignores the zoom once it shows another slide,
     /// so a zoom still on its way never zooms the next one.
     case setZoom(RemoteZoom, slideIndex: Int, animated: Bool)
+    /// This controller started or stopped drawing (REM-08). The drawing messages are new in
+    /// 2.3 and only go to a host that sent its drawing. Each names its page or its stroke, so
+    /// a stroke still ends on its page after a slide change (ADR 0024).
+    case setDrawing(Bool)
+    case beginStroke(RemoteStrokeStart)
+    case extendStroke(id: UInt32, points: RemotePoints)
+    /// `points` are the last ones.
+    case endStroke(id: UInt32, points: RemotePoints)
+    case cancelStroke(id: UInt32)
+    case clearDrawing(page: Int)
+    case setCanvas(RemoteCanvas, page: Int)
+    case undoDrawing(page: Int)
+    case redoDrawing(page: Int)
 
     public static let sender = RemoteRole.controller
 
     private enum Kind: String {
         case selectPresentation, setImageSize, nextSlide, previousSlide, setCurtain, pointerMoved, pointerFinished
         case setTimeRunning, resetTime, setTimer, turnOffTimer, setZoom
+        case setDrawing, beginStroke, extendStroke, endStroke, cancelStroke
+        case clearDrawing, setCanvas, undoDrawing, redoDrawing
     }
 
     private struct ZoomCommand: Codable {
@@ -326,12 +365,34 @@ public enum ControllerMessage: RemoteWireMessage, Equatable {
     private struct Selection: Codable {
         let presentationID: PresentationID
         let imageSize: PixelSize
+        let features: ControllerFeatures?
+    }
+
+    private struct StrokePoints: Codable {
+        let id: UInt32
+        let points: RemotePoints
+    }
+
+    private struct StrokeReference: Codable {
+        let id: UInt32
+    }
+
+    private struct PageReference: Codable {
+        let page: Int
+    }
+
+    private struct CanvasCommand: Codable {
+        let canvas: RemoteCanvas
+        let page: Int
     }
 
     public func wireData() throws(RemoteProtocolError) -> Data {
         switch self {
-        case .selectPresentation(let id, let size):
-            try Wire.encode(type: Kind.selectPresentation.rawValue, payload: Selection(presentationID: id, imageSize: size))
+        case .selectPresentation(let id, let size, let features):
+            try Wire.encode(
+                type: Kind.selectPresentation.rawValue,
+                payload: Selection(presentationID: id, imageSize: size, features: features)
+            )
         case .setImageSize(let size): try Wire.encode(type: Kind.setImageSize.rawValue, payload: size)
         case .nextSlide: try Wire.encode(type: Kind.nextSlide.rawValue)
         case .previousSlide: try Wire.encode(type: Kind.previousSlide.rawValue)
@@ -344,6 +405,18 @@ public enum ControllerMessage: RemoteWireMessage, Equatable {
         case .turnOffTimer: try Wire.encode(type: Kind.turnOffTimer.rawValue)
         case .setZoom(let zoom, let slideIndex, let animated):
             try Wire.encode(type: Kind.setZoom.rawValue, payload: ZoomCommand(zoom: zoom, slideIndex: slideIndex, animated: animated))
+        case .setDrawing(let isDrawing): try Wire.encode(type: Kind.setDrawing.rawValue, payload: isDrawing)
+        case .beginStroke(let start): try Wire.encode(type: Kind.beginStroke.rawValue, payload: start)
+        case .extendStroke(let id, let points):
+            try Wire.encode(type: Kind.extendStroke.rawValue, payload: StrokePoints(id: id, points: points))
+        case .endStroke(let id, let points):
+            try Wire.encode(type: Kind.endStroke.rawValue, payload: StrokePoints(id: id, points: points))
+        case .cancelStroke(let id): try Wire.encode(type: Kind.cancelStroke.rawValue, payload: StrokeReference(id: id))
+        case .clearDrawing(let page): try Wire.encode(type: Kind.clearDrawing.rawValue, payload: PageReference(page: page))
+        case .setCanvas(let canvas, let page):
+            try Wire.encode(type: Kind.setCanvas.rawValue, payload: CanvasCommand(canvas: canvas, page: page))
+        case .undoDrawing(let page): try Wire.encode(type: Kind.undoDrawing.rawValue, payload: PageReference(page: page))
+        case .redoDrawing(let page): try Wire.encode(type: Kind.redoDrawing.rawValue, payload: PageReference(page: page))
         }
     }
 
@@ -352,7 +425,7 @@ public enum ControllerMessage: RemoteWireMessage, Equatable {
         switch kind {
         case .selectPresentation:
             return try Wire.skippablePayload(Selection.self, from: data)
-                .map { .selectPresentation($0.presentationID, imageSize: $0.imageSize) }
+                .map { .selectPresentation($0.presentationID, imageSize: $0.imageSize, features: $0.features) }
         case .setImageSize: return try Wire.skippablePayload(PixelSize.self, from: data).map(ControllerMessage.setImageSize)
         case .nextSlide: return .nextSlide
         case .previousSlide: return .previousSlide
@@ -364,6 +437,15 @@ public enum ControllerMessage: RemoteWireMessage, Equatable {
         case .setTimer: return try Wire.skippablePayload(Int.self, from: data).map { .setTimer(seconds: $0) }
         case .turnOffTimer: return .turnOffTimer
         case .setZoom: return try Wire.skippablePayload(ZoomCommand.self, from: data).map { .setZoom($0.zoom, slideIndex: $0.slideIndex, animated: $0.animated) }
+        case .setDrawing: return try Wire.skippablePayload(Bool.self, from: data).map(ControllerMessage.setDrawing)
+        case .beginStroke: return try Wire.skippablePayload(RemoteStrokeStart.self, from: data).map(ControllerMessage.beginStroke)
+        case .extendStroke: return try Wire.skippablePayload(StrokePoints.self, from: data).map { .extendStroke(id: $0.id, points: $0.points) }
+        case .endStroke: return try Wire.skippablePayload(StrokePoints.self, from: data).map { .endStroke(id: $0.id, points: $0.points) }
+        case .cancelStroke: return try Wire.skippablePayload(StrokeReference.self, from: data).map { .cancelStroke(id: $0.id) }
+        case .clearDrawing: return try Wire.skippablePayload(PageReference.self, from: data).map { .clearDrawing(page: $0.page) }
+        case .setCanvas: return try Wire.skippablePayload(CanvasCommand.self, from: data).map { .setCanvas($0.canvas, page: $0.page) }
+        case .undoDrawing: return try Wire.skippablePayload(PageReference.self, from: data).map { .undoDrawing(page: $0.page) }
+        case .redoDrawing: return try Wire.skippablePayload(PageReference.self, from: data).map { .redoDrawing(page: $0.page) }
         }
     }
 }

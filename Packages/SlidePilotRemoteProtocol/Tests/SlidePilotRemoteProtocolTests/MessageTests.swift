@@ -161,6 +161,14 @@ struct DiscoveryTests {
         #expect(!RemoteDiscovery.shouldList(txtRecord: ["id": "nope"], localInstanceID: InstanceID()))
     }
 
+    @Test func recognizesDeniedLocalNetworkAccess() {
+        // kDNSServiceErr_PolicyDenied; the others are NoAuth, NoSuchRecord and no error.
+        #expect(RemoteDiscovery.isLocalNetworkDenied(dnsErrorCode: -65570))
+        #expect(!RemoteDiscovery.isLocalNetworkDenied(dnsErrorCode: -65555))
+        #expect(!RemoteDiscovery.isLocalNetworkDenied(dnsErrorCode: -65554))
+        #expect(!RemoteDiscovery.isLocalNetworkDenied(dnsErrorCode: 0))
+    }
+
     @Test func advertisesVersion() {
         #expect(RemoteDiscovery.txtRecord(for: InstanceID())["v"] == String(ProtocolVersion.current))
     }

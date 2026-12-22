@@ -68,6 +68,7 @@ struct DrawingSourcesTests {
         #expect(drawings.liveStrokes(onPage: 0).map(\.color) == [.blue, .green, .black])
         #expect(drawings.liveStrokes(onPage: 1).map(\.color) == [.magenta])
         #expect(drawings.liveStrokes(onPage: 2).isEmpty)
+        #expect(drawings.liveStrokesWithoutOwn(onPage: 0).map(\.color) == [.blue, .green])
     }
 
     @Test func secondBeginDropsTheStrokeInProgress() {
@@ -117,6 +118,34 @@ struct DrawingSourcesTests {
         #expect(Set(drawings.liveStrokes.keys) == [first])
         drawings.commitLiveStroke(source: first)
         #expect(drawings.drawing(onPage: 0).strokes.map(\.color) == [.black, .blue])
+    }
+
+    @Test func reportedStrokesReplaceTheOwnStrokeInProgress() {
+        let drawings = sharedDrawings()
+        draw(drawings, color: .blue, source: first)
+        drawings.beginLiveStroke(onPage: 0, at: [a])
+        drawings.beginLiveStroke(onPage: 0, at: [c], color: .green, source: second)
+        #expect(drawings.liveStrokesWithoutOwn(onPage: 0).map(\.color) == [.green])
+        #expect(drawings.liveStrokesWithoutOwn(onPage: 1).isEmpty)
+        let reported = DrawingStroke(color: .black, points: [a, c])
+        #expect(drawings.addStrokes([reported], drawnOn: .transparent, onPage: 0))
+        // On top of what the others drew meanwhile, as one step of undo.
+        #expect(drawings.drawing(onPage: 0).strokes == [DrawingStroke(color: .blue, points: [a, b]), reported])
+        #expect(Set(drawings.liveStrokes.keys) == [second])
+        drawings.undo(onPage: 0)
+        #expect(drawings.drawing(onPage: 0).strokes.map(\.color) == [.blue])
+    }
+
+    // ADR 0024: a stroke never lands on a canvas it was not drawn on.
+    @Test func reportedStrokesOfAnotherCanvasAreDropped() {
+        let drawings = sharedDrawings()
+        drawings.setBackground(.white, onPage: 0)
+        let stroke = DrawingStroke(color: .black, points: [a, b])
+        #expect(!drawings.addStrokes([stroke], drawnOn: .transparent, onPage: 0))
+        #expect(!drawings.addStrokes([], drawnOn: .white, onPage: 0))
+        #expect(drawings.drawing(onPage: 0).strokes.isEmpty)
+        #expect(drawings.addStrokes([stroke], drawnOn: .white, onPage: 0))
+        #expect(drawings.drawing(onPage: 0).strokes == [stroke])
     }
 
     // MARK: Draw session

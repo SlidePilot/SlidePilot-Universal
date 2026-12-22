@@ -28,13 +28,14 @@ private struct PresenterToolbarRulesModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.presenterToolbarRules, rules)
-            .environment(\.presenterMakesRoomForDrawing, makesRoomForDrawing)
+            .makesRoomForDrawing(session.drawing.isActive)
     }
 
     private var rules: ToolbarRules {
         ToolbarRules(
             platform: .current,
             size: size,
+            isPhone: ToolbarRules.isOnPhone,
             isDrawing: session.drawing.isActive,
             isEditingNotes: session.notes.isEditing,
             hasExternalDisplay: hasExternalDisplay
@@ -48,10 +49,25 @@ private struct PresenterToolbarRulesModifier: ViewModifier {
         false
         #endif
     }
+}
 
-    private var makesRoomForDrawing: Bool {
+extension View {
+    /// Hides the clock and the like while the window draws, on iPhone and iPad (#152); for the
+    /// presenter and the remote (REM-08).
+    func makesRoomForDrawing(_ isDrawing: Bool) -> some View {
         #if os(iOS)
-        session.drawing.isActive
+        environment(\.presenterMakesRoomForDrawing, isDrawing)
+        #else
+        self
+        #endif
+    }
+}
+
+extension ToolbarRules {
+    /// Whether this device is an iPhone (DRAW-12).
+    static var isOnPhone: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .phone
         #else
         false
         #endif
@@ -81,10 +97,19 @@ extension EnvironmentValues {
 }
 
 extension ToolbarRules {
-    /// The placement of an item that goes in the bar's trailing groups, or its overflow menu.
-    /// Hidden items are not built, so their placement does not matter.
+    /// The placement of an item that goes in the bar's trailing groups, its overflow menu or
+    /// the bottom bar. Hidden items are not built, so their placement does not matter.
     func placement(_ item: Item, inBar: ToolbarItemPlacement = .automatic) -> ToolbarItemPlacement {
-        place(item) == .overflow ? .secondaryAction : inBar
+        switch place(item) {
+        case .overflow:
+            return .secondaryAction
+        #if os(iOS)
+        case .bottomBar:
+            return .bottomBar
+        #endif
+        default:
+            return inBar
+        }
     }
 }
 

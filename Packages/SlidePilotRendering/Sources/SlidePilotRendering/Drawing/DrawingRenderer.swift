@@ -4,12 +4,13 @@ import SlidePilotCore
 /// Draws a `PageDrawing` with Core Graphics (ADR 0016). Used by every read-only view
 /// (presentation, next-slide preview, thumbnails) and by the Mac drawing layer.
 public enum DrawingRenderer {
-    /// Draws the background and the strokes. `context` must have a top-left origin and the
-    /// size of the mapping's canvas. `lineWidth` comes from `PageDrawing.lineWidth(slideWidth:)`
-    /// (DRAW-02). Strokes that cannot be drawn are skipped; the others are still drawn.
+    /// Draws the background, the strokes and, above them, the strokes in progress. `context`
+    /// must have a top-left origin and the size of the mapping's canvas. `lineWidth` comes from
+    /// `PageDrawing.lineWidth(slideWidth:)` (DRAW-02). Strokes that cannot be drawn are skipped;
+    /// the others are still drawn.
     public static func draw(
         _ drawing: PageDrawing,
-        liveStroke: DrawingStroke? = nil,
+        liveStrokes: [DrawingStroke] = [],
         in context: CGContext,
         mapping: CanvasMapping,
         lineWidth: Double
@@ -23,11 +24,8 @@ public enum DrawingRenderer {
         context.setLineWidth(lineWidth)
         context.setLineCap(.round)
         context.setLineJoin(.round)
-        for stroke in drawing.strokes {
+        for stroke in drawing.strokes + liveStrokes {
             draw(stroke, in: context, mapping: mapping)
-        }
-        if let liveStroke {
-            draw(liveStroke, in: context, mapping: mapping)
         }
         context.restoreGState()
     }

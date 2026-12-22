@@ -17,7 +17,7 @@ public struct SlideGestures: Sendable, Equatable {
         /// Anywhere else in the presenter window: the next slide, the notes, the time and
         /// the space around the slides, also around the draw-mode slide.
         case otherSlots
-        /// The remote's current slide (REM-07).
+        /// The remote's current slide (REM-07), also in its draw mode (REM-08).
         case remoteSlide
         /// The Mac presentation window. An external display of an iPad takes no input.
         case presentation
@@ -103,9 +103,12 @@ public struct SlideGestures: Sendable, Equatable {
             pinch = .nothing
             doubleTapTogglesCurtain = false
             doubleTapAndHoldPoints = false
+        case .remoteSlide where state.isDrawing:
+            // The canvas needs the same gestures as in the presenter (REM-08).
+            self = Self.currentSlide(State(isZoomed: state.isZoomed, isDrawing: true))
         case .remoteSlide:
-            // The remote has no notes editing, no draw mode and the host's curtain does not
-            // matter to its gestures.
+            // The remote has no notes editing and the host's curtain does not matter to its
+            // gestures.
             oneFingerDrag = state.isSecondTouch ? .point : state.isZoomed ? .moveZoomedSlide : .changeSlide
             // No two-finger swipe, so a pinch zooms at once.
             twoFingerSwipe = .nothing

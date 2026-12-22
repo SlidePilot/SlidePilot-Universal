@@ -98,6 +98,83 @@ public struct TextNotes: Sendable, Equatable {
         return try encode(result)
     }
 
+    /// Joins the notes that two devices have for one page (SYNC-02, `SyncMerge.JoinNotes`) by
+    /// paragraphs, the runs of lines between empty lines. A paragraph is held by a note if its
+    /// lines are a run of whole lines of that note (white space around a line does not count).
+    /// If `first` holds every paragraph of `second`, it is returned unchanged, the same bytes;
+    /// otherwise if `second` holds every paragraph of `first`, `second`. Otherwise the text of
+    /// `first`, an empty line, and the paragraphs of `second` that `first` does not hold, in their
+    /// order and with their formatting. So notes that were joined before meet again without text
+    /// standing twice. `nil` if one cannot be read, so its text is never dropped.
+    public static func joined(first: Data, second: Data) -> Data? {
+        guard let firstText = try? decode(first), let secondText = try? decode(second) else { return nil }
+        let firstLines = lines(of: firstText)
+        let secondLines = lines(of: secondText)
+        let secondParagraphs = paragraphs(of: secondText)
+        if secondParagraphs.allSatisfy({ holds(firstLines, $0.lines) }) { return first }
+        if paragraphs(of: firstText).allSatisfy({ holds(secondLines, $0.lines) }) { return second }
+        let result = NSMutableAttributedString(attributedString: firstText)
+        for paragraph in secondParagraphs where !holds(firstLines, paragraph.lines) {
+            if result.length > 0 {
+                let font = result.attribute(.font, at: result.length - 1, effectiveRange: nil)
+                // Plain paragraphs, so a list at the end of a note does not continue.
+                let separator = result.string.hasSuffix("\n") ? "\n" : "\n\n"
+                result.append(NSAttributedString(string: separator, attributes: font.map { [.font: $0] } ?? [:]))
+            }
+            result.append(secondText.attributedSubstring(from: paragraph.range))
+        }
+        return try? encode(result)
+    }
+
+    private struct Paragraph {
+        var lines: [String]
+        /// From the start of its first line to the end of its last one.
+        var range: NSRange
+    }
+
+    /// Every line of `text` without white space around it, with its range.
+    private static func allLines(of text: NSAttributedString) -> [(text: String, range: NSRange)] {
+        let string = text.string as NSString
+        var result: [(text: String, range: NSRange)] = []
+        string.enumerateSubstrings(in: NSRange(location: 0, length: string.length), options: .byLines) { line, range, _, _ in
+            result.append(((line ?? "").trimmingCharacters(in: .whitespaces), range))
+        }
+        return result
+    }
+
+    /// The lines of a note without white space around them and without empty lines at both ends.
+    private static func lines(of text: NSAttributedString) -> [String] {
+        let lines = allLines(of: text).map(\.text)
+        guard let start = lines.firstIndex(where: { !$0.isEmpty }), let end = lines.lastIndex(where: { !$0.isEmpty })
+        else { return [] }
+        return Array(lines[start...end])
+    }
+
+    private static func paragraphs(of text: NSAttributedString) -> [Paragraph] {
+        var result: [Paragraph] = []
+        var current: Paragraph?
+        for line in allLines(of: text) {
+            if line.text.isEmpty {
+                if let paragraph = current { result.append(paragraph) }
+                current = nil
+            } else if var paragraph = current {
+                paragraph.lines.append(line.text)
+                paragraph.range = NSUnionRange(paragraph.range, line.range)
+                current = paragraph
+            } else {
+                current = Paragraph(lines: [line.text], range: line.range)
+            }
+        }
+        if let paragraph = current { result.append(paragraph) }
+        return result
+    }
+
+    /// Whether `part` is a run of whole lines of `lines`; one without text always is.
+    private static func holds(_ lines: [String], _ part: [String]) -> Bool {
+        guard part.count <= lines.count else { return false }
+        return (0...(lines.count - part.count)).contains { lines[$0...].starts(with: part) }
+    }
+
     // MARK: - Conversion
 
     private static func setFontSize(_ size: CGFloat, in text: NSMutableAttributedString) {

@@ -18,7 +18,7 @@ struct NextSlidePreview: View {
         if next < cache.info.pageCount {
             let surface = SlideSurface(cache: cache, page: next, region: region, role: .next, pageLinkAction: pageLinkAction, numbers: numbers)
             if let drawings {
-                surface.drawingOverlay(drawings, page: next, region: region)
+                surface.drawingOverlay(drawings, page: next, section: region.drawingSection)
             } else {
                 surface
             }

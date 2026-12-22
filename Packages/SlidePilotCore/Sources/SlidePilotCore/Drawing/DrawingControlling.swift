@@ -21,6 +21,9 @@ public protocol DrawingControlling: AnyObject {
     func drawing(onPage page: Int) -> PageDrawing
     /// The strokes in progress of every device on `page`, bottom to top.
     func liveStrokes(onPage page: Int) -> [DrawingStroke]
+    /// The same without the stroke this device is drawing, for an input layer that shows it
+    /// itself (PencilKit).
+    func liveStrokesWithoutOwn(onPage page: Int) -> [DrawingStroke]
 
     /// Starts this device's stroke in progress in its current color; one that has not ended
     /// yet is dropped.
@@ -32,6 +35,12 @@ public protocol DrawingControlling: AnyObject {
     /// a stroke was added.
     @discardableResult
     func commitLiveStroke() -> Int?
+    /// Adds the finished strokes an input layer reports instead of this device's stroke in
+    /// progress, which ends: PencilKit's own curve replaces the points of the touches. They
+    /// were drawn on the canvas `background`; if `page` shows another one by now, they are
+    /// dropped (ADR 0024). Returns whether they were added.
+    @discardableResult
+    func addStrokes(_ strokes: [DrawingStroke], drawnOn background: CanvasBackground, onPage page: Int) -> Bool
 
     // The results below say whether there was something to do.
 
