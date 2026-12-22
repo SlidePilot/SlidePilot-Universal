@@ -24,7 +24,7 @@ struct DrawingSourcesTests {
     private func draw(
         _ drawings: DocumentDrawings, onPage page: Int = 0, color: StrokeColor = .black, source: DrawingSource = .local
     ) {
-        drawings.beginLiveStroke(onPage: page, at: [a], color: color, source: source)
+        drawings.beginLiveStroke(onPage: page, at: [a], ink: .pen(color), source: source)
         drawings.extendLiveStroke(with: [b], source: source)
         drawings.commitLiveStroke(source: source)
     }
@@ -33,9 +33,9 @@ struct DrawingSourcesTests {
 
     @Test func twoSourcesDrawAtTheSameTimeInTheirOwnColor() {
         let drawings = sharedDrawings()
-        drawings.selectColor(.orange)
+        drawings.selectInk(.pen(.orange))
         drawings.beginLiveStroke(onPage: 0, at: [a])
-        drawings.beginLiveStroke(onPage: 0, at: [b], color: .blue, source: first)
+        drawings.beginLiveStroke(onPage: 0, at: [b], ink: .pen(.blue), source: first)
         drawings.extendLiveStroke(with: [c])
         drawings.extendLiveStroke(with: [a], source: first)
 
@@ -45,7 +45,7 @@ struct DrawingSourcesTests {
             .local: LiveStroke(page: 0, stroke: local), first: LiveStroke(page: 0, stroke: remote),
         ])
         #expect(drawings.liveStroke?.stroke == local)
-        #expect(drawings.color == .orange)
+        #expect(drawings.ink == .pen(.orange))
 
         #expect(drawings.commitLiveStroke(source: first) == 0)
         #expect(drawings.drawing(onPage: 0).strokes == [remote])
@@ -62,9 +62,9 @@ struct DrawingSourcesTests {
         let low = DrawingSource.remote(UUID(uuidString: "00000000-0000-0000-0000-000000000001")!)
         let high = DrawingSource.remote(UUID(uuidString: "00000000-0000-0000-0000-000000000002")!)
         drawings.beginLiveStroke(onPage: 0, at: [a])
-        drawings.beginLiveStroke(onPage: 0, at: [a], color: .green, source: high)
-        drawings.beginLiveStroke(onPage: 0, at: [a], color: .blue, source: low)
-        drawings.beginLiveStroke(onPage: 1, at: [a], color: .magenta, source: first)
+        drawings.beginLiveStroke(onPage: 0, at: [a], ink: .pen(.green), source: high)
+        drawings.beginLiveStroke(onPage: 0, at: [a], ink: .pen(.blue), source: low)
+        drawings.beginLiveStroke(onPage: 1, at: [a], ink: .pen(.magenta), source: first)
         #expect(drawings.liveStrokes(onPage: 0).map(\.color) == [.blue, .green, .black])
         #expect(drawings.liveStrokes(onPage: 1).map(\.color) == [.magenta])
         #expect(drawings.liveStrokes(onPage: 2).isEmpty)
@@ -73,8 +73,8 @@ struct DrawingSourcesTests {
 
     @Test func secondBeginDropsTheStrokeInProgress() {
         let drawings = sharedDrawings()
-        drawings.beginLiveStroke(onPage: 0, at: [a], color: .blue, source: first)
-        drawings.beginLiveStroke(onPage: 1, at: [b], color: .green, source: first)
+        drawings.beginLiveStroke(onPage: 0, at: [a], ink: .pen(.blue), source: first)
+        drawings.beginLiveStroke(onPage: 1, at: [b], ink: .pen(.green), source: first)
         #expect(drawings.liveStrokes == [first: LiveStroke(page: 1, stroke: DrawingStroke(color: .green, points: [b]))])
         #expect(drawings.commitLiveStroke(source: first) == 1)
         #expect(drawings.drawing(onPage: 0).isEmpty)
@@ -84,7 +84,7 @@ struct DrawingSourcesTests {
     @Test func cancelDropsOnlyTheStrokeOfItsSource() {
         let drawings = sharedDrawings()
         drawings.beginLiveStroke(onPage: 0, at: [a])
-        drawings.beginLiveStroke(onPage: 0, at: [b], color: .blue, source: first)
+        drawings.beginLiveStroke(onPage: 0, at: [b], ink: .pen(.blue), source: first)
         drawings.cancelLiveStroke()
         #expect(Set(drawings.liveStrokes.keys) == [first])
         drawings.cancelLiveStroke(source: first)
@@ -96,7 +96,7 @@ struct DrawingSourcesTests {
     // cancelled.
     @Test func pointsAfterACancelAreIgnoredWithoutAnUpdate() async {
         let drawings = sharedDrawings()
-        drawings.beginLiveStroke(onPage: 0, at: [a], color: .blue, source: first)
+        drawings.beginLiveStroke(onPage: 0, at: [a], ink: .pen(.blue), source: first)
         drawings.setBackground(.white, onPage: 0)
         await confirmation(expectedCount: 0) { updated in
             withObservationTracking {
@@ -113,7 +113,7 @@ struct DrawingSourcesTests {
     @Test func replacingStrokesKeepsTheStrokesInProgressOfOthers() {
         let drawings = sharedDrawings()
         drawings.beginLiveStroke(onPage: 0, at: [a])
-        drawings.beginLiveStroke(onPage: 0, at: [b], color: .blue, source: first)
+        drawings.beginLiveStroke(onPage: 0, at: [b], ink: .pen(.blue), source: first)
         drawings.replaceStrokes([DrawingStroke(color: .black, points: [a, b])], onPage: 0)
         #expect(Set(drawings.liveStrokes.keys) == [first])
         drawings.commitLiveStroke(source: first)
@@ -228,7 +228,7 @@ struct DrawingSourcesTests {
     func stoppingCancelsOnlyTheOwnStrokeInProgress(stopsLocal: Bool) {
         let drawings = sharedDrawings()
         drawings.beginLiveStroke(onPage: 0, at: [a])
-        drawings.beginLiveStroke(onPage: 0, at: [b], color: .blue, source: first)
+        drawings.beginLiveStroke(onPage: 0, at: [b], ink: .pen(.blue), source: first)
         drawings.stopDrawing(source: stopsLocal ? .local : first)
         #expect(Set(drawings.liveStrokes.keys) == [stopsLocal ? first : .local])
         #expect(drawings.pages.isEmpty)
@@ -255,7 +255,7 @@ struct DrawingSourcesTests {
     @Test func undoAndRedoKeepAStrokeInProgress() {
         let drawings = sharedDrawings()
         draw(drawings, color: .orange)
-        drawings.beginLiveStroke(onPage: 0, at: [a], color: .blue, source: first)
+        drawings.beginLiveStroke(onPage: 0, at: [a], ink: .pen(.blue), source: first)
         let live = drawings.liveStrokes
         #expect(drawings.undo(onPage: 0))
         #expect(drawings.drawing(onPage: 0).isEmpty)
@@ -269,7 +269,7 @@ struct DrawingSourcesTests {
     @Test func clearKeepsAStrokeInProgress() {
         let drawings = sharedDrawings()
         draw(drawings, color: .orange)
-        drawings.beginLiveStroke(onPage: 0, at: [a], color: .blue, source: first)
+        drawings.beginLiveStroke(onPage: 0, at: [a], ink: .pen(.blue), source: first)
         #expect(drawings.clear(page: 0))
         #expect(drawings.drawing(onPage: 0).isEmpty)
         drawings.extendLiveStroke(with: [b], source: first)
@@ -281,8 +281,8 @@ struct DrawingSourcesTests {
         let drawings = sharedDrawings()
         drawings.startDrawing(source: second)
         drawings.beginLiveStroke(onPage: 0, at: [a])
-        drawings.beginLiveStroke(onPage: 0, at: [a], color: .blue, source: first)
-        drawings.beginLiveStroke(onPage: 1, at: [a], color: .green, source: second)
+        drawings.beginLiveStroke(onPage: 0, at: [a], ink: .pen(.blue), source: first)
+        drawings.beginLiveStroke(onPage: 1, at: [a], ink: .pen(.green), source: second)
         // The canvas that is already shown: nothing happens.
         drawings.setBackground(.transparent, onPage: 0)
         #expect(drawings.liveStrokes.count == 3)
@@ -296,10 +296,10 @@ struct DrawingSourcesTests {
     @Test func undoingACanvasSwitchCancelsTheStrokesInProgressOfItsPage() {
         let drawings = sharedDrawings()
         drawings.setBackground(.white, onPage: 0)
-        drawings.beginLiveStroke(onPage: 0, at: [a], color: .blue, source: first)
+        drawings.beginLiveStroke(onPage: 0, at: [a], ink: .pen(.blue), source: first)
         drawings.undo(onPage: 0)
         #expect(drawings.liveStrokes.isEmpty)
-        drawings.beginLiveStroke(onPage: 0, at: [a], color: .blue, source: first)
+        drawings.beginLiveStroke(onPage: 0, at: [a], ink: .pen(.blue), source: first)
         drawings.redo(onPage: 0)
         #expect(drawings.liveStrokes.isEmpty)
     }
@@ -307,7 +307,7 @@ struct DrawingSourcesTests {
     // An import can switch the canvas while only a controller draws.
     @Test func loadingAnotherCanvasCancelsTheStrokesInProgressOfItsPage() {
         let drawings = sharedDrawings()
-        drawings.beginLiveStroke(onPage: 0, at: [a], color: .blue, source: first)
+        drawings.beginLiveStroke(onPage: 0, at: [a], ink: .pen(.blue), source: first)
         drawings.loadStoredPages([0: PageDrawing(strokes: [DrawingStroke(color: .black, points: [a, b])])])
         #expect(Set(drawings.liveStrokes.keys) == [first])
         drawings.loadStoredPages([0: PageDrawing(background: .white)])
@@ -318,8 +318,8 @@ struct DrawingSourcesTests {
         let drawings = sharedDrawings()
         drawings.startDrawing(source: second)
         drawings.beginLiveStroke(onPage: 4, at: [a])
-        drawings.beginLiveStroke(onPage: 3, at: [a], color: .blue, source: first)
-        drawings.beginLiveStroke(onPage: 2, at: [a], color: .green, source: second)
+        drawings.beginLiveStroke(onPage: 3, at: [a], ink: .pen(.blue), source: first)
+        drawings.beginLiveStroke(onPage: 2, at: [a], ink: .pen(.green), source: second)
         drawings.pageCountChanged(to: 3)
         #expect(Set(drawings.liveStrokes.keys) == [second])
     }
@@ -328,7 +328,7 @@ struct DrawingSourcesTests {
         let drawings = sharedDrawings()
         draw(drawings)
         drawings.beginLiveStroke(onPage: 0, at: [a])
-        drawings.beginLiveStroke(onPage: 1, at: [a], color: .blue, source: first)
+        drawings.beginLiveStroke(onPage: 1, at: [a], ink: .pen(.blue), source: first)
         drawings.deleteAll()
         #expect(drawings.liveStrokes.isEmpty)
         #expect(drawings.pages.isEmpty)
@@ -341,9 +341,9 @@ struct DrawingSourcesTests {
         let drawings = DocumentDrawings()
         let controller: any DrawingControlling = drawings
         drawings.startDrawing(source: first)
-        drawings.beginLiveStroke(onPage: 0, at: [b], color: .blue, source: first)
+        drawings.beginLiveStroke(onPage: 0, at: [b], ink: .pen(.blue), source: first)
         controller.startDrawing()
-        controller.selectColor(.orange)
+        controller.selectInk(.pen(.orange))
         controller.beginLiveStroke(onPage: 0, at: [a])
         controller.extendLiveStroke(with: [b])
         #expect(controller.liveStrokes(onPage: 0).map(\.color) == [.blue, .orange])

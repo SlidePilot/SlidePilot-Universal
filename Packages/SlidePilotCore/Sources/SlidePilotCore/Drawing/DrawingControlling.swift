@@ -11,12 +11,12 @@ public protocol DrawingControlling: AnyObject {
     func startDrawing()
     func stopDrawing()
 
-    /// The color of this device's new strokes (DRAW-03).
-    var color: StrokeColor { get }
-    /// The color used before the current one (DRAW-11).
-    var previousColor: StrokeColor? { get }
-    func selectColor(_ newColor: StrokeColor)
-    func switchToPreviousColor()
+    /// What this device's new strokes are drawn with: a pen color or the highlighter (DRAW-03).
+    var ink: DrawingInk { get }
+    /// The entry used before the current one (DRAW-11).
+    var previousInk: DrawingInk? { get }
+    func selectInk(_ newInk: DrawingInk)
+    func switchToPreviousInk()
 
     func drawing(onPage page: Int) -> PageDrawing
     /// The strokes in progress of every device on `page`, bottom to top.

@@ -5,15 +5,18 @@ import SlidePilotCore
 /// (presentation, next-slide preview, thumbnails) and by the Mac drawing layer.
 public enum DrawingRenderer {
     /// Draws the background, the strokes and, above them, the strokes in progress. `context`
-    /// must have a top-left origin and the size of the mapping's canvas. `lineWidth` comes from
-    /// `PageDrawing.lineWidth(slideWidth:)` (DRAW-02). Strokes that cannot be drawn are skipped;
-    /// the others are still drawn.
+    /// must have a top-left origin and the size of the mapping's canvas. `slideWidth` is the
+    /// width of the unzoomed slide on this surface and `scale` its zoom; each stroke's tool
+    /// gives its width from them (`PageDrawing.lineWidth(of:slideWidth:)`, DRAW-02). Every
+    /// stroke lies where it was drawn, so a highlighter stroke over a pen stroke tints it
+    /// (#300). Strokes that cannot be drawn are skipped; the others are still drawn.
     public static func draw(
         _ drawing: PageDrawing,
         liveStrokes: [DrawingStroke] = [],
         in context: CGContext,
         mapping: CanvasMapping,
-        lineWidth: Double
+        slideWidth: Double,
+        scale: Double = 1
     ) {
         guard mapping.isValid else { return }
         if drawing.background == .white {
@@ -21,10 +24,10 @@ public enum DrawingRenderer {
             context.fill(CGRect(x: 0, y: 0, width: mapping.canvasWidth, height: mapping.canvasHeight))
         }
         context.saveGState()
-        context.setLineWidth(lineWidth)
         context.setLineCap(.round)
         context.setLineJoin(.round)
         for stroke in drawing.strokes + liveStrokes {
+            context.setLineWidth(PageDrawing.lineWidth(of: stroke.tool, slideWidth: slideWidth) * scale)
             draw(stroke, in: context, mapping: mapping)
         }
         context.restoreGState()
@@ -52,7 +55,7 @@ public enum DrawingRenderer {
         draw(
             drawing, in: context,
             mapping: CanvasMapping(section: section, canvasWidth: Double(width), canvasHeight: Double(height)),
-            lineWidth: PageDrawing.lineWidth(slideWidth: Double(width))
+            slideWidth: Double(width)
         )
         return context.makeImage()
     }

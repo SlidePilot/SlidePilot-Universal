@@ -16,27 +16,36 @@ public enum PencilKitBridge {
     public static let sampleSpacing = 2.0
 
     /// The strokes of `drawing` in relative page coordinates, sampled along the rendered curve.
-    public static func strokes(from drawing: PKDrawing, mapping: CanvasMapping) -> [DrawingStroke] {
+    /// `ink` is what the canvas drew them with, when the caller knows it; PencilKit's own ink
+    /// only has a color, which for the highlighter is translucent (#300). Without it the
+    /// strokes are pen strokes in PencilKit's color.
+    public static func strokes(from drawing: PKDrawing, mapping: CanvasMapping, ink: DrawingInk? = nil) -> [DrawingStroke] {
         guard mapping.isValid else { return [] }
         return drawing.strokes.map { stroke in
-            let color = StrokeColor(cgColor: stroke.ink.color.cgColor) ?? .black
             let points = stroke.path
                 .interpolatedPoints(by: .distance(sampleSpacing))
                 .map { point in
                     let p = point.location.applying(stroke.transform)
                     return mapping.relative(x: p.x, y: p.y)
                 }
+            if let ink {
+                return DrawingStroke(ink: ink, points: points)
+            }
+            let color = StrokeColor(cgColor: stroke.ink.color.cgColor) ?? .black
             // A preset that came back with rounding errors is stored as the exact preset.
             return DrawingStroke(color: color.matchingPreset() ?? color, points: points)
         }
     }
 
-    /// The monoline tool that PencilKit draws as wide as `DrawingRenderer` draws a stroke of
-    /// `lineWidth`, so a stroke keeps its width when it ends (ADR 0016). PencilKit gives the
-    /// points of a monoline stroke the tool width plus `defaultPointPadding` and renders twice
-    /// the tool width.
-    public static func inkingTool(color: StrokeColor, lineWidth: Double) -> PKInkingTool {
-        PKInkingTool(.monoline, color: platformColor(color), width: inkingWidth(forLineWidth: lineWidth))
+    /// The monoline tool that PencilKit draws like `DrawingRenderer` draws a stroke of `ink`
+    /// that is `lineWidth` wide, so a stroke keeps its look when it ends (ADR 0016). PencilKit
+    /// gives the points of a monoline stroke the tool width plus `defaultPointPadding` and
+    /// renders twice the tool width. The highlighter is the same ink, wider and in a
+    /// translucent color: PencilKit then draws one even opacity per stroke, also where the
+    /// stroke crosses itself, and exactly the width asked for (measured up to 64 pt, #300).
+    /// Its marker ink has a slanted tip and builds up opacity, which Core Graphics cannot match.
+    public static func inkingTool(ink: DrawingInk, lineWidth: Double) -> PKInkingTool {
+        PKInkingTool(.monoline, color: platformColor(ink.renderedColor), width: inkingWidth(forLineWidth: lineWidth))
     }
 
     /// The monoline tool width that PencilKit renders `lineWidth` wide.

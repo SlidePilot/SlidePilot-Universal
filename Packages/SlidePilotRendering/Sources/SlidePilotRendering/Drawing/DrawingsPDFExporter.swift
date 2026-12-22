@@ -25,7 +25,8 @@ public enum DrawingsPDFExportError: Error, Sendable, Equatable {
 /// Every stroke becomes one ink annotation, so the drawings stay editable
 /// in other PDF apps, and the crop box of every page is reset to its media box (the app shows
 /// the media box). The line width follows the width of the page section the canvas covered,
-/// like on screen (DRAW-02).
+/// like on screen (DRAW-02). A highlighter stroke is a wide translucent ink annotation
+/// below the pen strokes (#300).
 ///
 /// Every slide has two canvases (DRAW-04, #297). The strokes on the slide go onto its page.
 /// A white canvas with strokes becomes an extra page right after it: a copy of the slide
@@ -55,7 +56,7 @@ public enum DrawingsPDFExporter {
             page.setBounds(mediaBox, for: .cropBox)
             guard let drawing = drawings[index], !drawing.isEmpty else { continue }
             let mapping = ExportMapping(mediaBox: mediaBox, rotation: page.rotation)
-            let lineWidth = PageDrawing.lineWidth(slideWidth: mapping.displayedSize.width * section.width)
+            let slideWidth = mapping.displayedSize.width * section.width
             let canvasStrokes = drawing.strokes(on: .white)
             if !canvasStrokes.isEmpty {
                 if canvasSource == nil {
@@ -64,11 +65,11 @@ public enum DrawingsPDFExporter {
                 guard let canvasPage = canvasSource?.page(at: index) else { throw .writeFailed }
                 canvasPage.setBounds(mediaBox, for: .cropBox)
                 canvasPage.addAnnotation(whiteCanvas(covering: mapping.pageRect(section)))
-                add(canvasStrokes, to: canvasPage, mapping: mapping, lineWidth: lineWidth)
+                add(canvasStrokes, to: canvasPage, mapping: mapping, slideWidth: slideWidth)
                 target += 1
                 document.insert(canvasPage, at: target)
             }
-            add(drawing.strokes(on: .transparent), to: page, mapping: mapping, lineWidth: lineWidth)
+            add(drawing.strokes(on: .transparent), to: page, mapping: mapping, slideWidth: slideWidth)
         }
         guard let data = document.dataRepresentation() else { throw .writeFailed }
         return data
@@ -84,8 +85,11 @@ public enum DrawingsPDFExporter {
         try export(pdf: pdf, drawings: drawings, section: region.drawingSection)
     }
 
-    private static func add(_ strokes: [DrawingStroke], to page: PDFPage, mapping: ExportMapping, lineWidth: Double) {
-        for stroke in strokes {
+    /// Highlighter strokes first, so they lie below the pen strokes like on screen (#300);
+    /// each stroke as wide as its tool draws it on a slide `slideWidth` wide.
+    private static func add(_ strokes: [DrawingStroke], to page: PDFPage, mapping: ExportMapping, slideWidth: Double) {
+        for stroke in DrawingStroke.stacked(strokes) {
+            let lineWidth = PageDrawing.lineWidth(of: stroke.tool, slideWidth: slideWidth)
             if let annotation = ink(stroke, mapping: mapping, lineWidth: lineWidth) {
                 page.addAnnotation(annotation)
             }
@@ -119,9 +123,9 @@ public enum DrawingsPDFExporter {
             path.addLineTo(mapping.pagePoint(point, relativeTo: bounds.origin))
         }
         let annotation = PDFAnnotation(bounds: bounds, forType: .ink, withProperties: nil)
-        annotation.color = PlatformColor(
-            red: stroke.color.red, green: stroke.color.green, blue: stroke.color.blue, alpha: stroke.color.alpha
-        )
+        // A highlighter stroke is a translucent ink annotation (#300).
+        let color = stroke.renderedColor
+        annotation.color = PlatformColor(red: color.red, green: color.green, blue: color.blue, alpha: color.alpha)
         let border = PDFBorder()
         border.lineWidth = lineWidth
         annotation.border = border

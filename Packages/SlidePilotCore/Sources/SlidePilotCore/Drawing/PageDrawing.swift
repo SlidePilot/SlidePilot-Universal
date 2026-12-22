@@ -50,6 +50,9 @@ public struct StrokeColor: Sendable, Hashable, Codable {
     public static let magenta = StrokeColor(red: 0.72, green: 0.18, blue: 0.45)
     public static let orange = StrokeColor(red: 1.0, green: 0.67, blue: 0.0)
 
+    /// The one color of the highlighter (#300). Opaque here; the tool sets the opacity.
+    public static let highlighter = StrokeColor(red: 1.0, green: 0.9, blue: 0.0)
+
     /// In the old toolbar's order.
     public static let presets: [StrokeColor] = [.black, .white, .blue, .green, .magenta, .orange]
 
@@ -63,14 +66,122 @@ public struct StrokeColor: Sendable, Hashable, Codable {
     }
 }
 
+/// What a stroke is drawn with; it sets the stroke's width and opacity (#300).
+public enum StrokeTool: String, Sendable, Hashable, CaseIterable {
+    /// A thin opaque line (DRAW-02).
+    case pen
+    /// A wide translucent line that leaves the text below readable.
+    case highlighter
+
+    /// How opaque a stroke is drawn. One value per stroke: a stroke that crosses itself does
+    /// not get darker there, two strokes on top of each other do.
+    public var opacity: Double {
+        switch self {
+        case .pen: 1
+        case .highlighter: 0.4
+        }
+    }
+}
+
+/// One entry of the color list (DRAW-03): a pen in one of the preset colors, or the
+/// highlighter in its one color.
+public struct DrawingInk: Sendable, Hashable {
+    public let tool: StrokeTool
+    public let color: StrokeColor
+
+    public static func pen(_ color: StrokeColor) -> DrawingInk {
+        DrawingInk(tool: .pen, color: color)
+    }
+
+    public static let highlighter = DrawingInk(tool: .highlighter, color: .highlighter)
+
+    /// The list's entries in order: the six pen colors, then the highlighter.
+    public static let choices: [DrawingInk] = StrokeColor.presets.map(DrawingInk.pen) + [.highlighter]
+
+    private init(tool: StrokeTool, color: StrokeColor) {
+        self.tool = tool
+        self.color = color
+    }
+}
+
 /// One line drawn without lifting the pen.
-public struct DrawingStroke: Sendable, Hashable, Codable {
+public struct DrawingStroke: Sendable, Hashable {
     public var color: StrokeColor
     public var points: [RelativePoint]
+    public var tool: StrokeTool
 
-    public init(color: StrokeColor, points: [RelativePoint] = []) {
+    public init(color: StrokeColor, points: [RelativePoint] = [], tool: StrokeTool = .pen) {
         self.color = color
         self.points = points
+        self.tool = tool
+    }
+
+    public init(ink: DrawingInk, points: [RelativePoint] = []) {
+        self.init(color: ink.color, points: points, tool: ink.tool)
+    }
+
+    /// `strokes` and the strokes in progress `live` from bottom to top (#300): highlighter
+    /// strokes lie below pen strokes, so a highlight never dims handwriting. Within a tool
+    /// the drawing order stays, with the strokes in progress on top.
+    public static func stacked(_ strokes: [DrawingStroke], live: [DrawingStroke] = []) -> [DrawingStroke] {
+        let all = strokes + live
+        return all.filter { $0.tool == .highlighter } + all.filter { $0.tool != .highlighter }
+    }
+}
+
+// MARK: Stored form of a stroke (ADR 0012, #300)
+
+extension DrawingStroke {
+    /// The name of `tool` in stored and sent strokes; `nil` for the pen, which has no field.
+    public var storedToolName: String? {
+        tool == .pen ? nil : tool.rawValue
+    }
+
+    /// The color as stored and sent. A highlighter stroke is fully transparent there: app
+    /// versions before the highlighter draw every stroke as a thin line in its stored color,
+    /// so they show nothing for it, and they keep it when they save, since color and points
+    /// round-trip.
+    public var storedColor: StrokeColor {
+        var stored = color
+        if tool == .highlighter {
+            stored.alpha = 0
+        }
+        return stored
+    }
+
+    /// A stroke from its stored form. `toolName` is missing for a pen stroke and after an
+    /// earlier app version saved the stroke; a fully transparent color then still tells a
+    /// highlighter stroke, since a pen is never transparent. An unknown tool name (from a
+    /// later version) is read the same way.
+    public init(storedColor: StrokeColor, points: [RelativePoint], toolName: String?) {
+        let tool = toolName.flatMap(StrokeTool.init(rawValue:)) ?? (storedColor.alpha == 0 ? .highlighter : .pen)
+        var color = storedColor
+        if tool == .highlighter {
+            color.alpha = 1
+        }
+        self.init(color: color, points: points, tool: tool)
+    }
+}
+
+extension DrawingStroke: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case color, points, tool
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            storedColor: try container.decode(StrokeColor.self, forKey: .color),
+            points: try container.decode([RelativePoint].self, forKey: .points),
+            toolName: try container.decodeIfPresent(String.self, forKey: .tool)
+        )
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(storedColor, forKey: .color)
+        try container.encode(points, forKey: .points)
+        try container.encodeIfPresent(storedToolName, forKey: .tool)
     }
 }
 
@@ -108,6 +219,18 @@ public struct PageDrawing: Sendable, Hashable {
     /// surface shows (the audience half with split notes); zoom multiplies the result.
     public static func lineWidth(slideWidth: Double) -> Double {
         max(slideWidth / slideWidthPerLineWidth, minimumLineWidth)
+    }
+
+    /// The slide width per point of highlighter width (#300).
+    public static let slideWidthPerHighlighterWidth = 30.0
+
+    /// The width of a stroke drawn with `tool` on a slide `slideWidth` wide. The highlighter
+    /// is a 30th of the slide, about one line of Beamer body text; it needs no minimum.
+    public static func lineWidth(of tool: StrokeTool, slideWidth: Double) -> Double {
+        switch tool {
+        case .pen: lineWidth(slideWidth: slideWidth)
+        case .highlighter: slideWidth / slideWidthPerHighlighterWidth
+        }
     }
 
     public init(
