@@ -1,0 +1,415 @@
+import Foundation
+import Testing
+@testable import SlidePilotCore
+
+/// Matching in the sync engine (SYNC-01, SYNC-04, NOTES-12; ADR 0025, "How a match is carried
+/// out"), with the fake transport and the PDFs of `MatchingPDF`.
+@Suite
+struct SyncEngineMatchingTests {
+    let cloud = FakeCloud()
+    let clock = SyncTestClock()
+
+    /// A device whose PDFs have these fingerprints; "Optics.pdf" is the original unless given.
+    private func device(_ pdfs: [String: DeckFingerprint] = [:]) async -> SyncDevice {
+        let device = await SyncDevice(cloud: cloud, clock: clock)
+        device.pdfs[SyncDevice.pdfName] = MatchingPDF.original
+        for (name, fingerprint) in pdfs { device.pdfs[name] = fingerprint }
+        return device
+    }
+
+    /// Opens a PDF in a document, as the app does with sync on: the NOTES-12 offer waits for the
+    /// engine's outcome.
+    @MainActor
+    private func open(_ name: String = SyncDevice.pdfName, on device: SyncDevice) async throws -> (DocumentCompanion, SyncOpenOutcome) {
+        let url = device.locator.files[name]?.url ?? device.locator.add(name)
+        let document = DocumentCompanion(store: device.companions, saveDelay: .zero)
+        document.holdsOrphanOfferForSync = true
+        await document.open(pdfAt: url, pageCount: 3)
+        let id = try #require(document.entry?.id)
+        let outcome = await device.engine.pdfDidOpen(entry: id, pdf: MatchingPDF.pdf(device.pdfs[name]))
+        _ = await document.applySyncOutcome(outcome)
+        if case .takeOver(let taker) = outcome {
+            await device.engine.pdfDidOpen(entry: taker, pdf: MatchingPDF.pdf(device.pdfs[name]))
+        }
+        await device.settle()
+        return (document, outcome)
+    }
+
+    private func notes(_ device: SyncDevice, _ name: String = SyncDevice.pdfName) async -> Set<String> {
+        Set((await device.entry(named: name)?.note() ?? "").split(separator: "|").map(String.init))
+    }
+
+    private func recordNotes() async -> [Set<String>] {
+        await cloud.decodedRecords().map { Set(String(decoding: $0.content.notes[0]?.text ?? Data(), as: UTF8.self).split(separator: "|").map(String.init)) }
+    }
+
+    // MARK: - One device
+
+    @Test func twoIdenticalPDFsOnOneDeviceKeepTheirOwnRecords() async {
+        let device = await device(["Optics copy.pdf": MatchingPDF.copy])
+        await device.createEntry { $0.setNote("one") }
+        await device.createEntry(named: "Optics copy.pdf") { $0.setNote("two") }
+        await device.sync()
+        await device.sync()
+        #expect(await cloud.records().count == 2)
+        #expect(await notes(device) == ["one"])
+        #expect(await notes(device, "Optics copy.pdf") == ["two"])
+        let entries = await device.engine.links().values.compactMap { $0 }
+        #expect(entries.count == 2 && Set(entries).count == 2)
+    }
+
+    @Test func twoSimilarPDFsOnOneDeviceKeepTheirOwnRecords() async {
+        let device = await device(["Optics handout.pdf": MatchingPDF.handout])
+        await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        await device.createEntry(named: "Optics handout.pdf") { $0.setNote("two") }
+        await device.sync()
+        #expect(await cloud.records().count == 2)
+        #expect(await recordNotes().sorted { $0.description < $1.description } == [["one"], ["two"]])
+        #expect(await device.engine.questions.isEmpty)
+    }
+
+    // MARK: - Lost bookmarks (NOTES-12)
+
+    @MainActor
+    @Test func aLostBookmarkIsTakenOverWithoutASecondEntryOrRecord() async throws {
+        let device = await device(["Moved.pdf": MatchingPDF.read("Moved.pdf", inCloud: false, hash: "h-original", texts: MatchingPDF.texts)])
+        let entry = await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        device.locator.files[SyncDevice.pdfName] = nil
+
+        let (document, outcome) = try await open("Moved.pdf", on: device)
+        #expect(outcome == .takeOver(entry.id))
+        #expect(document.entry?.id == entry.id)
+        #expect(document.orphan == nil)
+        await device.sync()
+        #expect(await device.companions.entries().map(\.id) == [entry.id])
+        #expect(await cloud.records().count == 1)
+        #expect(await device.engine.links().values.compactMap { $0 } == [entry.id])
+        #expect(await device.entry(named: "Moved.pdf")?.note() == "one")
+    }
+
+    @MainActor
+    @Test func aWeakMatchOfALostEntryIsOfferedInsteadOfTheStoresCandidate() async throws {
+        let device = await device(["Optics handout.pdf": MatchingPDF.handout])
+        let entry = await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        device.locator.files[SyncDevice.pdfName] = nil
+
+        let (document, outcome) = try await open("Optics handout.pdf", on: device)
+        #expect(outcome == .offer(entry.id))
+        #expect(document.orphan?.id == entry.id)
+        // Nothing changed before the answer.
+        #expect(await device.companions.entries().map(\.id) == [entry.id])
+    }
+
+    @MainActor
+    @Test func anAcceptedOfferKeepsTheRecord() async throws {
+        let device = await device()
+        let entry = await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        let saves = await cloud.saveCount
+        // The PDF was downloaded again: the old bookmark is lost, the file has the same name.
+        device.locator.files[SyncDevice.pdfName] = nil
+        let url = device.locator.add(SyncDevice.pdfName, id: "downloaded again")
+        let document = DocumentCompanion(store: device.companions, saveDelay: .zero)
+        await document.open(pdfAt: url, pageCount: 3)
+        #expect(document.orphan?.id == entry.id)
+        _ = await document.takeOverOrphan()
+        await device.settle()
+        document.setNotes(CompanionNotes(format: .rtf, pages: [Data("one|two".utf8)]))
+        await document.flush()
+        await device.settle()
+        await device.sync()
+        #expect(await cloud.records().count == 1)
+        #expect(await cloud.saveCount == saves + 1)
+        #expect(await recordNotes() == [["one", "two"]])
+        #expect(await device.engine.links().values.compactMap { $0 } == [entry.id])
+    }
+
+    // MARK: - Asking before joining
+
+    @MainActor
+    @Test(arguments: [true, false])
+    func notesOnBothSidesOfAStrongMatchWaitForTheAnswer(answer: Bool) async throws {
+        let first = await device()
+        await first.createEntry { $0.setNote("one") }
+        await first.sync()
+        let second = await device([SyncDevice.pdfName: MatchingPDF.recompiled])
+        await second.createEntry { $0.setNote("two") }
+        await second.sync()
+
+        // Not open: it waits, with no record and no question.
+        #expect(await cloud.records().count == 1)
+        #expect(await second.transport.pending.isEmpty)
+        #expect(await second.engine.questions.isEmpty)
+        #expect(await second.engine.status.waitingEntryCount == 1)
+
+        let (document, outcome) = try await open(on: second)
+        #expect(outcome == .synced)
+        let question = try #require(await second.engine.questions.first)
+        #expect(question.joinsData)
+        #expect(question.fileName == MatchingPDF.original.location.fileName)
+        #expect(await recordNotes() == [["one"]])
+
+        await second.engine.answer(question, use: answer)
+        await second.sync()
+        await first.sync()
+        await second.sync()
+        #expect(await second.engine.questions.isEmpty)
+        #expect(await second.engine.status.waitingEntryCount == 0)
+        if answer {
+            #expect(await cloud.records().count == 1)
+            #expect(await notes(first) == ["one", "two"])
+            #expect(await notes(second) == ["one", "two"])
+            #expect(document.notes.map { Set(String(decoding: $0.pages[0], as: UTF8.self).split(separator: "|").map(String.init)) } == ["one", "two"])
+        } else {
+            #expect(await cloud.records().count == 2)
+            #expect(await notes(first) == ["one"])
+            #expect(await notes(second) == ["two"])
+            // Remembered: no question after a restart either.
+            await document.close()
+            await second.restart()
+            await second.sync()
+            _ = try await open(on: second)
+            #expect(await second.engine.questions.isEmpty)
+            #expect(await cloud.records().count == 2)
+        }
+    }
+
+    @Test func identicalPDFsJoinWithoutAQuestion() async {
+        let first = await device()
+        await first.createEntry { $0.setNote("one") }
+        await first.sync()
+        let second = await device()
+        await second.createEntry { $0.setNote("two") }
+        await second.sync()
+        await first.sync()
+        #expect(await cloud.records().count == 1)
+        #expect(await notes(first) == ["one", "two"])
+        #expect(await notes(second) == ["one", "two"])
+        #expect(await second.engine.questions.isEmpty)
+    }
+
+    @Test func notesOnOneSideJoinWithoutAQuestion() async {
+        let first = await device()
+        await first.createEntry { $0.setNote("one") }
+        await first.sync()
+        let second = await device([SyncDevice.pdfName: MatchingPDF.recompiled])
+        await second.createEntry { $0.settings.groupsBuildSteps = true }
+        await second.sync()
+        await first.sync()
+        #expect(await cloud.records().count == 1)
+        #expect(await notes(second) == ["one"])
+        #expect(await first.entry()?.settings.groupsBuildSteps == true)
+    }
+
+    // MARK: - Records without an entry
+
+    @MainActor
+    @Test func aRecordCreatesNoEntryUntilAPDFMatches() async throws {
+        let first = await device()
+        await first.createEntry { $0.setNote("one") }
+        await first.sync()
+        let second = await device()
+        await second.sync()
+        #expect(await second.companions.entries().isEmpty)
+
+        let (document, outcome) = try await open(on: second)
+        #expect(outcome == .synced)
+        #expect(document.notes?.pages.first == Data("one".utf8))
+        #expect(await second.companions.entries().count == 1)
+        #expect(await second.entry()?.note() == "one")
+        #expect(await cloud.records().count == 1)
+    }
+
+    @Test func aNeverStoredEntryGivesItsRecordBackWhenItsDocumentCloses() async throws {
+        let first = await device()
+        await first.createEntry { $0.setNote("one") }
+        await first.sync()
+        let second = await device()
+        await second.sync()
+        let owner = RefusingOwner()
+        let opening = try #require(await second.companions.open(pdfAt: second.pdfURL, pageCount: 3, owner: owner))
+        await second.engine.pdfDidOpen(entry: opening.entry.id, pdf: MatchingPDF.pdf(MatchingPDF.original))
+        await second.settle()
+        #expect(await second.engine.links().values.compactMap { $0 } == [opening.entry.id])
+
+        await second.companions.release(opening.entry.id, owner: owner)
+        await second.settle()
+        #expect(await second.engine.links().values.compactMap { $0 }.isEmpty)
+        #expect(await second.companions.entries().isEmpty)
+    }
+
+    @Test func twoDevicesThatEachCreatedAnEntryEndWithOneRecord() async {
+        let first = await device()
+        let second = await device()
+        await first.fetch()
+        await second.fetch()
+        await first.createEntry { $0.setNote("one") }
+        await second.createEntry { $0.setNote("two") }
+        await first.send()
+        // The same name, derived from the file: the second save is refused and merged.
+        await second.send()
+        for _ in 0..<2 {
+            await first.sync()
+            await second.sync()
+        }
+        #expect(await cloud.records().count == 1)
+        #expect(await recordNotes() == [["one", "two"]])
+        #expect(await notes(first) == ["one", "two"])
+        #expect(await notes(second) == ["one", "two"])
+    }
+
+    // MARK: - Weak matches
+
+    @MainActor
+    @Test(arguments: [true, false])
+    func aWeakMatchAsksOnlyWhenItsPDFIsOpen(answer: Bool) async throws {
+        let first = await device()
+        await first.createEntry { $0.setNote("one") }
+        await first.sync()
+        let saves = await cloud.saveCount
+        let handout = "Optics handout.pdf"
+        let second = await device([handout: MatchingPDF.handout])
+        await second.createEntry(named: handout) { $0.setNote("two") }
+        await second.sync()
+        #expect(await cloud.saveCount == saves)
+        #expect(await second.transport.payloads().isEmpty)
+        #expect(await second.engine.questions.isEmpty)
+
+        _ = try await open(handout, on: second)
+        let question = try #require(await second.engine.questions.first)
+        #expect(question.joinsData)
+        await second.engine.answer(question, use: answer)
+        await second.sync()
+        await first.sync()
+        #expect(await cloud.records().count == (answer ? 1 : 2))
+        #expect(await notes(first) == (answer ? ["one", "two"] : ["one"]))
+        #expect(await notes(second, handout) == (answer ? ["one", "two"] : ["two"]))
+    }
+
+    @MainActor
+    @Test func aWeakMatchWithoutNotesInTheRecordIsNotAsked() async throws {
+        let first = await device()
+        await first.createEntry { $0.settings.groupsBuildSteps = true }
+        await first.sync()
+        let handout = "Optics handout.pdf"
+        let second = await device([handout: MatchingPDF.handout])
+        await second.createEntry(named: handout) { $0.setNote("two") }
+        await second.sync()
+        _ = try await open(handout, on: second)
+        #expect(await second.engine.questions.isEmpty)
+        #expect(await cloud.records().count == 2)
+    }
+
+    // MARK: - When entries are decided
+
+    @Test func nothingIsDecidedBeforeTheFirstFetchOrWhileAFetchIsUnderWay() async throws {
+        let first = await device()
+        await first.createEntry { $0.setNote("one") }
+        await first.sync()
+
+        let second = await device()
+        await second.createEntry { $0.setNote("two") }
+        #expect(await second.engine.links().isEmpty)
+        #expect(await second.transport.pending.isEmpty)
+
+        let records = Array(await cloud.records().values)
+        await second.transport.deliver(.fetched(changed: records, deleted: [], accountID: "A"))
+        await second.settle()
+        await second.edit { $0.setNote("two|three") }
+        #expect(await second.engine.links().values.compactMap { $0 }.isEmpty)
+        #expect(await second.transport.pending.isEmpty)
+
+        await second.transport.deliver(.fetchFinished(accountID: "A"))
+        await second.settle()
+        let entry = try #require(await second.entry())
+        #expect(await second.engine.links() == [records[0].name: entry.id])
+    }
+
+    /// A PDF opened while a fetch is under way gets the store's NOTES-12 offer. Its empty entry
+    /// then takes no record until it holds data, so taking the offer replaces nothing synced.
+    @MainActor
+    @Test func aPDFOpenedDuringAFetchLeavesNOTES12ToTheDocument() async throws {
+        let first = await device()
+        await first.createEntry { $0.setNote("one") }
+        await first.sync()
+
+        let second = await device(["Lost.pdf": MatchingPDF.budget])
+        await second.createEntry(named: "Lost.pdf") { $0.setNote("lost") }
+        await second.sync()
+        second.locator.files["Lost.pdf"] = nil
+
+        let records = Array(await cloud.records().values)
+        await second.transport.deliver(.fetched(changed: records, deleted: [], accountID: "A"))
+        await second.settle()
+        let (document, outcome) = try await open(on: second)
+        #expect(outcome == .none)
+        await second.transport.deliver(.fetchFinished(accountID: "A"))
+        await second.settle()
+        let opened = try #require(document.entry?.id)
+        #expect(!(await second.engine.links().values.contains(opened)))
+
+        // Once it holds data, it is decided as usual.
+        document.setNotes(CompanionNotes(format: .rtf, pages: [Data("two".utf8)]))
+        await document.flush()
+        await second.settle()
+        #expect(await second.engine.links().values.contains(opened))
+    }
+
+    // MARK: - A refused first save
+
+    @Test func aRefusedFirstSaveOfAnotherVersionGivesTheNameUp() async throws {
+        let first = await device()
+        let second = await device()
+        await second.fetch()
+        let entry = await first.createEntry { $0.setNote("one") }
+        await first.sync()
+        // The first device's PDF was recompiled at the same place; its record says so.
+        await first.engine.pdfDidOpen(entry: entry.id, pdf: MatchingPDF.pdf(MatchingPDF.recompiled))
+        await first.engine.documentDidClose(entry: entry.id)
+        await first.sync()
+        #expect(await cloud.decodedRecords().first?.fingerprint == MatchingPDF.recompiled)
+
+        // The second device still has the original, the name of the first record.
+        await second.createEntry { $0.setNote("two") }
+        await second.send()
+        await second.sync()
+        let saves = await cloud.saveCount
+        await second.sync()
+        await second.sync()
+        #expect(await cloud.saveCount == saves)
+        #expect(await cloud.records().count == 1)
+        #expect(await recordNotes() == [["one"]])
+        #expect(await notes(second) == ["two"])
+        #expect(await second.engine.status.waitingEntryCount == 1)
+        #expect(await second.engine.links().values.compactMap { $0 }.isEmpty)
+    }
+
+    @Test func aRefusedFirstSaveOnADeletionMarkTakesARandomName() async throws {
+        let first = await device()
+        let second = await device()
+        await second.fetch()
+        let entry = await first.createEntry { $0.setNote("one") }
+        await first.sync()
+        await first.companions.delete(entry.id)
+        await first.settle()
+        await first.send()
+        let markName = try #require(await cloud.marks().first)
+
+        await second.createEntry { $0.setNote("two") }
+        // Sent before the mark is fetched: the save is refused with the mark.
+        await second.send()
+        #expect(await second.engine.links()[markName] == nil)
+        for _ in 0..<3 { await second.sync() }
+        let saves = await cloud.saveCount
+        await second.sync()
+        #expect(await cloud.saveCount == saves)
+        #expect(await cloud.marks() == [markName])
+        #expect(await recordNotes() == [["two"]])
+        #expect(await notes(second) == ["two"])
+        #expect(await second.engine.links().count == 1)
+        #expect(await second.engine.links()[markName] == nil)
+    }
+}

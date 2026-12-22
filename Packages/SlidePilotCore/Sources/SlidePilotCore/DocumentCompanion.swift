@@ -49,6 +49,11 @@ public final class DocumentCompanion {
     @ObservationIgnored private var isReleased = false
     /// Settings changes made before the entry was loaded; applied to it when it arrives.
     @ObservationIgnored private var changesBeforeLoad: [(inout DocumentSettings) -> Void] = []
+    /// With iCloud sync on, the app sets this before `open`: the store's NOTES-12 candidate is
+    /// held back until `applySyncOutcome(_:)` tells what sync found for the PDF.
+    @ObservationIgnored public var holdsOrphanOfferForSync = false
+    /// The store's NOTES-12 candidate while it is held back.
+    @ObservationIgnored private var heldOrphan: CompanionEntry?
 
     public init(store: CompanionStore?, saveDelay: Duration = .milliseconds(500)) {
         self.store = store
@@ -89,7 +94,9 @@ public final class DocumentCompanion {
         isStored = opening.isStored
         // Assigned only on a real change: every assignment of an observed property redraws
         // the views that read it, here the whole document window right after it appeared.
-        if orphan != opening.orphan {
+        if holdsOrphanOfferForSync {
+            heldOrphan = opening.orphan
+        } else if orphan != opening.orphan {
             orphan = opening.orphan
         }
         if loaded != opening.entry {
@@ -169,11 +176,49 @@ public final class DocumentCompanion {
         guard let orphan else { return nil }
         // Cleared before the first suspension, so the alert closes at once.
         self.orphan = nil
+        return await takeOver(orphan.id)
+    }
+
+    /// Carries out what iCloud sync found for this PDF (`SyncEngine.pdfDidOpen`, NOTES-12 with
+    /// sync), after an `open` with `holdsOrphanOfferForSync`. Returns the settings to apply after a
+    /// takeover. Then the app calls `pdfDidOpen` again for the entry that took over the PDF.
+    public func applySyncOutcome(_ outcome: SyncOpenOutcome) async -> DocumentSettings? {
+        let held = heldOrphan
+        heldOrphan = nil
+        switch outcome {
+        case .none:
+            setOrphan(held)
+        case .synced:
+            setOrphan(nil)
+        case .offer(let id):
+            // A declined orphan is not offered again; the store's candidate is then offered.
+            if let current = entry, !current.declinedOrphans.contains(id), let store,
+               let offered = await store.entry(withID: id), !isReleased, entry?.id == current.id {
+                setOrphan(offered)
+            } else {
+                setOrphan(held)
+            }
+        case .takeOver(let id):
+            setOrphan(nil)
+            // Only while this PDF's own entry holds nothing; otherwise both entries stay.
+            guard let current = entry, !current.hasStoredData, !isEdited, current.id != id else { return nil }
+            return await takeOver(id)
+        }
+        return nil
+    }
+
+    private func setOrphan(_ orphan: CompanionEntry?) {
+        if self.orphan != orphan {
+            self.orphan = orphan
+        }
+    }
+
+    private func takeOver(_ orphanID: UUID) async -> DocumentSettings? {
         guard let store, entry != nil else { return nil }
         isTakingOver = true
         defer { isTakingOver = false }
         await flush()
-        guard let current = entry, let merged = await store.takeOver(orphan.id, for: current),
+        guard let current = entry, let merged = await store.takeOver(orphanID, for: current),
               // Not when the stored data was deleted meanwhile (SET-07).
               entry?.id == current.id
         else { return nil }

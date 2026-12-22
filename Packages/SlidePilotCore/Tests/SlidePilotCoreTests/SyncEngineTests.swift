@@ -310,7 +310,7 @@ struct SyncEngineTests {
     @Test func localNameAloneIsNeverSent() async throws {
         let (first, second) = await twoDevices()
         let entry = try #require(await second.entry())
-        let renamed = SyncSample.fingerprint("Renamed on this device.pdf")
+        let renamed = SyncSample.fingerprint("Renamed on this device.pdf", contentOf: SyncDevice.pdfName)
         await second.engine.pdfDidOpen(entry: entry.id, pdf: SyncPDF(fingerprint: renamed, modified: nil as Date?))
         await second.engine.documentDidClose(entry: entry.id)
         await second.engine.appDidEnterBackground()

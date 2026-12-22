@@ -322,6 +322,23 @@ struct CompanionStoreTests {
         #expect(reopened.orphan == nil)
     }
 
+    // NOTES-12: an entry that another open document took over is not taken over a second time,
+    // so two windows never save the same entry.
+    @Test func takeOverRefusesAnEntryAnotherDocumentHolds() async throws {
+        let saved = try await saveLayout(makeStore(), for: locator.add("talk.pdf"))
+        locator.files["talk.pdf"] = nil
+        let first = locator.add("talk.pdf", id: "first")
+        let second = locator.add("talk.pdf", id: "second")
+        let store = makeStore()
+        let firstOwner = RefusingOwner()
+        let secondOwner = RefusingOwner()
+        let firstOpening = try #require(await store.open(pdfAt: first, pageCount: 10, owner: firstOwner))
+        let secondOpening = try #require(await store.open(pdfAt: second, pageCount: 10, owner: secondOwner))
+        #expect(await store.takeOver(saved.id, for: firstOpening.entry) != nil)
+        #expect(await store.takeOver(saved.id, for: secondOpening.entry) == nil)
+        withExtendedLifetime((firstOwner, secondOwner)) {}
+    }
+
     // NOTES-12: declining keeps both entries and is remembered for this pair.
     @Test func declineIsRemembered() async throws {
         let saved = try await saveLayout(makeStore(), for: locator.add("talk.pdf"))
