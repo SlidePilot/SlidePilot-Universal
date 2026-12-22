@@ -20,9 +20,13 @@ enum DeckRecordMapping {
     /// A fetched or server record. An asset that is missing or cannot be read gives empty payload
     /// data: never a dropped record and never a deletion; the engine holds it.
     static func fetchedRecord(_ record: CKRecord) -> SyncFetchedRecord {
+        SyncFetchedRecord(name: record.recordID.recordName, payload: payload(of: record) ?? Data(), changeTag: changeTag(of: record))
+    }
+
+    /// The payload, or nil when the asset is missing or cannot be read.
+    static func payload(of record: CKRecord) -> Data? {
         let asset = record[payloadField] as? CKAsset
-        let payload = asset?.fileURL.flatMap { try? Data(contentsOf: $0) } ?? Data()
-        return SyncFetchedRecord(name: record.recordID.recordName, payload: payload, changeTag: changeTag(of: record))
+        return asset?.fileURL.flatMap { try? Data(contentsOf: $0) }
     }
 
     /// The record's system fields, base64: identifies this version on the server.
@@ -58,11 +62,44 @@ enum DeckRecordMapping {
         return record
     }
 
+    /// A refused save as the adapter sees it first: a conflict whose server record came without
+    /// its asset still needs that record fetched.
+    enum SaveFailure: Equatable {
+        case failure(CloudFailure)
+        case conflictWithoutPayload(CKRecord.ID)
+    }
+
+    /// A conflict is reported only with the server record's real payload. Apple documents
+    /// (`CKAsset.fileURL`) that CloudKit does not download the assets of the server record of a
+    /// `serverRecordChanged` error, so its `fileURL` is usually nil: the adapter fetches it.
+    static func saveFailure(_ error: any Error) -> SaveFailure {
+        guard let ckError = error as? CKError, ckError.code == .serverRecordChanged else { return .failure(failure(error)) }
+        guard let server = ckError.serverRecord else { return .failure(.other) }
+        guard payload(of: server) != nil else { return .conflictWithoutPayload(server.recordID) }
+        return .failure(.conflict(fetchedRecord(server)))
+    }
+
+    /// The conflict once the server record was fetched again; nil when the fetch did not return it.
+    /// Never an empty payload: a record that still has none, or a failed fetch, keeps the save
+    /// pending for a retry (`.other`, also for a network error, because CKSyncEngine has already
+    /// dropped the refused change and only the transport's retry sends it again).
+    static func conflict(afterFetching result: Result<CKRecord, any Error>?) -> CloudFailure {
+        switch result {
+        case .success(let record):
+            guard payload(of: record) != nil else { return .other }
+            return .conflict(fetchedRecord(record))
+        case .failure(let error):
+            return (error as? CKError)?.code == .unknownItem ? .recordMissing : .other
+        case nil:
+            return .other
+        }
+    }
+
     static func failure(_ error: any Error) -> CloudFailure {
         guard let error = error as? CKError else { return .other }
         switch error.code {
         case .serverRecordChanged:
-            guard let server = error.serverRecord else { return .other }
+            guard let server = error.serverRecord, payload(of: server) != nil else { return .other }
             return .conflict(fetchedRecord(server))
         case .unknownItem:
             return .recordMissing

@@ -65,6 +65,26 @@ import Testing
         #expect(fetched.payload.isEmpty)
     }
 
+    @Test func conflictIsReportedOnlyWithTheServerPayload() throws {
+        let url = assetURL()
+        let server = try DeckRecordMapping.record(for: SyncOutgoingRecord(name: "S", payload: Data("server".utf8), changeTag: nil), assetURL: url)
+        let conflict = CKError(.serverRecordChanged, userInfo: [CKRecordChangedErrorServerRecordKey: server])
+        #expect(DeckRecordMapping.saveFailure(conflict) == .failure(.conflict(DeckRecordMapping.fetchedRecord(server))))
+        #expect(DeckRecordMapping.saveFailure(CKError(.unknownItem)) == .failure(.recordMissing))
+
+        // As CloudKit delivers it: the server record's asset was not downloaded.
+        let withoutAsset = CKRecord(recordType: DeckRecordMapping.recordType, recordID: DeckRecordMapping.recordID("S"))
+        let bare = CKError(.serverRecordChanged, userInfo: [CKRecordChangedErrorServerRecordKey: withoutAsset])
+        #expect(DeckRecordMapping.saveFailure(bare) == .conflictWithoutPayload(withoutAsset.recordID))
+        #expect(DeckRecordMapping.failure(bare) == .other)
+
+        #expect(DeckRecordMapping.conflict(afterFetching: .success(server)) == .conflict(DeckRecordMapping.fetchedRecord(server)))
+        #expect(DeckRecordMapping.conflict(afterFetching: .success(withoutAsset)) == .other)
+        #expect(DeckRecordMapping.conflict(afterFetching: .failure(CKError(.unknownItem))) == .recordMissing)
+        #expect(DeckRecordMapping.conflict(afterFetching: .failure(CKError(.networkFailure))) == .other)
+        #expect(DeckRecordMapping.conflict(afterFetching: nil) == .other)
+    }
+
     @Test func errorsMapToFailures() throws {
         let server = try DeckRecordMapping.record(for: SyncOutgoingRecord(name: "S", payload: Data("server".utf8), changeTag: nil), assetURL: assetURL())
         let conflict = CKError(.serverRecordChanged, userInfo: [CKRecordChangedErrorServerRecordKey: server])
