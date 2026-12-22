@@ -41,7 +41,11 @@ public final class CloudKitBackend: CloudSyncBackend {
     public func makeSession(id: UUID, accountID: String, state: Data?, handler: any CloudSessionHandler) -> any CloudSession {
         // Payload files left by a run that crashed hold the user's notes: removed before the
         // first session of this run writes its own.
-        if Self.isFirstSession.withLock({ defer { $0 = false }; return $0 }) {
+        let isFirst = Self.isFirstSession.withLock { isFirst in
+            defer { isFirst = false }
+            return isFirst
+        }
+        if isFirst {
             try? FileManager.default.removeItem(at: CloudKitSession.assetRoot)
         }
         return CloudKitSession(id: id, database: container.privateCloudDatabase, state: state, handler: handler)
