@@ -13,6 +13,8 @@ import UIKit
 /// `CloudSyncTransport` as plain values.
 public final class CloudKitBackend: CloudSyncBackend {
     private let container: CKContainer
+    /// Process-wide: a second backend must not remove the payload files of the first one's sessions.
+    private static let isFirstSession = Mutex(true)
 
     /// Creates the container; call only in a build that carries the iCloud entitlement.
     public init(containerIdentifier: String) {
@@ -37,7 +39,12 @@ public final class CloudKitBackend: CloudSyncBackend {
     }
 
     public func makeSession(id: UUID, accountID: String, state: Data?, handler: any CloudSessionHandler) -> any CloudSession {
-        CloudKitSession(id: id, database: container.privateCloudDatabase, state: state, handler: handler)
+        // Payload files left by a run that crashed hold the user's notes: removed before the
+        // first session of this run writes its own.
+        if Self.isFirstSession.withLock({ defer { $0 = false }; return $0 }) {
+            try? FileManager.default.removeItem(at: CloudKitSession.assetRoot)
+        }
+        return CloudKitSession(id: id, database: container.privateCloudDatabase, state: state, handler: handler)
     }
 
     public func signals() -> AsyncStream<CloudSignal> {
@@ -87,14 +94,18 @@ final class CloudKitSession: CloudSession, CKSyncEngineDelegate {
         var assets: [String: URL] = [:]
     }
 
+    static var assetRoot: URL { FileManager.default.temporaryDirectory.appending(path: "SlidePilotCloudSync") }
+
     private let id: UUID
+    private let database: CKDatabase
     private let state: Mutex<State>
     private let assetFolder: URL
 
     init(id: UUID, database: CKDatabase, state serialized: Data?, handler: any CloudSessionHandler) {
         self.id = id
+        self.database = database
         state = Mutex(State(handler: handler))
-        assetFolder = FileManager.default.temporaryDirectory.appending(path: "SlidePilotCloudSync").appending(path: id.uuidString)
+        assetFolder = Self.assetRoot.appending(path: id.uuidString)
         // A state that cannot be read starts fresh: everything is fetched again, nothing is lost.
         let restored = serialized.flatMap { try? JSONDecoder().decode(CKSyncEngine.State.Serialization.self, from: $0) }
         let engine = CKSyncEngine(CKSyncEngine.Configuration(database: database, stateSerialization: restored, delegate: self))
@@ -123,6 +134,11 @@ final class CloudKitSession: CloudSession, CKSyncEngineDelegate {
     func fetch() async throws {
         guard let engine else { throw CancellationError() }
         try await engine.fetchChanges()
+    }
+
+    func sendPending() async throws {
+        guard let engine else { throw CancellationError() }
+        try await engine.sendChanges()
     }
 
     func end() {
@@ -161,7 +177,9 @@ final class CloudKitSession: CloudSession, CKSyncEngineDelegate {
     // MARK: - CKSyncEngineDelegate
 
     func handleEvent(_ event: CKSyncEngine.Event, syncEngine: CKSyncEngine) async {
-        guard let handler = handler(for: syncEngine), let mapped = map(event) else { return }
+        guard handler(for: syncEngine) != nil, let mapped = await map(event) else { return }
+        // Read again: fetching a conflict's server record can outlast the session.
+        guard let handler = handler(for: syncEngine) else { return }
         await handler.session(id, didReport: mapped)
     }
 
@@ -191,7 +209,7 @@ final class CloudKitSession: CloudSession, CKSyncEngineDelegate {
         return CKSyncEngine.RecordZoneChangeBatch(recordsToSave: records, recordIDsToDelete: batch.deletions.map(DeckRecordMapping.recordID))
     }
 
-    private func map(_ event: CKSyncEngine.Event) -> CloudSessionEvent? {
+    private func map(_ event: CKSyncEngine.Event) async -> CloudSessionEvent? {
         let zoneID = DeckRecordMapping.zoneID
         switch event {
         case .stateUpdate(let update):
@@ -223,9 +241,10 @@ final class CloudKitSession: CloudSession, CKSyncEngineDelegate {
             let saved = sent.savedRecords.filter { $0.recordID.zoneID == zoneID }
             let failedSaves = sent.failedRecordSaves.filter { $0.record.recordID.zoneID == zoneID }
             removeAssets(saved.map(\.recordID.recordName) + failedSaves.map(\.record.recordID.recordName))
+            let failures = await saveFailures(failedSaves.map(\.error))
             return .sent(CloudSentChanges(
                 saved: saved.map { .init(name: $0.recordID.recordName, changeTag: DeckRecordMapping.changeTag(of: $0)) },
-                failedSaves: failedSaves.map { .init(name: $0.record.recordID.recordName, failure: DeckRecordMapping.failure($0.error)) },
+                failedSaves: zip(failedSaves, failures).map { .init(name: $0.record.recordID.recordName, failure: $1) },
                 deleted: sent.deletedRecordIDs.filter { $0.zoneID == zoneID }.map(\.recordName),
                 failedDeletes: sent.failedRecordDeletes.filter { $0.key.zoneID == zoneID }
                     .map { .init(name: $0.key.recordName, failure: DeckRecordMapping.failure($0.value)) }
@@ -246,6 +265,27 @@ final class CloudKitSession: CloudSession, CKSyncEngineDelegate {
             return nil
         @unknown default:
             return nil
+        }
+    }
+
+    /// The failures of refused saves; conflicts whose server record came without its asset are
+    /// completed by fetching those records with their assets, in one request.
+    private func saveFailures(_ errors: [any Error]) async -> [CloudFailure] {
+        let mapped = errors.map(DeckRecordMapping.saveFailure)
+        let missing = mapped.compactMap { if case .conflictWithoutPayload(let id) = $0 { id } else { nil } }
+        var fetched: [CKRecord.ID: Result<CKRecord, any Error>] = [:]
+        if !missing.isEmpty {
+            do {
+                fetched = try await database.records(for: missing)
+            } catch {
+                for id in missing { fetched[id] = .failure(error) }
+            }
+        }
+        return mapped.map { failure in
+            switch failure {
+            case .failure(let failure): failure
+            case .conflictWithoutPayload(let id): DeckRecordMapping.conflict(afterFetching: fetched[id])
+            }
         }
     }
 

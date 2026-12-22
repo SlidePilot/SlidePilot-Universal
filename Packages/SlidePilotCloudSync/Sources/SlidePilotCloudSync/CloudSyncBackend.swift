@@ -43,6 +43,8 @@ public protocol CloudSession: AnyObject, Sendable {
     func saveZone()
     /// Fetches now; returns once the handler handled every event of the fetch.
     func fetch() async throws
+    /// Sends the pending changes now. Failures arrive as events, so callers ignore its error.
+    func sendPending() async throws
     /// Stops the engine without waiting: no event or batch request reaches the handler any more.
     func end()
 }

@@ -62,6 +62,9 @@ final class FakeSession: CloudSession {
         var pending: [SyncPendingChange] = []
         var zoneSaves = 0
         var fetches = 0
+        var sendRequests = 0
+        var sendGate: CheckedContinuation<Void, Never>?
+        var holdsSends = false
         var isEnded = false
         var failsFetches = false
     }
@@ -84,6 +87,7 @@ final class FakeSession: CloudSession {
     var pending: [SyncPendingChange] { state.withLock { $0.pending } }
     var zoneSaves: Int { state.withLock { $0.zoneSaves } }
     var fetches: Int { state.withLock { $0.fetches } }
+    var sendRequests: Int { state.withLock { $0.sendRequests } }
     var isEnded: Bool { state.withLock { $0.isEnded } }
 
     func setFailsFetches(_ fails: Bool) {
@@ -132,6 +136,30 @@ final class FakeSession: CloudSession {
 
     func end() {
         state.withLock { $0.isEnded = true }
+    }
+
+    /// As `CKSyncEngine.sendChanges()`: sends one batch to the server.
+    func sendPending() async throws {
+        let holds = state.withLock { state in
+            state.sendRequests += 1
+            return state.holdsSends
+        }
+        if holds { await withCheckedContinuation { continuation in state.withLock { $0.sendGate = continuation } } }
+        await send()
+    }
+
+    /// Sends wait in `sendPending` until `releaseSend()`.
+    func setHoldsSends(_ holds: Bool) {
+        state.withLock { $0.holdsSends = holds }
+    }
+
+    var isSendHeld: Bool { state.withLock { $0.sendGate != nil } }
+
+    func releaseSend() {
+        state.withLock { state in
+            defer { state.sendGate = nil }
+            return state.sendGate
+        }?.resume()
     }
 
     // MARK: - Driven by the test

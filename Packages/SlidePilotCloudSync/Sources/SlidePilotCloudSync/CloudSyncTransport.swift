@@ -92,6 +92,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
 
     private var fetchGeneration = 0
     private var fetchTask: Task<Void, Never>?
+    private var sendTask: Task<Void, Never>?
+    private var sendAgain = false
     private var fetchAgain = false
     private var ownFetchFailed = false
     private var ownFetchReportedFinish = false
@@ -111,6 +113,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         worker?.cancel()
         listener?.cancel()
         fetchTask?.cancel()
+        sendTask?.cancel()
         retryTask?.cancel()
         commandSink.finish()
         running?.session.end()
@@ -225,8 +228,9 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             if running == nil {
                 startSession(accountID: id)
             } else if !wasAvailable, case .available = current {
-                // Back from a pause: catch up with what changed meanwhile.
+                // Back from a pause: catch up with what changed meanwhile, and send what waited.
                 requestFetch()
+                requestSend()
             }
         case .noAccount, .temporarilyUnavailable:
             leaveAccount()
@@ -314,6 +318,9 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         inFlight = [:]
         fetchTask?.cancel()
         fetchTask = nil
+        sendTask?.cancel()
+        sendTask = nil
+        sendAgain = false
         fetchAgain = false
         ended.session.end()
     }
@@ -334,6 +341,36 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         guard let running, let state = candidateState else { return }
         candidateState = nil
         store.saveEngineState(state, accountID: running.accountID)
+    }
+
+    // MARK: - Sending
+
+    /// Asks the session to send what is pending. A batch request answered with nil (while paused)
+    /// means "nothing more to send" to CKSyncEngine, and Apple does not document when it asks
+    /// again; changes already pending may wait for the next edit. In a task of its own, never
+    /// awaited by a handler; failures arrive as events.
+    private func requestSend() {
+        guard let running else { return }
+        guard sendTask == nil else {
+            // The running send may have met a paused status: send once more after it.
+            sendAgain = true
+            return
+        }
+        let sessionID = running.id
+        let session = running.session
+        sendTask = Task { [weak self] in
+            try? await session.sendPending()
+            await self?.sendEnded(sessionID)
+        }
+    }
+
+    private func sendEnded(_ sessionID: UUID) {
+        guard running?.id == sessionID else { return }
+        sendTask = nil
+        if sendAgain {
+            sendAgain = false
+            requestSend()
+        }
     }
 
     // MARK: - Fetching
@@ -426,6 +463,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             needsFetch = true
         }
         if needsFetch { requestFetch() }
+        requestSend()
         // Reporting the status again makes the engine schedule its pending saves.
         if wasFull { await refresh(force: true) }
     }

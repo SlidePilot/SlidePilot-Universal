@@ -213,6 +213,49 @@ import Testing
         #expect(await delegate.payloadRequests.isEmpty)
     }
 
+    @Test func savesRefusedWhilePausedAreSentWhenAvailableAgain() async throws {
+        let server = FakeServer()
+        let backend = FakeBackend(server: server)
+        let (transport, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        let requestsBefore = session.sendRequests
+        backend.signal(.network(isAvailable: false))
+        await eventually { await delegate.statuses.last == .paused(.noNetwork, accountID: "A") }
+        await transport.schedule([.save("a")], accountID: "A")
+        await delegate.setPayload(Data("pa".utf8), for: "a")
+        await eventually { session.pending == [.save("a")] }
+        #expect(await session.nextBatch() == nil)
+
+        backend.signal(.network(isAvailable: true))
+        await eventually("A send is requested") { session.sendRequests > requestsBefore }
+        await eventually("The save goes out") {
+            await delegate.events.contains { if case .saved(let records, _) = $0 { records.map(\.name) == ["a"] } else { false } }
+        }
+        #expect(session.pending.isEmpty)
+    }
+
+    @Test func sendRequestedDuringASendRunsAfterIt() async throws {
+        let backend = FakeBackend(server: FakeServer())
+        let (_, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        session.setHoldsSends(true)
+        let before = session.sendRequests
+        backend.signal(.network(isAvailable: false))
+        await eventually { await delegate.statuses.last == .paused(.noNetwork, accountID: "A") }
+        backend.signal(.network(isAvailable: true))
+        await eventually { session.isSendHeld }
+        backend.signal(.network(isAvailable: false))
+        await eventually { await delegate.statuses.last == .paused(.noNetwork, accountID: "A") }
+        backend.signal(.network(isAvailable: true))
+        await eventually { await delegate.statuses.last == .available(accountID: "A") }
+        #expect(session.sendRequests == before + 1)
+        session.setHoldsSends(false)
+        session.releaseSend()
+        await eventually("The second request runs after the first send") { session.sendRequests == before + 2 }
+    }
+
     @Test func deletionWaitsForAFetchAndIsAskedAgain() async throws {
         let backend = FakeBackend()
         let (transport, delegate) = await started(backend)
