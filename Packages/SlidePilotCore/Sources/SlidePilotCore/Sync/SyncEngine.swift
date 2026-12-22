@@ -264,6 +264,31 @@ public actor SyncEngine: SyncTransportDelegate {
         guard await perform({ try await self.handle(event) }) else { throw SyncEngineStopped() }
     }
 
+    /// Rule 4 of ADR 0025, Deleting, checked again when the deletion goes out: the record as
+    /// fetched now must still be expired. Otherwise, or for a mark, an unreadable or a missing
+    /// record, nothing is deleted.
+    public func transport(shouldDeleteRecord name: String, accountID: String) async throws -> Bool {
+        var shouldDelete = false
+        let isHandled = await perform {
+            guard accountID == self.currentAccountID, self.isActive else { return }
+            let ref = LinkRef(account: accountID, name: name)
+            guard var link = self.link(ref), link.needsDeletion else { return }
+            let decoded = link.fetched.map { SyncRecord.decode($0.payload) }
+            if case .record(let record) = decoded, Self.isExpired(record, at: self.now()) {
+                shouldDelete = true
+                return
+            }
+            if case .deletionMark = decoded {
+                await self.remove(ref)
+                return
+            }
+            link.needsDeletion = false
+            await self.save(link, ref)
+        }
+        guard isHandled else { throw SyncEngineStopped() }
+        return shouldDelete
+    }
+
     public func transport(payloadForRecord name: String, accountID: String) async throws -> SyncOutgoingRecord? {
         var outgoing: SyncOutgoingRecord?
         let isHandled = await perform {

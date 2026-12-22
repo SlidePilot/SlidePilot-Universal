@@ -19,8 +19,9 @@ public protocol SyncTransport: AnyObject, Sendable {
     func stop(delegate: any SyncTransportDelegate) async
     /// The user's switch. While inactive the transport neither fetches nor sends.
     func setActive(_ isActive: Bool) async
-    /// Adds pending changes for the account. A save asks the delegate for its payload when the
-    /// transport is ready to send it; a deletion needs nothing more. Adding one twice is harmless.
+    /// Adds pending changes for the account. A save asks the delegate for its payload and a
+    /// deletion whether it still holds, both when the transport is ready to send them. Adding one
+    /// twice is harmless.
     func schedule(_ changes: [SyncPendingChange], accountID: String) async
 }
 
@@ -34,6 +35,10 @@ public protocol SyncTransportDelegate: AnyObject, Sendable {
     /// nothing to send any more, which removes the pending save.
     /// Throws `SyncEngineStopped` if the engine stopped: the save stays pending.
     func transport(payloadForRecord name: String, accountID: String) async throws -> SyncOutgoingRecord?
+    /// Whether to delete the record now, decided at this moment from the record as last fetched;
+    /// `false` removes the pending deletion (`CKSyncEngine` can drop it from its state).
+    /// Throws `SyncEngineStopped` if the engine stopped: the deletion stays pending.
+    func transport(shouldDeleteRecord name: String, accountID: String) async throws -> Bool
 }
 
 /// The engine stopped before it handled a transport call; the call counts as not made.

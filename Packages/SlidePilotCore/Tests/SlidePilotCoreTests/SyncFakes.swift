@@ -201,6 +201,7 @@ actor FakeTransport: SyncTransport {
     private func send(_ change: SyncPendingChange, account: String, delegate: any SyncTransportDelegate, dropsConfirmations: Bool) async throws {
         switch change {
         case .delete(let name):
+            guard try await delegate.transport(shouldDeleteRecord: name, accountID: account) else { return }
             guard !failsSends else {
                 schedule([change])
                 return

@@ -42,6 +42,56 @@ struct SyncEngineRuleTests {
         #expect(await cloud.records().isEmpty)
     }
 
+    // The deletion was pending when another device wrote notes: it is asked again when it goes
+    // out, and the record stays.
+    @Test func aPendingExpiryDeletionIsDroppedWhenTheRecordGetsContent() async throws {
+        let first = await SyncDevice(cloud: cloud, clock: clock)
+        await first.createEntry { $0.settings.groupsBuildSteps = true }
+        await first.sync()
+        let second = await SyncDevice(cloud: cloud, clock: clock)
+        await second.createEntry()
+        await second.sync()
+        clock.advance(by: 400 * 24 * 3600)
+        await first.companions.removeExpiredEntries()
+        await first.settle()
+        await first.fetch()
+        // The deletion is pending; the second device writes notes into the record.
+        await second.setNote("only copy in iCloud")
+        await second.sync()
+        await first.fetch()
+        await first.send()
+        let records = await cloud.decodedRecords()
+        #expect(records.count == 1)
+        #expect(records.first?.content.notes[0]?.text == Data("only copy in iCloud".utf8))
+        // Nothing is pending any more.
+        let saves = await cloud.saveCount
+        await first.sync()
+        #expect(await cloud.saveCount == saves)
+        #expect(await cloud.records().count == 1)
+    }
+
+    // A mark fetched while a plain deletion is pending: the link goes, nothing is deleted.
+    @Test func aPendingExpiryDeletionIsDroppedForAMark() async throws {
+        let first = await SyncDevice(cloud: cloud, clock: clock)
+        await first.createEntry { $0.settings.groupsBuildSteps = true }
+        await first.sync()
+        let second = await SyncDevice(cloud: cloud, clock: clock)
+        await second.createEntry()
+        await second.sync()
+        clock.advance(by: 400 * 24 * 3600)
+        await first.companions.removeExpiredEntries()
+        await first.settle()
+        await first.fetch()
+        let id = try #require(await second.entry()?.id)
+        await second.companions.delete(id, cause: .user)
+        await second.settle()
+        await second.sync()
+        #expect(await cloud.marks().count == 1)
+        await first.fetch()
+        await first.send()
+        #expect(await cloud.marks().count == 1)
+    }
+
     // MARK: - Accounts
 
     @Test func entriesOfAnotherAccountAreNeverUploaded() async throws {
