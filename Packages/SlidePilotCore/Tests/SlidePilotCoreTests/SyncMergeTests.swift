@@ -370,6 +370,28 @@ private typealias Sample = SyncSample
         #expect(back.record == other.record && !back.needsSend)
     }
 
+    // The engine commits the fetched record as the base and the result as the local side, and
+    // builds the payload by merging that state again (ADR 0025): it must be the same record.
+    @Test func mergingTheCommittedStateAgainGivesTheSameRecord() throws {
+        var random = SyncGenerator(state: 17)
+        for run in 0..<Self.runs {
+            let original = random.record()
+            let carriesDrawings = run % 3 != 0
+            let remote = random.edited(original)
+            var local = random.edited(original)
+            if !carriesDrawings { local = local.withoutDrawings() }
+            for base in [original, nil] {
+                let base = carriesDrawings ? base : base?.withoutDrawings()
+                let merged = try Sample.merge(base: base, local: local, remote: remote)
+                let committedBase = carriesDrawings ? remote : remote.withoutDrawings()
+                let again = try Sample.merge(base: committedBase, local: merged.local, remote: remote)
+                #expect(again.record == merged.record)
+                #expect(again.local == merged.local && !again.needsApply)
+                #expect(again.needsSend == merged.needsSend)
+            }
+        }
+    }
+
     // The device that merges first carries no drawings.
     @Test func devicesConvergeWithoutDrawingsOnOne() throws {
         var random = SyncGenerator(state: 13)

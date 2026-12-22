@@ -41,6 +41,12 @@ public final class DocumentCompanion {
     /// window also drops what it keeps itself, such as the drawings (DRAW-07). Changes it
     /// makes then go to the empty entry and are not written back.
     @ObservationIgnored public var onStoredDataDeleted: (@MainActor () -> Void)?
+    /// Called after iCloud sync changed the entry (SYNC-02), so the window takes over the new
+    /// notes, drawings and settings.
+    @ObservationIgnored public var onSyncedChange: (@MainActor () -> Void)?
+    /// The document closed (`close()`): the store owns the entry again, and sync does not change
+    /// it through this document any more.
+    @ObservationIgnored private var isReleased = false
     /// Settings changes made before the entry was loaded; applied to it when it arrives.
     @ObservationIgnored private var changesBeforeLoad: [(inout DocumentSettings) -> Void] = []
 
@@ -62,14 +68,14 @@ public final class DocumentCompanion {
         guard let store else { return nil }
         if let current = entry {
             await flush()
-            guard let opening = await store.open(pdfAt: url, pageCount: pageCount),
+            guard let opening = await store.open(pdfAt: url, pageCount: pageCount, owner: owner),
                   opening.entry.id == current.id
             else { return nil }
             entry?.pdf = opening.entry.pdf
             entry?.lastOpened = opening.entry.lastOpened
             return nil
         }
-        guard let opening = await store.open(pdfAt: url, pageCount: pageCount) else {
+        guard let opening = await store.open(pdfAt: url, pageCount: pageCount, owner: owner) else {
             changesBeforeLoad = []
             return nil
         }
@@ -205,6 +211,10 @@ public final class DocumentCompanion {
     /// entry. The settings already applied in the window stay on screen until they change;
     /// the window clears its drawings in `onStoredDataDeleted`.
     public func deleteStoredData() async {
+        await clearStoredData(cause: .user)
+    }
+
+    private func clearStoredData(cause: CompanionDeletionCause) async {
         guard let store, let current = entry else { return }
         delayedSave?.cancel()
         delayedSave = nil
@@ -218,10 +228,20 @@ public final class DocumentCompanion {
         let previous = saveChain
         let link = Task {
             await previous?.value
-            await store.delete(current.id)
+            await store.delete(current.id, cause: cause)
         }
         saveChain = link
         await link.value
+    }
+
+    /// The document closes: writes pending changes and hands the entry back to the store, so
+    /// iCloud sync changes it there from now on (SYNC-02).
+    public func close() async {
+        guard !isReleased else { return }
+        isReleased = true
+        await flush()
+        guard let store, let id = entry?.id else { return }
+        await store.release(id, owner: self)
     }
 
     /// Writes pending changes now, e.g. when the window closes or the app quits or goes to
@@ -236,6 +256,9 @@ public final class DocumentCompanion {
     public func waitUntilSaved() async {
         await saveChain?.value
     }
+
+    /// Registered with the store while the document is open.
+    private var owner: (any CompanionEntryOwner)? { isReleased ? nil : self }
 
     private func scheduleSave() {
         delayedSave?.cancel()
@@ -271,7 +294,7 @@ public final class DocumentCompanion {
         let savedEdits = editCount
         // A PDF without any stored data gets no file, e.g. when its window just closes.
         if entry.hasStoredData || isStored {
-            await store.save(entry)
+            await store.save(entry, owner: owner)
             // Not when the stored data was deleted during the write (SET-07).
             if self.entry?.id == entry.id {
                 isStored = true
@@ -280,5 +303,27 @@ public final class DocumentCompanion {
         if editCount == savedEdits {
             isEdited = false
         }
+    }
+}
+
+extension DocumentCompanion: CompanionEntryOwner {
+    public func applySynced(_ deck: SyncedDeck, toEntry id: UUID, expected: SyncedDeck, includingDrawings: Bool) async -> Bool {
+        guard !isReleased, let current = entry, current.id == id,
+              SyncedDeck(current, includingDrawings: includingDrawings) == expected
+        else { return false }
+        let updated = deck.applied(to: current)
+        if updated != current {
+            entry = updated
+            onSyncedChange?()
+        }
+        // Saved before sync commits, so a crash cannot leave the state ahead of the entry.
+        await flush()
+        return entry?.id == id
+    }
+
+    public func deleteSynced(entry id: UUID) async -> Bool {
+        guard !isReleased, entry?.id == id else { return false }
+        await clearStoredData(cause: .sync)
+        return true
     }
 }

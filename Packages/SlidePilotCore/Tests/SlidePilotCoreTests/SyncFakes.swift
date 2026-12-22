@@ -1,0 +1,500 @@
+import Foundation
+import Synchronization
+@testable import SlidePilotCore
+
+/// An iCloud in memory that several devices share: one zone per account, change tags, and a change
+/// log that each device fetches from its own position.
+actor FakeCloud {
+    enum SaveResult {
+        case saved(tag: String)
+        case conflict(SyncFetchedRecord)
+        case missing
+    }
+
+    private struct Zone {
+        var records: [String: SyncFetchedRecord] = [:]
+        /// The record names in the order they changed; a deletion is a name without a record.
+        var log: [String] = []
+    }
+
+    private var zones: [String: Zone] = [:]
+    private var nextTag = 1
+    /// Successful saves, to tell whether devices still send after they settled.
+    private(set) var saveCount = 0
+
+    func save(_ record: SyncOutgoingRecord, account: String) -> SaveResult {
+        var zone = zones[account] ?? Zone()
+        defer { zones[account] = zone }
+        if let current = zone.records[record.name] {
+            guard record.changeTag == current.changeTag else { return .conflict(current) }
+        } else if record.changeTag != nil {
+            return .missing
+        }
+        let tag = "tag-\(nextTag)"
+        nextTag += 1
+        saveCount += 1
+        zone.records[record.name] = SyncFetchedRecord(name: record.name, payload: record.payload, changeTag: tag)
+        zone.log.append(record.name)
+        return .saved(tag: tag)
+    }
+
+    func delete(_ name: String, account: String) {
+        guard zones[account]?.records.removeValue(forKey: name) != nil else { return }
+        zones[account]?.log.append(name)
+    }
+
+    /// As another app version or device writes it.
+    func put(_ name: String, payload: Data, account: String) -> SyncFetchedRecord {
+        let tag = "tag-\(nextTag)"
+        nextTag += 1
+        let record = SyncFetchedRecord(name: name, payload: payload, changeTag: tag)
+        zones[account, default: Zone()].records[name] = record
+        zones[account, default: Zone()].log.append(name)
+        return record
+    }
+
+    func changes(account: String, since position: Int) -> (changed: [SyncFetchedRecord], deleted: [String], position: Int) {
+        let zone = zones[account] ?? Zone()
+        var changed: [SyncFetchedRecord] = []
+        var deleted: [String] = []
+        var seen: Set<String> = []
+        for name in zone.log[min(position, zone.log.count)...] where seen.insert(name).inserted {
+            if let record = zone.records[name] { changed.append(record) } else { deleted.append(name) }
+        }
+        return (changed, deleted, zone.log.count)
+    }
+
+    func records(account: String = "A") -> [String: SyncFetchedRecord] {
+        zones[account]?.records ?? [:]
+    }
+
+    func decodedRecords(account: String = "A") -> [SyncRecord] {
+        records(account: account).values.sorted { $0.name < $1.name }.compactMap {
+            if case .record(let record) = SyncRecord.decode($0.payload) { return record }
+            return nil
+        }
+    }
+}
+
+/// The transport of one device. The test drives every delivery; nothing happens on its own.
+actor FakeTransport: SyncTransport {
+    let cloud: FakeCloud
+    private weak var delegate: (any SyncTransportDelegate)?
+    private(set) var status: SyncTransportStatus
+    private(set) var isActive = true
+    private(set) var pending: [SyncPendingChange] = []
+    private var positions: [String: Int] = [:]
+    /// Sends fail and stay pending, as with a server error.
+    var failsSends = false
+
+    init(cloud: FakeCloud, status: SyncTransportStatus = .available(accountID: "A")) {
+        self.cloud = cloud
+        self.status = status
+    }
+
+    func start(delegate: any SyncTransportDelegate) async {
+        self.delegate = delegate
+        try? await delegate.transport(didReport: .status(status))
+    }
+
+    func stop(delegate stopped: any SyncTransportDelegate) async {
+        guard delegate === stopped else { return }
+        delegate = nil
+    }
+
+    func setActive(_ isActive: Bool) async {
+        self.isActive = isActive
+    }
+
+    func schedule(_ changes: [SyncPendingChange], accountID: String) async {
+        guard accountID == status.accountID else { return }
+        schedule(changes)
+    }
+
+    private func schedule(_ changes: [SyncPendingChange]) {
+        for change in changes where !pending.contains(change) {
+            pending.append(change)
+        }
+    }
+
+    // MARK: - Driven by the test
+
+    func setFailsSends(_ fails: Bool) {
+        failsSends = fails
+    }
+
+    func setStatus(_ status: SyncTransportStatus) async {
+        if status.accountID != self.status.accountID {
+            // A transport for another account starts without the pending changes of the old one.
+            pending = []
+        }
+        self.status = status
+        try? await delegate?.transport(didReport: .status(status))
+    }
+
+    private var account: String? {
+        guard isActive, case .available(let account) = status else { return nil }
+        return account
+    }
+
+    /// Delivers what changed in the cloud since the last fetch, then that the fetch finished.
+    func fetch() async {
+        guard let account, let delegate else { return }
+        let changes = await cloud.changes(account: account, since: positions[account] ?? 0)
+        do {
+            if !changes.changed.isEmpty || !changes.deleted.isEmpty {
+                try await delegate.transport(didReport: .fetched(changed: changes.changed, deleted: changes.deleted, accountID: account))
+            }
+            // Only what the engine stored counts as fetched; the rest comes again.
+            positions[account] = changes.position
+            try await delegate.transport(didReport: .fetchFinished(accountID: account))
+        } catch {}
+    }
+
+    /// Sends every pending change. With `dropsConfirmations` the cloud takes the saves, but the
+    /// device never hears of it, as if the app ended right after the send.
+    func send(dropsConfirmations: Bool = false) async {
+        guard let account, let delegate else { return }
+        var work = pending
+        pending = []
+        // A stopped engine handled nothing: what is left stays pending, as in CKSyncEngine.
+        defer { schedule(work) }
+        while !work.isEmpty {
+            let change = work.removeFirst()
+            do {
+                try await send(change, account: account, delegate: delegate, dropsConfirmations: dropsConfirmations)
+            } catch {
+                // The payload or the result never reached a running engine: send the change again.
+                work.insert(change, at: 0)
+                return
+            }
+        }
+    }
+
+    private func send(_ change: SyncPendingChange, account: String, delegate: any SyncTransportDelegate, dropsConfirmations: Bool) async throws {
+        switch change {
+        case .delete(let name):
+            guard !failsSends else {
+                schedule([change])
+                return
+            }
+            await cloud.delete(name, account: account)
+            if !dropsConfirmations {
+                try await delegate.transport(didReport: .deleted([name], accountID: account))
+            }
+        case .save(let name):
+            guard let outgoing = try await delegate.transport(payloadForRecord: name, accountID: account) else { return }
+            guard !failsSends else {
+                schedule([change])
+                return
+            }
+            switch await cloud.save(outgoing, account: account) {
+            case .saved(let tag):
+                guard !dropsConfirmations else { return }
+                let saved = SyncFetchedRecord(name: name, payload: outgoing.payload, changeTag: tag)
+                try await delegate.transport(didReport: .saved([saved], accountID: account))
+            case .conflict(let current):
+                try await delegate.transport(didReport: .saveConflicts([current], accountID: account))
+            case .missing:
+                try await delegate.transport(didReport: .savedRecordsMissing([name], accountID: account))
+            }
+        }
+    }
+
+    /// Payloads the engine would send now, without sending them.
+    func payloads() async -> [SyncOutgoingRecord] {
+        guard let account, let delegate else { return [] }
+        var result: [SyncOutgoingRecord] = []
+        for case .save(let name) in pending {
+            if let outgoing = try? await delegate.transport(payloadForRecord: name, accountID: account) { result.append(outgoing) }
+        }
+        return result
+    }
+}
+
+/// A clock that moves one second at every reading, so every change has a date of its own.
+final class SyncTestClock: Sendable {
+    private let seconds = Mutex(1_800_000_000.0)
+
+    func now() -> Date {
+        seconds.withLock {
+            $0 += 1
+            return Date(timeIntervalSince1970: $0)
+        }
+    }
+
+    func advance(by interval: TimeInterval) {
+        seconds.withLock { $0 += interval }
+    }
+}
+
+/// Where a test stops an engine, as if the app crashed there. One shot; `pauses` holds the
+/// engine there until `resume()` instead.
+final class SyncCrashSwitch: Sendable {
+    private struct State {
+        var crashAt: SyncEngine.Checkpoint?
+        var pauseAt: SyncEngine.Checkpoint?
+        var paused: CheckedContinuation<Void, Never>?
+        var reached: CheckedContinuation<Void, Never>?
+        var crashed = false
+    }
+
+    private let state = Mutex(State())
+
+    func crash(at point: SyncEngine.Checkpoint) {
+        state.withLock {
+            $0.crashAt = point
+            $0.crashed = false
+        }
+    }
+
+    /// A crash that was armed but not reached does not happen later.
+    func disarm() {
+        state.withLock { $0.crashAt = nil }
+    }
+
+    var didCrash: Bool { state.withLock { $0.crashed } }
+
+    /// Holds the engine at `point`; returns once it got there.
+    func pause(at point: SyncEngine.Checkpoint) {
+        state.withLock { $0.pauseAt = point }
+    }
+
+    func waitUntilPaused() async {
+        let isThere = state.withLock { $0.paused != nil }
+        if isThere { return }
+        await withCheckedContinuation { continuation in
+            let isThereNow = state.withLock { state in
+                if state.paused != nil { return true }
+                state.reached = continuation
+                return false
+            }
+            if isThereNow { continuation.resume() }
+        }
+    }
+
+    func resume() {
+        let paused = state.withLock { state in
+            defer { state.paused = nil }
+            return state.paused
+        }
+        paused?.resume()
+    }
+
+    func check(_ point: SyncEngine.Checkpoint) async -> Bool {
+        let shouldCrash = state.withLock { state in
+            guard state.crashAt == point else { return false }
+            state.crashAt = nil
+            state.crashed = true
+            return true
+        }
+        if shouldCrash { return true }
+        let shouldPause = state.withLock { state in
+            guard state.pauseAt == point else { return false }
+            state.pauseAt = nil
+            return true
+        }
+        if shouldPause {
+            await withCheckedContinuation { continuation in
+                let reached = state.withLock { state in
+                    state.paused = continuation
+                    defer { state.reached = nil }
+                    return state.reached
+                }
+                reached?.resume()
+            }
+        }
+        return false
+    }
+}
+
+/// One device: its companion store, sync state, engine and transport, in folders of its own.
+final class SyncDevice {
+    static let pdfName = "Talk.pdf"
+
+    let root = FileManager.default.temporaryDirectory.appending(path: "SyncDevice-\(UUID().uuidString)")
+    let locator = FakeLocator()
+    let transport: FakeTransport
+    let clock: SyncTestClock
+    let crashes = SyncCrashSwitch()
+    private(set) var companions: CompanionStore
+    private(set) var engine: SyncEngine!
+    var isEnabled = true
+    var carriesDrawings = true
+    let pdfURL: URL
+    private let linksByName: Bool
+    private let join: SyncEngine.JoinNotes
+
+    init(
+        cloud: FakeCloud, clock: SyncTestClock, account: String? = "A", linksByName: Bool = true,
+        join: @escaping SyncEngine.JoinNotes = SyncSample.join
+    ) async {
+        self.clock = clock
+        self.linksByName = linksByName
+        self.join = join
+        transport = FakeTransport(cloud: cloud, status: account.map { .available(accountID: $0) } ?? .paused(.signedOut, accountID: nil))
+        pdfURL = locator.add(Self.pdfName)
+        companions = CompanionStore(directory: root.appending(path: "Documents"), locator: locator, now: { clock.now() })
+        await start()
+    }
+
+    /// Stands in for the matching of part 2c: a record goes to the entry of a PDF with its name.
+    static let linkingByName = SyncEngine.Linking(
+        recordForEntry: { entry, records in records.first { $0.record.fingerprint.location.fileName == entry.pdf.fileName }?.name },
+        entryForRecord: { record, entries in entries.first { $0.pdf.fileName == record.fingerprint.location.fileName }?.id }
+    )
+
+    private func start() async {
+        let crashes = crashes
+        engine = SyncEngine(
+            companions: companions, state: SyncStateStore(directory: root.appending(path: "Sync")), transport: transport,
+            isEnabled: isEnabled, carriesDrawings: carriesDrawings, joiningNotes: join,
+            fingerprints: { SyncPDF(fingerprint: SyncSample.fingerprint($0.pdf.fileName), modified: nil as Date?) },
+            now: { [clock] in clock.now() }, linking: linksByName ? Self.linkingByName : .none,
+            checkpoint: { await crashes.check($0) }
+        )
+        await engine.start()
+        await settle()
+    }
+
+    /// Ends the app (the engine and the store's memory) and starts it again from disk.
+    func restart() async {
+        await engine.stop()
+        let clock = clock
+        companions = CompanionStore(directory: root.appending(path: "Documents"), locator: locator, now: { clock.now() })
+        await start()
+    }
+
+    /// Waits until the engine handled every change of the store.
+    func settle() async {
+        await engine.waitUntilIdle()
+    }
+
+    // MARK: - The entry of the PDF
+
+    /// Opens the PDF in the store (as a document does) and stores its entry.
+    @discardableResult
+    func createEntry(named name: String = pdfName, _ change: (inout CompanionEntry) -> Void = { _ in }) async -> CompanionEntry {
+        let url = name == Self.pdfName ? pdfURL : (locator.files[name]?.url ?? locator.add(name))
+        let opening = await companions.open(pdfAt: url, pageCount: 3)!
+        var entry = opening.entry
+        change(&entry)
+        await companions.save(entry)
+        await settle()
+        return entry
+    }
+
+    /// The entry of the PDF named `name`.
+    func entry(named name: String = pdfName) async -> CompanionEntry? {
+        await companions.entries().first { $0.pdf.fileName == name }
+    }
+
+    /// A device with a synced entry that has a note "one", and a second device linked to it.
+    static func pair(cloud: FakeCloud, clock: SyncTestClock) async -> (SyncDevice, SyncDevice) {
+        let first = await SyncDevice(cloud: cloud, clock: clock)
+        await first.createEntry { $0.setNote("one") }
+        await first.sync()
+        let second = await SyncDevice(cloud: cloud, clock: clock)
+        await second.createEntry()
+        await second.sync()
+        return (first, second)
+    }
+
+    func deck(includingDrawings: Bool = true) async -> SyncedDeck? {
+        guard let entry = await entry() else { return nil }
+        return SyncedDeck(entry, includingDrawings: includingDrawings)
+    }
+
+    func edit(_ change: (inout CompanionEntry) -> Void) async {
+        guard var entry = await entry() else { return }
+        change(&entry)
+        await companions.save(entry)
+        await settle()
+    }
+
+    func setNote(_ text: String, page: Int = 0) async {
+        await edit { $0.setNote(text, page: page) }
+    }
+
+    func editDrawing(page: Int = 0, adding added: [Int] = [], removing removed: [Int] = []) async {
+        await edit { $0.editDrawing(page: page, adding: added, removing: removed) }
+    }
+
+    // MARK: - Sync
+
+    func send(dropsConfirmations: Bool = false) async {
+        await transport.send(dropsConfirmations: dropsConfirmations)
+        await settle()
+    }
+
+    func fetch() async {
+        await transport.fetch()
+        await settle()
+    }
+
+    func sync() async {
+        await fetch()
+        await send()
+        await fetch()
+    }
+
+    func setStatus(_ status: SyncTransportStatus) async {
+        await transport.setStatus(status)
+        await settle()
+    }
+
+    func setEnabled(_ isEnabled: Bool) async {
+        self.isEnabled = isEnabled
+        await engine.setEnabled(isEnabled)
+        await settle()
+    }
+
+    /// Save drawings, as the app turns it off: the store loses its drawings, the engine its bases'.
+    func setCarriesDrawings(_ carriesDrawings: Bool) async {
+        self.carriesDrawings = carriesDrawings
+        await engine.setCarriesDrawings(carriesDrawings)
+        if !carriesDrawings {
+            await companions.removeAllDrawings()
+        }
+        await settle()
+    }
+}
+
+extension CompanionEntry {
+    mutating func setNote(_ text: String, page: Int = 0) {
+        var pages = notes?.pages ?? []
+        while pages.count <= page { pages.append(Data()) }
+        pages[page] = Data(text.utf8)
+        notes = CompanionNotes(format: .rtf, pages: pages, separatePages: notes?.separatePages ?? [])
+    }
+
+    func note(page: Int = 0) -> String {
+        guard let pages = notes?.pages, pages.indices.contains(page) else { return "" }
+        return String(decoding: pages[page], as: UTF8.self)
+    }
+
+    /// Adds and removes strokes `SyncSample.stroke(number)` on the slide canvas of `page`.
+    mutating func editDrawing(page: Int, adding added: [Int], removing removed: [Int]) {
+        let deck = SyncedDeck(self, includingDrawings: true)!
+        var drawings = deck.drawings ?? [:]
+        let drawing = drawings[page] ?? SyncedPageDrawing()
+        let removedIDs = Set(removed.map { SyncSample.stroke($0).identity })
+        drawings[page] = SyncedPageDrawing(
+            background: drawing.background,
+            slideStrokes: drawing.slideStrokes.filter { !removedIDs.contains($0.identity) } + SyncSample.strokes(added),
+            whiteStrokes: drawing.whiteStrokes
+        )
+        let edited = SyncedDeck(
+            notesMode: deck.notesMode, notesPosition: deck.notesPosition, groupsBuildSteps: deck.groupsBuildSteps,
+            notes: deck.notes, drawings: drawings, lastOpened: deck.lastOpened
+        )
+        self = edited.applied(to: self)
+    }
+
+    /// The numbers of the strokes on the slide canvas of `page`.
+    func strokeNumbers(page: Int = 0) -> Set<Int> {
+        let strokes = SyncedDeck(self, includingDrawings: true)?.drawings?[page]?.slideStrokes ?? []
+        let identities = Set(strokes.map(\.identity))
+        return Set((0..<300).filter { identities.contains(SyncSample.stroke($0).identity) })
+    }
+}

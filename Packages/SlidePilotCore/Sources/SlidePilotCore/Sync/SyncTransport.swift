@@ -1,0 +1,126 @@
+import Foundation
+
+/// Moves sync records between this device and iCloud (SYNC-02, ADR 0025). It only moves data and
+/// reports facts; `SyncEngine` decides everything. Shaped so that `CKSyncEngine` fits behind it
+/// (#402): the engine names records with pending saves and deletions, the transport asks for a
+/// payload when it is ready to send it, and everything it learns arrives as an event.
+///
+/// The engine calls the transport while it holds its queue, and every delegate call waits for that
+/// queue. So no method of a transport may call its delegate before it returned, nor await anything
+/// that waits for a delegate call (a send or fetch in progress, `cancelOperations()`): the methods
+/// only record intent and return. The transport holds its delegate weakly.
+public protocol SyncTransport: AnyObject, Sendable {
+    /// Starts reporting to `delegate`, beginning with the current status. Called once per engine;
+    /// a new engine on the same transport (after a restart) replaces the delegate.
+    func start(delegate: any SyncTransportDelegate) async
+    /// `delegate` stopped: if it is still the delegate, no more delegate calls until the next
+    /// `start`. A change the transport could not hand over stays pending in its own state (a
+    /// fetched change is fetched again).
+    func stop(delegate: any SyncTransportDelegate) async
+    /// The user's switch. While inactive the transport neither fetches nor sends.
+    func setActive(_ isActive: Bool) async
+    /// Adds pending changes for the account. A save asks the delegate for its payload when the
+    /// transport is ready to send it; a deletion needs nothing more. Adding one twice is harmless.
+    func schedule(_ changes: [SyncPendingChange], accountID: String) async
+}
+
+/// Called by the transport, also from other tasks. Every call returns when the engine has stored
+/// what it learned, so the transport may then forget it (and persist its own state).
+public protocol SyncTransportDelegate: AnyObject, Sendable {
+    /// Throws `SyncEngineStopped` if the engine stopped before it stored the event: the transport
+    /// keeps it (fetches the change again, keeps the save pending).
+    func transport(didReport event: SyncTransportEvent) async throws
+    /// The record to save now, built at this moment from the engine's state; `nil` if there is
+    /// nothing to send any more, which removes the pending save.
+    /// Throws `SyncEngineStopped` if the engine stopped: the save stays pending.
+    func transport(payloadForRecord name: String, accountID: String) async throws -> SyncOutgoingRecord?
+}
+
+/// The engine stopped before it handled a transport call; the call counts as not made.
+public struct SyncEngineStopped: Error, Sendable {
+    public init() {}
+}
+
+public enum SyncPendingChange: Sendable, Hashable {
+    case save(String)
+    case delete(String)
+}
+
+/// A record as iCloud holds it.
+public struct SyncFetchedRecord: Sendable, Equatable {
+    /// A UUID string made by the device that created the record.
+    public let name: String
+    /// `SyncRecord.encoded()`, also of a version this app cannot read.
+    public let payload: Data
+    /// Opaque; identifies this version of the record on the server (the record's system fields).
+    public let changeTag: String
+
+    public init(name: String, payload: Data, changeTag: String) {
+        self.name = name
+        self.payload = payload
+        self.changeTag = changeTag
+    }
+}
+
+/// A record to save.
+public struct SyncOutgoingRecord: Sendable, Equatable {
+    public let name: String
+    public let payload: Data
+    /// The version this one replaces; `nil` for a record that this device never saw on the server.
+    /// The server refuses the save if it holds another version.
+    public let changeTag: String?
+
+    public init(name: String, payload: Data, changeTag: String?) {
+        self.name = name
+        self.payload = payload
+        self.changeTag = changeTag
+    }
+}
+
+/// Why sync does not talk to iCloud right now. Local data keeps working in every case.
+public enum SyncPauseReason: Sendable, Equatable {
+    /// The user's switch in Settings is off.
+    case switchedOff
+    case signedOut
+    /// iCloud is off for this app in the system settings.
+    case iCloudOff
+    case noNetwork
+    case storageFull
+    /// This build cannot sync (no iCloud entitlement).
+    case unavailable
+    /// The sync state of this account was written by a later app version.
+    case needsNewerVersion
+}
+
+/// What the transport knows about the account.
+public enum SyncTransportStatus: Sendable, Equatable {
+    /// `accountID` is opaque and stable for one iCloud account.
+    case available(accountID: String)
+    /// `accountID` where the account is still known, as with no network or a full storage.
+    case paused(SyncPauseReason, accountID: String?)
+
+    var accountID: String? {
+        switch self {
+        case .available(let accountID): accountID
+        case .paused(_, let accountID): accountID
+        }
+    }
+}
+
+/// Facts from the transport. Those about records name the account they belong to; the engine
+/// ignores events of an account that is not the current one any more.
+public enum SyncTransportEvent: Sendable, Equatable {
+    case status(SyncTransportStatus)
+    /// Records that changed or were deleted on the server since the last fetch.
+    case fetched(changed: [SyncFetchedRecord], deleted: [String], accountID: String)
+    /// A fetch reached the server's current state.
+    case fetchFinished(accountID: String)
+    /// The server saved these records, each with its new change tag.
+    case saved([SyncFetchedRecord], accountID: String)
+    /// The server refused these saves because it holds another version: that one.
+    case saveConflicts([SyncFetchedRecord], accountID: String)
+    /// The server refused these saves because the record was deleted there.
+    case savedRecordsMissing([String], accountID: String)
+    /// The server deleted these records, as this device asked.
+    case deleted([String], accountID: String)
+}

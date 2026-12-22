@@ -1,0 +1,346 @@
+import CryptoKit
+import Foundation
+import os
+
+/// Problems of the sync state; they never reach the user. Never log records, notes or names.
+let syncLog = Logger(subsystem: "SlidePilot", category: "Sync")
+
+/// A PDF's fingerprint with the modification date of the file it was computed from.
+public struct SyncPDF: Sendable, Equatable {
+    public let fingerprint: DeckFingerprint
+    public let modified: SyncTimestamp?
+
+    public init(fingerprint: DeckFingerprint, modified: Date?) {
+        self.fingerprint = fingerprint
+        self.modified = modified.map { SyncTimestamp($0) }
+    }
+
+    init(fingerprint: DeckFingerprint, modified: SyncTimestamp?) {
+        self.fingerprint = fingerprint
+        self.modified = modified
+    }
+
+    /// Whether this is another version of the PDF than `other`, by its content or its place in
+    /// iCloud (ADR 0025). Names of local files differ between devices and do not count.
+    func isChanged(from other: SyncPDF) -> Bool {
+        let (new, old) = (fingerprint, other.fingerprint)
+        if new.algorithm != old.algorithm || new.isContentRead != old.isContentRead || new.pageCount != old.pageCount
+            || new.fileHash != old.fileHash || new.textHash != old.textHash || new.pageHashes != old.pageHashes {
+            return true
+        }
+        let isInCloud = new.location.storage != nil || old.location.storage != nil
+        return isInCloud && new.location != old.location
+    }
+}
+
+/// One record in the sync state of an account, and the companion entry it is linked to (SYNC-02).
+/// Holds notes and names: never log it.
+struct SyncLink: Sendable, Equatable {
+    /// An apply that was noted but not committed yet (crash safety, ADR 0025).
+    struct Apply: Sendable, Equatable {
+        /// The base and local content after the apply.
+        var base: SyncRecord?
+        var local: SyncRecord
+        /// The entry's content that the apply replaces.
+        var expected: SyncedDeck
+    }
+
+    let name: String
+    /// `nil` for a record whose PDF this device has not opened: it lives in the sync state only.
+    var entryID: UUID?
+    /// The record as last fetched or confirmed, also when this version cannot read it.
+    var fetched: SyncFetchedRecord?
+    /// What this device last had in common with iCloud, without drawings if it does not carry them.
+    var base: SyncRecord?
+    /// The last known content of the entry with its change dates.
+    var local: SyncRecord?
+    /// This device's own PDF now, and as of its last sync.
+    var ownPDF: SyncPDF?
+    var syncedOwnPDF: SyncPDF?
+    /// The own PDF of the payload that is on its way, which becomes `syncedOwnPDF` when confirmed.
+    var sentOwnPDF: SyncPDF?
+    /// Records this device sent since the server last confirmed one. Without a confirmation (the
+    /// app ended right after a send) the server may hold any of them; see `SyncEngine.base(for:)`.
+    var unconfirmed: [SyncRecord] = []
+    var needsSend = false
+    /// The user deleted the entry; the record must be deleted, also over edits of other devices.
+    var needsDeletion = false
+    /// The entry expired (SET-03); the record is deleted only if it is expired too after a fetch.
+    var needsExpiryCheck = false
+    /// A changed fingerprint alone may be sent (the document closed or the app left the foreground).
+    var isFingerprintDue = false
+    /// iCloud deleted the record; the entry is being deleted.
+    var isDeletedInCloud = false
+    var apply: Apply?
+
+    init(name: String, entryID: UUID? = nil, fetched: SyncFetchedRecord? = nil) {
+        self.name = name
+        self.entryID = entryID
+        self.fetched = fetched
+    }
+
+    /// Removes the link to the entry; the record stays.
+    mutating func unlink() {
+        entryID = nil
+        base = nil
+        local = nil
+        ownPDF = nil
+        syncedOwnPDF = nil
+        sentOwnPDF = nil
+        unconfirmed = []
+        needsSend = false
+        isFingerprintDue = false
+        apply = nil
+    }
+
+    /// The same as a device that does not carry drawings has it (DRAW-06).
+    mutating func removeDrawings() {
+        base = base?.withoutDrawings()
+        local = local?.withoutDrawings()
+        if let apply {
+            self.apply = Apply(base: apply.base?.withoutDrawings(), local: apply.local.withoutDrawings(), expected: apply.expected.withoutDrawings())
+        }
+    }
+}
+
+/// The sync state of one iCloud account.
+struct SyncAccountState: Sendable {
+    let accountID: String
+    /// Whether a fetch of this account reached the server's state once. Before that, entries get
+    /// no new records, because the record of their deck may not be known yet.
+    var hasFetched = false
+    /// Written by a later app version: left untouched, and this account does not sync.
+    var isFromLaterVersion = false
+    var links: [String: SyncLink] = [:]
+    /// Record files of a later app version: left untouched, their names are not used.
+    var laterVersionFiles: Set<String> = []
+}
+
+/// The sync state on disk (SYNC-02, ADR 0025): a folder per iCloud account next to the companion
+/// files, with one file per record, so a keystroke rewrites only the file of its record.
+///
+/// State that cannot be read is never fatal: its records simply have no links.
+public actor SyncStateStore {
+    static let formatVersion = 1
+
+    private let directory: URL
+
+    public init(directory: URL) {
+        self.directory = directory
+    }
+
+    /// The app's sync state in Application Support, next to the companion files.
+    public static func appContainer() throws -> SyncStateStore {
+        let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        return SyncStateStore(directory: support.appending(path: "Sync", directoryHint: .isDirectory))
+    }
+
+    // MARK: - Reading
+
+    func loadAccounts() -> [SyncAccountState] {
+        let folders = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        return folders.compactMap(loadAccount(in:))
+    }
+
+    private func loadAccount(in folder: URL) -> SyncAccountState? {
+        guard let data = try? Data(contentsOf: folder.appending(path: Self.accountFileName)),
+              let version = try? JSONDecoder().decode(VersionOnly.self, from: data).formatVersion
+        else { return nil }
+        if version > Self.formatVersion {
+            // Only the ID is needed; a later version keeps it, or the folder is not found again.
+            guard let id = try? JSONDecoder().decode(AccountIDOnly.self, from: data).accountID else { return nil }
+            return SyncAccountState(accountID: id, isFromLaterVersion: true)
+        }
+        guard let file = try? JSONDecoder().decode(AccountFile.self, from: data),
+              folder.lastPathComponent == Self.folderName(of: file.accountID)
+        else { return nil }
+        var account = SyncAccountState(accountID: file.accountID, hasFetched: file.hasFetched)
+        let records = folder.appending(path: Self.recordsFolderName, directoryHint: .isDirectory)
+        for url in (try? FileManager.default.contentsOfDirectory(at: records, includingPropertiesForKeys: nil)) ?? []
+        where url.pathExtension == "json" {
+            guard let data = try? Data(contentsOf: url),
+                  let version = try? JSONDecoder().decode(VersionOnly.self, from: data).formatVersion
+            else { continue }
+            if version > Self.formatVersion {
+                account.laterVersionFiles.insert(url.deletingPathExtension().lastPathComponent)
+                continue
+            }
+            guard let link = try? JSONDecoder().decode(LinkFile.self, from: data).link(),
+                  url.deletingPathExtension().lastPathComponent == Self.fileName(of: link.name)
+            else {
+                syncLog.error("A record of the sync state cannot be read; it is skipped")
+                continue
+            }
+            account.links[link.name] = link
+        }
+        return account
+    }
+
+    // MARK: - Writing
+
+    /// Creates the account's folder or updates its flags. Never touches a later version.
+    func saveAccount(_ account: SyncAccountState) {
+        guard !account.isFromLaterVersion else { return }
+        write(AccountFile(formatVersion: Self.formatVersion, accountID: account.accountID, hasFetched: account.hasFetched),
+              to: folder(of: account.accountID).appending(path: Self.accountFileName))
+    }
+
+    func save(_ link: SyncLink, accountID: String) {
+        write(LinkFile(link), to: fileURL(of: link.name, accountID: accountID))
+    }
+
+    func remove(_ name: String, accountID: String) {
+        try? FileManager.default.removeItem(at: fileURL(of: name, accountID: accountID))
+    }
+
+    private func write(_ value: some Encodable, to url: URL) {
+        do {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            let data = try encoder.encode(value)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+        } catch {
+            // The state stays in memory for this run; the next change writes it again.
+            syncLog.error("Writing the sync state failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    // MARK: - Paths
+
+    private static let accountFileName = "account.json"
+    private static let recordsFolderName = "records"
+
+    /// Account IDs and record names come from outside, so the paths use their hashes.
+    static func folderName(of accountID: String) -> String { hash(accountID) }
+    static func fileName(of recordName: String) -> String { hash(recordName) }
+
+    private static func hash(_ string: String) -> String {
+        SHA256.hash(data: Data(string.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func folder(of accountID: String) -> URL {
+        directory.appending(path: Self.folderName(of: accountID), directoryHint: .isDirectory)
+    }
+
+    private func fileURL(of name: String, accountID: String) -> URL {
+        folder(of: accountID).appending(path: Self.recordsFolderName, directoryHint: .isDirectory)
+            .appending(path: "\(Self.fileName(of: name)).json", directoryHint: .notDirectory)
+    }
+
+    // MARK: - File shapes
+
+    private struct VersionOnly: Decodable {
+        var formatVersion: Int
+    }
+
+    private struct AccountIDOnly: Decodable {
+        var accountID: String
+    }
+
+    private struct AccountFile: Codable {
+        var formatVersion: Int
+        var accountID: String
+        var hasFetched: Bool
+    }
+
+    private struct PDFFile: Codable {
+        var fingerprint: DeckFingerprint
+        var modified: Int?
+
+        init(_ pdf: SyncPDF) {
+            fingerprint = pdf.fingerprint
+            modified = pdf.modified?.milliseconds
+        }
+
+        func pdf() throws -> SyncPDF {
+            guard let modified else { return SyncPDF(fingerprint: fingerprint, modified: nil as SyncTimestamp?) }
+            guard let time = SyncTimestamp(milliseconds: modified) else { throw InvalidFile() }
+            return SyncPDF(fingerprint: fingerprint, modified: time)
+        }
+    }
+
+    private struct ApplyFile: Codable {
+        var base: Data?
+        var local: Data
+        /// As a record with the fingerprint of `local`, so the record codec can store it.
+        var expected: Data
+    }
+
+    private struct InvalidFile: Error {}
+
+    /// Records inside are `SyncRecord.encoded()`, so they share the checks of the record codec.
+    private struct LinkFile: Codable {
+        var formatVersion: Int
+        var name: String
+        var entryID: UUID?
+        var fetchedPayload: Data?
+        var fetchedChangeTag: String?
+        var base: Data?
+        var local: Data?
+        var ownPDF: PDFFile?
+        var syncedOwnPDF: PDFFile?
+        var sentOwnPDF: PDFFile?
+        var unconfirmed: [Data]?
+        var needsSend: Bool
+        var needsDeletion: Bool
+        var needsExpiryCheck: Bool
+        var isFingerprintDue: Bool
+        var isDeletedInCloud: Bool
+        var apply: ApplyFile?
+
+        init(_ link: SyncLink) {
+            formatVersion = SyncStateStore.formatVersion
+            name = link.name
+            entryID = link.entryID
+            fetchedPayload = link.fetched?.payload
+            fetchedChangeTag = link.fetched?.changeTag
+            base = link.base.flatMap { try? $0.encoded() }
+            local = link.local.flatMap { try? $0.encoded() }
+            ownPDF = link.ownPDF.map(PDFFile.init)
+            syncedOwnPDF = link.syncedOwnPDF.map(PDFFile.init)
+            sentOwnPDF = link.sentOwnPDF.map(PDFFile.init)
+            unconfirmed = link.unconfirmed.compactMap { try? $0.encoded() }
+            needsSend = link.needsSend
+            needsDeletion = link.needsDeletion
+            needsExpiryCheck = link.needsExpiryCheck
+            isFingerprintDue = link.isFingerprintDue
+            isDeletedInCloud = link.isDeletedInCloud
+            apply = link.apply.flatMap { apply in
+                let expected = SyncRecord(
+                    fingerprint: apply.local.fingerprint, pdfModified: nil, content: apply.expected, dates: SyncChangeDates()
+                )
+                guard let local = try? apply.local.encoded(), let expected = try? expected.encoded() else { return nil }
+                return ApplyFile(base: apply.base.flatMap { try? $0.encoded() }, local: local, expected: expected)
+            }
+        }
+
+        func link() throws -> SyncLink {
+            func record(_ data: Data) throws -> SyncRecord {
+                guard case .record(let record) = SyncRecord.decode(data) else { throw InvalidFile() }
+                return record
+            }
+            var link = SyncLink(name: name, entryID: entryID)
+            if let fetchedPayload, let fetchedChangeTag {
+                link.fetched = SyncFetchedRecord(name: name, payload: fetchedPayload, changeTag: fetchedChangeTag)
+            }
+            link.base = try base.map(record)
+            link.local = try local.map(record)
+            link.ownPDF = try ownPDF?.pdf()
+            link.syncedOwnPDF = try syncedOwnPDF?.pdf()
+            link.sentOwnPDF = try sentOwnPDF?.pdf()
+            link.unconfirmed = try (unconfirmed ?? []).map(record)
+            link.needsSend = needsSend
+            link.needsDeletion = needsDeletion
+            link.needsExpiryCheck = needsExpiryCheck
+            link.isFingerprintDue = isFingerprintDue
+            link.isDeletedInCloud = isDeletedInCloud
+            if let apply {
+                link.apply = SyncLink.Apply(
+                    base: try apply.base.map(record), local: try record(apply.local), expected: try record(apply.expected).content
+                )
+            }
+            return link
+        }
+    }
+}
