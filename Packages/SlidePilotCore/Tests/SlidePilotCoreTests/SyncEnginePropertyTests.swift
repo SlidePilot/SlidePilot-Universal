@@ -43,7 +43,7 @@ struct SyncEnginePropertyTests {
         for _ in 0..<50 {
             let index = Int.random(in: 0..<devices.count, using: &random)
             let device = devices[index]
-            let operation = Int.random(in: 0..<14, using: &random)
+            let operation = Int.random(in: 0..<15, using: &random)
             scenario.log.append("d\(index) op\(operation)")
             for other in unconfirmed.sorted() where other != index || [10, 11].contains(operation) {
                 await devices[other].restart()
@@ -66,7 +66,9 @@ struct SyncEnginePropertyTests {
                     await device.editDrawing(page: page, removing: [number])
                 }
             case 5:
-                await device.edit { $0.settings.groupsBuildSteps = [nil, true, false].randomElement(using: &random)! }
+                let value = [nil, true, false].randomElement(using: &random)!
+                scenario.settings.append(value)
+                await device.edit { $0.settings.groupsBuildSteps = value }
             case 6, 7:
                 await device.fetch()
             case 8, 9:
@@ -91,6 +93,9 @@ struct SyncEnginePropertyTests {
                 await device.setStatus(.available(accountID: accounts[index]))
             case 12:
                 await device.restart()
+            case 14:
+                // A record that cannot be read for a while, as from a damaged upload.
+                await scenario.damageOrRestore(cloud)
             default:
                 let point = [SyncEngine.Checkpoint.applyNoted, .entryWritten, .committed].randomElement(using: &random)!
                 device.crashes.crash(at: point)
@@ -105,7 +110,9 @@ struct SyncEnginePropertyTests {
             }
         }
 
-        // Every device back online with the first account, then deliveries until nothing moves.
+        // The record readable again, every device back online with the first account, then
+        // deliveries until nothing moves.
+        if scenario.damaged != nil { await scenario.damageOrRestore(cloud) }
         for (index, device) in devices.enumerated() {
             if let reason = paused[index] {
                 await Self.resume(device, from: reason, account: accounts[index])
@@ -148,6 +155,16 @@ struct SyncEnginePropertyTests {
             let parts = String(decoding: notes.text, as: UTF8.self).split(separator: "|")
             #expect(Set(parts).count == parts.count, "a text stands twice on page \(page)")
         }
+        // A text disappears only if the user removed or replaced it on a device that had it, never
+        // through a pause, an account change, a restart, a crash or a record that could not be read.
+        for (token, page) in scenario.texts where !scenario.replacedTexts.contains(token) {
+            let parts = String(decoding: record.content.notes[page]?.text ?? Data(), as: UTF8.self).split(separator: "|")
+            #expect(parts.contains(Substring(token)), "text \(token) on page \(page) is gone\n\(scenario.log.joined(separator: "\n"))")
+        }
+        // A setting is gone only if a device removed it.
+        if !scenario.settings.isEmpty, !scenario.settings.contains(nil) {
+            #expect(record.content.groupsBuildSteps != nil)
+        }
     }
 
     private static func pause(_ device: SyncDevice, for reason: SyncPauseReason, account: String) async {
@@ -171,6 +188,13 @@ struct SyncEnginePropertyTests {
         /// Each stroke number with its page.
         var added: [Int: Int] = [:]
         var removed: Set<Int> = []
+        /// Each text with its page, and those a device replaced or removed while it had them.
+        var texts: [String: Int] = ["t0": 0]
+        var replacedTexts: Set<String> = []
+        /// The values the user set for build-step grouping.
+        var settings: [Bool?] = []
+        /// The readable payload of a record that is damaged now.
+        var damaged: (name: String, payload: Data)?
         var crashes = 0
         var log: [String] = []
         private var nextNumber = 1
@@ -188,12 +212,31 @@ struct SyncEnginePropertyTests {
             let token = "t\(nextText)"
             nextText += 1
             let current = await device.entry()?.note(page: page) ?? ""
-            let text = switch Int.random(in: 0..<3, using: &random) {
+            let choice = Int.random(in: 0..<3, using: &random)
+            let text = switch choice {
             case 0: token
             case 1: current.isEmpty ? token : current + "|" + token
             default: ""
             }
+            if choice != 1 {
+                replacedTexts.formUnion(current.split(separator: "|").map(String.init))
+            }
+            if choice != 2 { texts[token] = page }
             await device.setNote(text, page: page)
+        }
+
+        mutating func damageOrRestore(_ cloud: FakeCloud) async {
+            if let damaged {
+                _ = await cloud.put(damaged.name, payload: damaged.payload, account: "A")
+                self.damaged = nil
+                log.append("restored")
+            } else if let record = await cloud.records().values.first(where: {
+                if case .record = SyncRecord.decode($0.payload) { true } else { false }
+            }) {
+                damaged = (record.name, record.payload)
+                _ = await cloud.put(record.name, payload: Data("damaged".utf8), account: "A")
+                log.append("damaged")
+            }
         }
     }
 }

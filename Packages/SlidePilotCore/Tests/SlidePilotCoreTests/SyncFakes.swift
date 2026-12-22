@@ -53,6 +53,12 @@ actor FakeCloud {
         return record
     }
 
+    /// The user removed the app's data from iCloud: every record goes, without a log entry, as a
+    /// purged zone; each device's transport reports it (`FakeTransport.deliver`).
+    func removeAll(account: String) {
+        zones[account]?.records = [:]
+    }
+
     func changes(account: String, since position: Int) -> (changed: [SyncFetchedRecord], deleted: [String], position: Int) {
         let zone = zones[account] ?? Zone()
         var changed: [SyncFetchedRecord] = []
@@ -66,6 +72,14 @@ actor FakeCloud {
 
     func records(account: String = "A") -> [String: SyncFetchedRecord] {
         zones[account]?.records ?? [:]
+    }
+
+    /// Names of the records that are deletion marks.
+    func marks(account: String = "A") -> Set<String> {
+        Set(records(account: account).values.compactMap {
+            if case .deletionMark = SyncRecord.decode($0.payload) { return $0.name }
+            return nil
+        })
     }
 
     func decodedRecords(account: String = "A") -> [SyncRecord] {
@@ -86,6 +100,8 @@ actor FakeTransport: SyncTransport {
     private var positions: [String: Int] = [:]
     /// Sends fail and stay pending, as with a server error.
     var failsSends = false
+    /// Fetches fail: nothing is delivered, as with a network or server error.
+    var failsFetches = false
 
     init(cloud: FakeCloud, status: SyncTransportStatus = .available(accountID: "A")) {
         self.cloud = cloud
@@ -123,6 +139,17 @@ actor FakeTransport: SyncTransport {
         failsSends = fails
     }
 
+    func setFailsFetches(_ fails: Bool) {
+        failsFetches = fails
+    }
+
+    /// Reports an event as `CKSyncEngine` would, such as a purged zone.
+    func deliver(_ event: SyncTransportEvent) async {
+        if case .removedFromICloud = event { pending = [] }
+        if case .encryptedDataReset = event { pending = [] }
+        try? await delegate?.transport(didReport: event)
+    }
+
     func setStatus(_ status: SyncTransportStatus) async {
         if status.accountID != self.status.accountID {
             // A transport for another account starts without the pending changes of the old one.
@@ -139,7 +166,7 @@ actor FakeTransport: SyncTransport {
 
     /// Delivers what changed in the cloud since the last fetch, then that the fetch finished.
     func fetch() async {
-        guard let account, let delegate else { return }
+        guard let account, let delegate, !failsFetches else { return }
         let changes = await cloud.changes(account: account, since: positions[account] ?? 0)
         do {
             if !changes.changed.isEmpty || !changes.deleted.isEmpty {

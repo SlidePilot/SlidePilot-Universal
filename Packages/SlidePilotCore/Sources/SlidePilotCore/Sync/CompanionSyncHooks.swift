@@ -28,9 +28,11 @@ public protocol CompanionEntryOwner: AnyObject, Sendable {
     /// result is saved. `false` if the content changed meanwhile, the entry is another one or the
     /// document released it.
     func applySynced(_ deck: SyncedDeck, toEntry id: UUID, expected: SyncedDeck, includingDrawings: Bool) async -> Bool
-    /// iCloud deleted the record of the entry: clears the document's data as a deletion in
-    /// Stored Document Data does (SET-07). `false` if it does not hold the entry any more.
-    func deleteSynced(entry id: UUID) async -> Bool
+    /// Another device deleted the deck's data and this device has nothing of its own left in it:
+    /// clears the document's data as a deletion in Stored Document Data does (SET-07), if the
+    /// synced content of the entry still is `expected`. `false` if it changed meanwhile, the entry
+    /// is another one or the document released it.
+    func deleteSynced(entry id: UUID, expected: SyncedDeck, includingDrawings: Bool) async -> Bool
 }
 
 /// The stored entry and who holds it, for iCloud sync.

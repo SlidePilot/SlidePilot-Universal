@@ -52,7 +52,8 @@ struct SyncLink: Sendable, Equatable {
     var fetched: SyncFetchedRecord?
     /// What this device last had in common with iCloud, without drawings if it does not carry them.
     var base: SyncRecord?
-    /// The last known content of the entry with its change dates.
+    /// The last known content of the entry with its change dates. For a pending deletion mark:
+    /// what this device sent for it instead of the mark, if anything.
     var local: SyncRecord?
     /// This device's own PDF now, and as of its last sync.
     var ownPDF: SyncPDF?
@@ -63,14 +64,15 @@ struct SyncLink: Sendable, Equatable {
     /// app ended right after a send) the server may hold any of them; see `SyncEngine.base(for:)`.
     var unconfirmed: [SyncRecord] = []
     var needsSend = false
-    /// The user deleted the entry; the record must be deleted, also over edits of other devices.
+    /// The user deleted the entry (SET-07): a deletion mark goes up, or, if iCloud holds changes
+    /// this device never saw, those alone. The link keeps its base and the fetched record for it.
+    var needsDeletionMark = false
+    /// The entry and the record expired (SET-03): the record is deleted plainly.
     var needsDeletion = false
-    /// The entry expired (SET-03); the record is deleted only if it is expired too after a fetch.
+    /// The entry expired; the record is deleted only if it is expired too after a fetch.
     var needsExpiryCheck = false
     /// A changed fingerprint alone may be sent (the document closed or the app left the foreground).
     var isFingerprintDue = false
-    /// iCloud deleted the record; the entry is being deleted.
-    var isDeletedInCloud = false
     var apply: Apply?
 
     init(name: String, entryID: UUID? = nil, fetched: SyncFetchedRecord? = nil) {
@@ -93,6 +95,17 @@ struct SyncLink: Sendable, Equatable {
         apply = nil
     }
 
+    /// The user deleted the entry: what the deletion removes is computed from the base and the
+    /// fetched record when the mark is sent, so both stay.
+    mutating func unlinkForDeletionMark() {
+        let (base, fetched, unconfirmed) = (base, fetched, unconfirmed)
+        unlink()
+        self.base = base
+        self.fetched = fetched
+        self.unconfirmed = unconfirmed
+        needsDeletionMark = true
+    }
+
     /// The same as a device that does not carry drawings has it (DRAW-06).
     mutating func removeDrawings() {
         base = base?.withoutDrawings()
@@ -111,6 +124,9 @@ struct SyncAccountState: Sendable {
     var hasFetched = false
     /// Written by a later app version: left untouched, and this account does not sync.
     var isFromLaterVersion = false
+    /// The user removed the app's data from iCloud in the system settings: sync waits until the
+    /// app turns it on again.
+    var isRemovedFromICloud = false
     var links: [String: SyncLink] = [:]
     /// Record files of a later app version: left untouched, their names are not used.
     var laterVersionFiles: Set<String> = []
@@ -154,7 +170,9 @@ public actor SyncStateStore {
         guard let file = try? JSONDecoder().decode(AccountFile.self, from: data),
               folder.lastPathComponent == Self.folderName(of: file.accountID)
         else { return nil }
-        var account = SyncAccountState(accountID: file.accountID, hasFetched: file.hasFetched)
+        var account = SyncAccountState(
+            accountID: file.accountID, hasFetched: file.hasFetched, isRemovedFromICloud: file.isRemovedFromICloud ?? false
+        )
         let records = folder.appending(path: Self.recordsFolderName, directoryHint: .isDirectory)
         for url in (try? FileManager.default.contentsOfDirectory(at: records, includingPropertiesForKeys: nil)) ?? []
         where url.pathExtension == "json" {
@@ -181,8 +199,11 @@ public actor SyncStateStore {
     /// Creates the account's folder or updates its flags. Never touches a later version.
     func saveAccount(_ account: SyncAccountState) {
         guard !account.isFromLaterVersion else { return }
-        write(AccountFile(formatVersion: Self.formatVersion, accountID: account.accountID, hasFetched: account.hasFetched),
-              to: folder(of: account.accountID).appending(path: Self.accountFileName))
+        let file = AccountFile(
+            formatVersion: Self.formatVersion, accountID: account.accountID, hasFetched: account.hasFetched,
+            isRemovedFromICloud: account.isRemovedFromICloud
+        )
+        write(file, to: folder(of: account.accountID).appending(path: Self.accountFileName))
     }
 
     func save(_ link: SyncLink, accountID: String) {
@@ -242,6 +263,7 @@ public actor SyncStateStore {
         var formatVersion: Int
         var accountID: String
         var hasFetched: Bool
+        var isRemovedFromICloud: Bool?
     }
 
     private struct PDFFile: Codable {
@@ -283,10 +305,10 @@ public actor SyncStateStore {
         var sentOwnPDF: PDFFile?
         var unconfirmed: [Data]?
         var needsSend: Bool
+        var needsDeletionMark: Bool
         var needsDeletion: Bool
         var needsExpiryCheck: Bool
         var isFingerprintDue: Bool
-        var isDeletedInCloud: Bool
         var apply: ApplyFile?
 
         init(_ link: SyncLink) {
@@ -302,10 +324,10 @@ public actor SyncStateStore {
             sentOwnPDF = link.sentOwnPDF.map(PDFFile.init)
             unconfirmed = link.unconfirmed.compactMap { try? $0.encoded() }
             needsSend = link.needsSend
+            needsDeletionMark = link.needsDeletionMark
             needsDeletion = link.needsDeletion
             needsExpiryCheck = link.needsExpiryCheck
             isFingerprintDue = link.isFingerprintDue
-            isDeletedInCloud = link.isDeletedInCloud
             apply = link.apply.flatMap { apply in
                 let expected = SyncRecord(
                     fingerprint: apply.local.fingerprint, pdfModified: nil, content: apply.expected, dates: SyncChangeDates()
@@ -331,10 +353,10 @@ public actor SyncStateStore {
             link.sentOwnPDF = try sentOwnPDF?.pdf()
             link.unconfirmed = try (unconfirmed ?? []).map(record)
             link.needsSend = needsSend
+            link.needsDeletionMark = needsDeletionMark
             link.needsDeletion = needsDeletion
             link.needsExpiryCheck = needsExpiryCheck
             link.isFingerprintDue = isFingerprintDue
-            link.isDeletedInCloud = isDeletedInCloud
             if let apply {
                 link.apply = SyncLink.Apply(
                     base: try apply.base.map(record), local: try record(apply.local), expected: try record(apply.expected).content

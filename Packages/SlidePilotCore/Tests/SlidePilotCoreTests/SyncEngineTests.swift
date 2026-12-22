@@ -79,7 +79,7 @@ struct SyncEngineTests {
         #expect(await cloud.records().count == 1)
     }
 
-    @Test func conflictByChangeTagTakesTheLaterChange() async {
+    @Test func conflictByChangeTagKeepsBothTexts() async {
         let (first, second) = await twoDevices()
         await first.setNote("from first")
         await second.setNote("from second")
@@ -88,9 +88,10 @@ struct SyncEngineTests {
         await second.send()
         await second.send()
         await first.fetch()
-        #expect(await first.entry()?.note() == "from second")
-        #expect(await second.entry()?.note() == "from second")
-        #expect(await cloud.decodedRecords().first?.content.notes[0]?.text == Data("from second".utf8))
+        // Both texts are kept, the later change first.
+        #expect(await first.entry()?.note() == "from second|from first")
+        #expect(await second.entry()?.note() == "from second|from first")
+        #expect(await cloud.decodedRecords().first?.content.notes[0]?.text == Data("from second|from first".utf8))
     }
 
     @Test func strokesAddedAndRemovedOnBothSidesMerge() async {

@@ -321,8 +321,10 @@ extension DocumentCompanion: CompanionEntryOwner {
         return entry?.id == id
     }
 
-    public func deleteSynced(entry id: UUID) async -> Bool {
-        guard !isReleased, entry?.id == id else { return false }
+    public func deleteSynced(entry id: UUID, expected: SyncedDeck, includingDrawings: Bool) async -> Bool {
+        guard !isReleased, let current = entry, current.id == id,
+              SyncedDeck(current, includingDrawings: includingDrawings) == expected
+        else { return false }
         await clearStoredData(cause: .sync)
         return true
     }

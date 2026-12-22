@@ -38,6 +38,9 @@ public struct SyncRecord: Sendable, Equatable {
 /// What the bytes of a record turned out to be.
 public enum SyncRecordDecoding: Sendable, Equatable {
     case record(SyncRecord)
+    /// The user deleted the deck's data on a device that had seen it (SET-07). Only the date stays:
+    /// no names, fingerprint or content. Marks stay in iCloud for good.
+    case deletionMark(deleted: SyncTimestamp)
     /// Written by a later app version. Keep `data` as it is; never apply or overwrite the record.
     case laterVersion(Int, data: Data)
     /// Skip it.
@@ -51,12 +54,52 @@ extension SyncRecord {
         return try encoder.encode(Payload(self))
     }
 
+    /// The payload of a deletion mark (`SyncRecordDecoding.deletionMark`).
+    public static func deletionMark(deletedAt date: SyncTimestamp) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return try encoder.encode(DeletionMark(formatVersion: formatVersion, deleted: date.milliseconds))
+    }
+
     public static func decode(_ data: Data) -> SyncRecordDecoding {
         let decoder = JSONDecoder()
         guard let version = try? decoder.decode(VersionOnly.self, from: data).formatVersion, version >= 1 else { return .damaged }
         guard version <= formatVersion else { return .laterVersion(version, data: data) }
-        guard let record = try? decoder.decode(Payload.self, from: data).record() else { return .damaged }
-        return .record(record)
+        if let record = try? decoder.decode(Payload.self, from: data).record() {
+            return .record(record)
+        }
+        if let mark = try? decoder.decode(DeletionMark.self, from: data), let date = SyncTimestamp(milliseconds: mark.deleted) {
+            return .deletionMark(deleted: date)
+        }
+        return .damaged
+    }
+
+    /// Exactly these two keys; anything else is no mark.
+    private struct DeletionMark: Codable {
+        var formatVersion: Int
+        var deleted: Int
+
+        enum CodingKeys: String, CodingKey { case formatVersion, deleted }
+
+        init(formatVersion: Int, deleted: Int) {
+            self.formatVersion = formatVersion
+            self.deleted = deleted
+        }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: AnyKey.self)
+            guard Set(container.allKeys.map(\.stringValue)) == ["formatVersion", "deleted"] else { throw InvalidPayload() }
+            let keyed = try decoder.container(keyedBy: CodingKeys.self)
+            formatVersion = try keyed.decode(Int.self, forKey: .formatVersion)
+            deleted = try keyed.decode(Int.self, forKey: .deleted)
+        }
+    }
+
+    private struct AnyKey: CodingKey {
+        var stringValue: String
+        var intValue: Int? { nil }
+        init(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
     }
 
     private struct VersionOnly: Decodable {

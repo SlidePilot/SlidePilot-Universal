@@ -90,6 +90,9 @@ public enum SyncPauseReason: Sendable, Equatable {
     case unavailable
     /// The sync state of this account was written by a later app version.
     case needsNewerVersion
+    /// The user removed the app's data from iCloud in the system settings. Sync waits until the
+    /// app turns it on again; then the entries upload as new records.
+    case removedFromICloud
 }
 
 /// What the transport knows about the account.
@@ -123,4 +126,9 @@ public enum SyncTransportEvent: Sendable, Equatable {
     case savedRecordsMissing([String], accountID: String)
     /// The server deleted these records, as this device asked.
     case deleted([String], accountID: String)
+    /// The user removed all the app's data from iCloud in the system settings (`CKSyncEngine`
+    /// reports the zone as purged).
+    case removedFromICloud(accountID: String)
+    /// The account's encrypted data was reset: every record is gone.
+    case encryptedDataReset(accountID: String)
 }

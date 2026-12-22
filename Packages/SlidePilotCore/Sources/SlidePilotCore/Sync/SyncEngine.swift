@@ -174,10 +174,19 @@ public actor SyncEngine: SyncTransportDelegate {
         await transport.stop(delegate: self)
     }
 
-    /// The user's switch.
+    /// The user's switch. Turning it on also ends the pause after the user removed the app's data
+    /// from iCloud (`SyncPauseReason.removedFromICloud`): the entries then upload as new records.
     public func setEnabled(_ isEnabled: Bool) async {
         await perform {
-            guard self.isEnabled != isEnabled else { return }
+            let removed = self.accounts.values.filter(\.isRemovedFromICloud)
+            guard self.isEnabled != isEnabled || (isEnabled && !removed.isEmpty) else { return }
+            if isEnabled {
+                for var account in removed {
+                    account.isRemovedFromICloud = false
+                    self.accounts[account.accountID]?.isRemovedFromICloud = false
+                    await self.stateStore.saveAccount(account)
+                }
+            }
             self.isEnabled = isEnabled
             await self.transport.setActive(isEnabled)
             await self.markEverything()
@@ -255,6 +264,10 @@ public actor SyncEngine: SyncTransportDelegate {
         let isHandled = await perform {
             guard accountID == self.currentAccountID, self.isActive else { return }
             let ref = LinkRef(account: accountID, name: name)
+            if self.link(ref)?.needsDeletionMark == true {
+                outgoing = await self.deletionPayload(ref)
+                return
+            }
             // Built by the same step from the current state, never from a stored snapshot, and
             // only after its content was applied to the entry.
             guard let record = try await self.reconcile(ref, forPayload: true), var link = self.link(ref),
@@ -372,10 +385,6 @@ public actor SyncEngine: SyncTransportDelegate {
         for account in accounts.keys.sorted() {
             for ref in refs(inAccount: account) {
                 guard var link = link(ref) else { continue }
-                if link.isDeletedInCloud {
-                    try await deleteInCloudDeletion(ref)
-                    continue
-                }
                 if link.apply != nil {
                     await recoverApply(&link)
                     await save(link, ref)
@@ -384,6 +393,11 @@ public actor SyncEngine: SyncTransportDelegate {
                 if let id = link.entryID, !entryIDs.contains(id) {
                     link.unlink()
                     await save(link, ref)
+                }
+                // A mark that was applied before a crash: nothing left to do with it.
+                if link.entryID == nil, !link.needsDeletionMark, let fetched = link.fetched,
+                   case .deletionMark = SyncRecord.decode(fetched.payload) {
+                    await remove(ref)
                 }
             }
         }
@@ -430,12 +444,7 @@ public actor SyncEngine: SyncTransportDelegate {
     private func handle(_ change: CompanionChange) async throws {
         switch change {
         case .written(let id), .released(let id):
-            if let ref = ref(ofEntry: id), link(ref)?.isDeletedInCloud == true {
-                // A document held the entry when iCloud deleted it; now it can go.
-                try await deleteInCloudDeletion(ref)
-            } else {
-                mark(entry: id)
-            }
+            mark(entry: id)
         case .deleted(let id, let cause):
             try await entryDeleted(id, cause: cause)
         }
@@ -455,17 +464,32 @@ public actor SyncEngine: SyncTransportDelegate {
             await scheduleAllPending()
 
         case .fetched(let changed, let deleted, let accountID):
-            guard accountID == currentAccountID else { return }
+            guard accountID == currentAccountID, let isRemoved = accounts[accountID]?.isRemovedFromICloud else { return }
+            // While paused after a removal from iCloud, records that other devices upload again are
+            // only kept, with no entry, so they can be linked once sync is on again (the transport
+            // does not fetch them a second time).
             var unlinkedEntries: [CompanionEntry]?
             for record in changed {
                 let ref = LinkRef(account: accountID, name: record.name)
+                let isMark = if case .deletionMark = SyncRecord.decode(record.payload) { true } else { false }
+                if isRemoved {
+                    if isMark { await remove(ref) } else { await save(SyncLink(name: record.name, fetched: record), ref) }
+                    continue
+                }
                 if var link = link(ref) {
+                    if isMark, link.entryID == nil {
+                        // Nothing on this device to delete; the mark stays in iCloud.
+                        await remove(ref)
+                        continue
+                    }
                     link.fetched = record
                     confirmIfSent(&link)
                     await save(link, ref)
                     mark(ref)
                     continue
                 }
+                // A mark of a record this device never linked deletes nothing here.
+                guard !isMark else { continue }
                 var link = SyncLink(name: record.name, fetched: record)
                 if case .record(let decoded) = SyncRecord.decode(record.payload) {
                     if unlinkedEntries == nil { unlinkedEntries = await entriesWithoutLink() }
@@ -479,11 +503,15 @@ public actor SyncEngine: SyncTransportDelegate {
                 if link.entryID != nil { mark(ref) }
             }
             for name in deleted {
-                try await deletedInCloud(LinkRef(account: accountID, name: name))
+                if isRemoved {
+                    await remove(LinkRef(account: accountID, name: name))
+                } else {
+                    await recordDisappeared(LinkRef(account: accountID, name: name))
+                }
             }
 
         case .fetchFinished(let accountID):
-            guard accountID == currentAccountID, var account = accounts[accountID] else { return }
+            guard accountID == currentAccountID, var account = accounts[accountID], !account.isRemovedFromICloud else { return }
             if !account.hasFetched {
                 account.hasFetched = true
                 accounts[accountID] = account
@@ -496,6 +524,30 @@ public actor SyncEngine: SyncTransportDelegate {
             for record in records {
                 let ref = LinkRef(account: accountID, name: record.name)
                 guard var link = link(ref) else { continue }
+                if link.needsDeletionMark {
+                    let decoded = SyncRecord.decode(record.payload)
+                    if case .deletionMark = decoded {
+                        // The mark is in iCloud: this device is done with the record.
+                        await remove(ref)
+                        continue
+                    }
+                    guard case .record(let confirmed) = decoded, confirmed == link.local else {
+                        // A send from before the deletion: this device knows it, so it is the base
+                        // of what the deletion removes; the mark is still to go.
+                        if case .record(let sent) = decoded {
+                            link.base = carriesDrawings ? sent : sent.withoutDrawings()
+                        }
+                        link.fetched = record
+                        link.unconfirmed = []
+                        await save(link, ref)
+                        mark(ref)
+                        continue
+                    }
+                    // What iCloud held beyond what this device deleted stays, without an entry here.
+                    link.needsDeletionMark = false
+                    link.base = nil
+                    link.local = nil
+                }
                 link.fetched = record
                 // What the server confirmed is what this device has in common with it now.
                 if case .record(let confirmed) = SyncRecord.decode(record.payload), link.entryID != nil {
@@ -523,8 +575,29 @@ public actor SyncEngine: SyncTransportDelegate {
 
         case .savedRecordsMissing(let names, let accountID):
             for name in names {
-                try await deletedInCloud(LinkRef(account: accountID, name: name))
+                await recordDisappeared(LinkRef(account: accountID, name: name))
             }
+
+        case .removedFromICloud(let accountID):
+            // Nothing on the device changes; the entries upload again once the app turns sync on.
+            guard var account = accounts[accountID], !account.isFromLaterVersion else { return }
+            for ref in refs(inAccount: accountID) { await remove(ref) }
+            account = accounts[accountID] ?? account
+            account.isRemovedFromICloud = true
+            // Entries wait for the first full fetch again, so records another device uploads
+            // first can be linked instead of uploaded twice.
+            account.hasFetched = false
+            accounts[accountID] = account
+            await stateStore.saveAccount(account)
+
+        case .encryptedDataReset(let accountID):
+            guard var account = accounts[accountID], !account.isFromLaterVersion else { return }
+            for ref in refs(inAccount: accountID) { await remove(ref) }
+            account = accounts[accountID] ?? account
+            account.hasFetched = false
+            accounts[accountID] = account
+            await stateStore.saveAccount(account)
+            await markEverything()
 
         case .deleted(let names, let accountID):
             for name in names {
@@ -545,44 +618,50 @@ public actor SyncEngine: SyncTransportDelegate {
 
     // MARK: - Deletions
 
+    /// The rules of ADR 0025, "Deleting": content leaves a device only through a user action on a
+    /// device that had seen it. When in doubt, keep.
     private func entryDeleted(_ id: UUID, cause: CompanionDeletionCause) async throws {
         ownPDFs[id] = nil
         guard cause != .sync, let ref = ref(ofEntry: id), var link = link(ref) else { return }
         held[ref] = nil
-        link.unlink()
         switch cause {
         case .user where isEnabled:
-            // Deleted everywhere, also over edits of other devices and after a pause (SET-07).
-            link.needsDeletion = true
+            guard link.fetched != nil || !link.unconfirmed.isEmpty else {
+                // Never sent: iCloud holds nothing of it.
+                await remove(ref)
+                return
+            }
+            // A deletion mark goes up; only another device's deletion mark deletes there (SET-07).
+            link.unlinkForDeletionMark()
+            await save(link, ref)
+            await scheduleSave(ref)
         case .expired:
-            // Deleted only if the record is expired too after the next fetch (SET-03).
+            // The record is deleted only if it expired too after the next fetch (SET-03).
+            link.unlink()
             link.needsExpiryCheck = true
+            await save(link, ref)
         case .user, .replaced, .sync:
-            // With the switch off a deletion stays on this device; the record stays in iCloud.
-            break
-        }
-        await save(link, ref)
-        if link.needsDeletion, isActive, ref.account == currentAccountID {
-            await transport.schedule([.delete(ref.name)], accountID: ref.account)
+            // With the switch off, after a take-over or for any other reason the entry is gone:
+            // the record stays in iCloud and only loses its link.
+            link.unlink()
+            await save(link, ref)
         }
     }
 
+    /// After a fetch: an expired entry's record is deleted plainly if it expired as well. Never a
+    /// mark, so no other device deletes anything because of it.
     private func checkExpiredRecords(in accountID: String) async {
         let date = now()
         var deletions: [SyncPendingChange] = []
         for ref in refs(inAccount: accountID) {
             guard var link = link(ref), link.needsExpiryCheck else { continue }
             link.needsExpiryCheck = false
-            if let fetched = link.fetched {
-                if case .record(let record) = SyncRecord.decode(fetched.payload), Self.isExpired(record, at: date) {
-                    link.needsDeletion = true
-                }
-            } else {
-                // Never confirmed by the server: whatever it may hold is this device's own.
+            if let fetched = link.fetched, case .record(let record) = SyncRecord.decode(fetched.payload),
+               Self.isExpired(record, at: date) {
                 link.needsDeletion = true
+                deletions.append(.delete(ref.name))
             }
             await save(link, ref)
-            if link.needsDeletion { deletions.append(.delete(ref.name)) }
         }
         if !deletions.isEmpty, isActive {
             await transport.schedule(deletions, accountID: accountID)
@@ -597,41 +676,141 @@ public actor SyncEngine: SyncTransportDelegate {
         return date >= expiry
     }
 
-    /// iCloud deleted the record: its entry is deleted too, for an open document through it. Never
-    /// a pending deletion of its own.
-    private func deletedInCloud(_ ref: LinkRef) async throws {
+    /// The record is gone from iCloud without a mark: never a deletion on this device. A linked
+    /// entry keeps all its data and gets a record again.
+    ///
+    /// It keeps the record's name and goes up as a new record of that name, so other devices that
+    /// do the same meet in one record (a refused save, merged without a base, which keeps
+    /// everything) instead of splitting the deck into several.
+    private func recordDisappeared(_ ref: LinkRef) async {
         guard var link = link(ref) else { return }
-        guard link.entryID != nil else {
+        guard link.entryID != nil, !link.needsDeletionMark, !link.needsDeletion else {
             await remove(ref)
             return
         }
-        link.isDeletedInCloud = true
+        link.fetched = nil
+        link.base = nil
+        link.unconfirmed = []
+        link.apply = nil
         await save(link, ref)
-        try await deleteInCloudDeletion(ref)
+        mark(ref)
     }
 
-    /// Deletes the entry of a record that iCloud deleted. While a document still holds the entry
-    /// and cannot clear it (it is closing), the link stays marked and the entry's next write or
-    /// release tries again, so the entry never stays behind without a link and goes up again.
-    private func deleteInCloudDeletion(_ ref: LinkRef) async throws {
-        if let id = link(ref)?.entryID {
-            var isGone = false
-            // Twice at most: a document that closes meanwhile hands the entry back to the store.
-            for _ in 0..<2 {
-                let outcome = await companions.deleteSynced(id)
-                guard outcome == .held else {
-                    isGone = true
-                    break
-                }
-                if let owner = await companions.syncTarget(id)?.owner, await owner.deleteSynced(entry: id) {
-                    isGone = true
-                    break
-                }
-            }
-            guard isGone else { return }
-            ownPDFs[id] = nil
+    /// The empty side of a deletion: no content and no change dates, so it never wins over a
+    /// change it did not know. Without drawings on a device that does not carry them, so such a
+    /// device never deletes drawings.
+    private func deletedSide(like record: SyncRecord) -> SyncRecord {
+        SyncRecord(
+            fingerprint: record.fingerprint, pdfModified: record.pdfModified,
+            content: SyncedDeck(drawings: carriesDrawings ? [:] : nil, lastOpened: record.content.lastOpened), dates: SyncChangeDates()
+        )
+    }
+
+    /// What goes up for an entry the user deleted: the mark, or what iCloud holds that this device
+    /// never saw (`merge(base, empty, fetched)`), which then stays without an entry here. `nil` if
+    /// nothing needs to go up.
+    private func deletionPayload(_ ref: LinkRef) async -> SyncOutgoingRecord? {
+        guard var link = link(ref) else { return nil }
+        let markPayload = try? SyncRecord.deletionMark(deletedAt: SyncTimestamp(now()))
+        let remote: SyncRecord
+        switch link.fetched.map({ SyncRecord.decode($0.payload) }) {
+        case nil:
+            // Sent but never confirmed: the mark; if the server holds a version, it refuses the
+            // save and the deletion is computed again with that one.
+            return markPayload.map { SyncOutgoingRecord(name: ref.name, payload: $0, changeTag: nil) }
+        case .deletionMark:
+            await remove(ref)
+            return nil
+        case .laterVersion, .damaged:
+            // Never overwritten; waits for a readable version.
+            held[ref] = .unreadableRecord
+            return nil
+        case .record(let record):
+            remote = record
         }
+        held[ref] = nil
+        let changeTag = link.fetched?.changeTag
+        if remote == link.local {
+            // What this device sent for the deletion is in iCloud (its confirmation was lost).
+            link.needsDeletionMark = false
+            link.base = nil
+            link.local = nil
+            await save(link, ref)
+            return nil
+        }
+        let result: SyncMerge.Result
+        do {
+            guard let base = Self.base(of: link, remote: remote) else { throw SyncMergeError.notesNotJoined(page: -1) }
+            result = try SyncMerge.merge(base: base, local: deletedSide(like: base), remote: remote, joiningNotes: join)
+        } catch {
+            if link.base == nil {
+                // Without a base this device cannot tell what it saw: nothing is removed.
+                link.needsDeletionMark = false
+                link.local = nil
+                await save(link, ref)
+            } else {
+                held[ref] = .cannotMerge
+            }
+            return nil
+        }
+        if result.record == remote {
+            // iCloud holds only what this device never saw (also: what it sent for this deletion).
+            link.needsDeletionMark = false
+            link.base = nil
+            link.local = nil
+            link.unconfirmed = []
+            await save(link, ref)
+            return nil
+        }
+        if !result.record.content.hasContent {
+            return markPayload.map { SyncOutgoingRecord(name: ref.name, payload: $0, changeTag: changeTag) }
+        }
+        guard let payload = try? result.record.encoded() else { return nil }
+        // Kept apart from `unconfirmed`, which may make a record the base: this one never is.
+        link.local = result.record
+        await save(link, ref)
+        return SyncOutgoingRecord(name: ref.name, payload: payload, changeTag: changeTag)
+    }
+
+    /// Another device deleted the deck's data: what this device has synced goes, what it changed
+    /// and had not synced yet stays (`merge(base, local, empty)`). An entry left empty is deleted,
+    /// through its owner; otherwise it keeps that rest, loses its link and gets a record again.
+    /// Never a pending deletion of this device's own.
+    private func applyDeletionMark(
+        _ ref: LinkRef, link: SyncLink, entryID id: UUID, target: SyncTarget, current: SyncedDeck, local: SyncRecord
+    ) async throws {
+        let empty = deletedSide(like: local)
+        let result: SyncRecord
+        do {
+            result = try SyncMerge.merge(base: link.base, local: local, remote: empty, joiningNotes: join).local
+        } catch {
+            held[ref] = .cannotMerge
+            return
+        }
+        held[ref] = nil
+        // With Save drawings off the drawings of the entry are not in `current`; they stay.
+        let keepsDrawings = !carriesDrawings && target.entry.drawings?.isEmpty == false
+        if !result.content.hasContent, !keepsDrawings {
+            let isDeleted: Bool
+            if let owner = target.owner {
+                isDeleted = await owner.deleteSynced(entry: id, expected: current, includingDrawings: carriesDrawings)
+            } else {
+                // `held`: a document opened meanwhile; its open marks the link again.
+                isDeleted = await companions.deleteSynced(id, expected: current, includingDrawings: carriesDrawings) == .applied
+            }
+            // Otherwise the entry changed meanwhile or a closing window still holds it: its next
+            // write or release marks the link again.
+            guard isDeleted else { return }
+            ownPDFs[id] = nil
+            await remove(ref)
+            return
+        }
+        if result.content != current {
+            guard await write(result.content, toEntry: id, expected: current, owner: target.owner) else { return }
+        }
+        try await pass(.entryWritten)
         await remove(ref)
+        mark(entry: id)
     }
 
     // MARK: - Entries without a link
@@ -642,7 +821,7 @@ public actor SyncEngine: SyncTransportDelegate {
               let deck = SyncedDeck(target.entry, includingDrawings: carriesDrawings)
         else { return }
         let candidates = refs(inAccount: accountID).compactMap { ref -> (name: String, record: SyncRecord)? in
-            guard let link = link(ref), link.entryID == nil, !link.needsDeletion, !link.needsExpiryCheck, !link.isDeletedInCloud,
+            guard let link = link(ref), link.entryID == nil, !link.needsDeletion, !link.needsExpiryCheck, !link.needsDeletionMark,
                   let fetched = link.fetched, case .record(let record) = SyncRecord.decode(fetched.payload)
             else { return nil }
             return (ref.name, record)
@@ -681,7 +860,11 @@ public actor SyncEngine: SyncTransportDelegate {
 
     /// Reconciles one link. Returns the record to send if it has to be sent.
     private func reconcile(_ ref: LinkRef, forPayload: Bool) async throws -> SyncRecord? {
-        guard var link = link(ref), let id = link.entryID, link.apply == nil, !link.needsDeletion, !link.isDeletedInCloud
+        if link(ref)?.needsDeletionMark == true {
+            if !forPayload { await scheduleSave(ref) }
+            return nil
+        }
+        guard var link = link(ref), let id = link.entryID, link.apply == nil, !link.needsDeletion
         else { return nil }
 
         // 2. Read the entry from its owner: what the open document saved last, or the stored one.
@@ -702,10 +885,11 @@ public actor SyncEngine: SyncTransportDelegate {
 
         // 1. A record this version cannot read is kept and never overwritten.
         var remote: SyncRecord?
-        var isUnreadable = false
+        var (isUnreadable, isDeletionMark) = (false, false)
         if let fetched = link.fetched {
             switch SyncRecord.decode(fetched.payload) {
             case .record(let record): remote = record
+            case .deletionMark: isDeletionMark = true
             case .laterVersion, .damaged: isUnreadable = true
             }
         }
@@ -721,6 +905,10 @@ public actor SyncEngine: SyncTransportDelegate {
         guard !isUnreadable, ref.account == currentAccountID, accounts[ref.account]?.isFromLaterVersion == false else {
             held[ref] = isUnreadable ? .unreadableRecord : nil
             if link != previous { await save(link, ref) }
+            return nil
+        }
+        if isDeletionMark {
+            try await applyDeletionMark(ref, link: link, entryID: id, target: target, current: current, local: local)
             return nil
         }
 
@@ -781,7 +969,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// confirmation was lost.
     private func confirmIfSent(_ link: inout SyncLink) {
         guard let fetched = link.fetched, case .record(let record) = SyncRecord.decode(fetched.payload),
-              link.unconfirmed.contains(record), link.entryID != nil
+              link.unconfirmed.contains(record), link.entryID != nil || link.needsDeletionMark
         else { return }
         link.base = carriesDrawings ? record : record.withoutDrawings()
         link.unconfirmed = []
@@ -874,7 +1062,7 @@ public actor SyncEngine: SyncTransportDelegate {
 
     private var isActive: Bool {
         guard isEnabled, case .available(let id) = transportStatus else { return false }
-        return accounts[id]?.isFromLaterVersion == false
+        return accounts[id]?.isFromLaterVersion == false && accounts[id]?.isRemovedFromICloud == false
     }
 
     private func scheduleSave(_ ref: LinkRef) async {
@@ -887,6 +1075,7 @@ public actor SyncEngine: SyncTransportDelegate {
         let changes = refs(inAccount: accountID).compactMap { ref -> SyncPendingChange? in
             guard let link = link(ref) else { return nil }
             if link.needsDeletion { return .delete(ref.name) }
+            if link.needsDeletionMark { return .save(ref.name) }
             return link.needsSend ? .save(ref.name) : nil
         }
         if !changes.isEmpty {
@@ -937,8 +1126,12 @@ public actor SyncEngine: SyncTransportDelegate {
             case .available(let id):
                 if accounts[id]?.isFromLaterVersion != false {
                     state = .paused(.needsNewerVersion)
+                } else if accounts[id]?.isRemovedFromICloud == true {
+                    state = .paused(.removedFromICloud)
                 } else if accounts[id]?.hasFetched != true
-                    || accounts[id]?.links.values.contains(where: { $0.needsSend || $0.needsDeletion }) == true {
+                    || accounts[id]?.links.contains(where: { name, link in
+                        (link.needsSend || link.needsDeletion || link.needsDeletionMark) && held[LinkRef(account: id, name: name)] == nil
+                    }) == true {
                     state = .syncing
                 } else {
                     state = .upToDate
@@ -963,6 +1156,14 @@ public actor SyncEngine: SyncTransportDelegate {
 }
 
 extension SyncedDeck {
+    /// Whether anything is left after a deletion: a deck setting, a note with text or the
+    /// separate flag, or a stroke or background on a page.
+    var hasContent: Bool {
+        notesMode != nil || notesPosition != nil || groupsBuildSteps != nil
+            || notes.values.contains { !$0.text.isEmpty || $0.isSeparate }
+            || drawings?.values.contains { !$0.isEmpty } == true
+    }
+
     /// Whether there is anything to sync: a deck setting, a note or a drawing. `lastOpened` alone
     /// gives an entry no record.
     var hasSyncedContent: Bool {

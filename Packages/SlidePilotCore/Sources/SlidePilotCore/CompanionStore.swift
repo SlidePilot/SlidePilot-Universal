@@ -296,12 +296,14 @@ public actor CompanionStore {
         return .applied
     }
 
-    /// Deletes the entry because its record was deleted in iCloud, unless an open document holds
-    /// it: then the document has to clear its data itself.
-    func deleteSynced(_ id: UUID) -> SyncApplyOutcome {
+    /// Deletes the entry because another device deleted the deck's data (a deletion mark), if its
+    /// synced content still is `expected` and no open document holds it: then the document has to
+    /// clear its data itself.
+    func deleteSynced(_ id: UUID, expected: SyncedDeck, includingDrawings: Bool) -> SyncApplyOutcome {
         _ = storedEntries()
-        guard cache?[id] != nil else { return .missing }
+        guard let stored = cache?[id], !stored.isReadOnly else { return .missing }
         if owners[id]?.owner != nil { return .held }
+        guard SyncedDeck(stored.entry, includingDrawings: includingDrawings) == expected else { return .changed }
         delete(id, cause: .sync)
         return .applied
     }
