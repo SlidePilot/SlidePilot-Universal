@@ -25,6 +25,18 @@ struct SyncEngineTests {
 
     // MARK: - Records
 
+    // A waiter whose barrier was still queued when the engine stopped returns too.
+    @Test(.timeLimit(.minutes(1)))
+    func waitingForIdleEndsWhenTheEngineStops() async {
+        let device = await SyncDevice(cloud: cloud, clock: clock)
+        await device.createEntry { $0.setNote("one") }
+        let engine: SyncEngine = device.engine
+        async let first: Void = engine.waitUntilIdle()
+        async let second: Void = engine.waitUntilIdle()
+        await engine.stop()
+        _ = await (first, second)
+    }
+
     @Test func entryGetsRecordOnlyAfterTheFirstFetch() async throws {
         let device = await device()
         await device.createEntry { $0.setNote("one") }

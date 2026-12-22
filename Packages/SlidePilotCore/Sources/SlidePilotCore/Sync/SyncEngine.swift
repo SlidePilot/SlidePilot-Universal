@@ -72,8 +72,12 @@ public actor SyncEngine: SyncTransportDelegate {
 
     private enum Trigger: Sendable {
         case store(CompanionChange)
-        case barrier(CheckedContinuation<Void, Never>)
+        case barrier(UUID)
     }
+
+    /// Callers of `waitUntilIdle()` whose barrier is still in the trigger stream. Resumed when
+    /// it is handled, or all at once when the engine stops (the stream is dropped then).
+    private var barriers: [UUID: CheckedContinuation<Void, Never>] = [:]
 
     private struct Stopped: Error {}
 
@@ -169,6 +173,9 @@ public actor SyncEngine: SyncTransportDelegate {
         isStopped = true
         triggerContinuation.finish()
         consumer?.cancel()
+        let waiting = barriers.values
+        barriers = [:]
+        for continuation in waiting { continuation.resume() }
         statusContinuation.finish()
         await companions.removeObserver(owner: ObjectIdentifier(self))
         await transport.stop(delegate: self)
@@ -253,8 +260,10 @@ public actor SyncEngine: SyncTransportDelegate {
     /// Returns once every change the companion store reported so far is handled.
     public func waitUntilIdle() async {
         guard !isStopped else { return }
+        let id = UUID()
         await withCheckedContinuation { continuation in
-            triggerContinuation.yield(.barrier(continuation))
+            barriers[id] = continuation
+            triggerContinuation.yield(.barrier(id))
         }
     }
 
@@ -352,9 +361,9 @@ public actor SyncEngine: SyncTransportDelegate {
         switch trigger {
         case .store(let change):
             await perform { try await self.handle(change) }
-        case .barrier(let continuation):
+        case .barrier(let id):
             await perform {}
-            continuation.resume()
+            barriers.removeValue(forKey: id)?.resume()
         }
     }
 
