@@ -332,7 +332,7 @@ public actor SyncEngine: SyncTransportDelegate {
     }
 
     private func mark(entry id: UUID) {
-        if let ref = ref(ofEntry: id) {
+        if let ref = self.ref(ofEntry: id) {
             mark(ref)
         } else if !dirtyEntries.contains(id) {
             dirtyEntries.append(id)
@@ -384,7 +384,7 @@ public actor SyncEngine: SyncTransportDelegate {
         let entryIDs = Set(await companions.entries().map(\.id))
         for account in accounts.keys.sorted() {
             for ref in refs(inAccount: account) {
-                guard var link = link(ref) else { continue }
+                guard var link = self.link(ref) else { continue }
                 if link.apply != nil {
                     await recoverApply(&link)
                     await save(link, ref)
@@ -476,7 +476,7 @@ public actor SyncEngine: SyncTransportDelegate {
                     if isMark { await remove(ref) } else { await save(SyncLink(name: record.name, fetched: record), ref) }
                     continue
                 }
-                if var link = link(ref) {
+                if var link = self.link(ref) {
                     if isMark, link.entryID == nil {
                         // Nothing on this device to delete; the mark stays in iCloud.
                         await remove(ref)
@@ -523,7 +523,7 @@ public actor SyncEngine: SyncTransportDelegate {
         case .saved(let records, let accountID):
             for record in records {
                 let ref = LinkRef(account: accountID, name: record.name)
-                guard var link = link(ref) else { continue }
+                guard var link = self.link(ref) else { continue }
                 if link.needsDeletionMark {
                     let decoded = SyncRecord.decode(record.payload)
                     if case .deletionMark = decoded {
@@ -565,7 +565,7 @@ public actor SyncEngine: SyncTransportDelegate {
         case .saveConflicts(let records, let accountID):
             for record in records {
                 let ref = LinkRef(account: accountID, name: record.name)
-                guard var link = link(ref) else { continue }
+                guard var link = self.link(ref) else { continue }
                 link.fetched = record
                 link.sentOwnPDF = nil
                 confirmIfSent(&link)
@@ -602,7 +602,7 @@ public actor SyncEngine: SyncTransportDelegate {
         case .deleted(let names, let accountID):
             for name in names {
                 let ref = LinkRef(account: accountID, name: name)
-                guard let link = link(ref), link.needsDeletion else { continue }
+                guard let link = self.link(ref), link.needsDeletion else { continue }
                 await remove(ref)
             }
         }
@@ -610,7 +610,7 @@ public actor SyncEngine: SyncTransportDelegate {
     }
 
     private func makeFingerprintDue(_ ref: LinkRef) async {
-        guard var link = link(ref), link.ownPDF != nil, !link.isFingerprintDue else { return }
+        guard var link = self.link(ref), link.ownPDF != nil, !link.isFingerprintDue else { return }
         link.isFingerprintDue = true
         await save(link, ref)
         mark(ref)
@@ -622,7 +622,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// device that had seen it. When in doubt, keep.
     private func entryDeleted(_ id: UUID, cause: CompanionDeletionCause) async throws {
         ownPDFs[id] = nil
-        guard cause != .sync, let ref = ref(ofEntry: id), var link = link(ref) else { return }
+        guard cause != .sync, let ref = self.ref(ofEntry: id), var link = self.link(ref) else { return }
         held[ref] = nil
         switch cause {
         case .user where isEnabled:
@@ -654,7 +654,7 @@ public actor SyncEngine: SyncTransportDelegate {
         let date = now()
         var deletions: [SyncPendingChange] = []
         for ref in refs(inAccount: accountID) {
-            guard var link = link(ref), link.needsExpiryCheck else { continue }
+            guard var link = self.link(ref), link.needsExpiryCheck else { continue }
             link.needsExpiryCheck = false
             if let fetched = link.fetched, case .record(let record) = SyncRecord.decode(fetched.payload),
                Self.isExpired(record, at: date) {
@@ -683,7 +683,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// do the same meet in one record (a refused save, merged without a base, which keeps
     /// everything) instead of splitting the deck into several.
     private func recordDisappeared(_ ref: LinkRef) async {
-        guard var link = link(ref) else { return }
+        guard var link = self.link(ref) else { return }
         guard link.entryID != nil, !link.needsDeletionMark, !link.needsDeletion else {
             await remove(ref)
             return
@@ -710,7 +710,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// never saw (`merge(base, empty, fetched)`), which then stays without an entry here. `nil` if
     /// nothing needs to go up.
     private func deletionPayload(_ ref: LinkRef) async -> SyncOutgoingRecord? {
-        guard var link = link(ref) else { return nil }
+        guard var link = self.link(ref) else { return nil }
         let markPayload = try? SyncRecord.deletionMark(deletedAt: SyncTimestamp(now()))
         let remote: SyncRecord
         switch link.fetched.map({ SyncRecord.decode($0.payload) }) {
@@ -821,14 +821,14 @@ public actor SyncEngine: SyncTransportDelegate {
               let deck = SyncedDeck(target.entry, includingDrawings: carriesDrawings)
         else { return }
         let candidates = refs(inAccount: accountID).compactMap { ref -> (name: String, record: SyncRecord)? in
-            guard let link = link(ref), link.entryID == nil, !link.needsDeletion, !link.needsExpiryCheck, !link.needsDeletionMark,
+            guard let link = self.link(ref), link.entryID == nil, !link.needsDeletion, !link.needsExpiryCheck, !link.needsDeletionMark,
                   let fetched = link.fetched, case .record(let record) = SyncRecord.decode(fetched.payload)
             else { return nil }
             return (ref.name, record)
         }
         if let name = linking.recordForEntry(target.entry, candidates), candidates.contains(where: { $0.name == name }) {
             let ref = LinkRef(account: accountID, name: name)
-            guard var link = link(ref) else { return }
+            guard var link = self.link(ref) else { return }
             link.entryID = id
             link.ownPDF = ownPDFs.removeValue(forKey: id)
             await save(link, ref)
@@ -864,7 +864,7 @@ public actor SyncEngine: SyncTransportDelegate {
             if !forPayload { await scheduleSave(ref) }
             return nil
         }
-        guard var link = link(ref), let id = link.entryID, link.apply == nil, !link.needsDeletion
+        guard var link = self.link(ref), let id = link.entryID, link.apply == nil, !link.needsDeletion
         else { return nil }
 
         // 2. Read the entry from its owner: what the open document saved last, or the stored one.
@@ -1073,7 +1073,7 @@ public actor SyncEngine: SyncTransportDelegate {
     private func scheduleAllPending() async {
         guard isActive, let accountID = currentAccountID else { return }
         let changes = refs(inAccount: accountID).compactMap { ref -> SyncPendingChange? in
-            guard let link = link(ref) else { return nil }
+            guard let link = self.link(ref) else { return nil }
             if link.needsDeletion { return .delete(ref.name) }
             if link.needsDeletionMark { return .save(ref.name) }
             return link.needsSend ? .save(ref.name) : nil
