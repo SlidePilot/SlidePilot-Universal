@@ -81,5 +81,6 @@ extension DocumentSettings {
         return changes(\.layout) || changes(\.isNavigatorDisplayed)
             || changes(\.isPointerDisplayed) || changes(\.pointerAppearance)
             || changes(\.notesMode) || changes(\.notesPosition) || changes(\.groupsBuildSteps)
+            || changes(\.timerMode) || changes(\.timerDuration)
     }
 }

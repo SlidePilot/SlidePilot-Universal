@@ -101,6 +101,11 @@ private struct CompanionFileModifier: ViewModifier {
                     $0.notesPosition = display.position
                 }
             }
+            // The timer's mode and set time (TIME-03, TIME-04): every way of setting or
+            // turning off the timer, the remote's commands included, changes these values.
+            // Elapsed time and running state are not stored.
+            .onChange(of: session.timer.mode) { storeTimer() }
+            .onChange(of: session.timer.timerDuration) { storeTimer() }
             .queuedPresentation(Binding(get: { companion.orphan != nil }, set: { _ in })) { view, isPresented in
                 view.alert(
                     Text("Use Data from a Missing PDF?"),
@@ -143,6 +148,11 @@ private struct CompanionFileModifier: ViewModifier {
                 windowReference.window?.isDocumentEdited = isEdited
             }
             #endif
+    }
+
+    private func storeTimer() {
+        let timer = session.timer
+        companion.updateSettings { $0.storeTimer(of: timer) }
     }
 
     /// Saves pending changes. On iPadOS the system keeps the app running until the write
@@ -190,6 +200,8 @@ extension PresentationSession {
             frameModel.groupsBuildSteps = groupsBuildSteps
         }
         applyStoredNotesDisplay(mode: settings.notesMode, position: settings.notesPosition)
+        // Unchanged values leave a running time alone (TIME-03, TIME-04).
+        timer.applyStoredTimer(from: settings)
     }
 }
 

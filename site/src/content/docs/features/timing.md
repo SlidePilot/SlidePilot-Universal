@@ -31,6 +31,6 @@ When you control a presentation with the [remote](/features/remote/), the remote
 
 To show the audience a countdown during a break, see [Break](/features/curtain/#break).
 
-Every PDF window has its own stopwatch or timer.
+Every PDF window has its own stopwatch or timer. SlidePilot remembers for each PDF whether the timer is on and the time you set, also when you set it from a remote. The next time you open the PDF, a timer that was on shows the full time, stopped, and starts on the first next slide; after **Turn Off Timer**, the PDF opens with the stopwatch and **Set Timer…** offers the time you set last. The elapsed time is not kept.
 
 The size of the time display, or hiding it, is set in **Settings ▸ Presenter ▸ Time display**. On iPad and iPhone, the time is hidden while you draw, so the slide gets more room.

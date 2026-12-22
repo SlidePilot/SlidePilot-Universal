@@ -40,7 +40,8 @@ final class PresentationSession: Identifiable {
             if position.page != oldValue.page { zoom.reset() }
         }
     }
-    /// Stopwatch/timer of this document; starts in stopwatch mode (TIME-02 to TIME-05).
+    /// Stopwatch/timer of this document; starts in stopwatch mode or with the stored timer
+    /// (TIME-02 to TIME-05, SET-02).
     var timer = PresentationTimer()
     /// Counts reloads, so the remote knows the slide images changed (REM-04).
     private(set) var contentVersion = 0
