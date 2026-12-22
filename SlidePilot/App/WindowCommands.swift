@@ -11,6 +11,8 @@ struct WindowCommands {
     var session: PresentationSession?
     /// The remote window's control; `nil` in the presenter.
     var remote: RemoteControl?
+    /// The window's draw mode and its tools: of the document, or of the remote (REM-08).
+    var drawing: DrawingCommands?
 
     func isEnabled(_ command: CommandRules.Command) -> Bool {
         rules.isEnabled(command)
@@ -19,6 +21,11 @@ struct WindowCommands {
     /// The session if `command` is on here.
     func session(for command: CommandRules.Command) -> PresentationSession? {
         rules.isEnabled(command) ? session : nil
+    }
+
+    /// The drawing tools if `command` is on here.
+    func drawing(for command: CommandRules.Command) -> DrawingCommands? {
+        rules.isEnabled(command) ? drawing : nil
     }
 
     /// The remote if `command` is on here.

@@ -35,54 +35,56 @@ struct DrawingMenuItems: View {
     var body: some View {
         Toggle("Draw", isOn: isDrawing)
             .plainKeyShortcut("d")
-            .disabled(commands?.session(for: .draw) == nil)
+            .disabled(commands?.drawing(for: .draw) == nil)
         Button("Clear Drawing") {
-            guard let session = tools else { return }
-            session.drawing.clear(page: session.currentPage)
+            guard let drawing = active else { return }
+            drawing.tools.drawings.clear(page: drawing.page())
         }
         .keyboardShortcut("c", modifiers: .control)
-        .disabled(tools == nil)
+        .disabled(active == nil)
         Toggle("White Canvas", isOn: isWhiteCanvas)
             .keyboardShortcut("k", modifiers: [.control, .shift])
-            .disabled(tools == nil)
+            .disabled(active == nil)
     }
 
-    private var session: PresentationSession? { commands?.session }
-    /// The session while draw mode is on and no sheet is open.
-    private var tools: PresentationSession? { commands?.session(for: .drawingTools) }
-    private var isActive: Bool { session?.drawing.isActive == true }
+    /// Draw mode of the focused window: the presenter's or the remote's (REM-08).
+    private var drawing: DrawingCommands? { commands?.drawing }
+    /// The same while draw mode is on and no sheet is open.
+    private var active: DrawingCommands? { commands?.drawing(for: .drawingTools) }
+    private var isActive: Bool { drawing?.tools.isActive == true }
 
     private var isDrawing: Binding<Bool> {
         Binding {
             isActive
         } set: { isOn in
-            guard let session = commands?.session(for: .draw), isOn != session.drawing.isActive else { return }
-            session.toggleDrawing()
+            guard let drawing = commands?.drawing(for: .draw), isOn != drawing.tools.isActive else { return }
+            drawing.toggle()
         }
     }
 
     private var isWhiteCanvas: Binding<Bool> {
         Binding {
-            guard let session, isActive else { return false }
-            return session.drawing.drawings.drawing(onPage: session.currentPage).background == .white
+            guard let drawing, isActive else { return false }
+            return drawing.tools.drawings.drawing(onPage: drawing.page()).background == .white
         } set: { isOn in
-            guard let session = tools else { return }
-            session.drawing.setBackground(isOn ? .white : .transparent, onPage: session.currentPage)
+            guard let drawing = active else { return }
+            drawing.tools.drawings.setBackground(isOn ? .white : .transparent, onPage: drawing.page())
         }
     }
 }
 
 /// Draw, and in draw mode color, Undo and Redo (iOS, DRAW-08), Clear and the white canvas
-/// (DRAW-03, DRAW-04), in the
-/// presenter's toolbar (`PresenterToolbar`). Draw is a toggle that stays in place and ends
+/// (DRAW-03, DRAW-04), in the toolbar of the presenter (`PresenterToolbar`) and the remote
+/// (`RemoteToolbar`, REM-08). Draw is a toggle that stays in place and ends
 /// draw mode too, so the tools need no Done button, which the full iPad toolbar would push
 /// into its overflow menu.
 struct DrawingToolbar: ToolbarContent {
-    let session: PresentationSession
+    let commands: DrawingCommands
     let rules: ToolbarRules
 
     private var isCompact: Bool { rules.isCompact }
-    private var model: DrawingModel { session.drawing }
+    private var model: DrawingTools { commands.tools }
+    private var drawings: any DrawingControlling { model.drawings }
 
     var body: some ToolbarContent {
         #if os(macOS)
@@ -160,18 +162,18 @@ struct DrawingToolbar: ToolbarContent {
             // A keyboard is not always attached to an iPad or iPhone (product-owner
             // decision 2026-11-25, #189); the Mac has Edit ▸ Undo and ⌘Z.
             Button("Undo", systemImage: "arrow.uturn.backward") {
-                model.undo(onPage: session.currentPage)
+                drawings.undo(onPage: commands.page())
             }
-            .disabled(!model.canUndo(onPage: session.currentPage))
+            .disabled(!drawings.canUndo(onPage: commands.page()))
             .help(Text("Undo"))
             Button("Redo", systemImage: "arrow.uturn.forward") {
-                model.redo(onPage: session.currentPage)
+                drawings.redo(onPage: commands.page())
             }
-            .disabled(!model.canRedo(onPage: session.currentPage))
+            .disabled(!drawings.canRedo(onPage: commands.page()))
             .help(Text("Redo"))
             #endif
             Button("Clear Drawing", systemImage: "eraser") {
-                model.clear(page: session.currentPage)
+                drawings.clear(page: commands.page())
             }
             .help(Text("Remove the visible strokes"))
             // One toggle instead of a segmented picker: on iPad a segmented control
@@ -186,15 +188,15 @@ struct DrawingToolbar: ToolbarContent {
             model.isActive
         } set: { isOn in
             guard isOn != model.isActive else { return }
-            session.toggleDrawing()
+            commands.toggle()
         }
     }
 
     private var isWhiteCanvas: Binding<Bool> {
         Binding {
-            model.drawings.drawing(onPage: session.currentPage).background == .white
+            drawings.drawing(onPage: commands.page()).background == .white
         } set: {
-            model.setBackground($0 ? .white : .transparent, onPage: session.currentPage)
+            drawings.setBackground($0 ? .white : .transparent, onPage: commands.page())
         }
     }
 }
@@ -203,7 +205,7 @@ struct DrawingToolbar: ToolbarContent {
 /// Shows the current color; a click opens the six preset colors (DRAW-03). The Apple Pencil
 /// opens the same popover (DRAW-11).
 private struct ColorButton: View {
-    @Bindable var model: DrawingModel
+    @Bindable var model: DrawingTools
     /// About the size of a toolbar symbol, growing with Dynamic Type.
     @ScaledMetric(relativeTo: .body) private var swatchSize = 20.0
 
@@ -226,7 +228,7 @@ private struct ColorButton: View {
 
 /// The six preset colors in a popover (DRAW-03, DRAW-11).
 private struct ColorPalettePopover: ViewModifier {
-    @Bindable var model: DrawingModel
+    @Bindable var model: DrawingTools
     var isEnabled = true
 
     func body(content: Content) -> some View {
@@ -248,7 +250,7 @@ private struct ColorPalettePopover: ViewModifier {
 /// with a custom view from a full bar instead of moving it into the overflow menu; a menu
 /// moves there as a submenu (#207, #322).
 private struct ColorMenu: View {
-    let model: DrawingModel
+    let model: DrawingTools
     /// In a regular bar a tap opens the list popover, as on the Mac (product-owner decision
     /// 2026-12-03, #322); the menu stays for a long press and the overflow menu, where the
     /// tap action is gone. The Apple Pencil opens the same popover (DRAW-11).
@@ -391,7 +393,7 @@ struct ColorSwatch: View {
 /// The preset colors as a list; the current color has the list's selection. Choosing one
 /// closes the popover.
 private struct ColorPalette: View {
-    let model: DrawingModel
+    let model: DrawingTools
     /// A list in a popover has no size of its own: the height of one row, growing with
     /// Dynamic Type, times the six presets.
     #if os(macOS)

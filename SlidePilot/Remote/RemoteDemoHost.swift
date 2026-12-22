@@ -37,6 +37,9 @@ final class RemoteDemoHost {
         return host
     }
 
+    /// The only controller, which draws like one of a real host (REM-08).
+    private static let drawingSource = DrawingSource.remote(UUID())
+
     private let presentation: PresentationSession
     private let identity = LocalIdentity(instanceID: RemoteDemoHost.instanceID, deviceName: RemoteDemoHost.deviceName)
     private let trustStore = InMemoryTrustStore()
@@ -81,7 +84,7 @@ final class RemoteDemoHost {
                 // The demo device accepts at once; the controller confirms the code itself.
                 try? await session.confirmPairingCode()
             case .verified:
-                await carryOut(state.controllerVerified(controller), over: session)
+                await carryOut(state.controllerVerified(controller, drawingSource: Self.drawingSource), over: session)
             case .message(let message):
                 await carryOut(state.receive(message, from: controller), over: session)
                 await carryOut(state.update([hosted]), over: session)
@@ -112,9 +115,8 @@ final class RemoteDemoHost {
                 try? await session.send(.time(id, RemoteTime(timer, warnings: warnings, at: Date())))
             case .perform(let command, on: _):
                 presentation.perform(command)
-            case .performDrawing:
-                // Not offered: the controller was verified without a drawing source.
-                break
+            case .performDrawing(let command, from: _, on: _):
+                presentation.drawing.drawings.perform(command, from: Self.drawingSource)
             }
         }
     }

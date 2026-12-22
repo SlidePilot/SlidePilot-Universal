@@ -5,12 +5,12 @@ import SlidePilotRendering
 import SwiftUI
 import UIKit
 
-/// Apple Pencil and finger drawing on iPad: `PKCanvasView` as the input layer on top of the
-/// model (ADR 0016). The model stays the source of truth; the canvas is rebuilt from it after
+/// Apple Pencil and finger drawing on iPad and iPhone: `PKCanvasView` as the input layer on top
+/// of the model (ADR 0016). The model stays the source of truth; the canvas is rebuilt from it after
 /// every stroke, undo, clear, background change or new size, but never while a stroke is drawn
-/// (`CanvasStrokeState`), so changes of remote controllers do not interrupt it (ADR 0024).
+/// (`CanvasStrokeState`), so changes of other devices do not interrupt it (ADR 0024).
 struct PencilDrawingLayer: View {
-    let model: DrawingModel
+    let model: DrawingTools
     let page: Int
     let section: RelativeRect
     let zoom: SlideZoom
@@ -41,21 +41,22 @@ struct PencilDrawingLayer: View {
             }
             // Not part of the canvas: PencilKit only knows the strokes of this device.
             .overlay {
-                RemoteLiveStrokes(drawings: model.drawings, page: page, section: section, zoom: zoom)
+                OtherLiveStrokes(drawings: model.drawings, page: page, section: section, zoom: zoom)
             }
     }
 }
 
-/// The strokes in progress of remote controllers over the canvas (REM-08). A view of its own, so
-/// their points do not update the canvas.
-private struct RemoteLiveStrokes: View {
-    let drawings: DocumentDrawings
+/// The strokes in progress of the other devices over the canvas, and on the remote the own ones
+/// the host has not added yet (REM-08). A view of its own, so their points do not update the
+/// canvas.
+private struct OtherLiveStrokes: View {
+    let drawings: any DrawingControlling
     let page: Int
     let section: RelativeRect
     let zoom: SlideZoom
 
     var body: some View {
-        let strokes = drawings.liveStrokes(onPage: page, excluding: .local)
+        let strokes = drawings.liveStrokesWithoutOwn(onPage: page)
         if !strokes.isEmpty {
             DrawingCanvas(drawing: PageDrawing(), liveStrokes: strokes, section: section, zoom: zoom)
                 .allowsHitTesting(false)
@@ -65,7 +66,7 @@ private struct RemoteLiveStrokes: View {
 }
 
 private struct PencilCanvas: UIViewRepresentable {
-    let model: DrawingModel
+    let model: DrawingTools
     let page: Int
     let mapping: CanvasMapping
     let color: StrokeColor
@@ -102,7 +103,7 @@ private struct PencilCanvas: UIViewRepresentable {
         // Apple Pencil double-tap and squeeze (DRAW-11).
         let pencil = UIPencilInteraction(delegate: context.coordinator)
         canvas.addInteraction(pencil)
-        return DrawingInputContainer(canvas: canvas, undoManager: DrawingUndoManager(model: model))
+        return DrawingInputContainer(canvas: canvas, undoManager: DrawingUndoManager(tools: model))
     }
 
     func updateUIView(_ container: DrawingInputContainer, context: Context) {
@@ -126,7 +127,7 @@ private struct PencilCanvas: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, PKCanvasViewDelegate, UIGestureRecognizerDelegate, UIPencilInteractionDelegate {
-        let model: DrawingModel
+        let model: DrawingTools
         var page = 0
         var mapping = CanvasMapping(canvasWidth: 0, canvasHeight: 0)
         var tool: Tool?
@@ -148,7 +149,7 @@ private struct PencilCanvas: UIViewRepresentable {
         /// Whether the tracked touch draws; a rejected finger's moves are ignored.
         private var isFollowing = false
 
-        init(model: DrawingModel) {
+        init(model: DrawingTools) {
             self.model = model
         }
 
@@ -232,15 +233,12 @@ private struct PencilCanvas: UIViewRepresentable {
                    let size = pkStroke.path.first?.size, size.width > 0 {
                     model.pencilKitPointPadding = PencilKitBridge.pointPadding(pointSize: size.width, lineWidth: lineWidth)
                 }
-                // Added to what other devices drew meanwhile, on the slide where the stroke began;
-                // dropped if that slide switched its canvas (ADR 0024).
-                let target = start?.page ?? page
-                let drawing = drawings.drawing(onPage: target)
-                if let start, start.background != drawing.background { continue }
-                // Only the new stroke is converted; sampling the older ones again would let them
-                // drift a little with every stroke.
+                // Added on the slide and canvas where the stroke began. Only the new stroke is
+                // converted; sampling the older ones again would let them drift a little with
+                // every stroke.
                 let strokes = PencilKitBridge.strokes(from: PKDrawing(strokes: [pkStroke]), mapping: start?.mapping ?? mapping)
-                model.replaceStrokes(drawing.strokes + strokes, onPage: target)
+                let origin = start ?? strokeStart
+                drawings.addStrokes(strokes, drawnOn: origin.background, onPage: origin.page)
             }
             // From now on the layer below draws them, like every other stroke. If the next one has
             // already begun, the canvas is rebuilt when that one was reported.

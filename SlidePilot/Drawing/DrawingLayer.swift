@@ -4,16 +4,17 @@ import SwiftUI
 
 extension View {
     /// The drawing of `page`, read-only, over a slide surface (DRAW-01): presentation, current
-    /// slide outside draw mode, next-slide preview and thumbnails. Apply it to the
-    /// `SlideSurface` itself, so it has the slide's frame. Later layers (e.g. the pointer)
+    /// slide outside draw mode, next-slide preview, thumbnails and the remote's slides (REM-08).
+    /// Apply it to the slide itself, so it has the slide's frame; `section` is the part of the
+    /// page that the slide shows. Later layers (e.g. the pointer)
     /// stack as further overlays on top. `isOutlined` keeps the slide's hairline visible over
     /// a white canvas; the presentation has none.
     func drawingOverlay(
-        _ drawings: DocumentDrawings, page: Int, region: PageRegion = .full, zoom: SlideZoom = SlideZoom(),
+        _ drawings: any DrawingControlling, page: Int, section: RelativeRect, zoom: SlideZoom = SlideZoom(),
         isOutlined: Bool = true
     ) -> some View {
         overlay {
-            ReadOnlyDrawingLayer(drawings: drawings, page: page, region: region, zoom: zoom)
+            ReadOnlyDrawingLayer(drawings: drawings, page: page, section: section, zoom: zoom)
                 .slideOutline(isOutlined && drawings.drawing(onPage: page).background == .white)
         }
     }
@@ -24,16 +25,16 @@ extension View {
 /// working. The presentation's `SlideSurface` draws it on each slide image, so it fades with its
 /// slide (LAY-07).
 struct ReadOnlyDrawingLayer: View {
-    let drawings: DocumentDrawings
+    let drawings: any DrawingControlling
     let page: Int
-    let region: PageRegion
+    let section: RelativeRect
     let zoom: SlideZoom
 
     var body: some View {
         let drawing = drawings.drawing(onPage: page)
         let live = drawings.liveStrokes(onPage: page)
         if !drawing.isEmpty || !live.isEmpty {
-            DrawingCanvas(drawing: drawing, liveStrokes: live, section: region.drawingSection, zoom: zoom)
+            DrawingCanvas(drawing: drawing, liveStrokes: live, section: section, zoom: zoom)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
@@ -67,12 +68,14 @@ struct DrawingCanvas: View {
     }
 }
 
-/// The editable drawing of the presenter's current slide in draw mode (DRAW-01): the Mac
-/// layer for mouse and trackpad, PencilKit on iPad (ADR 0016).
+/// The editable drawing of the current slide in draw mode, in the presenter and on the remote
+/// (DRAW-01, REM-08): the Mac layer for mouse and trackpad, PencilKit on iPad and iPhone
+/// (ADR 0016).
 struct EditableDrawingLayer: View {
-    let model: DrawingModel
+    let model: DrawingTools
     let page: Int
-    var region: PageRegion = .full
+    /// The part of the page that the slide shows.
+    let section: RelativeRect
     /// The part of the slide that is shown and drawn on (PRE-03).
     var zoom = SlideZoom()
     /// Esc while the canvas has the keyboard leaves draw mode (DRAW-01). The canvas gets
@@ -82,9 +85,9 @@ struct EditableDrawingLayer: View {
     var body: some View {
         Group {
             #if os(macOS)
-            MacDrawingLayer(model: model, page: page, section: region.drawingSection, zoom: zoom, onEscape: onEscape)
+            MacDrawingLayer(model: model, page: page, section: section, zoom: zoom, onEscape: onEscape)
             #else
-            PencilDrawingLayer(model: model, page: page, section: region.drawingSection, zoom: zoom, onEscape: onEscape)
+            PencilDrawingLayer(model: model, page: page, section: section, zoom: zoom, onEscape: onEscape)
             #endif
         }
         .accessibilityElement()
@@ -98,7 +101,7 @@ struct EditableDrawingLayer: View {
 /// Mouse and trackpad drawing on the Mac (ADR 0016). Each drag is one stroke; the stroke is
 /// shown live on the presentation while it is drawn.
 private struct MacDrawingLayer: View {
-    let model: DrawingModel
+    let model: DrawingTools
     let page: Int
     let section: RelativeRect
     let zoom: SlideZoom
@@ -117,7 +120,7 @@ private struct MacDrawingLayer: View {
 /// Takes the mouse and, as first responder in draw mode, gives the Edit menu the drawing's
 /// undo manager (DRAW-08). AppKit only for that: a SwiftUI view cannot provide one.
 private struct MacDrawingInput: NSViewRepresentable {
-    let model: DrawingModel
+    let model: DrawingTools
     let page: Int
     let section: RelativeRect
     let onEscape: () -> Void
@@ -135,16 +138,16 @@ private struct MacDrawingInput: NSViewRepresentable {
 }
 
 private final class DrawingInputView: NSView, PassesSlideKeysToWindow {
-    let model: DrawingModel
+    let model: DrawingTools
     /// Undo and redo for the slide this view shows (DRAW-08).
     let drawingUndoManager: DrawingUndoManager
     var page = 0
     var section = RelativeRect.fullPage
     var onEscape: () -> Void = {}
 
-    init(model: DrawingModel) {
+    init(model: DrawingTools) {
         self.model = model
-        drawingUndoManager = DrawingUndoManager(model: model)
+        drawingUndoManager = DrawingUndoManager(tools: model)
         super.init(frame: .zero)
     }
 
@@ -201,7 +204,7 @@ private final class DrawingInputView: NSView, PassesSlideKeysToWindow {
     }
 
     override func mouseUp(with event: NSEvent) {
-        model.commitLiveStroke()
+        model.drawings.commitLiveStroke()
     }
 
     private func relativePoint(of event: NSEvent) -> RelativePoint? {

@@ -50,7 +50,7 @@ private struct PresenterKeys: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .focusedSceneValue(\.windowCommands, WindowCommands(rules: session.commandRules(in: window, hasSheet: hasSheet), session: session))
+            .focusedSceneValue(\.windowCommands, WindowCommands(rules: session.commandRules(in: window, hasSheet: hasSheet), session: session, drawing: session.drawingCommands))
             // Takes the keyboard when the window opens. A focused text field (the notes, the
             // navigator's field) keeps what the rules leave to it.
             .focusable()

@@ -50,7 +50,9 @@ public struct PresenterSize: Sendable, Hashable {
 /// - Draw mode hides the navigator, Layout and Notes (DRAW-05). On iPhone and iPad Draw and
 ///   its tools lead the trailing groups, so a full bar drops Time and the live tools first
 ///   (DRAW-03).
-/// - The remote shows Time (while the host sends it), Curtain and Layout, always in the bar.
+/// - The remote shows Time (while the host sends it), Curtain, Draw (while the host sends its
+///   drawing) and Layout, all in the bar. While it draws, the presenter's rules apply to these
+///   items too (REM-08).
 public struct ToolbarRules: Sendable, Hashable {
     public enum Platform: Sendable, Hashable, CaseIterable {
         case mac
@@ -136,6 +138,8 @@ public struct ToolbarRules: Sendable, Hashable {
     public let hasExternalDisplay: Bool
     /// The remote shows Time only while the host sends its time.
     public let hasTime: Bool
+    /// The remote shows Draw only once the host sent its drawing (REM-08).
+    public let hasDrawing: Bool
 
     public init(
         platform: Platform,
@@ -145,18 +149,20 @@ public struct ToolbarRules: Sendable, Hashable {
         isDrawing: Bool = false,
         isEditingNotes: Bool = false,
         hasExternalDisplay: Bool = false,
-        hasTime: Bool = true
+        hasTime: Bool = true,
+        hasDrawing: Bool = true
     ) {
         self.platform = platform
         self.surface = surface
         // The Mac has no size classes.
         self.size = platform == .mac ? .regular : size
         self.isPhone = platform == .touch && isPhone
-        // The remote has neither.
-        self.isDrawing = surface == .presenter && isDrawing
+        self.isDrawing = isDrawing && (surface == .presenter || hasDrawing)
+        // The remote shows the notes only.
         self.isEditingNotes = surface == .presenter && isEditingNotes
         self.hasExternalDisplay = hasExternalDisplay
         self.hasTime = hasTime
+        self.hasDrawing = hasDrawing
     }
 
     /// Whether the bar is compact: it then has an overflow menu, and the status next to the
@@ -189,7 +195,8 @@ public struct ToolbarRules: Sendable, Hashable {
 
     public func place(_ item: Item) -> Place {
         guard exists(item) else { return .hidden }
-        guard surface == .presenter else { return .bar }
+        // With so few items the remote's bar has room for all, until the drawing tools come.
+        guard surface == .presenter || isDrawing else { return .bar }
         // A regular bar has no overflow menu; in compact height its document items share one
         // menu.
         guard isCompact else {
@@ -260,7 +267,11 @@ public struct ToolbarRules: Sendable, Hashable {
         case .remote:
             switch item {
             case .time: hasTime
-            case .curtain, .layout: true
+            case .curtain: true
+            case .draw: hasDrawing
+            case .drawingTools: isDrawing
+            // Locked in draw mode, like the presenter's (DRAW-05).
+            case .layout: !isDrawing
             default: false
             }
         case .presenter:

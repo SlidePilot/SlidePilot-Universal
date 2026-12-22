@@ -11,7 +11,8 @@ struct ToolbarRulesTests {
         [false, true].map { PresenterSize(isWidthCompact: widthCompact, isHeightCompact: $0) }
     }
 
-    /// Every platform, surface, size, device, draw mode, notes editing and external display.
+    /// Every platform, surface, size, device, draw mode, notes editing and external display, and
+    /// for a remote whether the host sends its time and drawing.
     static let allRules: [ToolbarRules] = {
         var rules: [ToolbarRules] = []
         for platform in ToolbarRules.Platform.allCases {
@@ -21,11 +22,12 @@ struct ToolbarRulesTests {
                         for drawing in [false, true] {
                             for notes in [false, true] {
                                 for display in [false, true] {
-                                    for time in [false, true] {
+                                    // What the remote's host sends: its time and its drawing.
+                                    for sent in [false, true] {
                                         rules.append(ToolbarRules(
                                             platform: platform, surface: surface, size: size, isPhone: phone,
                                             isDrawing: drawing, isEditingNotes: notes,
-                                            hasExternalDisplay: display, hasTime: time
+                                            hasExternalDisplay: display, hasTime: sent, hasDrawing: sent
                                         ))
                                     }
                                 }
@@ -62,7 +64,8 @@ struct ToolbarRulesTests {
 
     @Test(arguments: allRules)
     func macAndRemoteKeepEveryItemInTheBar(rules: ToolbarRules) {
-        guard rules.platform == .mac || rules.surface == .remote else { return }
+        // While drawing the remote needs the room for the tools, like the presenter.
+        guard rules.platform == .mac || (rules.surface == .remote && !rules.isDrawing) else { return }
         for item in Item.allCases {
             #expect(rules.place(item) != .overflow, "\(item)")
             if rules.platform == .mac { #expect(rules.place(item) != .documentMenu, "\(item)") }
@@ -93,7 +96,7 @@ struct ToolbarRulesTests {
     /// DRAW-12: only the drawing tools, and only on an iPhone in portrait while drawing.
     @Test(arguments: allRules)
     func bottomBarHasTheDrawingToolsOfAnIPhoneInPortrait(rules: ToolbarRules) {
-        let expected = rules.platform == .touch && rules.surface == .presenter && rules.isPhone && rules.isDrawing
+        let expected = rules.platform == .touch && rules.isPhone && rules.isDrawing
             && rules.size.isWidthCompact && !rules.size.isHeightCompact
         #expect((rules.place(.drawingTools) == .bottomBar) == expected)
         for item in Item.allCases where item != .drawingTools {
@@ -107,7 +110,7 @@ struct ToolbarRulesTests {
         let tablet = ToolbarRules(
             platform: rules.platform, surface: rules.surface, size: rules.size, isPhone: false,
             isDrawing: rules.isDrawing, isEditingNotes: rules.isEditingNotes,
-            hasExternalDisplay: rules.hasExternalDisplay, hasTime: rules.hasTime
+            hasExternalDisplay: rules.hasExternalDisplay, hasTime: rules.hasTime, hasDrawing: rules.hasDrawing
         )
         for item in Item.allCases where rules.place(item) != .bottomBar {
             #expect(rules.place(item) == tablet.place(item), "\(item)")
@@ -283,12 +286,43 @@ struct ToolbarRulesTests {
 
     @Test func remoteBar() {
         for size in [PresenterSize.regular, Self.iPhonePortrait, Self.iPhoneLandscapeLarge] {
-            let rules = ToolbarRules(platform: .touch, surface: .remote, size: size, isDrawing: true, isEditingNotes: true)
-            #expect(bar(rules) == "| time | curtain | layout")
+            let rules = ToolbarRules(platform: .touch, surface: .remote, size: size, isEditingNotes: true)
+            #expect(bar(rules) == "| time | curtain draw | layout")
             #expect(overflow(rules).isEmpty)
+            // A host older than 2.3 sends no drawing: no Draw and no draw mode (REM-08).
+            let older = ToolbarRules(platform: .touch, surface: .remote, size: size, isDrawing: true, hasDrawing: false)
+            #expect(bar(older) == "| time | curtain | layout")
+            #expect(overflow(older).isEmpty)
         }
-        #expect(bar(ToolbarRules(platform: .mac, surface: .remote, size: .regular, hasTime: false)) == "| curtain | layout")
+        #expect(bar(ToolbarRules(platform: .mac, surface: .remote, size: .regular, hasTime: false)) == "| curtain draw | layout")
         #expect(ToolbarRules(platform: .touch, surface: .remote, size: Self.iPhonePortrait).timeStyle == .menu)
+    }
+
+    /// REM-08: the drawing items go where the presenter has them, and the others make room.
+    @Test func remoteBarWhileDrawing() {
+        func rules(_ size: PresenterSize, isPhone: Bool = false) -> ToolbarRules {
+            ToolbarRules(platform: .touch, surface: .remote, size: size, isPhone: isPhone, isDrawing: true)
+        }
+        #expect(bar(rules(.regular)) == "| draw drawingTools | time | curtain")
+        #expect(bar(rules(Self.iPhoneLandscapeLarge, isPhone: true)) == "| draw drawingTools | time | curtain")
+        let narrowWindow = rules(Self.iPhonePortrait)
+        #expect(bar(narrowWindow) == "| draw drawingTools")
+        #expect(overflow(narrowWindow) == "time curtain")
+        let phone = rules(Self.iPhonePortrait, isPhone: true)
+        #expect(bar(phone) == "| draw")
+        #expect(phone.place(.drawingTools) == .bottomBar)
+        #expect(overflow(phone) == "time curtain")
+        #expect(bar(ToolbarRules(platform: .mac, surface: .remote, size: .regular, isDrawing: true)) == "| time | curtain draw drawingTools")
+    }
+
+    /// The remote puts the drawing items in the same place as the presenter.
+    @Test(arguments: allRules.filter { $0.surface == .remote && $0.hasDrawing })
+    func remoteDrawsLikeThePresenter(rules: ToolbarRules) {
+        let presenter = ToolbarRules(platform: rules.platform, size: rules.size, isPhone: rules.isPhone, isDrawing: rules.isDrawing)
+        for item in [Item.draw, .drawingTools] {
+            #expect(rules.place(item) == presenter.place(item), "\(item)")
+        }
+        #expect(rules.isShown(.layout) == presenter.isShown(.layout))
     }
 
     // MARK: - Helpers

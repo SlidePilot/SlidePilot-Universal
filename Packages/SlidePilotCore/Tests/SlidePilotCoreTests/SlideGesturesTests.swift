@@ -76,9 +76,11 @@ struct SlideGesturesTests {
             // Beside the current slide a swipe changes slides, also in draw mode and while zoomed.
             Row(surface: .otherSlots, notes: true, result: .nothing),
             Row(surface: .otherSlots, notes: false, result: .changeSlide),
-            Row(surface: .remoteSlide, second: true, result: .point),
-            Row(surface: .remoteSlide, zoomed: true, second: false, result: .moveZoomedSlide),
-            Row(surface: .remoteSlide, zoomed: false, second: false, result: .changeSlide),
+            // The remote's draw mode has the presenter's gestures (REM-08).
+            Row(surface: .remoteSlide, drawing: true, result: .draw),
+            Row(surface: .remoteSlide, drawing: false, second: true, result: .point),
+            Row(surface: .remoteSlide, zoomed: true, drawing: false, second: false, result: .moveZoomedSlide),
+            Row(surface: .remoteSlide, zoomed: false, drawing: false, second: false, result: .changeSlide),
             // The Mac presentation window: the mouse moves a zoomed slide unless covered (CUR-05).
             Row(surface: .presentation, zoomed: true, covered: false, result: .moveZoomedSlide),
             Row(surface: .presentation, zoomed: true, covered: true, result: .nothing),
@@ -95,7 +97,9 @@ struct SlideGesturesTests {
             // In draw mode one finger draws, so two fingers change slides (NAV-01).
             Row(surface: .currentSlide, zoomed: false, notes: false, drawing: true, result: .changeSlide),
             Row(surface: .otherSlots, result: .nothing),
-            Row(surface: .remoteSlide, result: .nothing),
+            Row(surface: .remoteSlide, drawing: false, result: .nothing),
+            Row(surface: .remoteSlide, zoomed: true, drawing: true, result: .nothing),
+            Row(surface: .remoteSlide, zoomed: false, drawing: true, result: .changeSlide),
             Row(surface: .presentation, result: .nothing),
         ], \.twoFingerSwipe)
     }
@@ -106,8 +110,10 @@ struct SlideGesturesTests {
             // From the whole slide the pinch waits for the two-finger swipe (NAV-10).
             Row(surface: .currentSlide, zoomed: false, result: .zoomBeyondSwipe),
             Row(surface: .otherSlots, result: .nothing),
-            // No two-finger swipe on the remote, so it zooms at once.
-            Row(surface: .remoteSlide, result: .zoom),
+            // No two-finger swipe on the remote outside draw mode, so it zooms at once.
+            Row(surface: .remoteSlide, drawing: false, result: .zoom),
+            Row(surface: .remoteSlide, zoomed: true, drawing: true, result: .zoom),
+            Row(surface: .remoteSlide, zoomed: false, drawing: true, result: .zoomBeyondSwipe),
             Row(surface: .presentation, covered: false, result: .zoom),
             Row(surface: .presentation, covered: true, result: .nothing),
         ], \.pinch)
@@ -121,7 +127,8 @@ struct SlideGesturesTests {
             Row(surface: .currentSlide, notes: true, drawing: false, result: false),
             Row(surface: .currentSlide, notes: false, drawing: false, result: true),
             Row(surface: .otherSlots, result: false),
-            Row(surface: .remoteSlide, result: true),
+            Row(surface: .remoteSlide, drawing: true, result: false),
+            Row(surface: .remoteSlide, drawing: false, result: true),
             Row(surface: .presentation, result: false),
         ], \.doubleTapTogglesCurtain)
     }
@@ -131,7 +138,8 @@ struct SlideGesturesTests {
             Row(surface: .currentSlide, drawing: true, result: false),
             Row(surface: .currentSlide, drawing: false, result: true),
             Row(surface: .otherSlots, result: false),
-            Row(surface: .remoteSlide, result: true),
+            Row(surface: .remoteSlide, drawing: true, result: false),
+            Row(surface: .remoteSlide, drawing: false, result: true),
             Row(surface: .presentation, result: false),
         ], \.doubleTapAndHoldPoints)
     }

@@ -124,6 +124,47 @@ struct ControllerDrawingTests {
         #expect(state.drawing(onPage: 0) == hostDrawing)
     }
 
+    /// PencilKit shows the stroke it draws itself, but not the ended ones the host has not
+    /// settled yet.
+    @Test func ownStrokeInProgressCanBeLeftOut() {
+        var state = selectedState(isDrawing: true)
+        let other = LiveStroke(page: 0, stroke: DrawingStroke(color: .black, points: points))
+        _ = state.receive(.liveStrokes(deckA.id, [RemoteLiveStroke(other)]))
+        _ = state.draw(.beginStroke(page: 0, points: points, color: .green))
+        #expect(state.liveStrokesWithoutOwn == [other])
+        _ = state.draw(.endStroke(points: more))
+        #expect(state.liveStrokesWithoutOwn == state.liveStrokes)
+        #expect(state.liveStrokes.count == 2)
+    }
+
+    /// The input layer's own curve takes the place of the stroke in progress.
+    @Test func reportedStrokesReplaceTheStrokeInProgress() {
+        var state = selectedState(isDrawing: true)
+        _ = state.receive(drawing(2, pages: [RemotePageDrawing(page: 0, drawing: hostDrawing)]))
+        _ = state.draw(.beginStroke(page: 0, points: points, color: .green))
+        let reported = DrawingStroke(color: .green, points: points + more)
+        #expect(state.addStrokes([reported], drawnOn: .white, onPage: 0) == [
+            .beginStroke(RemoteStrokeStart(id: 2, page: 0, color: .green, points: points + more)),
+            .endStroke(id: 2, points: RemotePoints([])),
+        ])
+        #expect(state.liveStrokes(onPage: 0) == [reported])
+        // Late touches of the replaced stroke do nothing.
+        #expect(state.draw(.extendStroke(points: more)).isEmpty)
+        #expect(state.draw(.cancelStroke).isEmpty)
+        #expect(state.liveStrokes(onPage: 0) == [reported])
+    }
+
+    @Test func reportedStrokesNeedTheirCanvas() {
+        var state = selectedState(isDrawing: true)
+        let stroke = DrawingStroke(color: .green, points: points)
+        _ = state.receive(drawing(2, pages: [RemotePageDrawing(page: 0, drawing: hostDrawing)]))
+        #expect(state.addStrokes([stroke], drawnOn: .transparent, onPage: 0).isEmpty)
+        // The host left the page while the stroke was drawn: it still belongs there.
+        #expect(state.addStrokes([stroke], drawnOn: .white, onPage: 3).count == 2)
+        _ = state.draw(.stopDrawing)
+        #expect(state.addStrokes([stroke], drawnOn: .white, onPage: 0).isEmpty)
+    }
+
     @Test func aStrokeTheHostDroppedEndsHereToo() {
         var state = selectedState(isDrawing: true)
         _ = state.draw(.beginStroke(page: 0, points: points, color: .green))
@@ -225,6 +266,20 @@ struct ControllerDrawingTests {
         var other = selectedState(isDrawing: true)
         _ = other.select(deckB.id)
         #expect(!other.canDraw && !other.isDrawing)
+    }
+
+    @Test func aLostConnectionEndsDrawModeButKeepsTheDrawing() {
+        var state = selectedState(isDrawing: true)
+        let live = LiveStroke(page: 0, stroke: DrawingStroke(color: .black, points: points))
+        _ = state.receive(drawing(2, pages: [RemotePageDrawing(page: 0, drawing: hostDrawing)]))
+        _ = state.receive(.liveStrokes(deckA.id, [RemoteLiveStroke(live)]))
+        _ = state.draw(.beginStroke(page: 0, points: points, color: .green))
+        _ = state.draw(.endStroke(points: []))
+        state.connectionLost()
+        #expect(!state.isDrawing)
+        #expect(state.liveStrokes.isEmpty)
+        #expect(state.canDraw)
+        #expect(state.drawing(onPage: 0) == hostDrawing)
     }
 
     /// A new connection starts over: the host stopped this controller, and its revisions and

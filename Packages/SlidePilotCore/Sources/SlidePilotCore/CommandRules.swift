@@ -14,8 +14,9 @@
 ///   size instead of the zoom (NOTES-04, NOTES-05).
 /// - The Mac presentation window has no Set Timer, no custom break and no navigator: their
 ///   sheets and the sidebar belong to the presenter (TIME-03, CUR-04, LAY-06).
-/// - The remote has the slide, zoom, time and layout commands; the slide, zoom and time
-///   commands are off while it reconnects (REM-07, TIME-09).
+/// - The remote has the slide, zoom, time and layout commands, and the drawing commands once
+///   the host sent its drawing; all but the layout commands are off while it reconnects
+///   (REM-07, REM-08, TIME-09).
 public struct CommandRules: Sendable, Hashable {
     public enum Window: Sendable, Hashable, CaseIterable {
         case presenter
@@ -112,9 +113,14 @@ public struct CommandRules: Sendable, Hashable {
     public let isDrawing: Bool
     /// The remote's connection; always `true` in the presenter and the presentation window.
     public let isConnected: Bool
+    /// Whether the remote's host sent its drawing (REM-08); always `true` elsewhere.
+    public let hasDrawing: Bool
 
-    public init(window: Window, text: TextInput = .none, isDrawing: Bool = false, isConnected: Bool = true) {
+    public init(
+        window: Window, text: TextInput = .none, isDrawing: Bool = false, isConnected: Bool = true, hasDrawing: Bool = true
+    ) {
         self.window = window
+        self.hasDrawing = window != .remote || hasDrawing
         switch window {
         case .presenter:
             self.text = text
@@ -127,7 +133,7 @@ public struct CommandRules: Sendable, Hashable {
             self.isConnected = true
         case .remote:
             self.text = text == .sheet ? .sheet : .none
-            self.isDrawing = false
+            self.isDrawing = isDrawing && hasDrawing && isConnected
             self.isConnected = isConnected
         }
     }
@@ -165,6 +171,8 @@ public struct CommandRules: Sendable, Hashable {
             switch command {
             case .previousSlide, .nextSlide, .zoom, .startStopTime, .resetTime, .setTimer, .turnOffTimer:
                 return isConnected
+            case .draw, .drawingTools:
+                return isConnected && hasDrawing
             case .arrangement, .slotToggles:
                 return true
             default:

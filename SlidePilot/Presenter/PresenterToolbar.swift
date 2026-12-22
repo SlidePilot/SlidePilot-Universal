@@ -74,7 +74,7 @@ struct PresenterToolbar: ToolbarContent {
     /// Draw and, while drawing, its tools (DRAW-03).
     @ToolbarContentBuilder private var drawingItems: some ToolbarContent {
         ToolbarSeparator(rules: rules, group: .drawing)
-        DrawingToolbar(session: session, rules: rules)
+        DrawingToolbar(commands: session.drawingCommands, rules: rules)
     }
 
     /// The curtain or freeze warning (CUR-02, CUR-05), or the break (CUR-04).

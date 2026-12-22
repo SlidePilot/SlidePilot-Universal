@@ -4,33 +4,33 @@ import Foundation
 /// draw mode: Edit ▸ Undo and Redo, ⌘Z / ⇧⌘Z and the iPad undo gestures (DRAW-08).
 ///
 /// It keeps no actions of its own. Everything is answered from the history of `page`, the
-/// slide the layer shows, in `DocumentDrawings`. One stack of registered actions for the
+/// slide the layer shows, in the drawings of `tools`. One stack of registered actions for the
 /// whole document would undo strokes on slides the presenter does not see once slides
 /// change in draw mode ("Save drawings", #238). It is also not the document's undo manager:
 /// drawings are not part of the PDF, so drawing must not mark it edited.
 final class DrawingUndoManager: UndoManager {
-    private let model: DrawingModel
+    private let tools: DrawingTools
     /// The slide the drawing layer shows; the layer keeps it current.
     var page = 0
 
-    init(model: DrawingModel) {
-        self.model = model
+    init(tools: DrawingTools) {
+        self.tools = tools
         super.init()
     }
 
-    override var canUndo: Bool { model.canUndo(onPage: page) }
-    override var canRedo: Bool { model.canRedo(onPage: page) }
+    override var canUndo: Bool { tools.drawings.canUndo(onPage: page) }
+    override var canRedo: Bool { tools.drawings.canRedo(onPage: page) }
 
     override func undo() {
-        model.undo(onPage: page)
+        tools.drawings.undo(onPage: page)
     }
 
     override func redo() {
-        model.redo(onPage: page)
+        tools.drawings.redo(onPage: page)
     }
 
-    override var undoActionName: String { model.undoActionName(onPage: page) }
-    override var redoActionName: String { model.redoActionName(onPage: page) }
+    override var undoActionName: String { tools.undoActionName(onPage: page) }
+    override var redoActionName: String { tools.redoActionName(onPage: page) }
 
     // The system's titles ("Undo Drawing"), localized by Foundation.
     override var undoMenuItemTitle: String { undoMenuTitle(forUndoActionName: undoActionName) }

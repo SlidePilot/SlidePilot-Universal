@@ -5,18 +5,21 @@ import SwiftUI
 /// The remote's toolbar items (REM-07), in the order and groups of the presenter's
 /// (`PresenterToolbar`), with fewer items. `ToolbarRules` keeps them all in the bar, also in a
 /// compact bar (with so few items there is room); only the Time item's style follows the bar
-/// size. From leading to trailing:
+/// size. In draw mode they make room for the drawing tools as in the presenter. From leading to
+/// trailing:
 ///
 /// - The Screen is hidden warning while the host shows a curtain (CUR-02), or Screen is
 ///   frozen while it is frozen (CUR-05).
 /// - Time: the presenter's Time item (TIME-09), only while the host sends its time.
 /// - Curtain (CUR-01).
+/// - Draw and its tools (REM-08), only while the host sends its drawing.
 /// - Layout: arrangement and slot contents (LAY-01, LAY-04); the notes mode stays with the
 ///   host.
 ///
 /// Slide changes have no buttons: swipes, keys and VoiceOver change slides.
 struct RemoteToolbar: ToolbarContent {
     let control: RemoteControl
+    let drawing: DrawingCommands
     let layout: PresenterLayoutModel
     /// The host's curtain; changes are sent to the host.
     @Binding var curtain: CurtainState
@@ -32,7 +35,12 @@ struct RemoteToolbar: ToolbarContent {
             .sharedBackgroundVisibility(.hidden)
         }
 
+        if rules.drawingLeads {
+            drawingItems
+        }
+
         if rules.isShown(.time) {
+            ToolbarSeparator(rules: rules, group: .time)
             TimeToolbarItems(controller: control, isSettingTimer: $isSettingTimer, rules: rules)
         }
 
@@ -40,10 +48,23 @@ struct RemoteToolbar: ToolbarContent {
         ToolbarItem(placement: rules.placement(.curtain)) {
             CurtainToolbarMenu(state: $curtain)
         }
+        if !rules.drawingLeads {
+            drawingItems
+        }
 
-        ToolbarSeparator(rules: rules, group: .document)
-        ToolbarItem(placement: rules.placement(.layout)) {
-            RemoteLayoutMenu(layout: layout)
+        if rules.isShown(.layout) {
+            ToolbarSeparator(rules: rules, group: .document)
+            ToolbarItem(placement: rules.placement(.layout)) {
+                RemoteLayoutMenu(layout: layout)
+            }
+        }
+    }
+
+    /// Draw and, while drawing, its tools (REM-08); a host older than 2.3 offers none.
+    @ToolbarContentBuilder private var drawingItems: some ToolbarContent {
+        if rules.isShown(.draw) {
+            ToolbarSeparator(rules: rules, group: .drawing)
+            DrawingToolbar(commands: drawing, rules: rules)
         }
     }
 }
