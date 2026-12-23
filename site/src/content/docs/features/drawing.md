@@ -34,7 +34,9 @@ You can change slides while drawing: with the arrow keys or a clicker, a swipe w
 - keeps each slide's drawing when you stop drawing,
 - stores the drawings with the PDF, so they are still there after reopening it.
 
-With the setting off, the drawings of all slides disappear when you stop drawing. Turning the setting off deletes the saved drawings of all PDFs, after asking.
+With the setting off, the drawings of all slides disappear when you stop drawing. Turning the setting off deletes the saved drawings of all PDFs on this device, after asking.
+
+With [iCloud Sync](/icloud-sync/), saved drawings are on all your devices that have Save drawings on. Turning the setting off on one device does not delete the drawings on the others.
 
 ## Exporting drawings
 

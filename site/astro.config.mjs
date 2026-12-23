@@ -36,6 +36,7 @@ export default defineConfig({
           ],
         },
         'your-data',
+        'icloud-sync',
         'pro',
         'faq',
         'troubleshooting',
