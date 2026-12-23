@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- iCloud sync (ADR 0025), iOS. Used only when SLIDEPILOT_ICLOUD_SYNC is YES (Config/Shared.xcconfig).
+     The sandbox entitlements come from build settings; Xcode merges them into this file.
+     The export for App Store or TestFlight sets the push environment to production. -->
+<plist version="1.0">
+<dict>
+	<key>aps-environment</key>
+	<string>development</string>
+	<key>com.apple.developer.icloud-container-identifiers</key>
+	<array>
+		<string>$(SLIDEPILOT_ICLOUD_CONTAINER_ID)</string>
+	</array>
+	<key>com.apple.developer.icloud-services</key>
+	<array>
+		<string>CloudKit</string>
+	</array>
+</dict>
+</plist>

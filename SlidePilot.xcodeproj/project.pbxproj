@@ -10,6 +10,7 @@
 		5A0000000000000000000301 /* SlidePilotCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5A0000000000000000000901 /* SlidePilotCore */; };
 		5A0000000000000000000302 /* SlidePilotRendering in Frameworks */ = {isa = PBXBuildFile; productRef = 5A0000000000000000000902 /* SlidePilotRendering */; };
 		5A0000000000000000000303 /* SlidePilotRemoteProtocol in Frameworks */ = {isa = PBXBuildFile; productRef = 5A0000000000000000000903 /* SlidePilotRemoteProtocol */; };
+		5A0000000000000000000306 /* SlidePilotCloudSync in Frameworks */ = {isa = PBXBuildFile; productRef = 5A0000000000000000000904 /* SlidePilotCloudSync */; };
 		5A0000000000000000000304 /* Fixtures in Resources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000108 /* Fixtures */; };
 		5A0000000000000000000305 /* Fixtures in Resources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000108 /* Fixtures */; };
 /* End PBXBuildFile section */
@@ -40,6 +41,7 @@
 		5A0000000000000000000104 /* SlidePilotCore */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = SlidePilotCore; sourceTree = "<group>"; };
 		5A0000000000000000000105 /* SlidePilotRendering */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = SlidePilotRendering; sourceTree = "<group>"; };
 		5A0000000000000000000106 /* SlidePilotRemoteProtocol */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = SlidePilotRemoteProtocol; sourceTree = "<group>"; };
+		5A0000000000000000000110 /* SlidePilotCloudSync */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = SlidePilotCloudSync; sourceTree = "<group>"; };
 		5A0000000000000000000107 /* SlidePilotMacSnapshots.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SlidePilotMacSnapshots.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5A0000000000000000000108 /* Fixtures */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Fixtures; sourceTree = "<group>"; };
 		5A000000000000000000010B /* SlidePilotStoreCaptures.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SlidePilotStoreCaptures.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -71,6 +73,7 @@
 				5A0000000000000000000301 /* SlidePilotCore in Frameworks */,
 				5A0000000000000000000302 /* SlidePilotRendering in Frameworks */,
 				5A0000000000000000000303 /* SlidePilotRemoteProtocol in Frameworks */,
+				5A0000000000000000000306 /* SlidePilotCloudSync in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -131,6 +134,7 @@
 				5A0000000000000000000104 /* SlidePilotCore */,
 				5A0000000000000000000105 /* SlidePilotRendering */,
 				5A0000000000000000000106 /* SlidePilotRemoteProtocol */,
+				5A0000000000000000000110 /* SlidePilotCloudSync */,
 			);
 			path = Packages;
 			sourceTree = "<group>";
@@ -158,6 +162,7 @@
 				5A0000000000000000000901 /* SlidePilotCore */,
 				5A0000000000000000000902 /* SlidePilotRendering */,
 				5A0000000000000000000903 /* SlidePilotRemoteProtocol */,
+				5A0000000000000000000904 /* SlidePilotCloudSync */,
 			);
 			productName = SlidePilot;
 			productReference = 5A0000000000000000000101 /* SlidePilot.app */;
@@ -244,6 +249,7 @@
 				5A0000000000000000000A01 /* XCLocalSwiftPackageReference "Packages/SlidePilotCore" */,
 				5A0000000000000000000A02 /* XCLocalSwiftPackageReference "Packages/SlidePilotRendering" */,
 				5A0000000000000000000A03 /* XCLocalSwiftPackageReference "Packages/SlidePilotRemoteProtocol" */,
+				5A0000000000000000000A04 /* XCLocalSwiftPackageReference "Packages/SlidePilotCloudSync" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 5A0000000000000000000002 /* Products */;
@@ -393,6 +399,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "$(SLIDEPILOT_ICLOUD_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -431,6 +438,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "$(SLIDEPILOT_ICLOUD_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -532,6 +540,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "$(SLIDEPILOT_ICLOUD_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -687,6 +696,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/SlidePilotRemoteProtocol;
 		};
+		5A0000000000000000000A04 /* XCLocalSwiftPackageReference "Packages/SlidePilotCloudSync" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/SlidePilotCloudSync;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -701,6 +714,10 @@
 		5A0000000000000000000903 /* SlidePilotRemoteProtocol */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SlidePilotRemoteProtocol;
+		};
+		5A0000000000000000000904 /* SlidePilotCloudSync */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SlidePilotCloudSync;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
