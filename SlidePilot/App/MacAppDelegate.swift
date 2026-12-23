@@ -14,11 +14,18 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
     var sync: SyncService?
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let reply = TerminateReply(sender)
         Task { [sync] in
             await companions.flushAll()
-            // After the flush, so the engine sends what the last saves changed.
-            await sync?.appDidEnterBackground()
-            sender.reply(toApplicationShouldTerminate: true)
+            guard let sync else { return reply.send() }
+            // After the flush, so the engine sends what the last saves changed. Limited, so a
+            // slow network never holds up quitting: what is not sent yet goes at the next launch.
+            Task {
+                try? await Task.sleep(for: .seconds(5))
+                reply.send()
+            }
+            await sync.appDidEnterBackground()
+            reply.send()
         }
         return .terminateLater
     }
@@ -36,6 +43,18 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
         if sync?.usesCloudKit == true {
             NSApplication.shared.registerForRemoteNotifications()
         }
+    }
+}
+
+/// Answers `applicationShouldTerminate` once, whichever comes first.
+private final class TerminateReply {
+    private var sender: NSApplication?
+
+    init(_ sender: NSApplication) { self.sender = sender }
+
+    func send() {
+        sender?.reply(toApplicationShouldTerminate: true)
+        sender = nil
     }
 }
 #endif

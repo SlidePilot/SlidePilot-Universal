@@ -42,6 +42,8 @@ public actor FolderSyncTransport: SyncTransport {
     private var known: [String: Version] = [:]
     /// In the order they were scheduled.
     private var pending: [SyncPendingChange] = []
+    /// While `send` works on the first pending change.
+    private var isSending = false
 
     /// - Parameter folder: The server; created if missing.
     public init(folder: URL, pollInterval: Duration = .milliseconds(500)) {
@@ -78,7 +80,9 @@ public actor FolderSyncTransport: SyncTransport {
 
     public func schedule(_ changes: [SyncPendingChange], accountID: String) async {
         guard isActive, accountID == Self.accountID else { return }
-        for change in changes where !pending.contains(change) {
+        // The first change may be in flight: a request made meanwhile is sent after it, so an
+        // edit during a send is not lost.
+        for change in changes where !pending.dropFirst(isSending ? 1 : 0).contains(change) {
             pending.append(change)
         }
     }
@@ -101,11 +105,13 @@ public actor FolderSyncTransport: SyncTransport {
     private func round() async {
         guard let delegate else { return }
         do {
-            if reportedActive != isActive {
-                let status: SyncTransportStatus = isActive
+            let reporting = isActive
+            if reportedActive != reporting {
+                let status: SyncTransportStatus = reporting
                     ? .available(accountID: Self.accountID) : .paused(.switchedOff, accountID: Self.accountID)
                 try await delegate.transport(didReport: .status(status))
-                reportedActive = isActive
+                // What was reported; a change meanwhile is reported in the next round.
+                reportedActive = reporting
             }
             guard isActive else { return }
             try await send(to: delegate)
@@ -116,6 +122,8 @@ public actor FolderSyncTransport: SyncTransport {
     }
 
     private func send(to delegate: any SyncTransportDelegate) async throws {
+        isSending = true
+        defer { isSending = false }
         while let change = pending.first {
             switch change {
             case .save(let name):
@@ -127,7 +135,7 @@ public actor FolderSyncTransport: SyncTransport {
                     try await delete(name, delegate: delegate)
                 }
             }
-            pending.removeAll { $0 == change }
+            pending.removeFirst()
         }
     }
 
