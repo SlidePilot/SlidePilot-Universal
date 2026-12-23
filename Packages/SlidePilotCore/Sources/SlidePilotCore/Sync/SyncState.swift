@@ -156,6 +156,9 @@ struct SyncAccountState: Sendable {
     var laterVersionFiles: Set<String> = []
     /// Pairs the user kept apart (SYNC-04): the entry is never matched with the record again.
     var declined: Set<SyncDeclinedPair> = []
+    /// The user answered Not Now when asked whether entries of another iCloud account should sync
+    /// with this one (SYNC-08): this account never asks again.
+    var declinesOtherAccountEntries = false
 }
 
 /// An entry of this device and a record the user did not want to join (SYNC-04).
@@ -204,7 +207,8 @@ public actor SyncStateStore {
         else { return nil }
         var account = SyncAccountState(
             accountID: file.accountID, hasFetched: file.hasFetched, isRemovedFromICloud: file.isRemovedFromICloud ?? false,
-            isFetching: file.isFetching ?? false, declined: Set(file.declined ?? [])
+            isFetching: file.isFetching ?? false, declined: Set(file.declined ?? []),
+            declinesOtherAccountEntries: file.declinesOtherAccountEntries ?? false
         )
         let records = folder.appending(path: Self.recordsFolderName, directoryHint: .isDirectory)
         for url in (try? FileManager.default.contentsOfDirectory(at: records, includingPropertiesForKeys: nil)) ?? []
@@ -235,7 +239,8 @@ public actor SyncStateStore {
         let file = AccountFile(
             formatVersion: Self.formatVersion, accountID: account.accountID, hasFetched: account.hasFetched,
             isRemovedFromICloud: account.isRemovedFromICloud, isFetching: account.isFetching,
-            declined: account.declined.sorted { ($0.entryID.uuidString, $0.recordName) < ($1.entryID.uuidString, $1.recordName) }
+            declined: account.declined.sorted { ($0.entryID.uuidString, $0.recordName) < ($1.entryID.uuidString, $1.recordName) },
+            declinesOtherAccountEntries: account.declinesOtherAccountEntries ? true : nil
         )
         write(file, to: folder(of: account.accountID).appending(path: Self.accountFileName))
     }
@@ -334,6 +339,7 @@ public actor SyncStateStore {
         var isRemovedFromICloud: Bool?
         var isFetching: Bool?
         var declined: [SyncDeclinedPair]?
+        var declinesOtherAccountEntries: Bool?
     }
 
     private struct UnlinkedPDFsFile: Codable {

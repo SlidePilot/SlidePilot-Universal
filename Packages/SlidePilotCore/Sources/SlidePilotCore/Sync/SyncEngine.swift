@@ -17,6 +17,20 @@ public struct SyncStatus: Sendable, Equatable {
     /// Entries with synced content that have no record because they wait for an answer to a
     /// question (SYNC-04): asked when their PDF is open, else when it opens.
     public var waitingEntryCount: Int
+    /// Entries that do not sync like the rest, for Stored Document Data (SYNC-08). Empty while
+    /// sync is off or paused as a whole: that reason concerns every entry.
+    public var exceptions: [UUID: SyncEntryException] = [:]
+    /// The number of entries of another iCloud account when the user is to be asked once whether
+    /// they sync with this account (SYNC-08); 0 when no question is due.
+    public var otherAccountQuestionCount = 0
+}
+
+/// Why an entry does not sync like the rest (SYNC-08).
+public enum SyncEntryException: Sendable, Equatable {
+    /// It is linked to a record of another iCloud account than the current one.
+    case otherAccount
+    /// It waits for the answer to a question (SYNC-04).
+    case waitingForAnswer
 }
 
 /// Keeps the companion entries of this device and their iCloud records in step (SYNC-02,
@@ -320,6 +334,59 @@ public actor SyncEngine: SyncTransportDelegate {
                 self.mark(entry: id)
             }
             try await self.drain()
+        }
+    }
+
+    /// Syncs entries that are linked to records of another iCloud account with the current one
+    /// (SYNC-08): all of them, or those in `ids`. Each link in the other account is released and
+    /// the entry is decided in the current account as any entry without a link (attach, ask, or
+    /// a new record). Nothing else: the entry's data is not touched, and the released record
+    /// stays in that account's state without an entry, never deleted or marked, so signing in to
+    /// that account later finds it unchanged. Changes not uploaded there yet go to the current
+    /// account only.
+    ///
+    /// Returns `false` and changes nothing while the current account cannot decide entries (sync
+    /// off or paused, or no fetch finished since sync became able to run): the caller offers it
+    /// again then.
+    @discardableResult
+    public func takeOverOtherAccountEntries(_ ids: Set<UUID>? = nil) async -> Bool {
+        var isTaken = false
+        await perform {
+            guard let accountID = self.decidingAccount() else { return }
+            isTaken = true
+            for ref in self.otherAccountRefs(than: accountID) {
+                guard var link = self.link(ref), let id = link.entryID, ids?.contains(id) ?? true else { continue }
+                if let own = link.ownPDF {
+                    // The fingerprint decides the entry in the current account.
+                    self.ownPDFs[id] = own
+                    await self.keep(own, for: id)
+                }
+                self.held[ref] = nil
+                if link.fetched == nil, link.unconfirmed.isEmpty {
+                    // Never sent: that account holds nothing of it.
+                    await self.remove(ref)
+                } else {
+                    link.unlink()
+                    await self.save(link, ref)
+                }
+                self.mark(entry: id)
+            }
+            try await self.drain()
+        }
+        return isTaken
+    }
+
+    /// The answer Not Now to the question whether entries of another iCloud account sync with
+    /// the current one (SYNC-08): stored for the current account, which never asks again. The
+    /// entries keep working on this device.
+    public func declineOtherAccountEntries() async {
+        await perform {
+            guard let accountID = self.currentAccountID, var account = self.accounts[accountID], !account.isFromLaterVersion,
+                  !account.declinesOtherAccountEntries
+            else { return }
+            account.declinesOtherAccountEntries = true
+            self.accounts[accountID] = account
+            await self.stateStore.saveAccount(account)
         }
     }
 
@@ -1529,6 +1596,12 @@ public actor SyncEngine: SyncTransportDelegate {
         return account.links.keys.sorted().map { LinkRef(account: accountID, name: $0) }
     }
 
+    /// Links of the accounts other than `accountID` that this version can read, with or without an
+    /// entry.
+    private func otherAccountRefs(than accountID: String) -> [LinkRef] {
+        accounts.keys.sorted().filter { $0 != accountID }.flatMap { refs(inAccount: $0) }
+    }
+
     /// The link of an entry, in whichever account it is.
     private func ref(ofEntry id: UUID) -> LinkRef? {
         for (accountID, account) in accounts where !account.isFromLaterVersion {
@@ -1576,15 +1649,23 @@ public actor SyncEngine: SyncTransportDelegate {
                 }
             }
         }
-        var otherAccountEntries = 0
+        var otherAccountEntries: [UUID] = []
         if let current = currentAccountID {
-            for (id, account) in accounts where id != current {
-                otherAccountEntries += account.links.values.count(where: { $0.entryID != nil })
-            }
+            otherAccountEntries = otherAccountRefs(than: current).compactMap { link($0)?.entryID }
         }
-        let waitingEntries = waiting.count { id, waits in waits.hasSyncedContent && ref(ofEntry: id) == nil }
+        let waitingEntries = waiting.filter { id, waits in waits.hasSyncedContent && ref(ofEntry: id) == nil }.keys
+        var exceptions: [UUID: SyncEntryException] = [:]
+        if isActive {
+            for id in waitingEntries { exceptions[id] = .waitingForAnswer }
+            for id in otherAccountEntries { exceptions[id] = .otherAccount }
+        }
+        var questionCount = 0
+        if let accountID = decidingAccount(), accounts[accountID]?.declinesOtherAccountEntries == false {
+            questionCount = otherAccountEntries.count
+        }
         return SyncStatus(
-            state: state, otherAccountEntryCount: otherAccountEntries, heldEntryCount: held.count, waitingEntryCount: waitingEntries
+            state: state, otherAccountEntryCount: otherAccountEntries.count, heldEntryCount: held.count,
+            waitingEntryCount: waitingEntries.count, exceptions: exceptions, otherAccountQuestionCount: questionCount
         )
     }
 
