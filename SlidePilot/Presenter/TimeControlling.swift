@@ -21,6 +21,25 @@ protocol TimeControlling: AnyObject {
     /// Sets or changes the timer, also a running one (TIME-03, TIME-04).
     func setTimer(seconds: Int)
     func turnOffTimer()
+    /// Whether Set Timer offers an end time (TIME-10): not for a remote host older than 2.3.
+    var acceptsEndTime: Bool { get }
+    /// Counts down to `endTime` at once (TIME-10).
+    func setEndTime(_ endTime: Date)
+    /// Redraws the time controls when the end time passes.
+    var endTimeWatch: EndTimeWatch { get }
+}
+
+extension TimeControlling {
+    /// Start/Stop has nothing to pause while the timer counts down to an end time (TIME-10).
+    var canToggleTime: Bool { presentationTimer?.canToggle ?? false }
+
+    /// Reset Time is off while an end time is still in the future (TIME-10). Read it in a
+    /// view's body: the view is then drawn again when the end time passes.
+    var canResetTime: Bool {
+        guard let timer = presentationTimer else { return false }
+        guard let endTime = timer.endTime else { return true }
+        return endTimeWatch.hasPassed(endTime)
+    }
 }
 
 extension PresentationSession: TimeControlling {
@@ -31,6 +50,8 @@ extension PresentationSession: TimeControlling {
     func resetTime() { timer.resetTime() }
     func setTimer(seconds: Int) { timer.setTimer(seconds: seconds) }
     func turnOffTimer() { timer.turnOffTimer() }
+    var acceptsEndTime: Bool { true }
+    func setEndTime(_ endTime: Date) { timer.setEndTime(endTime) }
 }
 
 /// The time controls of the focused window, for the Tools menu's Start/Stop, Reset and
@@ -102,7 +123,12 @@ private struct TimeControlsModifier<Controller: TimeControlling>: ViewModifier {
         content
             .queuedPresentation($isSettingTimer) { view, isPresented in
                 view.sheet(isPresented: isPresented) {
-                    SetTimerSheet(duration: controller.presentationTimer?.timerDuration ?? 0) { seconds in
+                    let timer = controller.presentationTimer
+                    let endTime = SetTimerSheet.EndTime(current: timer?.endTime) { controller.setEndTime($0) }
+                    SetTimerSheet(
+                        duration: timer?.timerDuration ?? 0,
+                        endTime: controller.acceptsEndTime ? endTime : nil
+                    ) { seconds in
                         controller.setTimer(seconds: seconds)
                     }
                 }

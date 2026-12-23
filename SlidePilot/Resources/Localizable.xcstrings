@@ -4,6 +4,29 @@
     "%@ %@" : {
       "shouldTranslate" : false
     },
+    "%@ left" : {
+      "comment" : "Set Timer sheet: the time until the chosen end time, e.g. “43 minutes left”",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temps restant : %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还剩 %@"
+          }
+        }
+      }
+    },
     "%@, %@" : {
       "shouldTranslate" : false
     },
@@ -2449,6 +2472,28 @@
         }
       }
     },
+    "Duration" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dauer"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durée"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "时长"
+          }
+        }
+      }
+    },
     "Embedded Notes" : {
       "localizations" : {
         "de" : {
@@ -2556,6 +2601,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "结束休息并显示幻灯片"
+          }
+        }
+      }
+    },
+    "End Time" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endzeit"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heure de fin"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "结束时间"
           }
         }
       }
@@ -3020,6 +3087,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已高亮"
+          }
+        }
+      }
+    },
+    "Highlighter" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Textmarker"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Surligneur"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "荧光笔"
           }
         }
       }
@@ -5826,6 +5915,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "设置计时器"
+          }
+        }
+      }
+    },
+    "Set Timer By" : {
+      "comment" : "Set Timer sheet: accessibility label of the choice between Duration and End Time",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timer stellen nach"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Régler le minuteur par"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "计时器设置方式"
           }
         }
       }

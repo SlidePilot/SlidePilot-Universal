@@ -14,6 +14,9 @@ public struct SyncStatus: Sendable, Equatable {
     /// Entries that do not sync now: their record is of a later version or damaged, it cannot be
     /// merged, or the entry holds data a record cannot hold.
     public var heldEntryCount: Int
+    /// Entries with synced content that have no record because they wait for an answer to a
+    /// question (SYNC-04): asked when their PDF is open, else when it opens.
+    public var waitingEntryCount: Int
 }
 
 /// Keeps the companion entries of this device and their iCloud records in step (SYNC-02,
@@ -34,17 +37,6 @@ public actor SyncEngine: SyncTransportDelegate {
     /// Runs while the engine holds its queue: it must not call the engine or wait for anything
     /// that does.
     public typealias FingerprintSource = @Sendable (CompanionEntry) async -> SyncPDF
-
-    /// The two seams of matching (#400 part 2c). Both are called only with readable records.
-    struct Linking: Sendable {
-        /// The record an entry without a link gets: the name of one of `unlinkedRecords`, or `nil`
-        /// for a new record.
-        var recordForEntry: @Sendable (_ entry: CompanionEntry, _ unlinkedRecords: [(name: String, record: SyncRecord)]) -> String?
-        /// The entry a fetched record without a link gets: one of `unlinkedEntries`, or `nil`.
-        var entryForRecord: @Sendable (_ record: SyncRecord, _ unlinkedEntries: [CompanionEntry]) -> UUID?
-
-        static let none = Linking(recordForEntry: { _, _ in nil }, entryForRecord: { _, _ in nil })
-    }
 
     /// Points in the apply where a test can stop the engine as if the app crashed.
     enum Checkpoint: Sendable, Equatable {
@@ -70,6 +62,22 @@ public actor SyncEngine: SyncTransportDelegate {
         case cannotSync
     }
 
+    /// An entry without a link whose decision is to ask about a record (SYNC-04).
+    private struct Waiting: Sendable, Equatable {
+        var recordName: String
+        var fileName: String
+        var joinsData: Bool
+        /// An open document holds the entry: only then is the user asked.
+        var isOpen: Bool
+        var hasSyncedContent: Bool
+    }
+
+    /// A candidate of matching: a record without an entry, or an entry whose PDF is not found.
+    private enum CandidateID: Sendable, Hashable {
+        case record(String)
+        case entry(UUID)
+    }
+
     private enum Trigger: Sendable {
         case store(CompanionChange)
         case barrier(UUID)
@@ -89,7 +97,6 @@ public actor SyncEngine: SyncTransportDelegate {
     private let join: JoinNotes
     private let fingerprints: FingerprintSource
     private let now: @Sendable () -> Date
-    private let linking: Linking
     private let checkpoint: (@Sendable (Checkpoint) async -> Bool)?
 
     // MARK: - State
@@ -100,8 +107,18 @@ public actor SyncEngine: SyncTransportDelegate {
     private var carriesDrawings: Bool
     private var isStarted = false
     private var isStopped = false
-    /// Fingerprints of entries without a link, for the record they may get.
+    /// Fingerprints of entries without a link in this run: from `pdfDidOpen`, or from the
+    /// `FingerprintSource`, which is asked at most once per entry and run.
     private var ownPDFs: [UUID: SyncPDF] = [:]
+    /// Full fingerprints of entries without a link from earlier runs, kept in the sync state.
+    private var keptPDFs: [UUID: SyncPDF] = [:]
+    /// Entries without a link that wait for an answer (SYNC-04).
+    private var waiting: [UUID: Waiting] = [:]
+    /// Open PDFs without stored data whose match is an entry with a lost PDF, or ambiguous with
+    /// one (NOTES-12): while they stay so, the document decides and they get no record.
+    private var lostMatches: Set<UUID> = []
+    /// Record names known in this run to hold a deletion mark: never the name of a new record.
+    private var markedNames: Set<LinkRef> = []
     private var held: [LinkRef: HoldReason] = [:]
     /// In the order they were marked, so a run can be repeated.
     private var dirtyLinks: [LinkRef] = []
@@ -118,6 +135,11 @@ public actor SyncEngine: SyncTransportDelegate {
     private let statusContinuation: AsyncStream<SyncStatus>.Continuation
     private var publishedStatus: SyncStatus?
 
+    /// The open questions (SYNC-04), the newest value.
+    public nonisolated let questionUpdates: AsyncStream<[SyncJoinQuestion]>
+    private let questionContinuation: AsyncStream<[SyncJoinQuestion]>.Continuation
+    private var publishedQuestions: [SyncJoinQuestion]?
+
     /// - Parameters:
     ///   - isEnabled: The user's switch.
     ///   - carriesDrawings: Save drawings (DRAW-06).
@@ -128,14 +150,14 @@ public actor SyncEngine: SyncTransportDelegate {
     ) {
         self.init(
             companions: companions, state: state, transport: transport, isEnabled: isEnabled, carriesDrawings: carriesDrawings,
-            joiningNotes: joiningNotes, fingerprints: fingerprints, now: now, linking: .none, checkpoint: nil
+            joiningNotes: joiningNotes, fingerprints: fingerprints, now: now, checkpoint: nil
         )
     }
 
     init(
         companions: CompanionStore, state: SyncStateStore, transport: any SyncTransport, isEnabled: Bool, carriesDrawings: Bool,
         joiningNotes: @escaping JoinNotes, fingerprints: @escaping FingerprintSource, now: @escaping @Sendable () -> Date,
-        linking: Linking, checkpoint: (@Sendable (Checkpoint) async -> Bool)?
+        checkpoint: (@Sendable (Checkpoint) async -> Bool)?
     ) {
         self.companions = companions
         stateStore = state
@@ -145,10 +167,10 @@ public actor SyncEngine: SyncTransportDelegate {
         join = joiningNotes
         self.fingerprints = fingerprints
         self.now = now
-        self.linking = linking
         self.checkpoint = checkpoint
         (triggers, triggerContinuation) = AsyncStream.makeStream()
         (statusUpdates, statusContinuation) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
+        (questionUpdates, questionContinuation) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
     }
 
     // MARK: - Calls of the app
@@ -158,6 +180,8 @@ public actor SyncEngine: SyncTransportDelegate {
     public func start() async {
         await perform { try await self.load() }
         guard !isStopped else { return }
+        // A transport starts inactive: without this it would never sync, or sync while off.
+        await transport.setActive(isEnabled)
         await transport.start(delegate: self)
     }
 
@@ -177,6 +201,7 @@ public actor SyncEngine: SyncTransportDelegate {
         barriers = [:]
         for continuation in waiting { continuation.resume() }
         statusContinuation.finish()
+        questionContinuation.finish()
         await companions.removeObserver(owner: ObjectIdentifier(self))
         await transport.stop(delegate: self)
     }
@@ -222,16 +247,70 @@ public actor SyncEngine: SyncTransportDelegate {
     }
 
     /// A PDF opened or reloaded with this fingerprint. A change of the fingerprint alone is sent
-    /// when the document closes or the app leaves the foreground.
-    public func pdfDidOpen(entry id: UUID, pdf: SyncPDF) async {
+    /// when the document closes or the app leaves the foreground. Also call it for the entry that
+    /// took over this PDF (NOTES-12).
+    ///
+    /// Returns what the document has to do about NOTES-12. A single strong match among this
+    /// device's entries whose PDF is lost is taken over at any time, offline too. Anything else is
+    /// decided only when an entry without a link may be matched (sync on, the account fetched, no
+    /// fetch under way); else `.none`, and NOTES-12 works as without sync. The app passes every
+    /// outcome, `.none` too, to `DocumentCompanion.applySyncOutcome`: until the document has no
+    /// NOTES-12 decision left, an entry without stored data takes no record.
+    @discardableResult
+    public func pdfDidOpen(entry id: UUID, pdf: SyncPDF) async -> SyncOpenOutcome {
+        var outcome = SyncOpenOutcome.none
         await perform {
             if let ref = self.ref(ofEntry: id), var link = self.link(ref) {
-                guard link.ownPDF != pdf else { return }
-                link.ownPDF = pdf
-                await self.save(link, ref)
-                self.mark(ref)
-            } else {
-                self.ownPDFs[id] = pdf
+                if link.ownPDF != pdf {
+                    link.ownPDF = pdf
+                    await self.save(link, ref)
+                    self.mark(ref)
+                    try await self.drain()
+                }
+                outcome = self.openOutcome(of: id)
+                return
+            }
+            self.ownPDFs[id] = pdf
+            await self.keep(pdf, for: id)
+            self.lostMatches.remove(id)
+            let mayDecide = self.decidingAccount() != nil
+            let lost = await self.matchLostEntries(for: id, pdf: pdf)
+            if lost == nil, !mayDecide, await self.mayGetOrphanOffer(id) {
+                // The document may offer a lost entry by name (NOTES-12); a record attached
+                // later would be replaced if the user takes the offer.
+                self.lostMatches.insert(id)
+            }
+            self.mark(entry: id)
+            try await self.drain()
+            if let lost {
+                outcome = lost
+            } else if mayDecide {
+                outcome = self.openOutcome(of: id)
+            }
+        }
+        return outcome
+    }
+
+    /// The open questions (SYNC-04).
+    public var questions: [SyncJoinQuestion] { currentQuestions() }
+
+    /// The user's answer to a question that still holds: yes links the entry and the record (the
+    /// first merge), no keeps them apart for good on this device and decides the entry again.
+    public func answer(_ question: SyncJoinQuestion, use: Bool) async {
+        await perform {
+            guard self.currentQuestions().contains(question), let accountID = self.currentAccountID else { return }
+            let id = question.entryID
+            self.waiting[id] = nil
+            if use {
+                await self.attach(entry: id, toRecord: LinkRef(account: accountID, name: question.recordName))
+            } else if var account = self.accounts[accountID] {
+                account.declined.insert(SyncDeclinedPair(entryID: id, recordName: question.recordName))
+                self.accounts[accountID] = account
+                await self.stateStore.saveAccount(account)
+                // Stored, so the PDF keeps this entry and the no holds after the document closes.
+                if let target = await self.companions.syncTarget(id), !target.isStored, let owner = target.owner {
+                    _ = await owner.storeEntry(id)
+                }
                 self.mark(entry: id)
             }
             try await self.drain()
@@ -256,6 +335,17 @@ public actor SyncEngine: SyncTransportDelegate {
     }
 
     public var status: SyncStatus { currentStatus() }
+
+    /// The records of the current account in the sync state, each with its entry on this device.
+    func links() -> [String: UUID?] {
+        guard let accountID = currentAccountID else { return [:] }
+        return (accounts[accountID]?.links ?? [:]).mapValues(\.entryID)
+    }
+
+    /// The answers no of the current account (SYNC-04).
+    func declinedPairs() -> Set<SyncDeclinedPair> {
+        currentAccountID.flatMap { accounts[$0]?.declined } ?? []
+    }
 
     /// Returns once every change the companion store reported so far is handled.
     public func waitUntilIdle() async {
@@ -350,6 +440,7 @@ public actor SyncEngine: SyncTransportDelegate {
             return false
         }
         publishStatus()
+        publishQuestions()
         return true
     }
 
@@ -385,8 +476,14 @@ public actor SyncEngine: SyncTransportDelegate {
         for account in accounts.keys.sorted() {
             for ref in refs(inAccount: account) { mark(ref) }
         }
-        for entry in await companions.entries().sorted(by: { $0.id.uuidString < $1.id.uuidString }) {
-            mark(entry: entry.id)
+        await markUnlinkedEntries()
+    }
+
+    /// Every entry without a link is decided again, as a record without an entry arrived,
+    /// changed or went away. Cheap: the decisions use kept fingerprints.
+    private func markUnlinkedEntries() async {
+        for id in await companions.syncEntryIDs().sorted(by: { $0.uuidString < $1.uuidString }) where ref(ofEntry: id) == nil {
+            mark(entry: id)
         }
     }
 
@@ -424,6 +521,7 @@ public actor SyncEngine: SyncTransportDelegate {
             }
         }
         let entryIDs = Set(await companions.entries().map(\.id))
+        keptPDFs = await stateStore.loadUnlinkedPDFs()
         for account in accounts.keys.sorted() {
             for ref in refs(inAccount: account) {
                 guard var link = self.link(ref) else { continue }
@@ -442,6 +540,17 @@ public actor SyncEngine: SyncTransportDelegate {
                     await remove(ref)
                 }
             }
+        }
+        let keptBefore = keptPDFs
+        keptPDFs = keptPDFs.filter { entryIDs.contains($0.key) && ref(ofEntry: $0.key) == nil }
+        if keptPDFs != keptBefore { await stateStore.saveUnlinkedPDFs(keptPDFs) }
+        // A no whose entry was never stored (a crash between the two writes) answers nothing.
+        for (accountID, var account) in accounts where !account.isFromLaterVersion {
+            let declined = account.declined.filter { entryIDs.contains($0.entryID) }
+            guard declined != account.declined else { continue }
+            account.declined = declined
+            accounts[accountID] = account
+            await stateStore.saveAccount(account)
         }
         await markEverything()
         try await drain()
@@ -487,6 +596,9 @@ public actor SyncEngine: SyncTransportDelegate {
         switch change {
         case .written(let id), .released(let id):
             mark(entry: id)
+        case .orphanSettled(let id):
+            lostMatches.remove(id)
+            mark(entry: id)
         case .deleted(let id, let cause):
             try await entryDeleted(id, cause: cause)
         }
@@ -506,14 +618,22 @@ public actor SyncEngine: SyncTransportDelegate {
             await scheduleAllPending()
 
         case .fetched(let changed, let deleted, let accountID):
-            guard accountID == currentAccountID, let isRemoved = accounts[accountID]?.isRemovedFromICloud else { return }
+            guard accountID == currentAccountID, var account = accounts[accountID] else { return }
+            let isRemoved = account.isRemovedFromICloud
+            // Entries without a link wait until the fetch finished: a partial set of records could
+            // turn an ambiguous match into a wrong single one.
+            if !account.isFetching {
+                account.isFetching = true
+                accounts[accountID] = account
+                await stateStore.saveAccount(account)
+            }
             // While paused after a removal from iCloud, records that other devices upload again are
             // only kept, with no entry, so they can be linked once sync is on again (the transport
             // does not fetch them a second time).
-            var unlinkedEntries: [CompanionEntry]?
             for record in changed {
                 let ref = LinkRef(account: accountID, name: record.name)
                 let isMark = if case .deletionMark = SyncRecord.decode(record.payload) { true } else { false }
+                if isMark { markedNames.insert(ref) }
                 if isRemoved {
                     if isMark { await remove(ref) } else { await save(SyncLink(name: record.name, fetched: record), ref) }
                     continue
@@ -524,6 +644,11 @@ public actor SyncEngine: SyncTransportDelegate {
                         await remove(ref)
                         continue
                     }
+                    if link.isNew, link.entryID != nil, !Self.descendsFromSend(record, of: link) {
+                        // Another device created a record of the same name first.
+                        guard await matchFirstConflict(ref, link: link, server: record) else { continue }
+                    }
+                    link.isNew = false
                     link.fetched = record
                     adoptSentAncestor(&link)
                     // A pending expiry deletion of a record that got content or was opened stops
@@ -538,17 +663,8 @@ public actor SyncEngine: SyncTransportDelegate {
                 }
                 // A mark of a record this device never linked deletes nothing here.
                 guard !isMark else { continue }
-                var link = SyncLink(name: record.name, fetched: record)
-                if case .record(let decoded) = SyncRecord.decode(record.payload) {
-                    if unlinkedEntries == nil { unlinkedEntries = await entriesWithoutLink() }
-                    if let id = linking.entryForRecord(decoded, unlinkedEntries ?? []), unlinkedEntries?.contains(where: { $0.id == id }) == true {
-                        link.entryID = id
-                        link.ownPDF = ownPDFs.removeValue(forKey: id)
-                        unlinkedEntries?.removeAll { $0.id == id }
-                    }
-                }
-                await save(link, ref)
-                if link.entryID != nil { mark(ref) }
+                // Entries without a link are decided again once the fetch finished.
+                await save(SyncLink(name: record.name, fetched: record), ref)
             }
             for name in deleted {
                 if isRemoved {
@@ -559,12 +675,15 @@ public actor SyncEngine: SyncTransportDelegate {
             }
 
         case .fetchFinished(let accountID):
-            guard accountID == currentAccountID, var account = accounts[accountID], !account.isRemovedFromICloud else { return }
-            if !account.hasFetched {
-                account.hasFetched = true
+            guard accountID == currentAccountID, var account = accounts[accountID] else { return }
+            let before = (account.hasFetched, account.isFetching)
+            account.isFetching = false
+            if !account.isRemovedFromICloud { account.hasFetched = true }
+            if (account.hasFetched, account.isFetching) != before {
                 accounts[accountID] = account
                 await stateStore.saveAccount(account)
             }
+            guard !account.isRemovedFromICloud else { return }
             await checkExpiredRecords(in: accountID)
             await markEverything()
 
@@ -597,6 +716,7 @@ public actor SyncEngine: SyncTransportDelegate {
                     link.local = nil
                 }
                 link.fetched = record
+                link.isNew = false
                 // What the server confirmed is what this device has in common with it now; sends
                 // made after it stay unconfirmed.
                 if case .record(let confirmed) = SyncRecord.decode(record.payload), link.entryID != nil {
@@ -620,6 +740,12 @@ public actor SyncEngine: SyncTransportDelegate {
             for record in records {
                 let ref = LinkRef(account: accountID, name: record.name)
                 guard var link = self.link(ref) else { continue }
+                if case .deletionMark = SyncRecord.decode(record.payload) { markedNames.insert(ref) }
+                if link.isNew, link.entryID != nil, !Self.descendsFromSend(record, of: link) {
+                    // A refused first save: matched as if the record had just arrived.
+                    guard await matchFirstConflict(ref, link: link, server: record) else { continue }
+                }
+                link.isNew = false
                 link.fetched = record
                 link.sentOwnPDF = nil
                 adoptSentAncestor(&link)
@@ -675,7 +801,10 @@ public actor SyncEngine: SyncTransportDelegate {
     /// The rules of ADR 0025, "Deleting": content leaves a device only through a user action on a
     /// device that had seen it. When in doubt, keep.
     private func entryDeleted(_ id: UUID, cause: CompanionDeletionCause) async throws {
-        ownPDFs[id] = nil
+        if case .replaced(let successor) = cause {
+            await passDeclined(from: id, to: successor)
+        }
+        await forgetUnlinked(id)
         guard cause != .sync, let ref = self.ref(ofEntry: id), var link = self.link(ref) else { return }
         held[ref] = nil
         switch cause {
@@ -746,6 +875,7 @@ public actor SyncEngine: SyncTransportDelegate {
         link.base = nil
         link.unconfirmed = []
         link.apply = nil
+        link.isNew = false
         await save(link, ref)
         mark(ref)
     }
@@ -859,7 +989,7 @@ public actor SyncEngine: SyncTransportDelegate {
             // Otherwise the entry changed meanwhile or a closing window still holds it: its next
             // write or release marks the link again.
             guard isDeleted else { return }
-            ownPDFs[id] = nil
+            await forgetUnlinked(id)
             await remove(ref)
             return
         }
@@ -868,50 +998,311 @@ public actor SyncEngine: SyncTransportDelegate {
         }
         try await pass(.entryWritten)
         await remove(ref)
+        // Without a link again: its fingerprint decides its next record.
+        if let own = link.ownPDF {
+            ownPDFs[id] = own
+            await keep(own, for: id)
+        }
         mark(entry: id)
     }
 
     // MARK: - Entries without a link
 
+    /// Decides which record an entry without a link belongs to (ADR 0025, "How a match is carried
+    /// out"): one decision of `SyncMatching` among the records without an entry, carried out here.
     private func considerUnlinked(_ id: UUID) async throws {
-        guard ref(ofEntry: id) == nil, let accountID = currentAccountID, isActive, accounts[accountID]?.hasFetched == true,
-              let target = await companions.syncTarget(id), !target.isReadOnly,
-              let deck = SyncedDeck(target.entry, includingDrawings: carriesDrawings)
-        else { return }
-        let candidates = refs(inAccount: accountID).compactMap { ref -> (name: String, record: SyncRecord)? in
-            guard let link = self.link(ref), link.entryID == nil, !link.needsDeletion, !link.needsExpiryCheck, !link.needsDeletionMark,
-                  let fetched = link.fetched, case .record(let record) = SyncRecord.decode(fetched.payload)
-            else { return nil }
-            return (ref.name, record)
-        }
-        if let name = linking.recordForEntry(target.entry, candidates), candidates.contains(where: { $0.name == name }) {
-            let ref = LinkRef(account: accountID, name: name)
-            guard var link = self.link(ref) else { return }
-            link.entryID = id
-            link.ownPDF = ownPDFs.removeValue(forKey: id)
-            await save(link, ref)
-            mark(ref)
+        guard ref(ofEntry: id) == nil else { return }
+        guard let target = await companions.syncTarget(id) else {
+            // Neither stored nor held by a document: it does not exist for sync.
+            await forgetUnlinked(id)
             return
         }
-        // A new record only for synced content; an empty entry may still get one later.
-        guard deck.hasSyncedContent else { return }
-        let pdf: SyncPDF
-        if let own = ownPDFs[id] {
-            pdf = own
-        } else {
-            pdf = await fingerprints(target.entry)
+        guard let accountID = decidingAccount(), !target.isReadOnly,
+              let deck = SyncedDeck(target.entry, includingDrawings: carriesDrawings)
+        else { return }
+        if lostMatches.contains(id) {
+            // NOTES-12 decides while the document is open and the entry holds nothing.
+            if target.owner != nil, !target.entry.hasStoredData { return }
+            lostMatches.remove(id)
         }
-        guard ref(ofEntry: id) == nil else { return }
-        let ref = LinkRef(account: accountID, name: UUID().uuidString)
-        var link = SyncLink(name: ref.name, entryID: id)
-        link.ownPDF = pdf
-        ownPDFs[id] = nil
-        await save(link, ref)
-        mark(ref)
+        let pdf = await unlinkedPDF(of: target.entry)
+        let candidates = freeRecords(for: id, inAccount: accountID)
+        let decision = SyncMatching.decide(fingerprint: pdf.fingerprint, hasNotesOrDrawings: deck.hasNotesOrDrawings, candidates: candidates)
+        switch decision {
+        case (let candidate, .attach)?:
+            waiting[id] = nil
+            await attach(entry: id, toRecord: LinkRef(account: accountID, name: candidate.id))
+        case (let candidate, .ask(let joinsData))?:
+            // No link and no record until the answer; asked only while a document holds it.
+            waiting[id] = Waiting(
+                recordName: candidate.id, fileName: candidate.fingerprint.location.fileName, joinsData: joinsData,
+                isOpen: target.owner != nil, hasSyncedContent: deck.hasSyncedContent
+            )
+        case nil:
+            waiting[id] = nil
+            // A new record only for synced content; an empty entry may still get one later.
+            guard deck.hasSyncedContent else { return }
+            let ref = LinkRef(account: accountID, name: newRecordName(for: pdf, inAccount: accountID))
+            var link = SyncLink(name: ref.name, entryID: id)
+            link.ownPDF = await takePDF(of: id) ?? pdf
+            link.isNew = true
+            await save(link, ref)
+            mark(ref)
+        }
     }
 
-    private func entriesWithoutLink() async -> [CompanionEntry] {
-        await companions.entries().filter { ref(ofEntry: $0.id) == nil }.sorted { $0.id.uuidString < $1.id.uuidString }
+    /// The account in which entries without a link may be decided now: sync on, the account
+    /// fetched once, and no fetch under way.
+    private func decidingAccount() -> String? {
+        guard isActive, let accountID = currentAccountID, let account = accounts[accountID],
+              account.hasFetched, !account.isFetching
+        else { return nil }
+        return accountID
+    }
+
+    /// Records in the sync state without an entry on this device that can be matched: readable,
+    /// not waiting for a deletion, an expiry check or a deletion mark, and not declined for `id`.
+    private func freeRecords(for id: UUID, inAccount accountID: String) -> [SyncMatching.Candidate<String>] {
+        let declined = accounts[accountID]?.declined ?? []
+        return refs(inAccount: accountID).compactMap { ref in
+            guard let record = freeRecord(ref), !declined.contains(SyncDeclinedPair(entryID: id, recordName: ref.name)) else { return nil }
+            return SyncMatching.Candidate(id: ref.name, fingerprint: record.fingerprint, hasNotesOrDrawings: record.content.hasNotesOrDrawings)
+        }
+    }
+
+    private func freeRecord(_ ref: LinkRef) -> SyncRecord? {
+        guard let link = self.link(ref), link.entryID == nil, !link.needsDeletion, !link.needsExpiryCheck, !link.needsDeletionMark,
+              let fetched = link.fetched, case .record(let record) = SyncRecord.decode(fetched.payload)
+        else { return nil }
+        return record
+    }
+
+    /// Links the entry and the record; the reconcile step then does the first merge.
+    private func attach(entry id: UUID, toRecord ref: LinkRef) async {
+        guard var link = self.link(ref), link.entryID == nil else { return }
+        link.entryID = id
+        link.ownPDF = await takePDF(of: id)
+        await save(link, ref)
+        mark(ref)
+        recordTaken(ref)
+    }
+
+    /// Entries that waited for an answer about this record are decided again: it got an entry or
+    /// went away.
+    private func recordTaken(_ ref: LinkRef) {
+        guard ref.account == currentAccountID else { return }
+        for (id, waits) in waiting.sorted(by: { $0.key.uuidString < $1.key.uuidString }) where waits.recordName == ref.name {
+            mark(entry: id)
+        }
+    }
+
+    /// The name of a new record: derived from the PDF's file hash, so another device that creates
+    /// a record for the same file uses the same name, and its save is refused and merged instead
+    /// of a second record. Random for names only, or when the derived name is taken here or known
+    /// to hold a deletion mark.
+    private func newRecordName(for pdf: SyncPDF, inAccount accountID: String) -> String {
+        if let derived = SyncRecordName.derived(from: pdf.fingerprint), let account = accounts[accountID],
+           account.links[derived] == nil, !markedNames.contains(LinkRef(account: accountID, name: derived)),
+           !account.laterVersionFiles.contains(SyncStateStore.fileName(of: derived)) {
+            return derived
+        }
+        return UUID().uuidString
+    }
+
+    /// A version of the server under the name of a new record that this device did not send:
+    /// another device created a record of the same name (the same file) first. Decided with the
+    /// table of `SyncMatching` as if it had just arrived as a record without an entry. Returns
+    /// whether the entry keeps the name and merges as usual; otherwise the entry gives the name up,
+    /// the record stays without an entry here, and the entry is decided again. The name is taken
+    /// then, so this cannot repeat. A version this app cannot read keeps the name and the link.
+    private func matchFirstConflict(_ ref: LinkRef, link: SyncLink, server record: SyncFetchedRecord) async -> Bool {
+        guard let id = link.entryID else { return true }
+        let decoded = SyncRecord.decode(record.payload)
+        switch decoded {
+        case .laterVersion, .damaged:
+            // The same name is the same file. Kept as any unreadable record of a linked entry:
+            // held, nothing sent or overwritten; a readable version later merges as usual.
+            return true
+        case .record, .deletionMark:
+            break
+        }
+        if case .record(let remote) = decoded,
+           !(accounts[ref.account]?.declined.contains(SyncDeclinedPair(entryID: id, recordName: ref.name)) ?? false) {
+            let target = await companions.syncTarget(id)
+            let content = target.flatMap { SyncedDeck($0.entry, includingDrawings: carriesDrawings) } ?? link.local?.content
+            let fingerprint = link.ownPDF?.fingerprint ?? link.local?.fingerprint
+            if let fingerprint {
+                let candidate = SyncMatching.Candidate(id: ref.name, fingerprint: remote.fingerprint, hasNotesOrDrawings: remote.content.hasNotesOrDrawings)
+                let decision = SyncMatching.decide(
+                    fingerprint: fingerprint, hasNotesOrDrawings: content?.hasNotesOrDrawings ?? false, candidates: [candidate]
+                )
+                if decision?.decision == .attach { return true }
+            }
+        }
+        held[ref] = nil
+        if let own = link.ownPDF {
+            ownPDFs[id] = own
+            await keep(own, for: id)
+        }
+        if case .deletionMark = decoded {
+            // As a mark without a base: nothing is removed, the link goes.
+            markedNames.insert(ref)
+            await remove(ref)
+        } else {
+            await save(SyncLink(name: ref.name, fetched: record), ref)
+        }
+        mark(entry: id)
+        return false
+    }
+
+    /// Whether a version of the server holds one of this device's unconfirmed sends.
+    private static func descendsFromSend(_ record: SyncFetchedRecord, of link: SyncLink) -> Bool {
+        guard let lineage = SyncRecord.lineage(of: record.payload) else { return false }
+        return link.unconfirmed.contains { lineage.descends(from: $0.lineage.revision) }
+    }
+
+    // MARK: - Lost bookmarks (NOTES-12)
+
+    /// For an open PDF whose own entry holds no data: whether its match is an entry of this device
+    /// whose PDF is not found. First among those entries alone, whether or not records may be
+    /// decided: a single strong match is this device's own entry of the PDF and is taken over.
+    /// Otherwise, when records may be decided, lost entries and records without an entry are
+    /// candidates of one decision. `nil` when a record wins, nothing is lost or nothing can be
+    /// decided yet, so the record path or NOTES-12 by name decides.
+    private func matchLostEntries(for id: UUID, pdf: SyncPDF) async -> SyncOpenOutcome? {
+        guard let target = await companions.syncTarget(id), !target.entry.hasStoredData,
+              let deck = SyncedDeck(target.entry, includingDrawings: carriesDrawings)
+        else { return nil }
+        var candidates: [SyncMatching.Candidate<CandidateID>] = []
+        var lostIDs: [(id: UUID, fingerprint: DeckFingerprint)] = []
+        for lost in await companions.entriesWithLostPDF(except: id) where !target.entry.declinedOrphans.contains(lost.id) {
+            guard let fingerprint = lostFingerprint(of: lost.id) else { continue }
+            let hasNotesOrDrawings = SyncedDeck(lost, includingDrawings: true)?.hasNotesOrDrawings ?? lost.holdsUserContent
+            candidates.append(SyncMatching.Candidate(id: .entry(lost.id), fingerprint: fingerprint, hasNotesOrDrawings: hasNotesOrDrawings))
+            lostIDs.append((lost.id, fingerprint))
+        }
+        guard !candidates.isEmpty else { return nil }
+        // Needs only fingerprints this device holds, so it works offline too; the entry taken
+        // over is then decided against the records as any other.
+        if let own = pdf.fingerprint.bestMatch(among: lostIDs), own.match == .strong {
+            lostMatches.insert(id)
+            return .takeOver(own.id)
+        }
+        guard let accountID = decidingAccount() else { return nil }
+        candidates += freeRecords(for: id, inAccount: accountID).map {
+            SyncMatching.Candidate(id: .record($0.id), fingerprint: $0.fingerprint, hasNotesOrDrawings: $0.hasNotesOrDrawings)
+        }
+        switch SyncMatching.decide(fingerprint: pdf.fingerprint, hasNotesOrDrawings: deck.hasNotesOrDrawings, candidates: candidates) {
+        case (let candidate, let decision)?:
+            guard case .entry(let lostID) = candidate.id else { return nil }
+            lostMatches.insert(id)
+            return decision == .attach ? .takeOver(lostID) : .offer(lostID)
+        case nil:
+            // No match, or ambiguous with a lost entry: no record is guessed, NOTES-12 as before.
+            lostMatches.insert(id)
+            return SyncOpenOutcome.none
+        }
+    }
+
+    /// Whether the open entry holds nothing yet and some other entry's PDF is lost.
+    private func mayGetOrphanOffer(_ id: UUID) async -> Bool {
+        guard let target = await companions.syncTarget(id), target.owner != nil, !target.entry.hasStoredData else { return false }
+        return !(await companions.entriesWithLostPDF(except: id)).isEmpty
+    }
+
+    /// The fingerprint of an entry whose PDF is not found: of its link's own PDF, else of its
+    /// record, else the kept one. `nil` if there is none: NOTES-12 then works by name and pages.
+    private func lostFingerprint(of id: UUID) -> DeckFingerprint? {
+        if let ref = ref(ofEntry: id), let link = link(ref) {
+            if let own = link.ownPDF { return own.fingerprint }
+            if let base = link.base { return base.fingerprint }
+            if let fetched = link.fetched, case .record(let record) = SyncRecord.decode(fetched.payload) { return record.fingerprint }
+        }
+        return keptPDFs[id]?.fingerprint
+    }
+
+    /// What the document of an entry that just opened has to do about NOTES-12.
+    private func openOutcome(of id: UUID) -> SyncOpenOutcome {
+        if let ref = ref(ofEntry: id), let fetched = link(ref)?.fetched,
+           case .record(let record) = SyncRecord.decode(fetched.payload), record.content.hasSyncedContent {
+            return .synced
+        }
+        return currentQuestions().contains { $0.entryID == id } ? .synced : .none
+    }
+
+    // MARK: - Fingerprints of entries without a link
+
+    /// The one of `pdfDidOpen` in this run, else a kept one, else the `FingerprintSource`'s.
+    private func unlinkedPDF(of entry: CompanionEntry) async -> SyncPDF {
+        if let pdf = ownPDFs[entry.id] ?? keptPDFs[entry.id] { return pdf }
+        let pdf = await fingerprints(entry)
+        ownPDFs[entry.id] = pdf
+        await keep(pdf, for: entry.id)
+        return pdf
+    }
+
+    /// Keeps a full fingerprint of an entry without a link for later runs; never one of names only.
+    private func keep(_ pdf: SyncPDF, for id: UUID) async {
+        guard pdf.fingerprint.isContentRead, keptPDFs[id] != pdf else { return }
+        keptPDFs[id] = pdf
+        await stateStore.saveUnlinkedPDFs(keptPDFs)
+    }
+
+    /// The fingerprint for the link the entry gets now; it is no longer kept apart.
+    private func takePDF(of id: UUID) async -> SyncPDF? {
+        let pdf = ownPDFs.removeValue(forKey: id) ?? keptPDFs[id]
+        if keptPDFs.removeValue(forKey: id) != nil {
+            await stateStore.saveUnlinkedPDFs(keptPDFs)
+        }
+        return pdf
+    }
+
+    /// A no is about the PDF (SYNC-04): when its entry gives way in a takeover (NOTES-12), the
+    /// entry that took the PDF over keeps it, in every account and before the old one is forgotten.
+    private func passDeclined(from id: UUID, to successor: UUID) async {
+        for (accountID, var account) in accounts where !account.isFromLaterVersion && account.declined.contains(where: { $0.entryID == id }) {
+            let passed = account.declined.filter { $0.entryID == id }.map { SyncDeclinedPair(entryID: successor, recordName: $0.recordName) }
+            account.declined = account.declined.filter { $0.entryID != id }.union(passed)
+            accounts[accountID] = account
+            await stateStore.saveAccount(account)
+        }
+    }
+
+    /// The entry is gone: everything kept for it goes too.
+    private func forgetUnlinked(_ id: UUID) async {
+        ownPDFs[id] = nil
+        waiting[id] = nil
+        lostMatches.remove(id)
+        if keptPDFs.removeValue(forKey: id) != nil {
+            await stateStore.saveUnlinkedPDFs(keptPDFs)
+        }
+        for (accountID, var account) in accounts where !account.isFromLaterVersion && account.declined.contains(where: { $0.entryID == id }) {
+            account.declined = account.declined.filter { $0.entryID != id }
+            accounts[accountID] = account
+            await stateStore.saveAccount(account)
+        }
+    }
+
+    // MARK: - Questions (SYNC-04)
+
+    /// A question holds while its entry has no link, an open document holds the entry, its
+    /// decision is to ask about that record, and the record is still free.
+    private func currentQuestions() -> [SyncJoinQuestion] {
+        guard isActive, let accountID = currentAccountID else { return [] }
+        let declined = accounts[accountID]?.declined ?? []
+        return waiting.sorted { $0.key.uuidString < $1.key.uuidString }.compactMap { id, waits in
+            guard waits.isOpen, ref(ofEntry: id) == nil, freeRecord(LinkRef(account: accountID, name: waits.recordName)) != nil,
+                  !declined.contains(SyncDeclinedPair(entryID: id, recordName: waits.recordName))
+            else { return nil }
+            return SyncJoinQuestion(entryID: id, recordName: waits.recordName, fileName: waits.fileName, joinsData: waits.joinsData)
+        }
+    }
+
+    private func publishQuestions() {
+        let questions = currentQuestions()
+        guard questions != publishedQuestions else { return }
+        publishedQuestions = questions
+        questionContinuation.yield(questions)
     }
 
     // MARK: - The reconcile step
@@ -1142,6 +1533,7 @@ public actor SyncEngine: SyncTransportDelegate {
     }
 
     private func remove(_ ref: LinkRef) async {
+        if link(ref)?.entryID == nil { recordTaken(ref) }
         accounts[ref.account]?.links[ref.name] = nil
         held[ref] = nil
         await stateStore.remove(ref.name, accountID: ref.account)
@@ -1178,7 +1570,10 @@ public actor SyncEngine: SyncTransportDelegate {
                 otherAccountEntries += account.links.values.count(where: { $0.entryID != nil })
             }
         }
-        return SyncStatus(state: state, otherAccountEntryCount: otherAccountEntries, heldEntryCount: held.count)
+        let waitingEntries = waiting.count { id, waits in waits.hasSyncedContent && ref(ofEntry: id) == nil }
+        return SyncStatus(
+            state: state, otherAccountEntryCount: otherAccountEntries, heldEntryCount: held.count, waitingEntryCount: waitingEntries
+        )
     }
 
     private func publishStatus() {

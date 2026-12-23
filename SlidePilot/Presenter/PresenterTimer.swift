@@ -89,11 +89,17 @@ struct TimeToolbarMenu: View {
         // body's observation, so a timer set later left Turn Off Timer disabled (iOS).
         let hasTimer = timer?.mode == .timer
         let hasBreak = controller.breakSession?.breakCountdown != nil
+        // With an end time Start/Stop is off, and Reset Time until it has passed (TIME-10).
+        let canToggle = controller.canToggleTime
+        let canReset = controller.canResetTime
+        // A split button cannot turn off its click alone, so while Start/Stop is off the Mac
+        // shows the plain Time menu of the compact bar, with Start/Stop as a disabled item.
+        let style = style == .split && !canToggle ? Style.compact : style
         Group {
             switch style {
             case .split:
                 Menu {
-                    items(isRunning: isRunning, hasTimer: hasTimer, hasBreak: hasBreak)
+                    items(style, isRunning: isRunning, hasTimer: hasTimer, hasBreak: hasBreak, canToggle: canToggle, canReset: canReset)
                 } label: {
                     TimeStartStopButton.label(isRunning: isRunning)
                 } primaryAction: {
@@ -102,7 +108,7 @@ struct TimeToolbarMenu: View {
                 .help(TimeStartStopButton.help(isRunning: isRunning))
             case .options:
                 Menu {
-                    items(isRunning: isRunning, hasTimer: hasTimer, hasBreak: hasBreak)
+                    items(style, isRunning: isRunning, hasTimer: hasTimer, hasBreak: hasBreak, canToggle: canToggle, canReset: canReset)
                 } label: {
                     // The chevron of the Mac's split button; VoiceOver reads "Time".
                     Label("Time", systemImage: "chevron.down")
@@ -110,29 +116,34 @@ struct TimeToolbarMenu: View {
                 .help(Text("Time"))
             case .compact:
                 Menu {
-                    items(isRunning: isRunning, hasTimer: hasTimer, hasBreak: hasBreak)
+                    items(style, isRunning: isRunning, hasTimer: hasTimer, hasBreak: hasBreak, canToggle: canToggle, canReset: canReset)
                 } label: {
                     Label("Time", systemImage: "stopwatch")
                 }
+                .help(Text("Time"))
             }
         }
-        // Rebuilt when the timer is set or turned off, a break starts or ends, or the break
-        // length changes.
-        .toolbarMenuIdentity([hasTimer ? 1 : 0, hasBreak ? 1 : 0, breakSeconds])
+        // Rebuilt when the timer is set or turned off, Start/Stop or Reset Time turn on or
+        // off, a break starts or ends, or the break length changes.
+        .toolbarMenuIdentity([hasTimer ? 1 : 0, hasBreak ? 1 : 0, breakSeconds, canToggle ? 1 : 0, canReset ? 1 : 0])
     }
 
-    @ViewBuilder private func items(isRunning: Bool, hasTimer: Bool, hasBreak: Bool) -> some View {
+    @ViewBuilder private func items(
+        _ style: Style, isRunning: Bool, hasTimer: Bool, hasBreak: Bool, canToggle: Bool, canReset: Bool
+    ) -> some View {
         if style == .compact {
             Button {
                 controller.toggleTime()
             } label: {
                 TimeStartStopButton.label(isRunning: isRunning)
             }
+            .disabled(!canToggle)
             Divider()
         }
         Button("Reset Time", systemImage: "arrow.counterclockwise") {
             controller.resetTime()
         }
+        .disabled(!canReset)
         Divider()
         // Also changes a running timer without switching it off (TIME-04).
         Button("Set Timer…", systemImage: "timer") {
@@ -161,6 +172,8 @@ struct TimeStartStopButton: View {
             Self.label(isRunning: isRunning)
         }
         .help(Self.help(isRunning: isRunning))
+        // Nothing to pause while the timer counts down to an end time (TIME-10).
+        .disabled(!controller.canToggleTime)
     }
 
     static func label(isRunning: Bool) -> Label<Text, Image> {

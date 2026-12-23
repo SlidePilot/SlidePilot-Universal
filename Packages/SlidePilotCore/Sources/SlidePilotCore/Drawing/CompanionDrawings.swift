@@ -9,9 +9,15 @@ import Foundation
 /// ```json
 /// {"format": "relative-strokes",
 ///  "pages": [{"page": 0, "background": "white",
-///             "strokes": [{"color": [r, g, b, a], "points": [x0, y0, x1, y1, …]}],
+///             "strokes": [{"color": [r, g, b, a], "points": [x0, y0, x1, y1, …]},
+///                         {"color": [r, g, b, 0], "points": […], "tool": "highlighter"}],
 ///             "hiddenStrokes": […]}]}
 /// ```
+///
+/// A highlighter stroke (#300) is stored in the same lists with a fully transparent color
+/// and the field `tool`. Versions before the highlighter draw it invisibly and keep it when
+/// they save; they drop `tool`, and the transparent color then still tells the stroke
+/// (`DrawingStroke.init(storedColor:points:toolName:)`; ADR 0012, amendment 2026-12-22).
 ///
 /// `background` is the visible canvas and `strokes` its strokes, as in version 2.0.
 /// `hiddenStrokes` (2.1, #297) are the strokes of the other canvas; the field is written
@@ -77,6 +83,8 @@ extension CompanionDrawings: Codable {
         var color: [Double]
         /// x0, y0, x1, y1, …
         var points: [Double]
+        /// Missing for pen strokes and in files of versions before the highlighter.
+        var tool: String?
     }
 
     /// Strict: drawings that cannot be read fail the companion entry, so a save never
@@ -123,14 +131,15 @@ extension CompanionDrawings: Codable {
         let points = stride(from: 0, to: stored.points.count, by: 2).map {
             RelativePoint(x: stored.points[$0], y: stored.points[$0 + 1])
         }
-        return DrawingStroke(color: color, points: points)
+        return DrawingStroke(storedColor: color, points: points, toolName: stored.tool)
     }
 
     private static func stored(_ stroke: DrawingStroke) -> StoredStroke {
-        let color = stroke.color
+        let color = stroke.storedColor
         return StoredStroke(
             color: [color.red, color.green, color.blue, color.alpha].map { rounded($0, colorScale) },
-            points: stroke.points.flatMap { [rounded($0.x, pointScale), rounded($0.y, pointScale)] }
+            points: stroke.points.flatMap { [rounded($0.x, pointScale), rounded($0.y, pointScale)] },
+            tool: stroke.storedToolName
         )
     }
 

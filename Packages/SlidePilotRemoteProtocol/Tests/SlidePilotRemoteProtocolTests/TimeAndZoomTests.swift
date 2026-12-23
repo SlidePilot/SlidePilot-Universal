@@ -14,7 +14,7 @@ struct TimeAndZoomWireTests {
         timer.setTimer(seconds: 300)
         timer.toggle(at: start)
         let time = RemoteTime(timer, at: start.addingTimeInterval(12.5))
-        #expect(time == RemoteTime(mode: .timer, timerDuration: 300, elapsed: 12.5, isRunning: true))
+        #expect(time == RemoteTime(mode: .timer, timerDuration: 300, elapsed: 12.5, isRunning: true, acceptsEndTime: true))
     }
 
     @Test func controllerContinuesTheTimeFromReceipt() {

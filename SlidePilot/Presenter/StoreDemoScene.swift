@@ -41,7 +41,7 @@ enum StoreDemoScene: String {
             break
         case .draw:
             session.drawing.start()
-            session.drawing.drawings.selectColor(.magenta)
+            session.drawing.drawings.selectInk(.pen(.magenta))
             // Page coordinates: the slide is the left half of the store fixture's notes pages.
             session.drawing.drawings.replaceStrokes([
                 Self.circle(center: RelativePoint(x: 0.182, y: 0.322), radius: (0.0354, 0.100)),

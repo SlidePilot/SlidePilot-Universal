@@ -41,6 +41,10 @@ public actor CompanionStore {
     /// The open documents that hold entries in memory (SYNC-02): while a document is open, its
     /// entry may only be changed through it.
     private var owners: [UUID: Owner] = [:]
+    /// New entries that `open` created for a document and that are not stored yet, while the
+    /// document holds them: iCloud sync may attach a record to them, and its first merge, applied
+    /// through the document, stores them (ADR 0025: the entry is created from the record).
+    private var unstored: [UUID: CompanionEntry] = [:]
     private var observer: (@Sendable (CompanionChange) -> Void)?
     private var observerOwner: ObjectIdentifier?
 
@@ -116,6 +120,9 @@ public actor CompanionStore {
             lastOpened: now()
         )
         hold(entry.id, by: owner)
+        if owner != nil {
+            unstored[entry.id] = entry
+        }
         return Opening(entry: entry, isStored: false, orphan: orphan(among: notFoundEntries(in: entries, scanned: notFound), for: entry))
     }
 
@@ -123,11 +130,17 @@ public actor CompanionStore {
     /// `entry` is removed. Returns the entry that now belongs to the PDF.
     public func takeOver(_ orphanID: UUID, for entry: CompanionEntry) -> CompanionEntry? {
         guard var orphan = cache?[orphanID]?.entry else { return nil }
+        // Another open document holds it already (two windows taking over the same entry):
+        // both would save it and overwrite each other's edits.
+        if let holder = owners[orphanID]?.owner, holder !== owners[entry.id]?.owner { return nil }
         orphan.pdf = entry.pdf
         orphan.lastOpened = now()
         let owner = owners.removeValue(forKey: entry.id)
         if cache?[entry.id] != nil {
-            delete(entry.id, cause: .replaced)
+            delete(entry.id, cause: .replaced(by: orphanID))
+        } else if unstored.removeValue(forKey: entry.id) != nil {
+            // Never stored, so no deletion: sync only forgets what it kept for it.
+            observer?(.released(entry.id))
         }
         if let owner = owner?.owner {
             hold(orphanID, by: owner)
@@ -213,6 +226,7 @@ public actor CompanionStore {
             deletionCauses[id] = cause
         }
         owners[id] = nil
+        unstored[id] = nil
         let wasStored = cache?.removeValue(forKey: id) != nil
         try? FileManager.default.removeItem(at: fileURL(of: id))
         if wasStored {
@@ -274,15 +288,40 @@ public actor CompanionStore {
     public func release(_ id: UUID, owner: any CompanionEntryOwner) {
         guard owners[id]?.owner === owner else { return }
         owners[id] = nil
+        // Never stored: it does not exist for sync any more.
+        unstored[id] = nil
         observer?(.released(id))
     }
 
     /// The stored entry and the open document that holds it, if any. An open document may hold
-    /// changes that are not saved yet; the stored entry is what it saved last.
+    /// changes that are not saved yet; the stored entry is what it saved last. An entry that was
+    /// never stored is a target only while its document holds it.
     func syncTarget(_ id: UUID) -> SyncTarget? {
         _ = storedEntries()
-        guard let stored = cache?[id] else { return nil }
-        return SyncTarget(entry: stored.entry, isReadOnly: stored.isReadOnly, owner: owners[id]?.owner)
+        if let stored = cache?[id] {
+            return SyncTarget(entry: stored.entry, isReadOnly: stored.isReadOnly, owner: owners[id]?.owner)
+        }
+        guard let entry = unstored[id], let owner = owners[id]?.owner else { return nil }
+        return SyncTarget(entry: entry, isReadOnly: false, owner: owner, isStored: false)
+    }
+
+    /// The open document of `id` has no NOTES-12 decision left (`CompanionChange.orphanSettled`).
+    func orphanSettled(_ id: UUID) {
+        observer?(.orphanSettled(id))
+    }
+
+    /// The IDs of the entries sync knows: the stored ones and those that open documents hold
+    /// before their first save.
+    func syncEntryIDs() -> [UUID] {
+        let stored = storedEntries().map(\.entry.id)
+        let held = unstored.keys.filter { owners[$0]?.owner != nil && cache?[$0] == nil }
+        return stored + held
+    }
+
+    /// The stored entries whose PDF is not found (NOTES-12), except `id`. Resolves every bookmark,
+    /// so it is costly: sync asks only when a PDF without stored data opens.
+    func entriesWithLostPDF(except id: UUID) -> [CompanionEntry] {
+        storedEntries().map(\.entry).filter { $0.id != id && locator.resolve($0.pdf.bookmark) == nil }
     }
 
     /// Writes `deck` to the stored entry if its synced content still is `expected` and no open
@@ -341,6 +380,7 @@ public actor CompanionStore {
             return
         }
         cache?[entry.id] = Stored(entry: entry, isReadOnly: false)
+        unstored[entry.id] = nil
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try CompanionFileFormat.encode(entry).write(to: fileURL(of: entry.id), options: .atomic)

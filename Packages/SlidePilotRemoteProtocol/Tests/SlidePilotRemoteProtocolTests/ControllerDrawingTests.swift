@@ -51,7 +51,7 @@ struct ControllerDrawingTests {
     @Test func noDrawBeforeTheHostSentADrawing() {
         var state = selectedState(hostDraws: false)
         #expect(!state.canDraw)
-        for command in [RemoteDrawingCommand.startDrawing, .beginStroke(page: 0, points: points, color: .black), .clear(page: 0), .undo(page: 0)] {
+        for command in [RemoteDrawingCommand.startDrawing, .beginStroke(page: 0, points: points, ink: .pen(.black)), .clear(page: 0), .undo(page: 0)] {
             #expect(state.draw(command).isEmpty)
         }
         #expect(!state.isDrawing)
@@ -67,7 +67,7 @@ struct ControllerDrawingTests {
     @Test func commandsOnlyInDrawMode() {
         var state = selectedState()
         #expect(state.draw(.stopDrawing).isEmpty)
-        #expect(state.draw(.beginStroke(page: 0, points: points, color: .black)).isEmpty)
+        #expect(state.draw(.beginStroke(page: 0, points: points, ink: .pen(.black))).isEmpty)
         #expect(state.draw(.clear(page: 0)).isEmpty)
         #expect(state.draw(.startDrawing) == [.setDrawing(true)])
         #expect(state.isDrawing)
@@ -77,7 +77,7 @@ struct ControllerDrawingTests {
         #expect(state.draw(.undo(page: 1)) == [.undoDrawing(page: 1)])
         #expect(state.draw(.redo(page: 1)) == [.redoDrawing(page: 1)])
         #expect(state.draw(.clear(page: 5)).isEmpty)
-        #expect(state.draw(.beginStroke(page: -1, points: points, color: .black)).isEmpty)
+        #expect(state.draw(.beginStroke(page: -1, points: points, ink: .pen(.black))).isEmpty)
         #expect(state.draw(.stopDrawing) == [.setDrawing(false)])
         #expect(!state.isDrawing)
     }
@@ -87,29 +87,29 @@ struct ControllerDrawingTests {
         #expect(state.draw(.extendStroke(points: points)).isEmpty)
         #expect(state.draw(.endStroke(points: points)).isEmpty)
         #expect(state.draw(.cancelStroke).isEmpty)
-        #expect(state.draw(.beginStroke(page: 2, points: points, color: .green)) == [.beginStroke(RemoteStrokeStart(id: 1, page: 2, color: .green, points: points))])
+        #expect(state.draw(.beginStroke(page: 2, points: points, ink: .pen(.green))) == [.beginStroke(RemoteStrokeStart(id: 1, page: 2, ink: .pen(.green), points: points))])
         #expect(state.draw(.extendStroke(points: [])).isEmpty)
         #expect(state.draw(.extendStroke(points: more)) == [.extendStroke(id: 1, points: RemotePoints(more))])
         #expect(state.draw(.endStroke(points: [])) == [.endStroke(id: 1, points: RemotePoints([]))])
-        _ = state.draw(.beginStroke(page: 2, points: points, color: .green))
+        _ = state.draw(.beginStroke(page: 2, points: points, ink: .pen(.green)))
         #expect(state.draw(.cancelStroke) == [.cancelStroke(id: 2)])
         // Also for another presentation: the host counts per connection.
         _ = state.select(deckB.id)
         _ = state.receive(drawing(2, deck: deckB))
         _ = state.draw(.startDrawing)
-        #expect(state.draw(.beginStroke(page: 0, points: points, color: .green)) == [.beginStroke(RemoteStrokeStart(id: 3, page: 0, color: .green, points: points))])
+        #expect(state.draw(.beginStroke(page: 0, points: points, ink: .pen(.green))) == [.beginStroke(RemoteStrokeStart(id: 3, page: 0, ink: .pen(.green), points: points))])
     }
 
     // MARK: - Local echo
 
     @Test func ownStrokesStayUntilTheyAreSettled() {
         var state = selectedState(isDrawing: true)
-        _ = state.draw(.beginStroke(page: 0, points: points, color: .green))
+        _ = state.draw(.beginStroke(page: 0, points: points, ink: .pen(.green)))
         #expect(state.liveStrokes(onPage: 0) == [DrawingStroke(color: .green, points: points)])
         _ = state.draw(.endStroke(points: more))
         let first = DrawingStroke(color: .green, points: points + more)
         #expect(state.liveStrokes(onPage: 0) == [first])
-        _ = state.draw(.beginStroke(page: 0, points: more, color: .orange))
+        _ = state.draw(.beginStroke(page: 0, points: more, ink: .pen(.orange)))
         let second = DrawingStroke(color: .orange, points: more)
         // Above the others' strokes, in order.
         let other = LiveStroke(page: 0, stroke: DrawingStroke(color: .black, points: points))
@@ -130,7 +130,7 @@ struct ControllerDrawingTests {
         var state = selectedState(isDrawing: true)
         let other = LiveStroke(page: 0, stroke: DrawingStroke(color: .black, points: points))
         _ = state.receive(.liveStrokes(deckA.id, [RemoteLiveStroke(other)]))
-        _ = state.draw(.beginStroke(page: 0, points: points, color: .green))
+        _ = state.draw(.beginStroke(page: 0, points: points, ink: .pen(.green)))
         #expect(state.liveStrokesWithoutOwn == [other])
         _ = state.draw(.endStroke(points: more))
         #expect(state.liveStrokesWithoutOwn == state.liveStrokes)
@@ -141,10 +141,10 @@ struct ControllerDrawingTests {
     @Test func reportedStrokesReplaceTheStrokeInProgress() {
         var state = selectedState(isDrawing: true)
         _ = state.receive(drawing(2, pages: [RemotePageDrawing(page: 0, drawing: hostDrawing)]))
-        _ = state.draw(.beginStroke(page: 0, points: points, color: .green))
+        _ = state.draw(.beginStroke(page: 0, points: points, ink: .pen(.green)))
         let reported = DrawingStroke(color: .green, points: points + more)
         #expect(state.addStrokes([reported], drawnOn: .white, onPage: 0) == [
-            .beginStroke(RemoteStrokeStart(id: 2, page: 0, color: .green, points: points + more)),
+            .beginStroke(RemoteStrokeStart(id: 2, page: 0, ink: .pen(.green), points: points + more)),
             .endStroke(id: 2, points: RemotePoints([])),
         ])
         #expect(state.liveStrokes(onPage: 0) == [reported])
@@ -167,7 +167,7 @@ struct ControllerDrawingTests {
 
     @Test func aStrokeTheHostDroppedEndsHereToo() {
         var state = selectedState(isDrawing: true)
-        _ = state.draw(.beginStroke(page: 0, points: points, color: .green))
+        _ = state.draw(.beginStroke(page: 0, points: points, ink: .pen(.green)))
         _ = state.receive(drawing(2, settled: 1))
         #expect(state.liveStrokes(onPage: 0).isEmpty)
         #expect(state.draw(.extendStroke(points: more)).isEmpty)
@@ -176,10 +176,10 @@ struct ControllerDrawingTests {
 
     @Test func onlyTheStrokeInProgressIsCancelled() {
         var state = selectedState(isDrawing: true)
-        _ = state.draw(.beginStroke(page: 0, points: points, color: .green))
+        _ = state.draw(.beginStroke(page: 0, points: points, ink: .pen(.green)))
         _ = state.draw(.endStroke(points: []))
-        _ = state.draw(.beginStroke(page: 0, points: more, color: .green))
-        _ = state.draw(.beginStroke(page: 0, points: more, color: .orange))
+        _ = state.draw(.beginStroke(page: 0, points: more, ink: .pen(.green)))
+        _ = state.draw(.beginStroke(page: 0, points: more, ink: .pen(.orange)))
         #expect(state.liveStrokes(onPage: 0).map(\.color) == [.green, .orange])
         _ = state.draw(.stopDrawing)
         #expect(state.liveStrokes(onPage: 0).map(\.color) == [.green])
@@ -251,7 +251,7 @@ struct ControllerDrawingTests {
 
     @Test func goingBackToTheListStopsDrawing() {
         var state = selectedState(isDrawing: true)
-        _ = state.draw(.beginStroke(page: 0, points: points, color: .green))
+        _ = state.draw(.beginStroke(page: 0, points: points, ink: .pen(.green)))
         #expect(state.deselect() == [.pointerFinished, .setDrawing(false)])
         #expect(!state.canDraw)
         #expect(!state.isDrawing)
@@ -273,7 +273,7 @@ struct ControllerDrawingTests {
         let live = LiveStroke(page: 0, stroke: DrawingStroke(color: .black, points: points))
         _ = state.receive(drawing(2, pages: [RemotePageDrawing(page: 0, drawing: hostDrawing)]))
         _ = state.receive(.liveStrokes(deckA.id, [RemoteLiveStroke(live)]))
-        _ = state.draw(.beginStroke(page: 0, points: points, color: .green))
+        _ = state.draw(.beginStroke(page: 0, points: points, ink: .pen(.green)))
         _ = state.draw(.endStroke(points: []))
         state.connectionLost()
         #expect(!state.isDrawing)
@@ -287,7 +287,7 @@ struct ControllerDrawingTests {
     @Test func reconnectingStartsOver() {
         var state = selectedState(isDrawing: true)
         _ = state.receive(drawing(9, pages: [RemotePageDrawing(page: 0, drawing: hostDrawing)]))
-        _ = state.draw(.beginStroke(page: 0, points: points, color: .green))
+        _ = state.draw(.beginStroke(page: 0, points: points, ink: .pen(.green)))
         state.connectionVerified()
         #expect(!state.canDraw && !state.isDrawing)
         _ = state.receive(.presentations([deckA, deckB]))
@@ -298,6 +298,6 @@ struct ControllerDrawingTests {
         #expect(state.drawing(onPage: 0).isEmpty)
         #expect(state.liveStrokes(onPage: 0).isEmpty)
         _ = state.draw(.startDrawing)
-        #expect(state.draw(.beginStroke(page: 0, points: points, color: .green)) == [.beginStroke(RemoteStrokeStart(id: 1, page: 0, color: .green, points: points))])
+        #expect(state.draw(.beginStroke(page: 0, points: points, ink: .pen(.green))) == [.beginStroke(RemoteStrokeStart(id: 1, page: 0, ink: .pen(.green), points: points))])
     }
 }

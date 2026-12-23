@@ -241,4 +241,15 @@ import Testing
         #expect(!missing.isLater(than: nil) && !missing.isLater(than: SyncSample.time(-1)))
         #expect(Optional(SyncSample.time(-1)).isLater(than: nil))
     }
+
+    // #300: a highlighter stroke is synced as a fully transparent color, like in the companion file.
+    @Test func highlighterStrokesKeepTheirTool() throws {
+        let points = [RelativePoint(x: 0.1, y: 0.2), RelativePoint(x: 0.3, y: 0.4)]
+        let highlight = DrawingStroke(ink: .highlighter, points: points)
+        let synced = try #require(SyncedStroke(highlight))
+        #expect(synced.color.last == 0)
+        #expect(synced.drawingStroke == highlight)
+        let pen = DrawingStroke(color: .blue, points: points)
+        #expect(try #require(SyncedStroke(pen)).drawingStroke == pen)
+    }
 }

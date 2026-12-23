@@ -33,7 +33,7 @@ struct HostDrawingTests {
     }
 
     func begin(_ id: UInt32, page: Int = 0) -> ControllerMessage {
-        .beginStroke(RemoteStrokeStart(id: id, page: page, color: .green, points: points))
+        .beginStroke(RemoteStrokeStart(id: id, page: page, ink: .pen(.green), points: points))
     }
 
     func updates(in actions: [Action]) -> [RemoteDrawingUpdate] {
@@ -176,7 +176,7 @@ struct HostDrawingTests {
         #expect(perform(.setDrawing(true)) == action(.startDrawing))
         #expect(perform(.setDrawing(true)).isEmpty)
         // A page that is not shown: the slide changed on the way.
-        #expect(perform(begin(1, page: 4)) == action(.beginStroke(page: 4, points: points, color: .green)))
+        #expect(perform(begin(1, page: 4)) == action(.beginStroke(page: 4, points: points, ink: .pen(.green))))
         #expect(perform(.extendStroke(id: 1, points: RemotePoints(points))) == action(.extendStroke(points: points)))
         #expect(perform(.endStroke(id: 1, points: RemotePoints(points))) == action(.endStroke(points: points)))
         #expect(perform(begin(2)).count == 1)
@@ -295,7 +295,7 @@ struct HostDrawingTests {
     @Test func aNewStrokeReplacesOneThatHasNotEnded() {
         var state = selectedState(isDrawing: true)
         _ = state.receive(begin(1), from: 1)
-        #expect(state.receive(begin(2), from: 1) == [.performDrawing(.beginStroke(page: 0, points: points, color: .green), from: 1, on: deckA)])
+        #expect(state.receive(begin(2), from: 1) == [.performDrawing(.beginStroke(page: 0, points: points, ink: .pen(.green)), from: 1, on: deckA)])
         #expect(updates(in: state.update([presentation(), presentation(deckB)])).map(\.settledStrokeID) == [1])
         // Ids increase; an old one starts nothing.
         #expect(state.receive(begin(1), from: 1).isEmpty)

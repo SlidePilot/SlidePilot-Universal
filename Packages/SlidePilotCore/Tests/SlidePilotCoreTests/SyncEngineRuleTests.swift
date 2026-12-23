@@ -318,7 +318,7 @@ struct SyncEngineRuleTests {
     }
 
     @Test func unreadableStateIsNeverFatal() async throws {
-        let device = await SyncDevice(cloud: cloud, clock: clock, linksByName: false)
+        let device = await SyncDevice(cloud: cloud, clock: clock)
         await device.createEntry { $0.setNote("one") }
         await device.sync()
         let syncFolder = device.root.appending(path: "Sync")
@@ -329,8 +329,10 @@ struct SyncEngineRuleTests {
         }
         await device.restart()
         await device.sync()
-        // Without its link the entry syncs as a new one; nothing is lost.
+        // Without its link the entry syncs again under the name derived from its PDF, so it meets
+        // its old record (a refused first save of an identical PDF merges); nothing is lost.
         #expect(await device.entry()?.note() == "one")
-        #expect(await cloud.records().count == 2)
+        #expect(await cloud.records().count == 1)
+        #expect(await cloud.decodedRecords().first?.content.notes[0]?.text == Data("one".utf8))
     }
 }

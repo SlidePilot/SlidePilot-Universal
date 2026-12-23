@@ -122,14 +122,14 @@ struct DocumentDrawingsTests {
     @Test func startsOutsideDrawModeWithBlack() {
         let drawings = DocumentDrawings()
         #expect(!drawings.isDrawing)
-        #expect(drawings.color == .black)
+        #expect(drawings.ink == .pen(.black))
     }
 
 
     @Test func liveStrokeIsShownUntilCommitted() {
         let drawings = DocumentDrawings()
         drawings.startDrawing()
-        drawings.selectColor(.orange)
+        drawings.selectInk(.pen(.orange))
         drawings.beginLiveStroke(onPage: 2, at: [a])
         drawings.extendLiveStroke(with: [b])
         #expect(drawings.liveStroke == LiveStroke(page: 2, stroke: DrawingStroke(color: .orange, points: [a, b])))
@@ -351,15 +351,15 @@ struct DocumentDrawingsTests {
     // DRAW-11: switch to the previously used color.
     @Test func previousColor() {
         let drawings = DocumentDrawings()
-        drawings.switchToPreviousColor()
-        #expect(drawings.color == .black)
-        drawings.selectColor(.green)
-        drawings.selectColor(.green)
-        #expect(drawings.previousColor == .black)
-        drawings.switchToPreviousColor()
-        #expect(drawings.color == .black)
-        drawings.switchToPreviousColor()
-        #expect(drawings.color == .green)
+        drawings.switchToPreviousInk()
+        #expect(drawings.ink == .pen(.black))
+        drawings.selectInk(.pen(.green))
+        drawings.selectInk(.pen(.green))
+        #expect(drawings.previousInk == .pen(.black))
+        drawings.switchToPreviousInk()
+        #expect(drawings.ink == .pen(.black))
+        drawings.switchToPreviousInk()
+        #expect(drawings.ink == .pen(.green))
     }
 
     // DOC-08, DRAW-07: drawings of pages a shorter deck no longer has are kept, like the

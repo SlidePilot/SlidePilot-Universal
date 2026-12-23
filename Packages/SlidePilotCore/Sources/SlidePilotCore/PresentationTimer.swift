@@ -33,6 +33,12 @@ public struct PresentationTimer: Sendable, Equatable {
     public private(set) var timerDuration: Int = 0
     /// When a "next slide" (keyboard, menu, swipe, VoiceOver, remote) still starts the time (TIME-05).
     public private(set) var autoStart: AutoStart = .onAnyNextSlide
+    /// The point in time the timer counts down to (TIME-10); `nil` for a stopwatch or a timer
+    /// set by duration. While it is set the timer is tied to the clock: the remaining time is
+    /// always the end time minus now, it runs without Start, and Start/Stop, the auto-start
+    /// and, until the end time has passed, Reset Time do nothing. `timerDuration` keeps the
+    /// duration that was set last, which Reset Time falls back to after the end.
+    public private(set) var endTime: Date?
 
     /// Whether a "next slide" can still start the time, on any page or only on the first (TIME-05).
     public var startsOnNextSlide: Bool { autoStart != .off }
@@ -59,10 +65,37 @@ public struct PresentationTimer: Sendable, Equatable {
         }
     }
 
-    public var isRunning: Bool { runningSince != nil }
+    /// A timer of another device that counts down to an end time (TIME-10, REM-04):
+    /// `remaining` seconds were left at `now` (negative in overtime), so the end time is
+    /// placed on this device's own clock (TIME-07). `timerDuration` is the duration set last.
+    public init(endingIn remaining: TimeInterval, timerDuration: Int, at now: Date = Date()) {
+        mode = .timer
+        self.timerDuration = max(timerDuration, 0)
+        autoStart = .off
+        endTime = now.addingTimeInterval(remaining.isFinite ? remaining : 0)
+    }
 
-    /// Time measured since the last reset.
+    /// A timer with an end time always runs (TIME-10).
+    public var isRunning: Bool { runningSince != nil || endTime != nil }
+
+    /// Whether the end time has been reached (TIME-10): from then on Reset Time drops it.
+    /// `false` without an end time.
+    public func endTimeHasPassed(at now: Date) -> Bool {
+        endTime.map { now >= $0 } ?? false
+    }
+
+    /// Start/Stop has nothing to pause while the timer is tied to the clock (TIME-10).
+    public var canToggle: Bool { endTime == nil }
+
+    /// Reset Time works, except while an end time is still in the future (TIME-10).
+    public func canResetTime(at now: Date) -> Bool {
+        endTime == nil || endTimeHasPassed(at: now)
+    }
+
+    /// Time measured since the last reset. With an end time: the time since it passed, zero
+    /// before.
     public func elapsed(at now: Date) -> TimeInterval {
+        if let endTime { return max(0, now.timeIntervalSince(endTime)) }
         guard let runningSince else { return accumulated }
         return accumulated + max(0, now.timeIntervalSince(runningSince))
     }
@@ -71,6 +104,11 @@ public struct PresentationTimer: Sendable, Equatable {
     /// from `timerDuration` and becomes negative in overtime. The value changes once a full
     /// second has passed.
     public func displayedSeconds(at now: Date) -> Int {
+        // Like a duration: a second that has begun is counted down only once it is over, so
+        // zero shows at the end time and for the second after it.
+        if let endTime {
+            return -Int((now.timeIntervalSince(endTime) + 0.001).rounded(.down))
+        }
         // The tolerance absorbs floating-point error when a display tick lands exactly on
         // a whole second (see `tickAnchor`).
         let seconds = Int((elapsed(at: now) + 0.001).rounded(.down))
@@ -88,7 +126,9 @@ public struct PresentationTimer: Sendable, Equatable {
     /// While running: the instant at which the measured time would have been zero. A display
     /// that refreshes every second from this instant changes exactly when the value does.
     public var tickAnchor: Date? {
-        runningSince.map { $0.addingTimeInterval(-accumulated) }
+        // The value changes on whole seconds before and after the end time.
+        if let endTime { return endTime }
+        return runningSince.map { $0.addingTimeInterval(-accumulated) }
     }
 
     // MARK: - Commands
@@ -96,6 +136,7 @@ public struct PresentationTimer: Sendable, Equatable {
     /// Start/Stop Time pressed by the presenter (TIME-02). A manual start or stop turns
     /// off the auto-start (TIME-05).
     public mutating func toggle(at now: Date = Date()) {
+        guard canToggle else { return }
         autoStart = .off
         if isRunning {
             stop(at: now)
@@ -108,6 +149,7 @@ public struct PresentationTimer: Sendable, Equatable {
     /// command (e.g. from a remote controller, REM-05) does not undo itself. Turns off the
     /// auto-start like a manual start or stop (TIME-05).
     public mutating func setRunning(_ running: Bool, at now: Date = Date()) {
+        guard canToggle else { return }
         autoStart = .off
         if running {
             start(at: now)
@@ -120,6 +162,8 @@ public struct PresentationTimer: Sendable, Equatable {
     /// `page` shown before the move. Starts the time on the first one of a document, and after
     /// Reset Time on the first one from the first page (TIME-05, NAV-09). Later calls do nothing.
     public mutating func nextSlideCommandWasUsed(fromPage page: Int, at now: Date = Date()) {
+        // A timer with an end time runs already; the auto-start stays armed for later.
+        guard endTime == nil else { return }
         switch autoStart {
         case .off: return
         case .onAnyNextSlide: break
@@ -132,7 +176,17 @@ public struct PresentationTimer: Sendable, Equatable {
     /// Reset Time pressed by the presenter or a remote controller (TIME-02, TIME-05): resets
     /// and arms the auto-start again, but only from the first page, so a reset in the middle
     /// of the deck does not start the time on the next click.
-    public mutating func resetTime() {
+    ///
+    /// With an end time (TIME-10) it does nothing until the end time has passed. Then it
+    /// drops the end time, so the presenter is not left with a growing overtime: the timer
+    /// falls back to the duration that was set last, stopped, or to the stopwatch if none
+    /// was ever set.
+    public mutating func resetTime(at now: Date = Date()) {
+        guard canResetTime(at: now) else { return }
+        if endTime != nil {
+            endTime = nil
+            mode = timerDuration > 0 ? .timer : .stopwatch
+        }
         reset()
         autoStart = .onNextSlideFromFirstPage
     }
@@ -145,12 +199,14 @@ public struct PresentationTimer: Sendable, Equatable {
     }
 
     /// Set Timer (TIME-03): a time above zero switches to timer mode and shows that time,
-    /// stopped, also when the timer was already on. Zero turns the timer off.
+    /// stopped, also when the timer was already on. Zero turns the timer off. Replaces an
+    /// end time (TIME-10).
     public mutating func setTimer(seconds: Int) {
         guard seconds > 0 else {
             turnOffTimer()
             return
         }
+        endTime = nil
         timerDuration = seconds
         mode = .timer
         reset()
@@ -161,7 +217,19 @@ public struct PresentationTimer: Sendable, Equatable {
     /// so a running stopwatch keeps running.
     public mutating func turnOffTimer() {
         guard mode == .timer else { return }
+        endTime = nil
         mode = .stopwatch
+        reset()
+    }
+
+    /// Set Timer with an end time (TIME-10): switches to timer mode and counts down to
+    /// `endTime` at once. The duration that was set last is kept for Reset Time after the
+    /// end. An end time that is not in the future is ignored; the Set Timer sheet never
+    /// produces one (`TimerEndTime.nextOccurrence`).
+    public mutating func setEndTime(_ endTime: Date, at now: Date = Date()) {
+        guard endTime > now else { return }
+        self.endTime = endTime
+        mode = .timer
         reset()
     }
 
@@ -171,11 +239,21 @@ public struct PresentationTimer: Sendable, Equatable {
     /// values and a new set time while the stopwatch shows leave the time alone. The
     /// auto-start stays as it is, so a newly opened document starts on the first next slide
     /// (TIME-05). A timer mode without a set time above zero reads as the stopwatch.
-    public mutating func applyStoredTimer(from settings: DocumentSettings) {
+    ///
+    /// A stored end time (TIME-10) that is still in the future continues: the timer counts
+    /// down to it. One that has passed is dropped, so a document never opens deep in
+    /// overtime; mode and set time then apply as above.
+    public mutating func applyStoredTimer(from settings: DocumentSettings, at now: Date = Date()) {
         let duration = settings.timerDuration.map { max($0, 0) } ?? timerDuration
+        if let storedEndTime = settings.timerEndTime, storedEndTime > now {
+            timerDuration = duration
+            if endTime != storedEndTime { setEndTime(storedEndTime, at: now) }
+            return
+        }
         var newMode = settings.timerMode ?? mode
         if newMode == .timer, duration == 0 { newMode = .stopwatch }
-        let shownTimeChanges = newMode != mode || (newMode == .timer && duration != timerDuration)
+        let shownTimeChanges = endTime != nil || newMode != mode || (newMode == .timer && duration != timerDuration)
+        endTime = nil
         timerDuration = duration
         mode = newMode
         if shownTimeChanges { reset() }
@@ -205,6 +283,46 @@ public enum TimerValueFormat {
     private static func twoDigits(_ value: Int) -> String {
         value < 10 ? "0\(value)" : "\(value)"
     }
+}
+
+/// The end time of the Set Timer sheet (TIME-10): a time of day, turned into the point in
+/// time the timer counts down to.
+public enum TimerEndTime {
+    /// The next time the clock shows the hour and minute of `timeOfDay`, strictly after
+    /// `now`: later today, or tomorrow if that time of day has passed or is the current
+    /// minute.
+    public static func nextOccurrence(ofTimeOfDay timeOfDay: Date, after now: Date, calendar: Calendar = .current) -> Date {
+        let time = calendar.dateComponents([.hour, .minute], from: timeOfDay)
+        let components = DateComponents(hour: time.hour, minute: time.minute, second: 0)
+        // A time of day that a clock change skips moves to the next existing time.
+        return calendar.nextDate(after: now, matching: components, matchingPolicy: .nextTime)
+            ?? now.addingTimeInterval(24 * 3600)
+    }
+
+    /// Whole minutes left until `endTime`, rounded up, so the last started minute still
+    /// counts and the value agrees with the hours and minutes of the timer's display.
+    public static func minutesLeft(until endTime: Date, at now: Date) -> Int {
+        max(0, Int((endTime.timeIntervalSince(now) / 60).rounded(.up)))
+    }
+
+    /// The time of day the sheet shows for a set end time: the nearest whole minute. The
+    /// sheet only sets whole minutes, but a remote places the host's end time on its own
+    /// clock (REM-04), which may differ by some seconds.
+    public static func timeOfDay(of endTime: Date) -> Date {
+        Date(timeIntervalSinceReferenceDate: (endTime.timeIntervalSinceReferenceDate / 60).rounded() * 60)
+    }
+
+    /// What the sheet offers before an end time was set: the set duration from now, or half
+    /// an hour, rounded up to the next five minutes.
+    public static func suggestion(timerDuration: Int, at now: Date) -> Date {
+        let step: TimeInterval = 5 * 60
+        let target = now.timeIntervalSinceReferenceDate + TimeInterval(timerDuration > 0 ? timerDuration : 30 * 60)
+        return Date(timeIntervalSinceReferenceDate: (target / step).rounded(.up) * step)
+    }
+
+    /// The farthest end time a remote controller may set (REM-05): the sheet offers the next
+    /// occurrence of a time of day, which is at most a day away (25 hours when clocks go back).
+    public static let longestTimeAhead: TimeInterval = 25 * 3600
 }
 
 /// Splits a duration in whole seconds into the fields of the Set Timer picker (TIME-03).

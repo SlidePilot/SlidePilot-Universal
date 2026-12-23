@@ -31,9 +31,9 @@ struct PencilDrawingLayer: View {
                             section: zoom.visiblePart(of: section),
                             canvasWidth: proxy.size.width, canvasHeight: proxy.size.height
                         ),
-                        color: model.drawings.color,
-                        // As wide as `DrawingCanvas` below draws the strokes (DRAW-02).
-                        lineWidth: PageDrawing.lineWidth(slideWidth: proxy.size.width) * zoom.scale,
+                        ink: model.drawings.ink,
+                        // As wide as `DrawingCanvas` below draws a stroke of that tool (DRAW-02).
+                        lineWidth: PageDrawing.lineWidth(of: model.drawings.ink.tool, slideWidth: proxy.size.width) * zoom.scale,
                         drawing: model.drawings.drawing(onPage: page),
                         onEscape: onEscape
                     )
@@ -69,7 +69,8 @@ private struct PencilCanvas: UIViewRepresentable {
     let model: DrawingTools
     let page: Int
     let mapping: CanvasMapping
-    let color: StrokeColor
+    /// The pen color or the highlighter (#300).
+    let ink: DrawingInk
     /// The width the layer below draws strokes with; PencilKit's ink matches it.
     let lineWidth: Double
     /// Passed in so a change of the model updates the canvas.
@@ -116,13 +117,13 @@ private struct PencilCanvas: UIViewRepresentable {
         canvas.drawingPolicy = UIPencilInteraction.prefersPencilOnlyDrawing ? .pencilOnly : .anyInput
         coordinator.page = page
         coordinator.mapping = mapping
-        coordinator.tool = Tool(color: color, lineWidth: lineWidth)
+        coordinator.tool = Tool(ink: ink, lineWidth: lineWidth)
         coordinator.applyTool(to: canvas)
         coordinator.syncCanvas()
     }
 
     struct Tool: Equatable {
-        var color: StrokeColor
+        var ink: DrawingInk
         var lineWidth: Double
     }
 
@@ -196,7 +197,7 @@ private struct PencilCanvas: UIViewRepresentable {
         func applyTool(to canvas: PKCanvasView) {
             guard !isUsingTool, let tool, tool != appliedTool else { return }
             appliedTool = tool
-            canvas.tool = PencilKitBridge.inkingTool(color: tool.color, lineWidth: tool.lineWidth)
+            canvas.tool = PencilKitBridge.inkingTool(ink: tool.ink, lineWidth: tool.lineWidth)
         }
 
         // MARK: PKCanvasViewDelegate
@@ -236,7 +237,9 @@ private struct PencilCanvas: UIViewRepresentable {
                 // Added on the slide and canvas where the stroke began. Only the new stroke is
                 // converted; sampling the older ones again would let them drift a little with
                 // every stroke.
-                let strokes = PencilKitBridge.strokes(from: PKDrawing(strokes: [pkStroke]), mapping: start?.mapping ?? mapping)
+                let strokes = PencilKitBridge.strokes(
+                    from: PKDrawing(strokes: [pkStroke]), mapping: start?.mapping ?? mapping, ink: (start ?? strokeStart).ink
+                )
                 let origin = start ?? strokeStart
                 drawings.addStrokes(strokes, drawnOn: origin.background, onPage: origin.page)
             }
@@ -250,7 +253,7 @@ private struct PencilCanvas: UIViewRepresentable {
         private var strokeStart: CanvasStrokeState.Start {
             CanvasStrokeState.Start(
                 page: page, background: model.drawings.drawing(onPage: page).background, mapping: mapping,
-                lineWidth: appliedTool?.lineWidth
+                lineWidth: appliedTool?.lineWidth, ink: appliedTool?.ink
             )
         }
 
@@ -322,7 +325,8 @@ private struct PencilCanvas: UIViewRepresentable {
         private func perform(_ action: UIPencilPreferredAction) {
             switch action {
             case .switchPrevious:
-                model.drawings.switchToPreviousColor()
+                // Also between pen and highlighter: both are entries of the color list (#300).
+                model.drawings.switchToPreviousInk()
             case .showColorPalette, .showInkAttributes, .showContextualPalette:
                 model.isColorPaletteShown = true
             default:

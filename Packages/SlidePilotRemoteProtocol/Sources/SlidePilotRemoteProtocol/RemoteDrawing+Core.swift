@@ -7,8 +7,8 @@ extension DocumentDrawings {
         switch command {
         case .startDrawing: startDrawing(source: source)
         case .stopDrawing: stopDrawing(source: source)
-        case .beginStroke(let page, let points, let color):
-            beginLiveStroke(onPage: page, at: points, color: color, source: source)
+        case .beginStroke(let page, let points, let ink):
+            beginLiveStroke(onPage: page, at: points, ink: ink, source: source)
         case .extendStroke(let points): extendLiveStroke(with: points, source: source)
         case .endStroke(let points):
             extendLiveStroke(with: points, source: source)

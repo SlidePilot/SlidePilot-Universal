@@ -15,6 +15,8 @@ public enum ControllerCommand: Sendable, Equatable {
     case setTimer(seconds: Int)
     /// Turn Off Timer (TIME-04).
     case turnOffTimer
+    /// Set Timer with an end time (TIME-10).
+    case setEndTime(Date)
     /// Shows this part of the current slide to the audience (PRE-03).
     case setZoom(SlideZoom, animated: Bool)
 }
@@ -43,6 +45,9 @@ public struct RemoteControllerState: Sendable, Equatable {
     /// The host's timer warnings (TIME-08), so this device warns at the same moments;
     /// `nil` for a host that sends none, which leaves the device's own settings (#299).
     public private(set) var timerWarnings: TimerWarningThresholds?
+    /// Whether the host takes an end time for its timer (TIME-10); `false` for a host older
+    /// than 2.3, so Set Timer offers only the duration there.
+    public private(set) var acceptsEndTime = false
     /// What the audience sees of the selection's current slide (PRE-03); `nil` until the
     /// host sent it, so a host older than 2.1 offers no zoom.
     public private(set) var zoom: SlideZoom?
@@ -122,6 +127,7 @@ public struct RemoteControllerState: Sendable, Equatable {
             guard id == selection else { return [] }
             timer = time.timer(at: now)
             timerWarnings = time.warnings?.thresholds
+            acceptsEndTime = time.acceptsEndTime ?? false
         case .zoom(let id, let newZoom):
             guard id == selection else { return [] }
             zoom = newZoom.slideZoom
@@ -195,6 +201,8 @@ public struct RemoteControllerState: Sendable, Equatable {
         case .resetTime: return timer == nil ? [] : [.resetTime]
         case .setTimer(let seconds): return timer == nil ? [] : [.setTimer(seconds: seconds)]
         case .turnOffTimer: return timer == nil ? [] : [.turnOffTimer]
+        case .setEndTime(let endTime):
+            return timer == nil || !acceptsEndTime ? [] : [.setEndTime(secondsSince1970: endTime.timeIntervalSince1970)]
         case .setZoom(let newZoom, let animated):
             guard zoom != nil, let status else { return [] }
             return [.setZoom(RemoteZoom(newZoom), slideIndex: status.slideIndex, animated: animated)]
@@ -283,6 +291,7 @@ public struct RemoteControllerState: Sendable, Equatable {
         images = nil
         timer = nil
         timerWarnings = nil
+        acceptsEndTime = false
         zoom = nil
         drawing.endSelection()
     }
