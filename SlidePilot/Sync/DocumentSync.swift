@@ -44,9 +44,12 @@ extension SyncService {
         let outcome = await engine.pdfDidOpen(entry: id, pdf: pdf)
         guard isCurrent(id), let settings = await companion.applySyncOutcome(outcome) else { return }
         session.applyStoredSettings(settings)
-        guard let takenOver = companion.entry?.id, takenOver != id, isCurrent(takenOver) else { return }
+        // The takeover happened: the engine learns about the entry that took the PDF over even
+        // when a newer step began meanwhile, since that one found the old entry and gives up.
+        func holds(_ id: UUID) -> Bool { !companion.isReleased && companion.entry?.id == id }
+        guard let takenOver = companion.entry?.id, takenOver != id, holds(takenOver) else { return }
         let next = await engine.pdfDidOpen(entry: takenOver, pdf: pdf)
-        guard isCurrent(takenOver) else { return }
+        guard holds(takenOver) else { return }
         if let settings = await companion.applySyncOutcome(next) {
             session.applyStoredSettings(settings)
         }
