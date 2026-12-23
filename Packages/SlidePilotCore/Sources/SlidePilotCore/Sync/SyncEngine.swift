@@ -11,8 +11,9 @@ public struct SyncStatus: Sendable, Equatable {
     public var state: State
     /// Entries that were synced with another iCloud account and do not sync with this one.
     public var otherAccountEntryCount: Int
-    /// Entries that do not sync now: their record is of a later version or damaged, it cannot be
-    /// merged, or the entry holds data a record cannot hold.
+    /// Entries of the current account that do not sync now: their record is of a later version
+    /// or damaged, it cannot be merged, or the entry holds data a record cannot hold. Held entries
+    /// of another account count in `otherAccountEntryCount` only.
     public var heldEntryCount: Int
     /// Entries with synced content that have no record because they wait for an answer to a
     /// question (SYNC-04): asked when their PDF is open, else when it opens.
@@ -27,6 +28,12 @@ public struct SyncStatus: Sendable, Equatable {
     /// The current iCloud account, opaque: an answer to the question or a takeover names it, so
     /// it never applies to another account signed in meanwhile.
     public var accountID: String?
+    /// The entries of another account that the current one could take (SYNC-08): those of
+    /// `otherAccountEntryCount` that are not held as data a record cannot hold.
+    public var takeableEntryIDs: Set<UUID> = []
+    /// Whether `SyncEngine.takeOverOtherAccountEntries` works now: sync on and not paused, and a
+    /// fetch finished since sync became able to run.
+    public var canTakeOver = false
 }
 
 /// Why an entry does not sync like the rest (SYNC-08).
@@ -1667,28 +1674,30 @@ public actor SyncEngine: SyncTransportDelegate {
             }
         }
         var otherAccountEntries: [UUID] = []
-        var takeableEntries = 0
+        var takeableEntries: Set<UUID> = []
         if let current = currentAccountID {
             for ref in otherAccountRefs(than: current) {
                 guard let id = link(ref)?.entryID else { continue }
                 otherAccountEntries.append(id)
-                if held[ref] != .cannotSync { takeableEntries += 1 }
+                if held[ref] != .cannotSync { takeableEntries.insert(id) }
             }
         }
+        let heldEntries = held.keys.count { currentAccountID == nil || $0.account == currentAccountID }
         let waitingEntries = waiting.filter { id, waits in waits.hasSyncedContent && ref(ofEntry: id) == nil }.keys
         var exceptions: [UUID: SyncEntryException] = [:]
         if isActive {
             for id in waitingEntries { exceptions[id] = .waitingForAnswer }
             for id in otherAccountEntries { exceptions[id] = .otherAccount }
         }
+        let deciding = decidingAccount()
         var questionCount = 0
-        if let accountID = decidingAccount(), accounts[accountID]?.declinesOtherAccountEntries == false {
-            questionCount = takeableEntries
+        if let deciding, accounts[deciding]?.declinesOtherAccountEntries == false {
+            questionCount = takeableEntries.count
         }
         return SyncStatus(
-            state: state, otherAccountEntryCount: otherAccountEntries.count, heldEntryCount: held.count,
+            state: state, otherAccountEntryCount: otherAccountEntries.count, heldEntryCount: heldEntries,
             waitingEntryCount: waitingEntries.count, exceptions: exceptions, otherAccountQuestionCount: questionCount,
-            accountID: currentAccountID
+            accountID: currentAccountID, takeableEntryIDs: takeableEntries, canTakeOver: deciding != nil
         )
     }
 

@@ -36,13 +36,30 @@ public struct SyncSettingsStatus: Sendable, Equatable {
         case documents(Int)
     }
 
+    /// Documents of another iCloud account that this one can take (SYNC-08): the line "belong to
+    /// another iCloud account" with Sync with This Account next to it. Its count is the count of
+    /// the once-question.
+    public struct TakeOver: Sendable, Equatable {
+        public var count: Int
+        /// The action works only once this account may decide documents.
+        public var isEnabled: Bool
+
+        public init(count: Int, isEnabled: Bool) {
+            self.count = count
+            self.isEnabled = isEnabled
+        }
+    }
+
     public var message: Message
+    /// The other documents that do not sync; never those of `takeOver`.
     public var notSynced: NotSynced?
+    public var takeOver: TakeOver?
 
     /// A given state, for previews and snapshots.
-    public init(message: Message, notSynced: NotSynced? = nil) {
+    public init(message: Message, notSynced: NotSynced? = nil, takeOver: TakeOver? = nil) {
         self.message = message
         self.notSynced = notSynced
+        self.takeOver = takeOver
     }
 
     /// `nil` (the engine has not reported yet) reads as syncing: the engine is starting.
@@ -50,16 +67,21 @@ public struct SyncSettingsStatus: Sendable, Equatable {
         guard let status else {
             self.message = .syncing
             self.notSynced = nil
+            self.takeOver = nil
             return
         }
         self.message = Self.message(for: status.state)
-        let total = status.otherAccountEntryCount + status.heldEntryCount + status.waitingEntryCount
-        if total <= 0 {
+        let takeable = status.takeableEntryIDs.count
+        takeOver = takeable > 0 ? TakeOver(count: takeable, isEnabled: status.canTakeOver) : nil
+        let otherAccount = status.otherAccountEntryCount - takeable
+        let rest = otherAccount + status.heldEntryCount + status.waitingEntryCount
+        if rest <= 0 {
             self.notSynced = nil
-        } else if total == status.otherAccountEntryCount {
-            self.notSynced = .otherAccount(total)
+        } else if rest == otherAccount, takeable == 0 {
+            self.notSynced = .otherAccount(rest)
         } else {
-            self.notSynced = .documents(total)
+            // Next to the line of `takeOver`, documents it cannot take are counted here.
+            self.notSynced = .documents(rest)
         }
     }
 

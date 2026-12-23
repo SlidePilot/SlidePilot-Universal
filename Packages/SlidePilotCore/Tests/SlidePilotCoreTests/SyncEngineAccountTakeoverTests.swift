@@ -176,6 +176,8 @@ struct SyncEngineAccountTakeoverTests {
         let id = try await entryID(device)
         #expect(await device.engine.status.exceptions == [id: .otherAccount])
         #expect(await device.engine.status.otherAccountQuestionCount == 0)
+        #expect(await device.engine.status.takeableEntryIDs == [id])
+        #expect(await device.engine.status.canTakeOver == false)
         #expect(await device.engine.takeOverOtherAccountEntries(into: "B") == false)
         await device.settle()
         #expect(await device.engine.status.otherAccountEntryCount == 1)
@@ -183,6 +185,7 @@ struct SyncEngineAccountTakeoverTests {
 
         await device.transport.setFailsFetches(false)
         await device.fetch()
+        #expect(await device.engine.status.canTakeOver)
         #expect(await device.engine.status.otherAccountQuestionCount == 1)
         #expect(await device.engine.takeOverOtherAccountEntries(into: "B"))
         await device.settle()
@@ -217,6 +220,10 @@ struct SyncEngineAccountTakeoverTests {
         await device.edit { $0.notes = CompanionNotes(format: .init(rawValue: "later"), pages: [Data("x".utf8)]) }
         let id = try await entryID(device)
         #expect(await device.engine.status.otherAccountQuestionCount == 0)
+        #expect(await device.engine.status.takeableEntryIDs.isEmpty)
+        // Counted once, as another account's entry.
+        #expect(await device.engine.status.otherAccountEntryCount == 1)
+        #expect(await device.engine.status.heldEntryCount == 0)
 
         #expect(await device.engine.takeOverOtherAccountEntries([id], into: "B"))
         await device.settle()

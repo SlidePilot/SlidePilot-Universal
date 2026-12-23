@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import SlidePilotCore
 
@@ -46,6 +47,28 @@ struct SyncSettingsStatusTests {
         #expect(SyncSettingsStatus(status(.upToDate, waiting: 1)).notSynced == .documents(1))
         #expect(SyncSettingsStatus(status(.upToDate, held: 2)).notSynced == .documents(2))
         #expect(SyncSettingsStatus(status(.syncing, otherAccount: 1, held: 1, waiting: 1)).notSynced == .documents(3))
+    }
+
+    /// The line with Sync with This Account counts what the once-question counts (SYNC-08); a
+    /// document of another account that cannot be taken is among the documents not synced.
+    @Test func documentsThatCanBeTakenOverHaveTheirOwnLine() {
+        let ids = (0..<2).map { _ in UUID() }
+        var engine = status(.upToDate, otherAccount: 2)
+        engine.takeableEntryIDs = Set(ids)
+        engine.canTakeOver = true
+        #expect(SyncSettingsStatus(engine).takeOver == .init(count: 2, isEnabled: true))
+        #expect(SyncSettingsStatus(engine).notSynced == nil)
+
+        engine.otherAccountEntryCount = 3
+        engine.waitingEntryCount = 1
+        engine.canTakeOver = false
+        #expect(SyncSettingsStatus(engine).takeOver == .init(count: 2, isEnabled: false))
+        #expect(SyncSettingsStatus(engine).notSynced == .documents(2))
+
+        engine.takeableEntryIDs = []
+        engine.waitingEntryCount = 0
+        #expect(SyncSettingsStatus(engine).takeOver == nil)
+        #expect(SyncSettingsStatus(engine).notSynced == .otherAccount(3))
     }
 
     @Test func availability() {
