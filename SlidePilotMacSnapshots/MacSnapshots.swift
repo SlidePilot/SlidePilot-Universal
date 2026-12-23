@@ -55,6 +55,23 @@ struct MacSnapshots {
         try await WindowSnapshot.record(window, name: "reload-longer-\(appearance.rawValue)")
     }
 
+    // SYNC-04: the question before joining a PDF's data with a synced deck. The alert is a
+    // sheet of the document window; the sheet is recorded on its own.
+    @Test(arguments: WindowSnapshot.Appearance.allCases)
+    func syncQuestion(appearance: WindowSnapshot.Appearance) async throws {
+        let document = try PDFFileDocument(data: Fixture.data("recompiled-plain-after.pdf"))
+        let question = SyncJoinQuestion(entryID: UUID(), recordName: "sample", fileName: "recompiled-plain-before.pdf", joinsData: true)
+        let view = DocumentView(document: document, layoutStore: InMemoryPresenterLayoutStore())
+            .snapshotScene()
+            .syncQuestionAlert(question) { _, _ in }
+        let window = WindowSnapshot.makeWindow(view, size: CGSize(width: 1200, height: 750), appearance: appearance)
+        defer { window.close() }
+        try await Task.sleep(for: .seconds(1))
+        let sheet = try #require(window.attachedSheet)
+        sheet.appearance = appearance.nsAppearance
+        try await WindowSnapshot.record(sheet, name: "sync-question-\(appearance.rawValue)")
+    }
+
     // NAV-03: after a slide change the Go Back toolbar button is enabled.
     @Test(arguments: WindowSnapshot.Appearance.allCases)
     func goBackEnabled(appearance: WindowSnapshot.Appearance) async throws {

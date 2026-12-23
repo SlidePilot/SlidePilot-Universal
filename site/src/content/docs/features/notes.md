@@ -17,7 +17,7 @@ Click or tap into the notes and type. A slide without notes shows "Add notes for
 - **Text size**: **Format ▸ Font ▸ Bigger / Smaller** (⌘+ / ⌘- while you type notes) changes the size for all slides of the PDF. On iPad and iPhone, **Text Size** is also in the toolbar's **Notes** menu.
 - **Done**: finish editing with ⌘↩ or Esc, by clicking outside the notes or, on iPad and iPhone, with **Done**. While you edit, the arrow keys move in the text; change slides with ⌃⌘← and ⌃⌘→.
 
-Notes are **saved automatically** with the PDF inside SlidePilot. There is nothing to save, and nothing changes in the PDF. See [Your Data](/your-data/).
+Notes are **saved automatically** with the PDF inside SlidePilot. There is nothing to save, and nothing changes in the PDF. See [Your Data](/your-data/). With [iCloud Sync](/icloud-sync/), your notes are on all your devices.
 
 ### Notes of build steps
 

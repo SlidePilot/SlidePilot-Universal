@@ -14,6 +14,10 @@ Go to the **SlidePilot Pro** section in Settings and choose **Restore Purchases*
 
 Inside SlidePilot, linked to the PDF. See [Your Data](/your-data/).
 
+## Are my notes on my other devices too?
+
+Yes, with [iCloud Sync](/icloud-sync/) in the App Store version: notes, drawings and the settings of each PDF sync between your devices signed in to the same iCloud account. The PDF itself does not sync; keep it in iCloud Drive or copy it.
+
 ## I renamed or moved my PDF. Are my notes gone?
 
 No. SlidePilot finds the PDF again. For a copy, SlidePilot asks when you open it whether it should take over the data of the missing PDF.
