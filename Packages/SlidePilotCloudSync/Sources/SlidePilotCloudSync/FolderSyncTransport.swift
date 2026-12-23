@@ -11,12 +11,15 @@ import SlidePilotCore
 /// - About every `pollInterval` it sends what is pending and fetches what changed, and ends each
 ///   fetch that reported something, and the first one after it became active, with
 ///   `.fetchFinished`.
-/// - One fixed account.
+/// - One account per transport: the fixed `accountID` unless another is given, to test an
+///   account change (use another folder for it, as another account has its own records).
 ///
 /// Every `SyncTransport` method only records intent; the delegate is called from the poll task.
 public actor FolderSyncTransport: SyncTransport {
-    /// The account of every instance on a folder.
+    /// The account of every instance on a folder unless another is given.
     public static let accountID = "folder-sync-debug-account"
+
+    private let accountID: String
 
     private enum Version: Equatable {
         case record(Int)
@@ -49,8 +52,9 @@ public actor FolderSyncTransport: SyncTransport {
     private var isSending = false
 
     /// - Parameter folder: The server; created if missing.
-    public init(folder: URL, pollInterval: Duration = .milliseconds(500)) {
+    public init(folder: URL, accountID: String = FolderSyncTransport.accountID, pollInterval: Duration = .milliseconds(500)) {
         self.folder = folder
+        self.accountID = accountID
         self.pollInterval = pollInterval
     }
 
@@ -86,7 +90,7 @@ public actor FolderSyncTransport: SyncTransport {
     }
 
     public func schedule(_ changes: [SyncPendingChange], accountID: String) async {
-        guard isActive, accountID == Self.accountID else { return }
+        guard isActive, accountID == self.accountID else { return }
         // The first change may be in flight: a request made meanwhile is sent after it, so an
         // edit during a send is not lost.
         for change in changes where !pending.dropFirst(isSending ? 1 : 0).contains(change) {
@@ -115,7 +119,7 @@ public actor FolderSyncTransport: SyncTransport {
             let reporting = isActive
             if reportedActive != reporting {
                 let status: SyncTransportStatus = reporting
-                    ? .available(accountID: Self.accountID) : .paused(.switchedOff, accountID: Self.accountID)
+                    ? .available(accountID: accountID) : .paused(.switchedOff, accountID: accountID)
                 try await delegate.transport(didReport: .status(status))
                 // What was reported; a change meanwhile is reported in the next round.
                 reportedActive = reporting
@@ -134,11 +138,11 @@ public actor FolderSyncTransport: SyncTransport {
         while let change = pending.first {
             switch change {
             case .save(let name):
-                if let outgoing = try await delegate.transport(payloadForRecord: name, accountID: Self.accountID) {
+                if let outgoing = try await delegate.transport(payloadForRecord: name, accountID: accountID) {
                     try await save(outgoing, delegate: delegate)
                 }
             case .delete(let name):
-                if try await delegate.transport(shouldDeleteRecord: name, accountID: Self.accountID) {
+                if try await delegate.transport(shouldDeleteRecord: name, accountID: accountID) {
                     try await delete(name, delegate: delegate)
                 }
             }
@@ -152,7 +156,7 @@ public actor FolderSyncTransport: SyncTransport {
         var deletedAt: Int?
         if case .deleted(let number)? = newest { deletedAt = number }
         if deletedAt != nil, expected != nil {
-            try await delegate.transport(didReport: .savedRecordsMissing([outgoing.name], accountID: Self.accountID))
+            try await delegate.transport(didReport: .savedRecordsMissing([outgoing.name], accountID: accountID))
             return
         }
         // A new record (no tag) starts after a deletion, if there was one.
@@ -161,7 +165,7 @@ public actor FolderSyncTransport: SyncTransport {
         let isNewest = (newest?.number ?? 0) == base
         if isNewest, create(.record(number), of: outgoing.name, contents: outgoing.payload) {
             let saved = SyncFetchedRecord(name: outgoing.name, payload: outgoing.payload, changeTag: String(number))
-            try await delegate.transport(didReport: .saved([saved], accountID: Self.accountID))
+            try await delegate.transport(didReport: .saved([saved], accountID: accountID))
             known[outgoing.name] = .record(number)
             return
         }
@@ -169,10 +173,10 @@ public actor FolderSyncTransport: SyncTransport {
         switch versions(of: outgoing.name).last {
         case .record(let current):
             guard let server = record(outgoing.name, version: current) else { return }
-            try await delegate.transport(didReport: .saveConflicts([server], accountID: Self.accountID))
+            try await delegate.transport(didReport: .saveConflicts([server], accountID: accountID))
             known[outgoing.name] = .record(current)
         case .deleted, nil:
-            try await delegate.transport(didReport: .savedRecordsMissing([outgoing.name], accountID: Self.accountID))
+            try await delegate.transport(didReport: .savedRecordsMissing([outgoing.name], accountID: accountID))
         }
     }
 
@@ -182,7 +186,7 @@ public actor FolderSyncTransport: SyncTransport {
             guard create(.deleted(number + 1), of: name, contents: Data()) else { return }
             known[name] = .deleted(number + 1)
         }
-        try await delegate.transport(didReport: .deleted([name], accountID: Self.accountID))
+        try await delegate.transport(didReport: .deleted([name], accountID: accountID))
     }
 
     private func fetch(for delegate: any SyncTransportDelegate) async throws {
@@ -202,12 +206,12 @@ public actor FolderSyncTransport: SyncTransport {
             newest[name] = version
         }
         if !changed.isEmpty || !deleted.isEmpty {
-            try await delegate.transport(didReport: .fetched(changed: changed, deleted: deleted, accountID: Self.accountID))
+            try await delegate.transport(didReport: .fetched(changed: changed, deleted: deleted, accountID: accountID))
             known.merge(newest) { _, new in new }
         } else if !needsFullFetch {
             return
         }
-        try await delegate.transport(didReport: .fetchFinished(accountID: Self.accountID))
+        try await delegate.transport(didReport: .fetchFinished(accountID: accountID))
         if activations == activation { needsFullFetch = false }
     }
 
