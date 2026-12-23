@@ -1,0 +1,82 @@
+import Foundation
+
+/// Which of the engine's questions (SYNC-04) a document window asks now, kept by that window.
+///
+/// The engine asks only about entries that an open document holds, at most one question per
+/// entry, so the window of the document that holds `entryID` is the one place to ask it. A
+/// question the engine no longer publishes (answered on another device, the document closed,
+/// sync turned off) is not asked, and an alert showing it closes. After the user answered, the
+/// question stays hidden until the engine has taken the answer, so the alert does not come back
+/// while the answer is on its way.
+public struct SyncQuestionPrompt: Sendable, Equatable {
+    /// Questions answered here whose answer the engine has not published yet.
+    public private(set) var answering: Set<SyncJoinQuestion.ID> = []
+
+    public init() {}
+
+    /// The question to ask in the window of the document that holds `entryID`, if any.
+    public func question(forEntry entryID: UUID?, in questions: [SyncJoinQuestion]) -> SyncJoinQuestion? {
+        guard let entryID else { return nil }
+        return questions.first { $0.entryID == entryID && !answering.contains($0.id) }
+    }
+
+    /// The user chose; the answer goes to the engine.
+    public mutating func willAnswer(_ question: SyncJoinQuestion) {
+        answering.insert(question.id)
+    }
+
+    /// The engine published its open questions: an answered one that is gone is done.
+    public mutating func questionsChanged(_ questions: [SyncJoinQuestion]) {
+        answering.formIntersection(questions.map(\.id))
+    }
+
+    /// The engine returned from the answer. If the question is still open there (the answer
+    /// did not apply, for example because the account changed meanwhile), it is asked again.
+    public mutating func answerFinished(_ question: SyncJoinQuestion, isStillOpen: Bool) {
+        if isStillOpen {
+            answering.remove(question.id)
+        }
+    }
+}
+
+/// The two answers to a question (SYNC-04). The engine knows no "not now": a question stays
+/// open until it gets one of these, so dismissing the alert (Escape, the cancel button) is
+/// Keep Separate, like the declined offer of NOTES-12.
+public enum SyncQuestionAnswer: Sendable, Equatable {
+    case useTogether
+    case keepSeparate
+
+    /// What closing the alert without choosing means.
+    public static let dismissal = SyncQuestionAnswer.keepSeparate
+
+    /// The value for `SyncEngine.answer(_:use:)`.
+    public var usesSyncedData: Bool { self == .useTogether }
+}
+
+/// Where deleting stored data (SET-07) takes effect, for the text of its confirmation.
+public enum StoredDataDeletionReach: Sendable, Equatable {
+    /// Only this device: without sync, with the switch off (the record stays in iCloud, ADR 0025,
+    /// Deleting, rule 6), or in a build that cannot sync.
+    case thisDevice
+    /// A deletion mark removes what was synced on the user's other devices too; changes another
+    /// device had not synced stay there (rules 1 and 3). While sync is paused for another
+    /// reason the mark waits and goes up when it resumes, so the text is the same.
+    case allDevices
+
+    /// - Parameters:
+    ///   - syncIsActive: the app runs a sync engine and the user's iCloud sync switch is on
+    ///     (`SyncService.isActive`); the engine sends a deletion mark exactly then.
+    ///   - status: the engine's latest status, `nil` before its first.
+    public init(syncIsActive: Bool, status: SyncStatus?) {
+        guard syncIsActive else {
+            self = .thisDevice
+            return
+        }
+        // A build without iCloud never sends anything.
+        if status?.state == .paused(.unavailable) {
+            self = .thisDevice
+        } else {
+            self = .allDevices
+        }
+    }
+}
