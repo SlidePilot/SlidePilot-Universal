@@ -101,13 +101,7 @@ private struct CompanionFileModifier: ViewModifier {
                 // came before there was an entry to connect.
                 sync?.startConnecting(session, at: fileURL)
             }
-            // A change refused during a stroke or marked text is tried again when that ends,
-            // also when the stroke is cancelled (SYNC-02).
-            .onChange(of: session.acceptsSyncedChange) { _, accepts in
-                guard accepts else { return }
-                let companion = companion
-                Task { await companion.syncedChangesMayFollow() }
-            }
+            .background { SyncedChangeRetry(session: session) }
             // Turned on while the document is open: the same step as at open (SYNC-02).
             .onChange(of: sync?.isActive == true) { _, isActive in
                 guard isActive, let sync, let fileURL, companion.entry != nil else { return }
@@ -277,3 +271,21 @@ private final class WindowReference {
     weak var window: NSWindow?
 }
 #endif
+
+/// Tries a change that iCloud sync could not make during a stroke or marked text again once
+/// that ends, also when the stroke is cancelled (SYNC-02). A leaf of its own: the stroke in
+/// progress changes with every point, which must not rebuild the document's modifier.
+private struct SyncedChangeRetry: View {
+    let session: PresentationSession
+
+    var body: some View {
+        Color.clear
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onChange(of: session.acceptsSyncedChange) { _, accepts in
+                guard accepts else { return }
+                let companion = session.companion
+                Task { await companion.syncedChangesMayFollow() }
+            }
+    }
+}
