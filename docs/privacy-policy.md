@@ -10,10 +10,10 @@ Effective for SlidePilot 2.0 and later on Mac, iPad and iPhone.
 - App-wide settings, the layout of each PDF and the keys of paired remote devices stay on your device.
 
 ## iCloud sync
-From SlidePilot 2.3, the App Store version syncs your data between your devices signed in to the same Apple Account. It is on by default and can be turned off in Settings.
+From SlidePilot 2.3, the App Store version syncs your data between your devices signed in to the same iCloud account. It is on by default and can be turned off in Settings.
 
 - With iCloud sync on, SlidePilot stores in your **private iCloud database**: your notes, drawings (while Save drawings is on) and per-document settings, and, to recognize each PDF on your other devices, its file name, its folder names inside iCloud Drive (never the folders of files outside iCloud), its title, its page count and hashes of its content, the date it was last opened, and the dates of your changes.
-- Only you can read this database, with your Apple Account. The developer has no access to it. The PDFs themselves are not uploaded.
+- Only you can read this database, with your iCloud account. The developer has no access to it. The PDFs themselves are not uploaded.
 - Nothing else is collected or sent.
 - Turning iCloud sync off stops it. Data already in iCloud stays there until you delete it.
 - To delete the data of one PDF on all your devices, delete it in **Settings ▸ General ▸ Stored Document Data** while iCloud sync is on. To delete all of SlidePilot's data in iCloud, use the iCloud storage management in your device's system settings.

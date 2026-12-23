@@ -2,7 +2,7 @@
 title: iCloud Sync
 ---
 
-SlidePilot keeps your notes, drawings and the settings of each PDF the same on all your Macs, iPads and iPhones that are signed in to the same Apple Account. There is nothing to set up: iCloud sync is on unless you turn it off.
+SlidePilot keeps your notes, drawings and the settings of each PDF the same on all your Macs, iPads and iPhones that are signed in to the same iCloud account. There is nothing to set up: iCloud sync is on unless you turn it off.
 
 ## What syncs
 
@@ -23,7 +23,9 @@ SlidePilot recognizes a PDF on another device by its content, not by its name or
 
 - A **renamed, moved or copied** PDF gets its data without a question.
 - A **changed version** of the same deck, for example after you recompiled it, gets its data without a question if it keeps its name and folder in iCloud Drive.
-- When SlidePilot is **not sure** that two PDFs are the same deck, for example a recompiled PDF outside iCloud Drive or another version with the same name, and the other one has notes or drawings, it asks once when you open the PDF. It also asks before it joins the notes or drawings of two versions of a deck that each have their own. Choose **Use Together** to use the data for both, or **Keep Separate** to keep them apart. SlidePilot remembers your answer. Until you answer, the PDF's data stays on this device.
+- When SlidePilot is **not sure** that two PDFs are the same deck, for example a recompiled PDF outside iCloud Drive or another version with the same name, and the other one has notes or drawings, it asks once when you open the PDF: **Use Synced Data for This PDF?**
+
+When only the synced PDF has notes or drawings, choose **Use Data** to use them for this PDF, or **Don't Use**. When both have notes or drawings, choose **Use Together** to join them, or **Keep Separate**. Closing the question with Esc counts as Don't Use or Keep Separate. Either way, the data of both PDFs stays intact, and SlidePilot does not ask again for these two. Until you answer, the PDF's data stays on this device.
 
 Two PDFs that are both on the same device always keep their own data, however similar they are.
 
@@ -31,24 +33,27 @@ Two PDFs that are both on the same device always keep their own data, however si
 
 You can work on a deck on several devices, also offline. When the devices sync:
 
-- **Notes** of a slide that you changed on both devices are kept together: both texts, with a blank line between them, the later change first. No text is lost.
-- **Drawings** are joined: strokes drawn on either device are kept, and strokes erased on either device are gone.
+- **Notes** of a slide that you changed on both devices are both kept: the text changed last comes first, then, after a blank line, the paragraphs of the other text that it does not have yet. If you cleared the notes on one device and changed them on the other, the changed notes stay.
+- **Drawings** are joined: strokes drawn on either device are kept, and a stroke erased on one device is gone on both. Erasing never removes strokes that the device had not received yet.
 - For a **setting** changed on both devices, the later change wins.
 
 ## Turning it off and on
 
-Turn sync off or on with **Settings ▸ General ▸ iCloud Sync**. Turning it off deletes nothing, neither on the device nor in iCloud; your data keeps working on the device. Turning it on again syncs your changes from the time it was off.
+Turn sync off or on with **iCloud sync** in the **iCloud** section of the settings: on the Mac in **Settings ▸ General**, on iPad and iPhone below Stored Document Data. Turning it off deletes nothing, neither on the device nor in iCloud; your data keeps working on the device. Turning it on again syncs your changes from the time it was off.
 
-**Status** below the switch shows whether everything is up to date, whether SlidePilot is syncing, or why sync is paused. While sync is paused, everything keeps working on the device and nothing is lost; sync continues by itself once the reason is gone.
+**Status** below the switch shows **Up to date**, **Syncing…** or **Paused** with the reason. While sync is paused, everything keeps working on the device and nothing is lost; sync continues by itself once the reason is gone.
 
 | Paused because | What you can do |
 |---|---|
-| You are not signed in to iCloud | Sign in with your Apple Account in the system settings. |
-| iCloud is off for SlidePilot | Turn on iCloud for SlidePilot in the iCloud settings of your Apple Account. |
+| You are not signed in to iCloud | Sign in to iCloud in the system settings. |
+| iCloud is off for SlidePilot | Turn on iCloud for SlidePilot in the iCloud settings of your device. |
 | Your iCloud storage is full | Free storage in iCloud or choose a larger plan. |
 | There is no network connection | Wait until the device is online again. |
+| A newer version of SlidePilot synced with this iCloud account | Update SlidePilot on this device. |
+| SlidePilot's data was removed from iCloud | Choose **Turn On Again** to upload the data on this device to iCloud again. |
+| Any other problem | Nothing: sync tries again by itself. |
 
-If you remove SlidePilot's data from iCloud in the system settings, your data stays on the device and sync pauses until you turn it on again in SlidePilot.
+Below the status, a line counts the documents that do not sync right now, for example because they belong to another iCloud account or wait for your answer to the question above.
 
 ## Deleting data
 
@@ -60,7 +65,7 @@ To remove all of SlidePilot's data from iCloud, use the iCloud storage managemen
 
 ## Requirements and limits
 
-- iCloud sync needs the **App Store version** of SlidePilot. The free download from GitHub does not sync for now.
-- All devices must be signed in to the **same Apple Account** with iCloud, and need an **internet connection** to sync.
+- iCloud sync needs the **App Store version** of SlidePilot. The Mac app downloaded outside the App Store does not sync for now.
+- All devices must be signed in to the **same iCloud account** and need an **internet connection** to sync.
 - Data you stored **before the update** syncs once each device has the update.
-- If you sign in to **another Apple Account**, data that synced with the previous account stays on the device but does not sync with the new one; Status says so. It syncs again when you sign back in to the previous account.
+- If you sign in to **another iCloud account**, data that synced with the previous account stays on the device but does not sync with the new one; Status says so. It syncs again when you sign back in to the previous account.

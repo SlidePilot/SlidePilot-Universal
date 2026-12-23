@@ -10,7 +10,7 @@ The data stays with the PDF when you rename or move it, and when LaTeX replaces 
 
 ## Moving data to another device
 
-With [iCloud Sync](/icloud-sync/) on, your devices signed in to the same Apple Account get the data by themselves. To give the data to someone else, to move it without iCloud, or to keep a copy, export a **SlidePilot file**:
+With [iCloud Sync](/icloud-sync/) on, your devices signed in to the same iCloud account get the data by themselves. To give the data to someone else, to move it without iCloud, or to keep a copy, export a **SlidePilot file**:
 
 - Mac: **File ▸ Export ▸ SlidePilot File…**
 - iPad and iPhone: **Import and Export ▸ SlidePilot File…** under Export in the toolbar, which opens the share sheet (Save to Files, AirDrop, Mail)
@@ -19,4 +19,4 @@ Open the file on the other device (for example with AirDrop or from Files) to im
 
 ## Stored Document Data
 
-**Settings ▸ General ▸ Stored Document Data…** lists the data of every PDF: what it holds, when the PDF was last opened, and **PDF not found** when SlidePilot cannot find the PDF. From there you can export an entry as a SlidePilot file, or delete entries. With iCloud Sync on, deleting an entry removes the data on your other devices too; see [Deleting data](/icloud-sync/#deleting-data). SlidePilot never deletes notes or drawings by itself; settings of PDFs without notes or drawings are removed after 12 months.
+**Settings ▸ General ▸ Stored Document Data…** lists the data of every PDF: what it holds, when the PDF was last opened, and **PDF not found** when SlidePilot cannot find the PDF. From there you can export an entry as a SlidePilot file, or delete entries. With iCloud sync on, deleting an entry removes the data on your other devices too; see [Deleting data](/icloud-sync/#deleting-data). SlidePilot never deletes notes or drawings by itself; settings of PDFs without notes or drawings are removed after 12 months.
