@@ -31,16 +31,29 @@ extension StoredDataList {
     static let showsHintInFooter = false
     /// In the sheet's button row.
     static let deletePlacement = ToolbarItemPlacement.destructiveAction
+    /// Sync All with This Account (SYNC-08): in the toolbar.
+    static let showsTakeOverSection = false
+    /// Sync with This Account for the selection.
+    static let takeOverPlacement = ToolbarItemPlacement.primaryAction
 }
 
-/// Delete… for the selection: always shown on the Mac, where a list selects without an
+/// An action on the selection (Delete…, Sync with This Account): always shown on the Mac, where a list selects without an
 /// edit mode.
-struct DeleteSelectionButton: View {
+struct SelectionButton: View {
+    let title: LocalizedStringKey
+    var role: ButtonRole?
     let isDisabled: Bool
     let action: () -> Void
 
+    init(_ title: LocalizedStringKey, role: ButtonRole? = nil, isDisabled: Bool, action: @escaping () -> Void) {
+        self.title = title
+        self.role = role
+        self.isDisabled = isDisabled
+        self.action = action
+    }
+
     var body: some View {
-        Button("Delete…", role: .destructive, action: action)
+        Button(title, role: role, action: action)
             .disabled(isDisabled)
     }
 }
@@ -48,7 +61,7 @@ struct DeleteSelectionButton: View {
 /// The Delete key and the export hint below the list.
 struct StoredDataListChrome: ViewModifier {
     let hasItems: Bool
-    let hint: Text
+    let hints: [Text]
     /// Asks to delete the selection; `false` when nothing is selected.
     let deleteSelection: () -> Bool
 
@@ -56,7 +69,9 @@ struct StoredDataListChrome: ViewModifier {
         content
             .safeAreaInset(edge: .bottom) {
                 if hasItems {
-                    hint
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(hints.indices, id: \.self) { hints[$0] }
+                    }
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)

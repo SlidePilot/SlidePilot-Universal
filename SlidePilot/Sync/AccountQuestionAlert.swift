@@ -20,9 +20,11 @@ extension View {
                 isPresented: isPresented,
                 presenting: question
             ) { question in
+                // The default, like the `preferredAction` of the document browser's alert.
                 Button(AccountQuestionText.takeOver) {
                     answer(question, true)
                 }
+                .keyboardShortcut(.defaultAction)
                 // Also Escape: the documents stay on this device, and this account never asks again.
                 Button(AccountQuestionText.notNow, role: .cancel) {
                     answer(question, false)

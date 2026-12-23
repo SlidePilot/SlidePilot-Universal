@@ -43,35 +43,40 @@ struct StoredDataList: View {
 
     private var hasItems: Bool { overview?.items?.isEmpty == false }
 
-    /// Listed documents of another iCloud account that this account can take (SYNC-08).
-    private var takeableCount: Int {
-        guard let takeable = sync?.takeableEntryIDs, !takeable.isEmpty else { return 0 }
-        return overview?.items?.count { takeable.contains($0.id) } ?? 0
+    /// Listed entries of another iCloud account that this account can take now (SYNC-08):
+    /// none while the account can't take entries, so no action shows that does nothing.
+    private var takeableIDs: Set<UUID> {
+        guard let sync, sync.canTakeOverEntries else { return [] }
+        let takeable = sync.takeableEntryIDs
+        guard !takeable.isEmpty else { return [] }
+        return Set(overview?.items?.lazy.map(\.id).filter(takeable.contains) ?? [])
     }
+
+    private var takeableCount: Int { takeableIDs.count }
+
+    /// The selected entries that this account can take.
+    private var takeableSelection: Set<UUID> { selection.intersection(takeableIDs) }
 
     var body: some View {
         List(selection: $selection) {
             if let items = overview?.items, !items.isEmpty {
-                if takeableCount > 0 {
+                if Self.showsTakeOverSection, takeableCount > 0 {
                     // One action for all documents of another iCloud account (SYNC-08).
                     Section {
-                        Button("Sync All with This Account", systemImage: "icloud.and.arrow.up") {
-                            sync?.takeOverEntries()
-                        }
-                        .disabled(sync?.canTakeOverEntries != true)
+                        syncAllButton
                     } footer: {
-                        Text("\(takeableCount) documents belong to another iCloud account. Sync them with the iCloud account you’re signed in to now.")
+                        takeOverHint
                     }
                 }
                 Section {
                     ForEach(items) { item in
                         StoredDataRow(item: item, exception: sync?.exception(forEntry: item.id))
                             .contextMenu {
-                                if sync?.takeableEntryIDs.contains(item.id) == true {
+                                if takeableIDs.contains(item.id) {
+                                    // Like Delete…: the selection when the row is part of it.
                                     Button("Sync with This Account", systemImage: "icloud.and.arrow.up") {
-                                        sync?.takeOverEntries(Set([item.id]))
+                                        sync?.takeOverEntries(selection.contains(item.id) ? takeableSelection : [item.id])
                                     }
-                                    .disabled(sync?.canTakeOverEntries != true)
                                 }
                                 exportButton(for: item)
                                 Button("Delete…", systemImage: "trash", role: .destructive) {
@@ -90,7 +95,7 @@ struct StoredDataList: View {
             }
         }
         // The Delete key, edit mode, and the hint below the list where footers are cut off.
-        .modifier(StoredDataListChrome(hasItems: hasItems, hint: exportHint) {
+        .modifier(StoredDataListChrome(hasItems: hasItems, hints: bottomHints) {
             guard !selection.isEmpty else { return false }
             deletion = .items(selection)
             return true
@@ -106,9 +111,20 @@ struct StoredDataList: View {
         }
         .navigationTitle("Stored Document Data")
         .toolbar {
+            if takeableCount > 0 {
+                // A way to take the selection without the context menu, also from the keyboard.
+                ToolbarItemGroup(placement: Self.takeOverPlacement) {
+                    SelectionButton("Sync with This Account", isDisabled: takeableSelection.isEmpty) {
+                        sync?.takeOverEntries(takeableSelection)
+                    }
+                    if !Self.showsTakeOverSection {
+                        syncAllButton
+                    }
+                }
+            }
             ToolbarItemGroup(placement: Self.deletePlacement) {
                 // A visible way to delete the selection.
-                DeleteSelectionButton(isDisabled: selection.isEmpty) {
+                SelectionButton("Delete…", role: .destructive, isDisabled: selection.isEmpty) {
                     deletion = .items(selection)
                 }
                 Button("Delete Not Found…", role: .destructive) {
@@ -155,6 +171,23 @@ struct StoredDataList: View {
 
     private var exportHint: Text {
         Text("To keep the notes, drawings and settings of a PDF, choose Export… in its context menu before deleting its data.")
+    }
+
+    private var takeOverHint: Text {
+        Text("\(takeableCount) documents belong to another iCloud account. Sync them with the iCloud account you’re signed in to now.")
+    }
+
+    /// The hint below the list where footers are cut off: on the Mac it also carries the
+    /// count of documents of another iCloud account, whose action is in the toolbar.
+    private var bottomHints: [Text] {
+        guard !Self.showsTakeOverSection, takeableCount > 0 else { return [exportHint] }
+        return [takeOverHint, exportHint]
+    }
+
+    private var syncAllButton: some View {
+        Button("Sync All with This Account", systemImage: "icloud.and.arrow.up") {
+            sync?.takeOverEntries(takeableIDs)
+        }
     }
 
     /// Exports the entry as a `.slidepilot` file (NOTES-11): a save panel on the Mac, the
