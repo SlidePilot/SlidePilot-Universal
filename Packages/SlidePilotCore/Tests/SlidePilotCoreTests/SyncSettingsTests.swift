@@ -28,51 +28,47 @@ private typealias Sample = SyncSample
     // MARK: - Merging per setting
 
     @Test func theTimerSettingsMergeEachOnTheirOwn() throws {
-        func side(_ mode: TimeMode, _ duration: Int, _ end: Int?, changed: (mode: Int, duration: Int, end: Int)) -> SyncRecord {
+        func side(_ mode: TimeMode, _ duration: Int, modeChanged: Int, durationChanged: Int) -> SyncRecord {
             var dates = SyncChangeDates()
-            dates.timerMode = Sample.time(changed.mode)
-            dates.timerDuration = Sample.time(changed.duration)
-            dates.timerEndTime = Sample.time(changed.end)
-            let deck = SyncedDeck(
-                timerMode: mode, timerDuration: duration, timerEndTime: end.map { Date(timeIntervalSince1970: Double($0)) },
-                lastOpened: Sample.time(0)
-            )
-            return Sample.record(deck, dates)
+            dates.timerMode = Sample.time(modeChanged)
+            dates.timerDuration = Sample.time(durationChanged)
+            return Sample.record(SyncedDeck(timerMode: mode, timerDuration: duration, lastOpened: Sample.time(0)), dates)
         }
-        // Both devices changed all three: per setting, the later change wins. No grouping: every
+        // Both devices changed both settings: per setting, the later change wins. No grouping: every
         // combination is a valid timer (`PresentationTimer.applyStoredTimer`).
-        let base = Sample.record(
-            SyncedDeck(timerDuration: 600, timerEndTime: Date(timeIntervalSince1970: 50_000), lastOpened: Sample.time(0))
-        )
-        let local = side(.timer, 900, 60_000, changed: (5, 8, 4))
-        let remote = side(.stopwatch, 1_200, nil, changed: (6, 7, 9))
+        let base = Sample.record(SyncedDeck(timerDuration: 600, lastOpened: Sample.time(0)))
+        let local = side(.timer, 900, modeChanged: 5, durationChanged: 8)
+        let remote = side(.stopwatch, 1_200, modeChanged: 6, durationChanged: 7)
         let result = try Sample.merge(base: base, local: local, remote: remote)
         #expect(result.record.content.timerMode == .stopwatch && result.record.dates.timerMode == Sample.time(6))
         #expect(result.record.content.timerDuration == 900 && result.record.dates.timerDuration == Sample.time(8))
-        #expect(result.record.content.timerEndTime == nil && result.record.dates.timerEndTime == Sample.time(9))
         #expect(result.needsApply && result.needsSend)
         // Only one side changed a setting: that change wins, whatever its date.
         let one = try Sample.merge(base: local, local: local, remote: remote).record.content
-        #expect(one.timerMode == .stopwatch && one.timerDuration == 1_200 && one.timerEndTime == nil)
+        #expect(one.timerMode == .stopwatch && one.timerDuration == 1_200)
     }
 
-    @Test func anEndTimeAndItsRemovalReachTheOtherDevice() async {
+    // The end time belongs to one talk on this device (TIME-10): it never reaches a record, and an
+    // apply never changes it.
+    @Test func anEndTimeNeverReachesARecord() async throws {
         let clock = SyncTestClock()
         let cloud = FakeCloud()
         let (first, second) = await SyncDevice.pair(cloud: cloud, clock: clock)
-        let end = Date(timeIntervalSince1970: 1_900_000_000)
-        await first.edit { $0.settings.timerMode = .timer; $0.settings.timerDuration = 600; $0.settings.timerEndTime = end }
+        let secondEnd = Date(timeIntervalSince1970: 1_900_000_100.5)
+        await second.edit { $0.settings.timerEndTime = secondEnd }
+        await first.edit {
+            $0.settings.timerMode = .timer
+            $0.settings.timerDuration = 600
+            $0.settings.timerEndTime = Date(timeIntervalSince1970: 1_900_000_000)
+        }
         await first.sync()
         await second.sync()
-        #expect(await second.entry()?.settings.timerEndTime == end)
-
-        // Reset Time after the end, or the drop of a passed end time at open.
-        clock.advance(by: 10)
-        await first.edit { $0.settings.timerEndTime = nil }
-        await first.sync()
-        await second.sync()
-        let settings = await second.entry()?.settings
-        #expect(settings?.timerEndTime == nil && settings?.timerMode == .timer && settings?.timerDuration == 600)
+        for payload in await cloud.records().values.map(\.payload) {
+            #expect(!String(decoding: payload, as: UTF8.self).contains("timerEndTime"))
+        }
+        let settings = try #require(await second.entry()?.settings)
+        #expect(settings.timerMode == .timer && settings.timerDuration == 600)
+        #expect(settings.timerEndTime == secondEnd)
     }
 
     @Test func timerSettingsChangedOnTwoDevicesMeet() async {
@@ -128,21 +124,23 @@ private typealias Sample = SyncSample
         #expect(settings.isNavigatorDisplayed == false && settings.layout == nil)
     }
 
-    // An unchanged setting keeps its exact stored value when another one is applied.
+    // Only what changed is replaced: every other setting keeps its exact stored value.
     @Test func applyingKeepsTheExactValueOfAnUnchangedSetting() throws {
         let end = Date(timeIntervalSince1970: 1_800_000_000.875)
-        let source = entry { $0.settings.timerEndTime = end; $0.settings.notesMode = .text }
+        let source = entry {
+            $0.settings.timerEndTime = end
+            $0.settings.notesMode = .text
+            $0.settings.timerDuration = 600
+            $0.settings.groupsBuildSteps = true
+        }
         var incoming = source.settings
         incoming.notesMode = .split
+        incoming.groupsBuildSteps = nil
         let deck = SyncedDeck(settings: try #require(incoming.syncedValues()), notes: [:], drawings: nil, lastOpened: Sample.time(1_000))
         let applied = deck.applied(to: source).settings
-        #expect(applied.notesMode == .split && applied.timerEndTime == end)
-        // A changed end time arrives in whole seconds; a missing one is removed.
-        incoming.timerEndTime = Date(timeIntervalSince1970: 1_800_000_100.5)
-        let changed = source.settings.replacingSynced(with: try #require(incoming.syncedValues()))
-        #expect(changed.timerEndTime == Date(timeIntervalSince1970: 1_800_000_100))
-        incoming.timerEndTime = nil
-        #expect(source.settings.replacingSynced(with: try #require(incoming.syncedValues())).timerEndTime == nil)
+        // Changed, removed, unchanged, and the end time with fractions next to them, exact.
+        #expect(applied.notesMode == .split && applied.groupsBuildSteps == nil && applied.timerDuration == 600)
+        #expect(applied.timerEndTime == end)
     }
 
     // MARK: - The canonical form

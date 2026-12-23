@@ -51,7 +51,7 @@ public struct DocumentSettings: Sendable, Equatable {
     /// offers it again.
     public var timerDuration: Int?
     /// The point in time the timer counts down to (TIME-10). One that has passed is dropped
-    /// on open. Syncs like the mode and set time, but stays out of `.slidepilot` files.
+    /// on open. Stays on this device: not in `.slidepilot` files and not synced.
     public var timerEndTime: Date?
 
     public init(
@@ -142,8 +142,8 @@ extension DocumentSettings.CodingKeys {
         case .groupsBuildSteps: .init(syncs: true, inFiles: true)
         case .timerMode: .init(syncs: true, inFiles: true)
         case .timerDuration: .init(syncs: true, inFiles: true)
-        // The moment of one talk (TIME-10); a file is for later or for others.
-        case .timerEndTime: .init(syncs: true, inFiles: false)
+        // The moment of one talk on this device (TIME-10).
+        case .timerEndTime: .init(syncs: false, inFiles: false)
         }
     }
 }

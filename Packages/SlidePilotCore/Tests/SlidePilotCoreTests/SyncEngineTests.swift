@@ -75,6 +75,7 @@ struct SyncEngineTests {
         await device.createEntry {
             $0.settings.layout = .default
             $0.settings.isNavigatorDisplayed = true
+            $0.settings.timerEndTime = Date(timeIntervalSince1970: 1_000)
         }
         await device.sync()
         #expect(await cloud.records().isEmpty)
@@ -177,6 +178,7 @@ struct SyncEngineTests {
             // The settings whose row says `syncs: false`.
             $0.settings.layout = .default
             $0.settings.isNavigatorDisplayed = true
+            $0.settings.timerEndTime = Date(timeIntervalSince1970: 1_234_567)
             $0.declinedOrphans = [orphan]
             // A synced one.
             $0.settings.pointerAppearance = .targetRed
@@ -189,7 +191,7 @@ struct SyncEngineTests {
         let settings = try #require(json["settings"] as? [String: Any])
         #expect(Set(settings.keys) == ["pointerAppearance"])
         let text = String(decoding: payload, as: UTF8.self)
-        for forbidden in ["layout", "Navigator", "declinedOrphans", orphan.uuidString, "bookmark", "/decks/"] {
+        for forbidden in ["layout", "Navigator", "timerEndTime", "1234567", "declinedOrphans", orphan.uuidString, "bookmark", "/decks/"] {
             #expect(!text.contains(forbidden), "payload holds \(forbidden)")
         }
     }

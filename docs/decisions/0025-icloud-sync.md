@@ -45,9 +45,9 @@ Field by field through `CompanionEntry`:
   | `notesMode`, `notesPosition` | yes | yes | NOTES-01, NOTES-02 |
   | `groupsBuildSteps` | yes | yes | NAV-10 |
   | `timerMode`, `timerDuration` | yes | yes | TIME-04, TIME-03 |
-  | `timerEndTime` | yes | no | The moment of one talk (TIME-10); a file is for later or for others |
+  | `timerEndTime` | no | no | The moment of one talk on this device (TIME-10); decided by the product owner on 2026-12-23 |
 
-  The three timer settings are three units, not one group: `PresentationTimer.applyStoredTimer` reads every combination as a valid timer (an end time in the future wins, otherwise mode and set time). A setting whose row later stops syncing keeps the values already in iCloud there.
+  Timer mode and set time are two units, not one group, and the end time stays on the device: `PresentationTimer.applyStoredTimer` reads every combination as a valid timer (an end time in the future wins, otherwise mode and set time). A setting whose row later stops syncing keeps the values already in iCloud there.
 - In the record, `settings` is an object keyed by setting name, each value in its canonical form (the setting's own encoding, dates as whole seconds since 1970, rounded down as the companion file stores them), and `changeDates.settings` an object from setting name to milliseconds.
 - Everything not in `CompanionEntry` (global settings, presenter layout store, trusted remote devices) stays local.
 - The `.slidepilot` format (ADR 0019) and the companion file format do not change.

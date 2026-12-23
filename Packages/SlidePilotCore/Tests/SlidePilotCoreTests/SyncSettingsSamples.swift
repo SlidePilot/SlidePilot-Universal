@@ -6,7 +6,7 @@ import Foundation
 extension SyncedDeck {
     init(
         notesMode: NotesMode? = nil, notesPosition: NotesPosition? = nil, groupsBuildSteps: Bool? = nil,
-        timerMode: TimeMode? = nil, timerDuration: Int? = nil, timerEndTime: Date? = nil,
+        timerMode: TimeMode? = nil, timerDuration: Int? = nil,
         notes: [Int: SyncedPageNotes] = [:], drawings: [Int: SyncedPageDrawing]? = [:], lastOpened: SyncTimestamp
     ) {
         var settings = DocumentSettings()
@@ -15,7 +15,6 @@ extension SyncedDeck {
         settings.groupsBuildSteps = groupsBuildSteps
         settings.timerMode = timerMode
         settings.timerDuration = timerDuration
-        settings.timerEndTime = timerEndTime
         self.init(settings: settings.syncedValues()!, notes: notes, drawings: drawings, lastOpened: lastOpened)
     }
 
@@ -25,7 +24,6 @@ extension SyncedDeck {
     var groupsBuildSteps: Bool? { documentSettings.groupsBuildSteps }
     var timerMode: TimeMode? { documentSettings.timerMode }
     var timerDuration: Int? { documentSettings.timerDuration }
-    var timerEndTime: Date? { documentSettings.timerEndTime }
 }
 
 extension SyncChangeDates {
@@ -52,10 +50,5 @@ extension SyncChangeDates {
     var timerDuration: SyncTimestamp? {
         get { settings["timerDuration"] }
         set { settings["timerDuration"] = newValue }
-    }
-
-    var timerEndTime: SyncTimestamp? {
-        get { settings["timerEndTime"] }
-        set { settings["timerEndTime"] = newValue }
     }
 }
