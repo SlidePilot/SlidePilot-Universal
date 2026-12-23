@@ -3,12 +3,16 @@ import SwiftUI
 
 @main
 struct SlidePilotApp: App {
+    /// All scenes together: iCloud sync sends what it held back when the app leaves the
+    /// foreground (SYNC-02).
+    @Environment(\.scenePhase) private var scenePhase
     #if os(iOS)
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     private var registry: SessionRegistry { appDelegate.registry }
     private var settings: AppSettings { appDelegate.settings }
     private var remote: RemoteService { appDelegate.remote }
     private var pro: ProStore { appDelegate.pro }
+    private var sync: SyncService { appDelegate.sync }
     #else
     @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var appDelegate
     @State private var registry: SessionRegistry
@@ -26,6 +30,8 @@ struct SlidePilotApp: App {
     @State private var remote: RemoteService
     /// The Pro status and purchase (PRO-02); one per app.
     @State private var pro: ProStore
+    /// iCloud sync (SYNC-02); one per app.
+    @State private var sync: SyncService
 
     init() {
         let settings = AppSettings(store: UserDefaults.standard)
@@ -45,9 +51,13 @@ struct SlidePilotApp: App {
         pro.start()
         _pro = State(initialValue: pro)
         _remote = State(initialValue: RemoteService.live(settings: settings, registry: registry, pro: pro))
+        let sync = SyncService(settings: settings)
+        _sync = State(initialValue: sync)
+        // Quitting sends what the engine still holds back (SYNC-02).
+        appDelegate.sync = sync
         // The presenter and presentation windows never merge into tabs (DOC-06).
         NSWindow.allowsAutomaticWindowTabbing = false
-        CompanionStore.cleanUpAtLaunch()
+        CompanionStore.cleanUpAtLaunch(after: sync)
         // Copies of embedded videos that a crash or force quit left behind (#142).
         EmbeddedFileStore.removeLeftovers()
     }
@@ -67,6 +77,7 @@ struct SlidePilotApp: App {
                 .environment(registry)
                 .environment(presentationWindows)
                 .environment(appDelegate.companions)
+                .environment(sync)
                 // Padding and time display size of the presenter (LAY-04, TIME-06).
                 .environment(settings)
                 .environment(remote)
@@ -81,6 +92,9 @@ struct SlidePilotApp: App {
             RemoteControlCommands()
             HelpCommands()
             DonationCommands()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { sync.appLeftForeground() }
         }
         // A new presenter window opens at 1400 × 900, or the visible screen if that is smaller;
         // restored windows keep their frame (DOC-04). DocumentGroup ignores defaultWindowPlacement,
@@ -129,6 +143,7 @@ struct SlidePilotApp: App {
         Settings {
             SettingsView()
                 .environment(settings)
+                .environment(sync)
                 .environment(remote)
                 .environment(pro)
                 .environment(appDelegate.companions)
@@ -145,6 +160,7 @@ struct SlidePilotApp: App {
                 .environment(appDelegate.externalDisplays)
                 .environment(appDelegate.audienceTrial)
                 .environment(appDelegate.companions)
+                .environment(sync)
                 .environment(settings)
                 .environment(remote)
                 .environment(pro)
@@ -159,6 +175,9 @@ struct SlidePilotApp: App {
             LayoutCommands()
             NotesFormatCommands()
             FileTransferCommands()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { sync.appLeftForeground() }
         }
 
         // A .slidepilot file opened on its own, imported into a PDF (NOTES-11).
@@ -188,6 +207,7 @@ struct SlidePilotApp: App {
                         .environment(settings)
                         .environment(pro)
                         .environment(appDelegate.companions)
+                        .environment(sync)
                     LaunchBrowserGrabber()
                 }
         }

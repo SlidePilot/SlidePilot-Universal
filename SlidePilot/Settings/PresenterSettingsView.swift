@@ -9,6 +9,8 @@ import SwiftUI
 /// The pane only provides form sections; `SettingsView` puts it into a form on each platform.
 struct PresenterSettingsView: View {
     @Environment(AppSettings.self) private var settings
+    /// With iCloud sync, Save drawings goes through the engine (DRAW-06, SYNC-02).
+    @Environment(SyncService.self) private var sync: SyncService?
     /// Turning "Save drawings" off deletes every drawing, so it is confirmed first (DRAW-06).
     @State private var confirmsDeletingDrawings = false
 
@@ -43,18 +45,12 @@ struct PresenterSettingsView: View {
         .queuedPresentation($confirmsDeletingDrawings) { view, isPresented in
             view.alert("Delete all drawings?", isPresented: isPresented) {
                 Button("Delete Drawings", role: .destructive) {
-                    settings.savesDrawings = false
+                    setSavesDrawings(false)
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Turning off Save drawings deletes the drawings of all PDFs. This cannot be undone.")
             }
-        }
-        .onChange(of: settings.savesDrawings) { _, savesDrawings in
-            // Open documents delete their own drawings (DRAW-06); this removes the stored
-            // drawings of all other PDFs.
-            guard !savesDrawings, let store = CompanionStore.app else { return }
-            Task { await store.removeAllDrawings() }
         }
         TimerWarningSettings()
     }
@@ -65,11 +61,25 @@ struct PresenterSettingsView: View {
             settings.savesDrawings
         } set: { newValue in
             if newValue {
-                settings.savesDrawings = true
+                setSavesDrawings(true)
             } else if settings.savesDrawings {
                 confirmsDeletingDrawings = true
             }
         }
+    }
+}
+
+extension PresenterSettingsView {
+    /// Open documents delete their own drawings when the setting turns off (DRAW-06); this
+    /// removes the stored drawings of all other PDFs, through the sync engine if there is one.
+    private func setSavesDrawings(_ savesDrawings: Bool) {
+        if let sync {
+            Task { await sync.setSavesDrawings(savesDrawings) }
+            return
+        }
+        settings.savesDrawings = savesDrawings
+        guard !savesDrawings, let store = CompanionStore.app else { return }
+        Task { await store.removeAllDrawings() }
     }
 }
 

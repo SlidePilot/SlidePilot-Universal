@@ -10,9 +10,14 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
     let donationHint: DonationHint? = ProductEdition.showsDonationHint
         ? DonationHint(store: UserDefaults.standard) : nil
 
+    /// Set by the app at launch (SYNC-02).
+    var sync: SyncService?
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        Task {
+        Task { [sync] in
             await companions.flushAll()
+            // After the flush, so the engine sends what the last saves changed.
+            await sync?.appDidEnterBackground()
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
@@ -27,6 +32,10 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         donationHint?.recordLaunch()
+        // Pushes tell CKSyncEngine about changes on other devices; only its transport needs them.
+        if sync?.usesCloudKit == true {
+            NSApplication.shared.registerForRemoteNotifications()
+        }
     }
 }
 #endif

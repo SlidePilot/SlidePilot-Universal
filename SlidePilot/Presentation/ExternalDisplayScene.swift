@@ -30,6 +30,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private lazy var windows = AppWindowTracker(registry: registry)
     /// Applies the Appearance setting to all app windows (SET-05).
     private lazy var appearanceKeeper = AppearanceKeeper(settings: settings, applier: AppearanceApplier())
+    /// iCloud sync (SYNC-02); one per app.
+    private(set) lazy var sync = SyncService(settings: settings)
 
     /// The only global path to the app-owned registry: UIKit creates scene delegates by
     /// class, so there is no other way to hand it to the external-display scene.
@@ -53,7 +55,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         pro.start()
         // Fails only if called twice; without it the external-display tip stays hidden.
         try? Tips.configure()
-        CompanionStore.cleanUpAtLaunch()
+        // Pushes tell CKSyncEngine about changes on other devices; only its transport needs them.
+        if sync.usesCloudKit {
+            application.registerForRemoteNotifications()
+        }
+        CompanionStore.cleanUpAtLaunch(after: sync)
         // Copies of embedded videos that a crash or force quit left behind (#142).
         EmbeddedFileStore.removeLeftovers()
         return true
