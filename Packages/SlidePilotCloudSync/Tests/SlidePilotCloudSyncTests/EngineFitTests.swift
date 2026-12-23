@@ -83,8 +83,11 @@ import Testing
         await engine.stop()
     }
 
+    /// The synced settings are JSON values by name, in the setting's own encoding.
     static func notesMode(_ record: SyncFetchedRecord) -> NotesMode? {
-        guard case .record(let decoded) = SyncRecord.decode(record.payload) else { return nil }
-        return decoded.content.notesMode
+        guard case .record(let decoded) = SyncRecord.decode(record.payload),
+              case .string(let rawValue) = decoded.content.settings["notesMode"]
+        else { return nil }
+        return NotesMode(rawValue: rawValue)
     }
 }
