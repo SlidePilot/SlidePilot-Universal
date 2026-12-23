@@ -37,6 +37,9 @@ import Testing
         let (_, delegate) = await started(backend)
         await eventually { await delegate.events.first == .status(expected) }
         if case .available = account {
+            // The session starts once the delegate took the status.
+            await eventually { backend.sessions.count == 1 }
+            await settle()
             #expect(backend.sessions.count == 1)
         } else {
             await settle()
