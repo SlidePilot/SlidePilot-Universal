@@ -110,16 +110,32 @@ private extension SyncSettingsStatus.Pause {
     /// The reason and, in every case, that the data on this device is safe.
     var reason: LocalizedStringResource {
         switch self {
+        // Apple does not document which account status the per-app iCloud switch gives, and
+        // reports say it can be "no account" while signed in: this text covers both.
         case .signedOut:
+            #if os(macOS)
             LocalizedStringResource(
-                "SyncStatus.SignedOut",
-                defaultValue: "Not signed in to iCloud. The data on this device is safe and keeps working."
+                "SyncStatus.SignedOut.macOS",
+                defaultValue: "Not signed in to iCloud, or iCloud is turned off for SlidePilot under iCloud in System Settings. The data on this device is safe and keeps working."
             )
+            #else
+            LocalizedStringResource(
+                "SyncStatus.SignedOut.iOS",
+                defaultValue: "Not signed in to iCloud, or iCloud is turned off for SlidePilot under iCloud in Settings. The data on this device is safe and keeps working."
+            )
+            #endif
         case .iCloudOff:
+            #if os(macOS)
             LocalizedStringResource(
-                "SyncStatus.ICloudOff",
-                defaultValue: "iCloud is turned off for SlidePilot. The data on this device is safe and keeps working."
+                "SyncStatus.ICloudOff.macOS",
+                defaultValue: "iCloud is turned off for SlidePilot. Turn it on under iCloud in System Settings to sync. The data on this device is safe and keeps working."
             )
+            #else
+            LocalizedStringResource(
+                "SyncStatus.ICloudOff.iOS",
+                defaultValue: "iCloud is turned off for SlidePilot. Turn it on under iCloud in Settings to sync. The data on this device is safe and keeps working."
+            )
+            #endif
         case .noNetwork:
             LocalizedStringResource(
                 "SyncStatus.NoNetwork",

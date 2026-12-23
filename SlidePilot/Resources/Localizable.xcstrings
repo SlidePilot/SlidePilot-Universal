@@ -7584,31 +7584,60 @@
         }
       }
     },
-    "SyncStatus.ICloudOff" : {
-      "comment" : "Why iCloud sync is paused: iCloud is off for this app in the system settings.",
+    "SyncStatus.ICloudOff.iOS" : {
+      "comment" : "Why iCloud sync is paused (iPad, iPhone): iCloud is off for this app in the system's Settings app.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud ist für SlidePilot ausgeschaltet. Die Daten auf diesem Gerät sind sicher und funktionieren weiter."
+            "value" : "iCloud ist für SlidePilot ausgeschaltet. Schalte es in den Einstellungen unter iCloud ein, um zu synchronisieren. Die Daten auf diesem Gerät sind sicher und funktionieren weiter."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud is turned off for SlidePilot. The data on this device is safe and keeps working."
+            "value" : "iCloud is turned off for SlidePilot. Turn it on under iCloud in Settings to sync. The data on this device is safe and keeps working."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud est désactivé pour SlidePilot. Les données de cet appareil sont en sécurité et restent utilisables."
+            "value" : "iCloud est désactivé pour SlidePilot. Activez-le sous iCloud dans Réglages pour synchroniser. Les données de cet appareil sont en sécurité et restent utilisables."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已为 SlidePilot 关闭 iCloud。此设备上的数据是安全的，可以继续使用。"
+            "value" : "已为 SlidePilot 关闭 iCloud。请在“设置”的 iCloud 中将其打开以进行同步。此设备上的数据是安全的，可以继续使用。"
+          }
+        }
+      }
+    },
+    "SyncStatus.ICloudOff.macOS" : {
+      "comment" : "Why iCloud sync is paused (Mac): iCloud is off for this app in System Settings.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud ist für SlidePilot ausgeschaltet. Schalte es in den Systemeinstellungen unter iCloud ein, um zu synchronisieren. Die Daten auf diesem Gerät sind sicher und funktionieren weiter."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud is turned off for SlidePilot. Turn it on under iCloud in System Settings to sync. The data on this device is safe and keeps working."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud est désactivé pour SlidePilot. Activez-le sous iCloud dans Réglages Système pour synchroniser. Les données de cet appareil sont en sécurité et restent utilisables."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已为 SlidePilot 关闭 iCloud。请在“系统设置”的 iCloud 中将其打开以进行同步。此设备上的数据是安全的，可以继续使用。"
           }
         }
       }
@@ -7758,31 +7787,60 @@
         }
       }
     },
-    "SyncStatus.SignedOut" : {
-      "comment" : "Why iCloud sync is paused.",
+    "SyncStatus.SignedOut.iOS" : {
+      "comment" : "Why iCloud sync is paused (iPad, iPhone): no iCloud account, which the system may also report when iCloud is off for this app.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nicht bei iCloud angemeldet. Die Daten auf diesem Gerät sind sicher und funktionieren weiter."
+            "value" : "Nicht bei iCloud angemeldet, oder iCloud ist für SlidePilot in den Einstellungen unter iCloud ausgeschaltet. Die Daten auf diesem Gerät sind sicher und funktionieren weiter."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not signed in to iCloud. The data on this device is safe and keeps working."
+            "value" : "Not signed in to iCloud, or iCloud is turned off for SlidePilot under iCloud in Settings. The data on this device is safe and keeps working."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucune session iCloud n’est ouverte. Les données de cet appareil sont en sécurité et restent utilisables."
+            "value" : "Aucune session iCloud n’est ouverte, ou iCloud est désactivé pour SlidePilot sous iCloud dans Réglages. Les données de cet appareil sont en sécurité et restent utilisables."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未登录 iCloud。此设备上的数据是安全的，可以继续使用。"
+            "value" : "未登录 iCloud，或已在“设置”的 iCloud 中为 SlidePilot 关闭 iCloud。此设备上的数据是安全的，可以继续使用。"
+          }
+        }
+      }
+    },
+    "SyncStatus.SignedOut.macOS" : {
+      "comment" : "Why iCloud sync is paused (Mac): no iCloud account, which the system may also report when iCloud is off for this app.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht bei iCloud angemeldet, oder iCloud ist für SlidePilot in den Systemeinstellungen unter iCloud ausgeschaltet. Die Daten auf diesem Gerät sind sicher und funktionieren weiter."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not signed in to iCloud, or iCloud is turned off for SlidePilot under iCloud in System Settings. The data on this device is safe and keeps working."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune session iCloud n’est ouverte, ou iCloud est désactivé pour SlidePilot sous iCloud dans Réglages Système. Les données de cet appareil sont en sécurité et restent utilisables."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未登录 iCloud，或已在“系统设置”的 iCloud 中为 SlidePilot 关闭 iCloud。此设备上的数据是安全的，可以继续使用。"
           }
         }
       }

@@ -300,6 +300,7 @@ extension MacSnapshots {
         let states: [(String, Bool, SyncSettingsStatus)] = [
             ("settings-sync-up-to-date", true, SyncSettingsStatus(message: .upToDate)),
             ("settings-sync-paused", true, SyncSettingsStatus(message: .paused(.removedFromICloud), notSynced: .otherAccount(2))),
+            ("settings-sync-paused-icloud-off", true, SyncSettingsStatus(message: .paused(.iCloudOff))),
             ("settings-sync-off", false, SyncSettingsStatus(message: .upToDate)),
         ]
         for (name, isOn, status) in states {
