@@ -438,6 +438,17 @@ import Testing
         await eventually("A fetch of the new session") { await delegate.fetchFinishedCount == 2 }
     }
 
+    /// After the app's data was removed from iCloud the switch stays on; turning sync on again
+    /// changes no status, and still fetches.
+    @Test func switchingOnWhileOnFetchesAgain() async {
+        let backend = FakeBackend()
+        let (transport, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        await transport.setActive(true)
+        await eventually { await delegate.fetchFinishedCount == 2 }
+        #expect(backend.sessions.count == 1)
+    }
+
     @Test func fullStorageThatIsAvailableAgainFetchesAgain() async throws {
         let backend = FakeBackend()
         let (_, delegate) = await started(backend)
