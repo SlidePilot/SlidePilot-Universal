@@ -21,8 +21,12 @@ public struct SyncStatus: Sendable, Equatable {
     /// sync is off or paused as a whole: that reason concerns every entry.
     public var exceptions: [UUID: SyncEntryException] = [:]
     /// The number of entries of another iCloud account when the user is to be asked once whether
-    /// they sync with this account (SYNC-08); 0 when no question is due.
+    /// they sync with this account (SYNC-08); 0 when no question is due. Entries this account
+    /// could not take (held as data a record cannot hold) do not count.
     public var otherAccountQuestionCount = 0
+    /// The current iCloud account, opaque: an answer to the question or a takeover names it, so
+    /// it never applies to another account signed in meanwhile.
+    public var accountID: String?
 }
 
 /// Why an entry does not sync like the rest (SYNC-08).
@@ -345,17 +349,22 @@ public actor SyncEngine: SyncTransportDelegate {
     /// that account later finds it unchanged. Changes not uploaded there yet go to the current
     /// account only.
     ///
-    /// Returns `false` and changes nothing while the current account cannot decide entries (sync
-    /// off or paused, or no fetch finished since sync became able to run): the caller offers it
-    /// again then.
+    /// An entry this account could not decide (read-only, or holding data a record cannot hold)
+    /// is not released and stays with its account.
+    ///
+    /// Returns `false` and changes nothing while `accountID` (`SyncStatus.accountID` where the
+    /// user was asked) cannot decide entries: another account is signed in, sync is off or paused,
+    /// or no fetch finished since sync became able to run. The caller offers it again then.
     @discardableResult
-    public func takeOverOtherAccountEntries(_ ids: Set<UUID>? = nil) async -> Bool {
+    public func takeOverOtherAccountEntries(_ ids: Set<UUID>? = nil, into accountID: String) async -> Bool {
         var isTaken = false
         await perform {
-            guard let accountID = self.decidingAccount() else { return }
+            guard self.decidingAccount() == accountID else { return }
             isTaken = true
             for ref in self.otherAccountRefs(than: accountID) {
-                guard var link = self.link(ref), let id = link.entryID, ids?.contains(id) ?? true else { continue }
+                guard var link = self.link(ref), let id = link.entryID, ids?.contains(id) ?? true,
+                      await self.canDecide(entry: id)
+                else { continue }
                 if let own = link.ownPDF {
                     // The fingerprint decides the entry in the current account.
                     self.ownPDFs[id] = own
@@ -379,9 +388,10 @@ public actor SyncEngine: SyncTransportDelegate {
     /// The answer Not Now to the question whether entries of another iCloud account sync with
     /// the current one (SYNC-08): stored for the current account, which never asks again. The
     /// entries keep working on this device.
-    public func declineOtherAccountEntries() async {
+    /// `accountID` is the one where the user was asked; nothing is stored if another is current.
+    public func declineOtherAccountEntries(in accountID: String) async {
         await perform {
-            guard let accountID = self.currentAccountID, var account = self.accounts[accountID], !account.isFromLaterVersion,
+            guard accountID == self.currentAccountID, var account = self.accounts[accountID], !account.isFromLaterVersion,
                   !account.declinesOtherAccountEntries
             else { return }
             account.declinesOtherAccountEntries = true
@@ -1596,6 +1606,13 @@ public actor SyncEngine: SyncTransportDelegate {
         return account.links.keys.sorted().map { LinkRef(account: accountID, name: $0) }
     }
 
+    /// Whether an entry could be decided as an entry without a link: it exists for sync, is not
+    /// of a later companion version, and holds only data a record can hold.
+    private func canDecide(entry id: UUID) async -> Bool {
+        guard let target = await companions.syncTarget(id), !target.isReadOnly else { return false }
+        return SyncedDeck(target.entry, includingDrawings: carriesDrawings) != nil
+    }
+
     /// Links of the accounts other than `accountID` that this version can read, with or without an
     /// entry.
     private func otherAccountRefs(than accountID: String) -> [LinkRef] {
@@ -1650,8 +1667,13 @@ public actor SyncEngine: SyncTransportDelegate {
             }
         }
         var otherAccountEntries: [UUID] = []
+        var takeableEntries = 0
         if let current = currentAccountID {
-            otherAccountEntries = otherAccountRefs(than: current).compactMap { link($0)?.entryID }
+            for ref in otherAccountRefs(than: current) {
+                guard let id = link(ref)?.entryID else { continue }
+                otherAccountEntries.append(id)
+                if held[ref] != .cannotSync { takeableEntries += 1 }
+            }
         }
         let waitingEntries = waiting.filter { id, waits in waits.hasSyncedContent && ref(ofEntry: id) == nil }.keys
         var exceptions: [UUID: SyncEntryException] = [:]
@@ -1661,11 +1683,12 @@ public actor SyncEngine: SyncTransportDelegate {
         }
         var questionCount = 0
         if let accountID = decidingAccount(), accounts[accountID]?.declinesOtherAccountEntries == false {
-            questionCount = otherAccountEntries.count
+            questionCount = takeableEntries
         }
         return SyncStatus(
             state: state, otherAccountEntryCount: otherAccountEntries.count, heldEntryCount: held.count,
-            waitingEntryCount: waitingEntries.count, exceptions: exceptions, otherAccountQuestionCount: questionCount
+            waitingEntryCount: waitingEntries.count, exceptions: exceptions, otherAccountQuestionCount: questionCount,
+            accountID: currentAccountID
         )
     }
 

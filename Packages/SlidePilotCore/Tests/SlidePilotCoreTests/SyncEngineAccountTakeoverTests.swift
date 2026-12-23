@@ -54,7 +54,7 @@ struct SyncEngineAccountTakeoverTests {
         #expect(await device.engine.status.exceptions == [id: .otherAccount])
         let before = try companionFiles(device)
 
-        #expect(await device.engine.takeOverOtherAccountEntries())
+        #expect(await device.engine.takeOverOtherAccountEntries(into: "B"))
         await device.settle()
         await device.sync()
         #expect(try companionFiles(device) == before)
@@ -71,7 +71,7 @@ struct SyncEngineAccountTakeoverTests {
         await device.setStatus(.paused(.noNetwork, accountID: "A"))
         await device.setNote("one|two")
         await device.setStatus(.available(accountID: "B"))
-        #expect(await device.engine.takeOverOtherAccountEntries())
+        #expect(await device.engine.takeOverOtherAccountEntries(into: "B"))
         await device.settle()
         await device.sync()
 
@@ -93,7 +93,7 @@ struct SyncEngineAccountTakeoverTests {
         let device = await deviceSyncedInA()
         await upload(MatchingPDF.copy, note: "b", account: "B")
         await device.setStatus(.available(accountID: "B"))
-        #expect(await device.engine.takeOverOtherAccountEntries())
+        #expect(await device.engine.takeOverOtherAccountEntries(into: "B"))
         await device.settle()
         await device.sync()
         #expect(await cloud.records(account: "B").count == 1)
@@ -104,7 +104,7 @@ struct SyncEngineAccountTakeoverTests {
         let device = await deviceSyncedInA()
         await upload(MatchingPDF.recompiled, note: "b", account: "B")
         await device.setStatus(.available(accountID: "B"))
-        #expect(await device.engine.takeOverOtherAccountEntries())
+        #expect(await device.engine.takeOverOtherAccountEntries(into: "B"))
         await device.settle()
         await device.sync()
         let id = try await entryID(device)
@@ -121,7 +121,7 @@ struct SyncEngineAccountTakeoverTests {
         await device.setStatus(.available(accountID: "B"))
         #expect(await device.engine.status.otherAccountQuestionCount == 2)
 
-        #expect(await device.engine.takeOverOtherAccountEntries([budget.id]))
+        #expect(await device.engine.takeOverOtherAccountEntries([budget.id], into: "B"))
         await device.settle()
         await device.sync()
         let deck = try await entryID(device)
@@ -136,7 +136,7 @@ struct SyncEngineAccountTakeoverTests {
         let device = await deviceSyncedInA()
         await device.setStatus(.available(accountID: "B"))
         #expect(await device.engine.status.otherAccountQuestionCount == 1)
-        await device.engine.declineOtherAccountEntries()
+        await device.engine.declineOtherAccountEntries(in: "B")
         #expect(await device.engine.status.otherAccountQuestionCount == 0)
 
         await device.restart()
@@ -157,7 +157,7 @@ struct SyncEngineAccountTakeoverTests {
         await device.setStatus(.paused(.noNetwork, accountID: "B"))
         #expect(await device.engine.status.otherAccountQuestionCount == 0)
         #expect(await device.engine.status.exceptions.isEmpty)
-        #expect(await device.engine.takeOverOtherAccountEntries() == false)
+        #expect(await device.engine.takeOverOtherAccountEntries(into: "B") == false)
         await device.setEnabled(false)
         await device.setStatus(.available(accountID: "B"))
         #expect(await device.engine.status.otherAccountQuestionCount == 0)
@@ -176,7 +176,7 @@ struct SyncEngineAccountTakeoverTests {
         let id = try await entryID(device)
         #expect(await device.engine.status.exceptions == [id: .otherAccount])
         #expect(await device.engine.status.otherAccountQuestionCount == 0)
-        #expect(await device.engine.takeOverOtherAccountEntries() == false)
+        #expect(await device.engine.takeOverOtherAccountEntries(into: "B") == false)
         await device.settle()
         #expect(await device.engine.status.otherAccountEntryCount == 1)
         #expect(await device.transport.pending.isEmpty)
@@ -184,11 +184,46 @@ struct SyncEngineAccountTakeoverTests {
         await device.transport.setFailsFetches(false)
         await device.fetch()
         #expect(await device.engine.status.otherAccountQuestionCount == 1)
-        #expect(await device.engine.takeOverOtherAccountEntries())
+        #expect(await device.engine.takeOverOtherAccountEntries(into: "B"))
         await device.settle()
         await device.sync()
         // The fetched record of the same file was known in time: one record in B, not two.
         #expect(await cloud.records(account: "B").count == 1)
+    }
+
+    /// The answer belongs to the account where it was asked: after a switch, neither a takeover
+    /// nor Not Now applies to the account signed in now.
+    @Test func anAnswerForAnotherAccountChangesNothing() async throws {
+        let device = await deviceSyncedInA()
+        await device.setStatus(.available(accountID: "B"))
+        #expect(await device.engine.status.accountID == "B")
+        #expect(await device.engine.status.otherAccountQuestionCount == 1)
+        await device.setStatus(.available(accountID: "C"))
+
+        #expect(await device.engine.takeOverOtherAccountEntries(into: "B") == false)
+        await device.engine.declineOtherAccountEntries(in: "B")
+        await device.settle()
+        await device.sync()
+        #expect(await cloud.records(account: "C").isEmpty)
+        #expect(await device.engine.status.otherAccountQuestionCount == 1)
+        #expect(await device.engine.status.otherAccountEntryCount == 1)
+    }
+
+    /// An entry that holds data a record cannot hold stays with its account: released, it would
+    /// sync nowhere and drop out of the list of exceptions.
+    @Test func anEntryThatCannotSyncIsNotReleased() async throws {
+        let device = await deviceSyncedInA()
+        await device.setStatus(.available(accountID: "B"))
+        await device.edit { $0.notes = CompanionNotes(format: .init(rawValue: "later"), pages: [Data("x".utf8)]) }
+        let id = try await entryID(device)
+        #expect(await device.engine.status.otherAccountQuestionCount == 0)
+
+        #expect(await device.engine.takeOverOtherAccountEntries([id], into: "B"))
+        await device.settle()
+        await device.sync()
+        #expect(await device.engine.status.exceptions == [id: .otherAccount])
+        #expect(await device.engine.links().isEmpty)
+        #expect(await cloud.records(account: "B").isEmpty)
     }
 
     // MARK: - Switching back and later versions
@@ -197,12 +232,12 @@ struct SyncEngineAccountTakeoverTests {
         let device = await deviceSyncedInA()
         let nameInA = try #require(await cloud.records(account: "A").keys.first)
         await device.setStatus(.available(accountID: "B"))
-        await device.engine.takeOverOtherAccountEntries()
+        await device.engine.takeOverOtherAccountEntries(into: "B")
         await device.settle()
         await device.sync()
 
         await device.setStatus(.available(accountID: "A"))
-        #expect(await device.engine.takeOverOtherAccountEntries())
+        #expect(await device.engine.takeOverOtherAccountEntries(into: "A"))
         await device.settle()
         await device.sync()
         let id = try await entryID(device)
@@ -223,8 +258,8 @@ struct SyncEngineAccountTakeoverTests {
         await device.restart()
 
         await device.setStatus(.available(accountID: "B"))
-        await device.engine.takeOverOtherAccountEntries()
-        await device.engine.declineOtherAccountEntries()
+        await device.engine.takeOverOtherAccountEntries(into: "B")
+        await device.engine.declineOtherAccountEntries(in: "B")
         await device.settle()
         await device.sync()
         #expect(try Data(contentsOf: accountFolder.appending(path: "account.json")) == later)
