@@ -49,6 +49,20 @@ struct SyncQuestionPromptTests {
         #expect(prompt.question(forEntry: entry, in: [asked]) == asked)
     }
 
+    @Test func anAnswerToAnOutdatedVersionAsksTheCurrentOne() {
+        var prompt = SyncQuestionPrompt()
+        let asked = question(entry, joins: false)
+        // The other side got notes meanwhile; the engine refused the answer to the old version.
+        let current = question(entry, joins: true)
+        prompt.willAnswer(asked)
+        prompt.questionsChanged([current])
+        let isStillOpen = SyncQuestionPrompt.isStillOpen(asked, in: [current])
+        #expect(isStillOpen)
+        prompt.answerFinished(asked, isStillOpen: isStillOpen)
+        #expect(prompt.question(forEntry: entry, in: [current]) == current)
+        #expect(!SyncQuestionPrompt.isStillOpen(asked, in: [question(entry, record: "record-b")]))
+    }
+
     @Test func anotherRecordForTheSameEntryIsAskedAfterAnAnswer() {
         var prompt = SyncQuestionPrompt()
         let first = question(entry, record: "record-a")

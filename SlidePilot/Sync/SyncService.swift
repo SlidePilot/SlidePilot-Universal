@@ -55,6 +55,8 @@ final class SyncService {
                 for await questions in questionUpdates {
                     self?.questions = questions
                 }
+                // The stream ends when the engine stops: nothing is left that could take an answer.
+                self?.questions = []
             },
         ]
         // From launch on, so changes made before the first document opens are synced too.

@@ -4153,24 +4153,24 @@
         }
       }
     },
-    "Notes and drawings synced from “%@” on another device seem to belong to this PDF. Using them together joins them with the notes and drawings of this PDF: nothing is deleted, and notes of the same page are kept together." : {
+    "Notes and drawings synced from “%@” on another device seem to belong to this PDF. Use Together joins them with this PDF’s notes and drawings. Nothing is deleted, and notes of the same page are both kept." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Notizen und Zeichnungen, die von „%@“ auf einem anderen Gerät synchronisiert wurden, scheinen zu diesem PDF zu gehören. Gemeinsam verwendet, werden sie mit den Notizen und Zeichnungen dieses PDFs zusammengeführt: Nichts wird gelöscht, und Notizen derselben Seite bleiben zusammen erhalten."
+            "value" : "Notizen und Zeichnungen, die von „%@“ auf einem anderen Gerät synchronisiert wurden, scheinen zu diesem PDF zu gehören. „Gemeinsam verwenden“ führt sie mit den Notizen und Zeichnungen dieses PDFs zusammen. Nichts wird gelöscht, und bei Notizen derselben Seite bleiben beide erhalten."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les notes et dessins synchronisés depuis « %@ » sur un autre appareil semblent appartenir à ce PDF. Les utiliser ensemble les réunit avec les notes et dessins de ce PDF : rien n’est supprimé, et les notes d’une même page sont conservées ensemble."
+            "value" : "Les notes et dessins synchronisés depuis « %@ » sur un autre appareil semblent appartenir à ce PDF. « Utiliser ensemble » les réunit avec les notes et dessins de ce PDF. Rien n’est supprimé, et les notes d’une même page sont toutes deux conservées."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "从另一台设备上的“%@”同步的备注和绘图似乎属于此 PDF。一起使用会将它们与此 PDF 的备注和绘图合并：不会删除任何内容，同一页的备注会一并保留。"
+            "value" : "从另一台设备上的“%@”同步的备注和绘图似乎属于此 PDF。“一起使用”会将它们与此 PDF 的备注和绘图合并。不会删除任何内容，同一页的两份备注都会保留。"
           }
         }
       }
@@ -7579,24 +7579,24 @@
         }
       }
     },
-    "The notes, drawings and settings that SlidePilot stores are deleted, also on your other devices that sync with iCloud. Changes that haven’t synced yet are kept. This can’t be undone." : {
+    "The notes, drawings and settings that SlidePilot stores are deleted on this device and on your other devices that sync with iCloud. Changes on those devices that haven’t synced yet are kept. This can’t be undone." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die von SlidePilot gespeicherten Notizen, Zeichnungen und Einstellungen werden gelöscht, auch auf deinen anderen Geräten, die mit iCloud synchronisieren. Noch nicht synchronisierte Änderungen bleiben erhalten. Das kann nicht widerrufen werden."
+            "value" : "Die von SlidePilot gespeicherten Notizen, Zeichnungen und Einstellungen werden auf diesem Gerät und auf deinen anderen Geräten gelöscht, die mit iCloud synchronisieren. Noch nicht synchronisierte Änderungen auf diesen Geräten bleiben erhalten. Das kann nicht widerrufen werden."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les notes, dessins et réglages enregistrés par SlidePilot sont supprimés, y compris sur vos autres appareils synchronisés avec iCloud. Les modifications pas encore synchronisées sont conservées. Cette action est irréversible."
+            "value" : "Les notes, dessins et réglages enregistrés par SlidePilot sont supprimés sur cet appareil et sur vos autres appareils synchronisés avec iCloud. Les modifications pas encore synchronisées sur ces appareils sont conservées. Cette action est irréversible."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SlidePilot 存储的备注、绘图和设置将被删除，你通过 iCloud 同步的其他设备上的也会被删除。尚未同步的更改会保留。此操作无法撤销。"
+            "value" : "SlidePilot 存储的备注、绘图和设置将在此设备以及通过 iCloud 同步的其他设备上被删除。这些设备上尚未同步的更改会保留。此操作无法撤销。"
           }
         }
       }
@@ -8086,24 +8086,24 @@
         }
       }
     },
-    "These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted, also on your other devices that sync with iCloud. Changes that haven’t synced yet are kept. This can’t be undone." : {
+    "These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device and on your other devices that sync with iCloud. Changes on those devices that haven’t synced yet are kept. This can’t be undone." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diese PDFs wurden vielleicht gelöscht oder liegen auf einem nicht verbundenen Laufwerk oder nicht geladen in iCloud. Ihre Notizen, Zeichnungen und Einstellungen werden gelöscht, auch auf deinen anderen Geräten, die mit iCloud synchronisieren. Noch nicht synchronisierte Änderungen bleiben erhalten. Das kann nicht widerrufen werden."
+            "value" : "Diese PDFs wurden vielleicht gelöscht oder liegen auf einem nicht verbundenen Laufwerk oder nicht geladen in iCloud. Ihre Notizen, Zeichnungen und Einstellungen werden auf diesem Gerät und auf deinen anderen Geräten gelöscht, die mit iCloud synchronisieren. Noch nicht synchronisierte Änderungen auf diesen Geräten bleiben erhalten. Das kann nicht widerrufen werden."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ces PDF ont peut-être été supprimés, ou se trouvent sur un disque non connecté ou dans iCloud sans être téléchargés. Leurs notes, dessins et réglages sont supprimés, y compris sur vos autres appareils synchronisés avec iCloud. Les modifications pas encore synchronisées sont conservées. Cette action est irréversible."
+            "value" : "Ces PDF ont peut-être été supprimés, ou se trouvent sur un disque non connecté ou dans iCloud sans être téléchargés. Leurs notes, dessins et réglages sont supprimés sur cet appareil et sur vos autres appareils synchronisés avec iCloud. Les modifications pas encore synchronisées sur ces appareils sont conservées. Cette action est irréversible."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这些 PDF 可能已被删除，或位于未连接的磁盘、未下载的 iCloud 中。其备注、绘图和设置将被删除，你通过 iCloud 同步的其他设备上的也会被删除。尚未同步的更改会保留。此操作无法撤销。"
+            "value" : "这些 PDF 可能已被删除，或位于未连接的磁盘、未下载的 iCloud 中。其备注、绘图和设置将在此设备以及通过 iCloud 同步的其他设备上被删除。这些设备上尚未同步的更改会保留。此操作无法撤销。"
           }
         }
       }

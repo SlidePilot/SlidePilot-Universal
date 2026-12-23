@@ -110,11 +110,11 @@ struct StoredDataList: View {
                 case (.items, .thisDevice):
                     Text("The notes, drawings and settings that SlidePilot stores are deleted. This can’t be undone.")
                 case (.items, .allDevices):
-                    Text("The notes, drawings and settings that SlidePilot stores are deleted, also on your other devices that sync with iCloud. Changes that haven’t synced yet are kept. This can’t be undone.")
+                    Text("The notes, drawings and settings that SlidePilot stores are deleted on this device and on your other devices that sync with iCloud. Changes on those devices that haven’t synced yet are kept. This can’t be undone.")
                 case (.notFound, .thisDevice):
                     Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted. This can’t be undone.")
                 case (.notFound, .allDevices):
-                    Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted, also on your other devices that sync with iCloud. Changes that haven’t synced yet are kept. This can’t be undone.")
+                    Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device and on your other devices that sync with iCloud. Changes on those devices that haven’t synced yet are kept. This can’t be undone.")
                 }
             }
         }

@@ -30,6 +30,13 @@ public struct SyncQuestionPrompt: Sendable, Equatable {
         answering.formIntersection(questions.map(\.id))
     }
 
+    /// Whether `question` is still open among the engine's `questions` after an answer. By its
+    /// ID: the engine may have changed the question's file name or `joinsData` meanwhile and
+    /// then refused the outdated answer; the current version is to be asked.
+    public static func isStillOpen(_ question: SyncJoinQuestion, in questions: [SyncJoinQuestion]) -> Bool {
+        questions.contains { $0.id == question.id }
+    }
+
     /// The engine returned from the answer. If the question is still open there (the answer
     /// did not apply, for example because the account changed meanwhile), it is asked again.
     public mutating func answerFinished(_ question: SyncJoinQuestion, isStillOpen: Bool) {

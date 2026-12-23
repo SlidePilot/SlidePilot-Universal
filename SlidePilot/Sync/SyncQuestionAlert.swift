@@ -9,6 +9,37 @@ extension View {
     func syncQuestionAlert(_ session: PresentationSession) -> some View {
         modifier(SyncQuestionAlert(companion: session.companion))
     }
+
+    /// The alert for `question`; `nil` shows none, and a question that turns `nil` closes the
+    /// alert without an answer.
+    func syncQuestionAlert(
+        _ question: SyncJoinQuestion?,
+        answer: @escaping (SyncJoinQuestion, SyncQuestionAnswer) -> Void
+    ) -> some View {
+        queuedPresentation(Binding(get: { question != nil }, set: { _ in })) { view, isPresented in
+            view.alert(
+                Text("Use Synced Data for This PDF?"),
+                isPresented: isPresented,
+                presenting: question
+            ) { question in
+                // Joining two sets of data, or using the synced one for a PDF that has none,
+                // with the words of NOTES-12.
+                Button(question.joinsData ? LocalizedStringKey("Use Together") : LocalizedStringKey("Use Data")) {
+                    answer(question, .useTogether)
+                }
+                // Escape and the cancel button: the engine knows no "not now".
+                Button(question.joinsData ? LocalizedStringKey("Keep Separate") : LocalizedStringKey("Don’t Use"), role: .cancel) {
+                    answer(question, SyncQuestionAnswer.dismissal)
+                }
+            } message: { question in
+                if question.joinsData {
+                    Text("Notes and drawings synced from “\(question.fileName)” on another device seem to belong to this PDF. Use Together joins them with this PDF’s notes and drawings. Nothing is deleted, and notes of the same page are both kept.")
+                } else {
+                    Text("Notes and drawings synced from “\(question.fileName)” on another device seem to belong to this PDF. You can use them for this PDF.")
+                }
+            }
+        }
+    }
 }
 
 private struct SyncQuestionAlert: ViewModifier {
@@ -24,27 +55,8 @@ private struct SyncQuestionAlert: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            // A withdrawn question closes the alert without an answer: the binding turns false.
-            .queuedPresentation(Binding(get: { question != nil }, set: { _ in })) { view, isPresented in
-                view.alert(
-                    Text("Use Synced Data for This PDF?"),
-                    isPresented: isPresented,
-                    presenting: question
-                ) { question in
-                    Button("Use Together") {
-                        send(.useTogether, to: question)
-                    }
-                    // Escape and the cancel button: the engine knows no "not now".
-                    Button("Keep Separate", role: .cancel) {
-                        send(SyncQuestionAnswer.dismissal, to: question)
-                    }
-                } message: { question in
-                    if question.joinsData {
-                        Text("Notes and drawings synced from “\(question.fileName)” on another device seem to belong to this PDF. Using them together joins them with the notes and drawings of this PDF: nothing is deleted, and notes of the same page are kept together.")
-                    } else {
-                        Text("Notes and drawings synced from “\(question.fileName)” on another device seem to belong to this PDF. You can use them for this PDF.")
-                    }
-                }
+            .syncQuestionAlert(question) { question, answer in
+                send(answer, to: question)
             }
             .onChange(of: sync?.questions ?? []) { _, questions in
                 prompt.questionsChanged(questions)
