@@ -5,7 +5,8 @@ import Foundation
 ///
 /// Holds what the companion entry holds, without what only makes sense on one device: the
 /// PDF's bookmark and document identifier (they contain local paths), the entry ID, the
-/// last-opened date, declined orphans (NOTES-12) and declined legacy notes (NOTES-08).
+/// last-opened date, declined orphans (NOTES-12) and the settings whose row in
+/// `DocumentSettings.CodingKeys.reach` says `inFiles: false`.
 /// The PDF itself is never part of it.
 public struct SlidePilotFile: Sendable, Equatable {
     /// The PDF's file name when the file was exported, to warn about a mismatch on import.
@@ -81,34 +82,6 @@ extension CompanionEntry {
         if includingDrawings {
             drawings = file.drawings
         }
-    }
-}
-
-extension DocumentSettings {
-    /// The settings without the state of one device: whether the legacy notes file next to
-    /// the PDF was declined (NOTES-08) only applies to that file, and a timer's end time
-    /// (TIME-10) belongs to one talk on this device, not to the document's data.
-    var withoutDeviceState: DocumentSettings {
-        var settings = self
-        settings.declinedLegacyNotes = nil
-        settings.timerEndTime = nil
-        return settings
-    }
-
-    /// These settings with every setting `other` holds taken over (NOTES-11). Settings that
-    /// `other` does not hold mean "not saved there", so the stored ones stay.
-    public func overridden(by other: DocumentSettings) -> DocumentSettings {
-        var result = self
-        if let layout = other.layout { result.layout = layout }
-        if let isNavigatorDisplayed = other.isNavigatorDisplayed { result.isNavigatorDisplayed = isNavigatorDisplayed }
-        if let isPointerDisplayed = other.isPointerDisplayed { result.isPointerDisplayed = isPointerDisplayed }
-        if let pointerAppearance = other.pointerAppearance { result.pointerAppearance = pointerAppearance }
-        if let notesMode = other.notesMode { result.notesMode = notesMode }
-        if let notesPosition = other.notesPosition { result.notesPosition = notesPosition }
-        if let groupsBuildSteps = other.groupsBuildSteps { result.groupsBuildSteps = groupsBuildSteps }
-        if let timerMode = other.timerMode { result.timerMode = timerMode }
-        if let timerDuration = other.timerDuration { result.timerDuration = timerDuration }
-        return result
     }
 }
 

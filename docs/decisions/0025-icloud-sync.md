@@ -27,16 +27,28 @@ Field by field through `CompanionEntry`:
 | `pdf.bookmark`, `pdf.documentIdentifier` | local | Only valid on this device; the bookmark contains local paths |
 | `pdf.fileName`, `pdf.pageCount` | yes, as part of the fingerprint | Needed to match the PDF (see Matching) |
 | `lastOpened` | yes, the latest of all devices | The expiry (SET-03) must not remove an entry that another device opened recently. Sent at most once a day |
-| `settings.notesMode`, `notesPosition`, `groupsBuildSteps` | yes | They describe the deck |
-| `settings.layout`, `isNavigatorDisplayed` | local | They describe the device and its screen |
-| `settings.isPointerDisplayed`, `pointerAppearance` | local | Pointer state of this device |
-| `settings.declinedLegacyNotes` | local | About a SlidePilot 1 file next to the PDF on this device (as in ADR 0019) |
+| `settings` | per setting, as the table below says | Each setting is one unit |
 | `notes` (pages, `separatePages`) | yes, per page | `separatePages` belongs to the notes of its page |
 | `drawings` (background, strokes, hidden strokes per page) | yes, per page, only while Save drawings is on | See below |
 | `declinedOrphans` | local | Refers to local entry IDs |
 
 - **Save drawings off** (DRAW-06) on a device: it neither sends nor applies drawings, and its writes keep the drawings of the record unchanged. Turning it off deletes the drawings on that device only.
 - Every payload of a record also carries its **lineage**, which is not content: `revision`, a random ID made when the payload is built, and `ancestors`, the revisions of the versions it replaced on the server, newest first (at most 64). A new record has no ancestors. Deletion marks carry a lineage too, built the same way, so a device can tell that a mark replaced one of its own sends. The merge, a record's equality and the decision to send never see it. Random IDs, not a counter per device: a sync state copied to a second Mac would repeat a device's IDs, and a wrong "descends from my send" would replace unsent text, while a missed one only falls back to the stored base.
+- **Settings are decided in one place** (decisions of the product owner, 2026-12-23): one row per setting in `DocumentSettings.CodingKeys.reach`, an exhaustive `switch` without a `default:` case, says whether the setting syncs and whether `.slidepilot` files (ADR 0019) hold it, like a flag. A new setting does not compile until its row is decided, and nothing else names a setting. That code table is the source; this one mirrors it:
+
+  | Setting | Syncs | In `.slidepilot` files | Why |
+  |---|---|---|---|
+  | `layout` | no | yes | This device's screen (LAY-05). Before it could sync, `PresenterLayout` needs an encoding with a fixed order: it encodes dictionaries keyed by an enum as arrays in no fixed order, and equal layouts would read as different |
+  | `isNavigatorDisplayed` | no | yes | This device's screen (LAY-06) |
+  | `declinedLegacyNotes` | yes | no | About the legacy notes file next to this PDF (NOTES-08) |
+  | `isPointerDisplayed`, `pointerAppearance` | yes | yes | PTR-07 |
+  | `notesMode`, `notesPosition` | yes | yes | NOTES-01, NOTES-02 |
+  | `groupsBuildSteps` | yes | yes | NAV-10 |
+  | `timerMode`, `timerDuration` | yes | yes | TIME-04, TIME-03 |
+  | `timerEndTime` | no | no | The moment of one talk on this device (TIME-10); decided by the product owner on 2026-12-23 |
+
+  Timer mode and set time are two units, not one group, and the end time stays on the device: `PresentationTimer.applyStoredTimer` reads every combination as a valid timer (an end time in the future wins, otherwise mode and set time). A setting whose row later stops syncing keeps the values already in iCloud there.
+- In the record, `settings` is an object keyed by setting name, each value in its canonical form (the setting's own encoding, dates as whole seconds since 1970, rounded down as the companion file stores them), and `changeDates.settings` an object from setting name to milliseconds.
 - Everything not in `CompanionEntry` (global settings, presenter layout store, trusted remote devices) stays local.
 - The `.slidepilot` format (ADR 0019) and the companion file format do not change.
 
@@ -154,7 +166,8 @@ What the model needs, from the code as it is:
 - **The identity of a stroke is derived**, not stored: the SHA-256 of its color and points, rounded as the companion file stores them. A stroke never changes after it was drawn, it is only added or removed, so its values identify it on every device. Within a canvas, strokes with the same values are one stroke. This replaces the optional stored ID of the first version of this ADR: the drawing model, the companion file and the `.slidepilot` format stay as they are, and the drawing code of the remote (ADR 0024) is not touched. Decided by the lead developer on 2026-12-21, together with the table above; the product owner confirms it with the merge of the PR for part 1 of #400.
 - **No change dates exist** (`lastOpened` is the only date). Change dates per page (notes, background) and per synced setting, in whole milliseconds, live in the **sync state and the record**, not in the companion file. The engine sets them by comparing each save with the last known local state. Clocks of different devices may differ slightly; for "later change wins" that is accepted.
 - The **base** per record is kept in the sync state, a store of its own next to the companion files, per iCloud account.
-- A record from a later format version is kept and never overwritten (as in ADR 0012). Every new field needs a new format version, because an older app would drop it when it writes the record.
+- A record from a later format version is kept and never overwritten (as in ADR 0012). Every new field needs a new format version, because an older app would drop it when it writes the record. Settings are the exception, so that a new setting needs no new version:
+- **Settings this version cannot hold pass through.** When a record is decoded, each setting is held if this version syncs it and its value decodes and encodes again to itself; otherwise (a setting of a later version, or a new value such as a new case) it passes through with its change date, in a part of the record that no comparison of decks sees. In the merge (decided by the product owner on 2026-12-23), a value that this version cannot read, of a setting it syncs, takes part like any other value, with its own date and the rules of the table above; only where the winner goes differs: a value this version holds goes to the deck, an unreadable one back to the pass-through part. So with a base, an unchanged local value gives way to it (it is removed on this device and nothing is sent), a local change later than its date replaces it and an earlier one does not; without a base, the side opened last decides, as for two readable values. Settings this version does not sync (unknown, or a row that says no) are carried from the remote untouched. The payload for the server writes both together. The copies on the device (the base, the local side, sent records that may become the base) never hold pass-through settings, so after an app update that learns a setting the base does not claim the device held it, and the remote value is applied instead of removed. Until then a value this version cannot read counts as not saved on this device.
 
 ### The engine
 Decided by the lead developer on 2026-12-22 for #400; the product owner confirms it with the merge of the PR for part 2b.

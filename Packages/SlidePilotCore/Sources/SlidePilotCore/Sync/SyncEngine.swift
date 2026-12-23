@@ -698,7 +698,7 @@ public actor SyncEngine: SyncTransportDelegate {
                         await remove(ref)
                         continue
                     }
-                    guard case .record(let confirmed) = decoded, confirmed == link.local else {
+                    guard case .record(let confirmed) = decoded, confirmed.withoutPassThrough() == link.local else {
                         // A send from before the deletion: this device knows it, so it is the base
                         // of what the deletion removes; the mark is still to go.
                         if case .record(let sent) = decoded {
@@ -886,7 +886,7 @@ public actor SyncEngine: SyncTransportDelegate {
     private func deletedSide(like record: SyncRecord) -> SyncRecord {
         SyncRecord(
             fingerprint: record.fingerprint, pdfModified: record.pdfModified,
-            content: SyncedDeck(drawings: carriesDrawings ? [:] : nil, lastOpened: record.content.lastOpened), dates: SyncChangeDates()
+            content: SyncedDeck(settings: [:], drawings: carriesDrawings ? [:] : nil, lastOpened: record.content.lastOpened), dates: SyncChangeDates()
         )
     }
 
@@ -917,7 +917,7 @@ public actor SyncEngine: SyncTransportDelegate {
         }
         held[ref] = nil
         let changeTag = link.fetched?.changeTag
-        if remote == link.local {
+        if remote.withoutPassThrough() == link.local {
             // What this device sent for the deletion is in iCloud (its confirmation was lost).
             link.needsDeletionMark = false
             link.base = nil
@@ -1475,7 +1475,10 @@ public actor SyncEngine: SyncTransportDelegate {
     static func isDeferrable(_ record: SyncRecord, remote: SyncRecord, isFingerprintDue: Bool) -> Bool {
         let gap = abs(record.content.lastOpened.milliseconds - remote.content.lastOpened.milliseconds)
         let content = gap < 24 * 60 * 60 * 1000 ? record.content.with(lastOpened: remote.content.lastOpened) : record.content
-        let rest = SyncRecord(fingerprint: remote.fingerprint, pdfModified: remote.pdfModified, content: content, dates: record.dates)
+        let rest = SyncRecord(
+            fingerprint: remote.fingerprint, pdfModified: remote.pdfModified, content: content, dates: record.dates,
+            passThrough: record.passThrough
+        )
         guard rest == remote else { return false }
         let isFingerprintChanged = record.fingerprint != remote.fingerprint || record.pdfModified != remote.pdfModified
         return !(isFingerprintChanged && isFingerprintDue)
@@ -1585,25 +1588,22 @@ public actor SyncEngine: SyncTransportDelegate {
 }
 
 extension SyncedDeck {
-    /// Whether anything is left after a deletion: a deck setting, a note with text or the
+    /// Whether anything is left after a deletion: a synced setting, a note with text or the
     /// separate flag, or a stroke or background on a page.
     var hasContent: Bool {
-        notesMode != nil || notesPosition != nil || groupsBuildSteps != nil
+        !settings.isEmpty
             || notes.values.contains { !$0.text.isEmpty || $0.isSeparate }
             || drawings?.values.contains { !$0.isEmpty } == true
     }
 
-    /// Whether there is anything to sync: a deck setting, a note or a drawing. `lastOpened` alone
+    /// Whether there is anything to sync: a synced setting, a note or a drawing. `lastOpened` alone
     /// gives an entry no record.
     var hasSyncedContent: Bool {
-        notesMode != nil || notesPosition != nil || groupsBuildSteps != nil || !notes.isEmpty || drawings?.isEmpty == false
+        !settings.isEmpty || !notes.isEmpty || drawings?.isEmpty == false
     }
 
     func with(lastOpened: SyncTimestamp) -> SyncedDeck {
-        SyncedDeck(
-            notesMode: notesMode, notesPosition: notesPosition, groupsBuildSteps: groupsBuildSteps, notes: notes, drawings: drawings,
-            lastOpened: lastOpened
-        )
+        SyncedDeck(settings: settings, notes: notes, drawings: drawings, lastOpened: lastOpened)
     }
 }
 
@@ -1624,15 +1624,14 @@ enum SyncApplyCheck {
     }
 
     private enum Unit {
-        case notesMode, notesPosition, groupsBuildSteps, lastOpened
+        case lastOpened
+        case setting(String)
         case notes(Int)
         case drawing(Int)
 
         func differs(_ first: SyncedDeck, _ second: SyncedDeck) -> Bool {
             switch self {
-            case .notesMode: first.notesMode != second.notesMode
-            case .notesPosition: first.notesPosition != second.notesPosition
-            case .groupsBuildSteps: first.groupsBuildSteps != second.groupsBuildSteps
+            case .setting(let key): first.settings[key] != second.settings[key]
             case .lastOpened: first.lastOpened != second.lastOpened
             case .notes(let page): first.notes[page] != second.notes[page]
             case .drawing(let page): first.drawings?[page] != second.drawings?[page]
@@ -1641,7 +1640,8 @@ enum SyncApplyCheck {
     }
 
     private static func changedUnits(_ expected: SyncedDeck, _ applied: SyncedDeck) -> [Unit] {
-        var units: [Unit] = [.notesMode, .notesPosition, .groupsBuildSteps, .lastOpened]
+        var units: [Unit] = [.lastOpened]
+        units += Set(expected.settings.keys).union(applied.settings.keys).sorted().map(Unit.setting)
         units += Set(expected.notes.keys).union(applied.notes.keys).sorted().map(Unit.notes)
         if let new = applied.drawings, let old = expected.drawings {
             units += Set(old.keys).union(new.keys).sorted().map(Unit.drawing)
