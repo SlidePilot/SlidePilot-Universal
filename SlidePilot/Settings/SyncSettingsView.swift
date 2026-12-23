@@ -46,11 +46,7 @@ struct SyncSettingsContent: View {
             })
             if isOn {
                 let shown = shownStatus
-                SyncStatusRow(message: shown.message)
-                if let notSynced = shown.notSynced {
-                    Text(notSynced.text)
-                        .foregroundStyle(.secondary)
-                }
+                SyncStatusRow(status: shown)
                 if shown.offersTurnOnAgain {
                     Button("Turn On Again") {
                         sync?.turnOnAgain()
@@ -72,20 +68,31 @@ struct SyncSettingsContent: View {
     }
 }
 
-/// "Status" with a short value; while paused the reason wraps below it. One VoiceOver element.
+/// "Status" with a short value; the pause reason and the count of documents that do not sync
+/// wrap below it. One VoiceOver element that reads the state first.
 private struct SyncStatusRow: View {
-    let message: SyncSettingsStatus.Message
+    let status: SyncSettingsStatus
 
     var body: some View {
         LabeledContent {
-            Text(message.value)
+            Text(status.message.value)
         } label: {
             Text("Status")
-            if case .paused(let pause) = message {
-                Text(pause.reason)
+            ForEach(details.indices, id: \.self) { index in
+                Text(details[index])
             }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Status"))
+        // The state first, then the reason and the count, so the short value is not read last.
+        .accessibilityValue(([status.message.value] + details).map { String(localized: $0) }.joined(separator: ", "))
+    }
+
+    private var details: [LocalizedStringResource] {
+        var lines: [LocalizedStringResource] = []
+        if case .paused(let pause) = status.message { lines.append(pause.reason) }
+        if let notSynced = status.notSynced { lines.append(notSynced.text) }
+        return lines
     }
 }
 
