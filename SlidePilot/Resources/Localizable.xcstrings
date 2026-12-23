@@ -75,6 +75,160 @@
         }
       }
     },
+    "%lld documents are not synced right now." : {
+      "comment" : "iCloud sync section: documents that wait for an answer, are held back or belong to another account.",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Dokument wird gerade nicht synchronisiert."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Dokumente werden gerade nicht synchronisiert."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld document is not synced right now."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld documents are not synced right now."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld document n’est pas synchronisé pour le moment."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld documents ne sont pas synchronisés pour le moment."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 个文稿当前未同步。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 个文稿当前未同步。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld documents belong to another iCloud account and are not synced." : {
+      "comment" : "iCloud sync section: documents that were synced with another iCloud account.",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Dokument gehört zu einem anderen iCloud-Account und wird nicht synchronisiert."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Dokumente gehören zu einem anderen iCloud-Account und werden nicht synchronisiert."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld document belongs to another iCloud account and is not synced."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld documents belong to another iCloud account and are not synced."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld document appartient à un autre compte iCloud et n’est pas synchronisé."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld documents appartiennent à un autre compte iCloud et ne sont pas synchronisés."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 个文稿属于另一个 iCloud 账户，不会同步。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 个文稿属于另一个 iCloud 账户，不会同步。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld matches" : {
       "localizations" : {
         "en" : {
@@ -3135,6 +3289,75 @@
         }
       }
     },
+    "iCloud" : {
+      "comment" : "Header of the iCloud sync section in Settings.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        }
+      }
+    },
+    "iCloud sync" : {
+      "comment" : "Switch in Settings that turns iCloud sync on or off.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud-Synchronisierung"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisation iCloud"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud 同步"
+          }
+        }
+      }
+    },
+    "iCloud sync is available in the App Store version of SlidePilot." : {
+      "comment" : "Settings row in the free Mac download, which does not sync.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die iCloud-Synchronisierung gibt es in der App-Store-Version von SlidePilot."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La synchronisation iCloud est disponible dans la version App Store de SlidePilot."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud 同步仅适用于 App Store 版 SlidePilot。"
+          }
+        }
+      }
+    },
     "If you do, we would be very happy if you supported SlidePilot with a small donation and told others about the app." : {
       "comment" : "Message of the donation hint in the free Mac download.",
       "localizations" : {
@@ -4149,6 +4372,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法显示备注"
+          }
+        }
+      }
+    },
+    "Notes, drawings and document settings sync between your devices signed in to the same iCloud account." : {
+      "comment" : "Footer of the iCloud sync section in Settings.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notizen, Zeichnungen und Dokumenteinstellungen werden zwischen deinen Geräten synchronisiert, die mit demselben iCloud-Account angemeldet sind."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les notes, dessins et réglages des documents se synchronisent entre vos appareils connectés au même compte iCloud."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "备注、绘图和文稿设置会在登录同一 iCloud 账户的设备之间同步。"
           }
         }
       }
@@ -7160,6 +7406,29 @@
         }
       }
     },
+    "Status" : {
+      "comment" : "Label of the iCloud sync status row in Settings.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "État"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "状态"
+          }
+        }
+      }
+    },
     "Stop Time" : {
       "localizations" : {
         "de" : {
@@ -7311,6 +7580,296 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "上下轻扫可调整幻灯片大小"
+          }
+        }
+      }
+    },
+    "SyncStatus.ICloudOff" : {
+      "comment" : "Why iCloud sync is paused: iCloud is off for this app in the system settings.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud ist für SlidePilot ausgeschaltet. Die Daten auf diesem Gerät sind sicher und funktionieren weiter."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud is turned off for SlidePilot. The data on this device is safe and keeps working."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud est désactivé pour SlidePilot. Les données de cet appareil sont en sécurité et restent utilisables."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已为 SlidePilot 关闭 iCloud。此设备上的数据是安全的，可以继续使用。"
+          }
+        }
+      }
+    },
+    "SyncStatus.NeedsNewerVersion" : {
+      "comment" : "Why iCloud sync is paused: a later app version wrote the sync data.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine neuere Version von SlidePilot hat mit diesem iCloud-Account synchronisiert. Aktualisiere SlidePilot, um zu synchronisieren. Die Daten auf diesem Gerät sind sicher und funktionieren weiter."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A newer version of SlidePilot synced with this iCloud account. Update SlidePilot to sync. The data on this device is safe and keeps working."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une version plus récente de SlidePilot s’est synchronisée avec ce compte iCloud. Mettez à jour SlidePilot pour synchroniser. Les données de cet appareil sont en sécurité et restent utilisables."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "较新版本的 SlidePilot 已与此 iCloud 账户同步。请更新 SlidePilot 以继续同步。此设备上的数据是安全的，可以继续使用。"
+          }
+        }
+      }
+    },
+    "SyncStatus.NoNetwork" : {
+      "comment" : "Why iCloud sync is paused.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Netzwerkverbindung. Die Daten auf diesem Gerät sind sicher und funktionieren weiter."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No network connection. The data on this device is safe and keeps working."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune connexion réseau. Les données de cet appareil sont en sécurité et restent utilisables."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有网络连接。此设备上的数据是安全的，可以继续使用。"
+          }
+        }
+      }
+    },
+    "SyncStatus.Other" : {
+      "comment" : "Why iCloud sync is paused: any other error; sync retries on its own.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Synchronisierung wird erneut versucht. Die Daten auf diesem Gerät sind sicher und funktionieren weiter."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync will try again. The data on this device is safe and keeps working."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La synchronisation réessaiera. Les données de cet appareil sont en sécurité et restent utilisables."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同步将稍后重试。此设备上的数据是安全的，可以继续使用。"
+          }
+        }
+      }
+    },
+    "SyncStatus.Paused" : {
+      "comment" : "iCloud sync status: paused; the reason is shown below.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausiert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paused"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En pause"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已暂停"
+          }
+        }
+      }
+    },
+    "SyncStatus.RemovedFromICloud" : {
+      "comment" : "Why iCloud sync is paused: the user removed the app's data in the iCloud storage settings.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Daten von SlidePilot wurden aus iCloud entfernt. Die Daten auf diesem Gerät sind sicher und funktionieren weiter."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot's data was removed from iCloud. The data on this device is safe and keeps working."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les données de SlidePilot ont été supprimées d’iCloud. Les données de cet appareil sont en sécurité et restent utilisables."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot 的数据已从 iCloud 中移除。此设备上的数据是安全的，可以继续使用。"
+          }
+        }
+      }
+    },
+    "SyncStatus.SignedOut" : {
+      "comment" : "Why iCloud sync is paused.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht bei iCloud angemeldet. Die Daten auf diesem Gerät sind sicher und funktionieren weiter."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not signed in to iCloud. The data on this device is safe and keeps working."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune session iCloud n’est ouverte. Les données de cet appareil sont en sécurité et restent utilisables."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未登录 iCloud。此设备上的数据是安全的，可以继续使用。"
+          }
+        }
+      }
+    },
+    "SyncStatus.StorageFull" : {
+      "comment" : "Why iCloud sync is paused.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein iCloud-Speicher ist voll. Die Daten auf diesem Gerät sind sicher und funktionieren weiter."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your iCloud storage is full. The data on this device is safe and keeps working."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre stockage iCloud est plein. Les données de cet appareil sont en sécurité et restent utilisables."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 iCloud 储存空间已满。此设备上的数据是安全的，可以继续使用。"
+          }
+        }
+      }
+    },
+    "SyncStatus.Syncing" : {
+      "comment" : "iCloud sync status: changes are being sent or fetched.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird synchronisiert …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Syncing…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisation…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在同步…"
+          }
+        }
+      }
+    },
+    "SyncStatus.UpToDate" : {
+      "comment" : "iCloud sync status: everything is synced.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktuell"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to date"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À jour"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已是最新"
           }
         }
       }
@@ -8086,6 +8645,29 @@
         }
       }
     },
+    "This build does not sync with iCloud." : {
+      "comment" : "Settings row in a development build without iCloud.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Build synchronisiert nicht mit iCloud."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette version ne se synchronise pas avec iCloud."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此版本不与 iCloud 同步。"
+          }
+        }
+      }
+    },
     "This PDF contains videos or links to files next to it. To play and open them, choose the folder that contains the PDF. SlidePilot remembers it for all PDFs in that folder." : {
       "comment" : "Message of the alert that asks for access to the PDF's folder",
       "localizations" : {
@@ -8665,6 +9247,52 @@
         }
       }
     },
+    "Turn On Again" : {
+      "comment" : "Button in Settings that turns iCloud sync on again after SlidePilot's data was removed from iCloud.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wieder einschalten"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réactiver"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新打开"
+          }
+        }
+      }
+    },
+    "Turn On Again uploads the data on this device to iCloud again." : {
+      "comment" : "Footer after SlidePilot's data was removed from iCloud; Turn On Again is the button above.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Wieder einschalten“ lädt die Daten dieses Geräts erneut in iCloud hoch."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« Réactiver » envoie de nouveau les données de cet appareil vers iCloud."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“重新打开”会将此设备上的数据再次上传到 iCloud。"
+          }
+        }
+      }
+    },
     "Turn on Local Network for SlidePilot in Settings." : {
       "localizations" : {
         "de" : {
@@ -8950,6 +9578,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "找不到视频“%@”"
+          }
+        }
+      }
+    },
+    "While sync is off, nothing is deleted, on this device or in iCloud." : {
+      "comment" : "Footer of the iCloud sync section while the switch is off.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solange die Synchronisierung aus ist, wird nichts gelöscht, weder auf diesem Gerät noch in iCloud."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tant que la synchronisation est désactivée, rien n’est supprimé, ni sur cet appareil ni dans iCloud."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同步关闭期间，此设备和 iCloud 中的内容都不会被删除。"
           }
         }
       }

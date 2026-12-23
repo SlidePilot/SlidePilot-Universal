@@ -291,6 +291,25 @@ extension MacSnapshots {
         try await WindowSnapshot.record(view, name: "settings-general", size: CGSize(width: 500, height: 160), appearance: appearance)
     }
 
+    // SYNC-03: the iCloud section of the General pane: on and up to date, paused after the data
+    // was removed from iCloud (with Turn On Again and the other-account line), off, and a build
+    // that cannot sync. The status is injected: snapshots never touch CloudKit.
+    @Test(arguments: WindowSnapshot.Appearance.allCases)
+    func settingsSync(appearance: WindowSnapshot.Appearance) async throws {
+        let settings = AppSettings(store: InMemorySettingsStore())
+        let states: [(String, Bool, SyncSettingsStatus)] = [
+            ("settings-sync-up-to-date", true, SyncSettingsStatus(message: .upToDate)),
+            ("settings-sync-paused", true, SyncSettingsStatus(message: .paused(.removedFromICloud), notSynced: .otherAccount(2))),
+            ("settings-sync-off", false, SyncSettingsStatus(message: .upToDate)),
+        ]
+        for (name, isOn, status) in states {
+            let view = SettingsPane { SyncSettingsContent(sync: nil, isOn: isOn, status: status) }.environment(settings)
+            try await WindowSnapshot.record(view, name: name, size: CGSize(width: 500, height: 260), appearance: appearance)
+        }
+        let unavailable = SettingsPane { SyncSettingsSection() }.environment(settings)
+        try await WindowSnapshot.record(unavailable, name: "settings-sync-unavailable", size: CGSize(width: 500, height: 120), appearance: appearance)
+    }
+
     // LAY-04, TIME-08: the Presenter pane with the timer warnings in their Timer section.
     @Test(arguments: WindowSnapshot.Appearance.allCases)
     func settingsPresenter(appearance: WindowSnapshot.Appearance) async throws {

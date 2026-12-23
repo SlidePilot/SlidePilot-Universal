@@ -7,10 +7,12 @@ enum ProductEdition {
     /// never shows the donation hint (SET-08). The views below are compiled in every build,
     /// so they and their strings stay checked, but only the free download turns them on.
     #if SLIDEPILOT_FREE_DOWNLOAD
-    static let showsDonationHint = true
+    static let isFreeDownload = true
     #else
-    static let showsDonationHint = false
+    static let isFreeDownload = false
     #endif
+
+    static var showsDonationHint: Bool { isFreeDownload }
 }
 
 /// "Support SlidePilot" in the app menu, below About (SET-08). Free download only.
