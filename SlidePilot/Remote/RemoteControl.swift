@@ -117,6 +117,8 @@ final class RemoteControl {
     /// The zoom of the current slide: gestures and commands change it, it follows the host's
     /// (PRE-03). See `RemoteControl+Zoom.swift`.
     let audienceZoom = AudienceZoom()
+    /// Turns Reset Time on when the end time of the host's timer passes (TIME-10).
+    @ObservationIgnored let endTimeWatch = EndTimeWatch()
     @ObservationIgnored var zoomSync = RemoteZoomSync()
     /// Decides again once a wait of `zoomSync` is over.
     @ObservationIgnored var zoomRecheck: Task<Void, Never>?

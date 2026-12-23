@@ -328,6 +328,9 @@ public enum ControllerMessage: RemoteWireMessage, Equatable {
     case setTimer(seconds: Int)
     /// Turn Off Timer (TIME-04).
     case turnOffTimer
+    /// Set Timer with an end time (TIME-10): the point in time as seconds since 1970. New in
+    /// 2.3 and only sent to a host whose time says `acceptsEndTime`; an older host skips it.
+    case setEndTime(secondsSince1970: Double)
     /// Shows this part of the current slide to the audience (PRE-03); `animated` like the
     /// host's own zoom commands, off while a pinch follows the fingers. `slideIndex` is the
     /// slide the controller zoomed; the host ignores the zoom once it shows another slide,
@@ -351,7 +354,7 @@ public enum ControllerMessage: RemoteWireMessage, Equatable {
 
     private enum Kind: String {
         case selectPresentation, setImageSize, nextSlide, previousSlide, setCurtain, pointerMoved, pointerFinished
-        case setTimeRunning, resetTime, setTimer, turnOffTimer, setZoom
+        case setTimeRunning, resetTime, setTimer, turnOffTimer, setEndTime, setZoom
         case setDrawing, beginStroke, extendStroke, endStroke, cancelStroke
         case clearDrawing, setCanvas, undoDrawing, redoDrawing
     }
@@ -403,6 +406,7 @@ public enum ControllerMessage: RemoteWireMessage, Equatable {
         case .resetTime: try Wire.encode(type: Kind.resetTime.rawValue)
         case .setTimer(let seconds): try Wire.encode(type: Kind.setTimer.rawValue, payload: seconds)
         case .turnOffTimer: try Wire.encode(type: Kind.turnOffTimer.rawValue)
+        case .setEndTime(let seconds): try Wire.encode(type: Kind.setEndTime.rawValue, payload: seconds)
         case .setZoom(let zoom, let slideIndex, let animated):
             try Wire.encode(type: Kind.setZoom.rawValue, payload: ZoomCommand(zoom: zoom, slideIndex: slideIndex, animated: animated))
         case .setDrawing(let isDrawing): try Wire.encode(type: Kind.setDrawing.rawValue, payload: isDrawing)
@@ -436,6 +440,7 @@ public enum ControllerMessage: RemoteWireMessage, Equatable {
         case .resetTime: return .resetTime
         case .setTimer: return try Wire.skippablePayload(Int.self, from: data).map { .setTimer(seconds: $0) }
         case .turnOffTimer: return .turnOffTimer
+        case .setEndTime: return try Wire.skippablePayload(Double.self, from: data).map { .setEndTime(secondsSince1970: $0) }
         case .setZoom: return try Wire.skippablePayload(ZoomCommand.self, from: data).map { .setZoom($0.zoom, slideIndex: $0.slideIndex, animated: $0.animated) }
         case .setDrawing: return try Wire.skippablePayload(Bool.self, from: data).map(ControllerMessage.setDrawing)
         case .beginStroke: return try Wire.skippablePayload(RemoteStrokeStart.self, from: data).map(ControllerMessage.beginStroke)

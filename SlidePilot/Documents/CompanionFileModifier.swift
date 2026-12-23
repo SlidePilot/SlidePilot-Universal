@@ -72,6 +72,11 @@ private struct CompanionFileModifier: ViewModifier {
                 guard !Task.isCancelled else { return }
                 if let settings {
                     session.applyStoredSettings(settings)
+                    // An end time that passed while the document was closed is gone for
+                    // good (TIME-10).
+                    if settings.timerEndTime != nil, session.timer.endTime == nil {
+                        companion.updateSettings { $0.timerEndTime = nil }
+                    }
                 } else {
                     // Text notes stay in view over embedded ones (NOTES-15).
                     session.applyStoredNotesDisplay(mode: nil, position: nil)
@@ -101,11 +106,12 @@ private struct CompanionFileModifier: ViewModifier {
                     $0.notesPosition = display.position
                 }
             }
-            // The timer's mode and set time (TIME-03, TIME-04): every way of setting or
-            // turning off the timer, the remote's commands included, changes these values.
-            // Elapsed time and running state are not stored.
+            // The timer's mode, set time and end time (TIME-03, TIME-04, TIME-10): every way
+            // of setting or turning off the timer, the remote's commands included, changes
+            // these values. Elapsed time and running state are not stored.
             .onChange(of: session.timer.mode) { storeTimer() }
             .onChange(of: session.timer.timerDuration) { storeTimer() }
+            .onChange(of: session.timer.endTime) { storeTimer() }
             .queuedPresentation(Binding(get: { companion.orphan != nil }, set: { _ in })) { view, isPresented in
                 view.alert(
                     Text("Use Data from a Missing PDF?"),

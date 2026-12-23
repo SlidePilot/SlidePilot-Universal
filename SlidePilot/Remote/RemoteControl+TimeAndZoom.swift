@@ -1,3 +1,4 @@
+import Foundation
 import SlidePilotCore
 import SlidePilotRemoteProtocol
 
@@ -33,6 +34,11 @@ extension RemoteControl {
     /// Turn Off Timer (TIME-04).
     func turnOffTimer() {
         perform(.turnOffTimer)
+    }
+
+    /// Set Timer with an end time (TIME-10); only a host from 2.3 on takes it.
+    func setEndTime(_ endTime: Date) {
+        perform(.setEndTime(endTime))
     }
 
     /// Shows `zoom` to the audience (PRE-03). Pass `animated: false` while a pinch follows

@@ -47,6 +47,9 @@ public struct DocumentSettings: Sendable, Equatable {
     /// The set time in whole seconds (TIME-03), kept while the timer is off so Set Timer
     /// offers it again.
     public var timerDuration: Int?
+    /// The point in time the timer counts down to (TIME-10). One that has passed is dropped
+    /// on open. Stays on this device: not in `.slidepilot` files and not synced.
+    public var timerEndTime: Date?
 
     public init(
         layout: PresenterLayout? = nil, isNavigatorDisplayed: Bool? = nil, declinedLegacyNotes: Bool? = nil,
@@ -61,11 +64,13 @@ public struct DocumentSettings: Sendable, Equatable {
 
     public var isEmpty: Bool { self == DocumentSettings() }
 
-    /// Stores the timer's mode and set time (TIME-03, TIME-04): after Set Timer and Turn Off
-    /// Timer, also from a remote controller.
+    /// Stores the timer's mode, set time and end time (TIME-03, TIME-04, TIME-10): after Set
+    /// Timer, Turn Off Timer and a Reset Time that drops the end time, also from a remote
+    /// controller.
     public mutating func storeTimer(of timer: PresentationTimer) {
         timerMode = timer.mode
         timerDuration = timer.timerDuration
+        timerEndTime = timer.endTime
     }
 }
 
@@ -75,7 +80,7 @@ extension DocumentSettings: Codable {
         case isPointerDisplayed, pointerAppearance
         case notesMode, notesPosition
         case groupsBuildSteps
-        case timerMode, timerDuration
+        case timerMode, timerDuration, timerEndTime
     }
 
     /// A damaged or unknown field falls back to "not saved" instead of failing the entry.
@@ -91,6 +96,7 @@ extension DocumentSettings: Codable {
         groupsBuildSteps = try? container.decodeIfPresent(Bool.self, forKey: .groupsBuildSteps)
         timerMode = try? container.decodeIfPresent(TimeMode.self, forKey: .timerMode)
         timerDuration = try? container.decodeIfPresent(Int.self, forKey: .timerDuration)
+        timerEndTime = try? container.decodeIfPresent(Date.self, forKey: .timerEndTime)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -105,6 +111,7 @@ extension DocumentSettings: Codable {
         try container.encodeIfPresent(groupsBuildSteps, forKey: .groupsBuildSteps)
         try container.encodeIfPresent(timerMode, forKey: .timerMode)
         try container.encodeIfPresent(timerDuration, forKey: .timerDuration)
+        try container.encodeIfPresent(timerEndTime, forKey: .timerEndTime)
     }
 }
 

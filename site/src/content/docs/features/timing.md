@@ -21,6 +21,16 @@ To count down instead, choose **Set Timer…** (**T**, or in the **Time** menu) 
 - To change the time, choose **Set Timer…** again, even while it runs.
 - **Turn Off Timer** (or setting 00:00:00) goes back to the stopwatch.
 
+### End at a time of day
+
+If your talk has a fixed end, such as a lecture that ends at 11:30, choose **End Time** in **Set Timer…** and pick that time. Below it, SlidePilot shows how much time that gives you, for example "43 minutes left". A time that has already passed today means tomorrow.
+
+- The timer **runs at once** and always shows the time left until the end, also if you start late.
+- **Start/Stop** and **Reset** are turned off, because the time follows the clock.
+- After the end, the timer shows overtime as usual. **Reset** then ends it and goes back to the duration you set last, or to the stopwatch.
+- **Set Timer…** and **Turn Off Timer** work at any time.
+- If you close the PDF and open it again before the end, the timer keeps counting down to it. After the end, the PDF opens without it.
+
 ### Warnings before the end
 
 The timer changes color as the end comes closer: **orange** from the first warning, **purple** from the second, **red** in overtime. Choose when in **Settings ▸ Presenter ▸ Timer**: **First warning** and **Second warning**, each Off or 1 to 30 minutes before the end (default: 5 and 1 minute). With **Differentiate Without Color** turned on in the Accessibility settings, the timer also shows one or two exclamation marks.

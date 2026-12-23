@@ -8,4 +8,6 @@ extension RemoteControl: TimeControlling {
     /// The break countdown stays with the host.
     var breakSession: PresentationSession? { nil }
     var hostTimerWarnings: TimerWarningThresholds? { state.timerWarnings }
+    /// A host older than 2.3 takes no end time, so Set Timer offers only the duration (TIME-10).
+    var acceptsEndTime: Bool { state.acceptsEndTime }
 }

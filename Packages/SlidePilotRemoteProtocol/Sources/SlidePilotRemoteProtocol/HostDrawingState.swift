@@ -131,7 +131,7 @@ struct HostDrawingState: Sendable {
         case .redoDrawing(let page):
             return isDrawing && isPage(page) ? Answer(commands: [.redo(page: page)]) : Answer()
         case .selectPresentation, .setImageSize, .nextSlide, .previousSlide, .setCurtain, .pointerMoved, .pointerFinished,
-             .setTimeRunning, .resetTime, .setTimer, .turnOffTimer, .setZoom:
+             .setTimeRunning, .resetTime, .setTimer, .turnOffTimer, .setEndTime, .setZoom:
             return Answer()
         }
     }
