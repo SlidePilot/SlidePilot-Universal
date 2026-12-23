@@ -13,5 +13,10 @@ PRODUCT_BUNDLE_IDENTIFIER = $(BUNDLE_ID_PREFIX).SlidePilot.FreeDownload$(SLIDEPI
 // No in-app purchase and no StoreKit code in this build (ADR 0020).
 SLIDEPILOT_PRO_PRODUCT_ID =
 
+// No iCloud sync until #405 decides it (ADR 0025): no iCloud or push entitlement, no container
+// key, no provisioning profile. Turning it on is this one line (plus the maintainer steps in
+// ADR 0025, "Setup by the maintainer").
+SLIDEPILOT_ICLOUD_SYNC = NO
+
 // Mac only: the iPad app exists in the App Store only.
 SUPPORTED_PLATFORMS = macosx

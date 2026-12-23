@@ -32,6 +32,13 @@
         "identifier" : "SlidePilotRemoteProtocolTests",
         "name" : "SlidePilotRemoteProtocolTests"
       }
+    },
+    {
+      "target" : {
+        "containerPath" : "container:Packages\/SlidePilotCloudSync",
+        "identifier" : "SlidePilotCloudSyncTests",
+        "name" : "SlidePilotCloudSyncTests"
+      }
     }
   ],
   "version" : 1

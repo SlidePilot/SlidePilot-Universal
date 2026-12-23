@@ -52,6 +52,7 @@ Details: [`docs/architecture.md`](docs/architecture.md). Decisions: [`docs/decis
   - `SlidePilotCore`: models, timer, layout, notes format. **No UI frameworks, no PDFKit.**
   - `SlidePilotRendering`: PDFKit, render cache, drawing rendering. Depends on Core.
   - `SlidePilotRemoteProtocol`: Codable remote messages, pairing. Depends on Core.
+  - `SlidePilotCloudSync`: the CloudKit transport of iCloud sync (ADR 0025). Depends on Core.
 - The app target stays thin: views, scenes, commands, platform glue. If logic can be tested in a package, it belongs in a package.
 - No third-party dependencies without an ADR.
 - No hard-coded bundle IDs. Bundle ID, team and product flags come from `Config/*.xcconfig`.
@@ -89,6 +90,7 @@ xcodebuild -project SlidePilot.xcodeproj -scheme SlidePilot -destination 'platfo
 - New packages: add them to the project's `Packages` group (folder reference) **and** as a local package dependency, otherwise Xcode does not see their tests.
 - Signing: `Config/Shared.xcconfig` holds the real bundle ID prefix and team (ADR 0014), so local and Xcode Cloud builds sign without extra setup. The git-ignored `Config/Local.xcconfig` can override them (e.g. for a fork). CI builds with `CODE_SIGNING_ALLOWED=NO`.
 - Releases: Xcode Cloud archives and uploads both platforms when started manually; see [`docs/release.md`](docs/release.md).
+- iCloud sync (ADR 0025): the build setting `SLIDEPILOT_ICLOUD_SYNC` adds the iCloud and push entitlements and the container key. It is on only in the Release configuration; no command in this file carries the entitlement, so none needs a provisioning profile or touches CloudKit. Never pass `-allowProvisioningUpdates` to get a build with it signed.
 - The app target uses `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` (Xcode 26 default for apps). Packages use the default (nonisolated); mark UI-facing package types `@MainActor` explicitly.
 
 - CI: `.github/workflows/ci.yml` on `macos-26` with Xcode pinned via `DEVELOPER_DIR` (currently Xcode 26.6). The required status check is **`ci-success`**; it only passes if all jobs pass. PRs that only change docs (`docs/`, `site/`, root `*.md`, `LICENSE`), Claude configuration (`.claude/`) or issue/PR templates skip the macOS and iOS jobs (job `changes`); any other path runs everything. On PRs the macOS and iOS jobs only build the app; package tests run in the packages job. Free download, Mac snapshots and test host run on `main` and on PRs that touch them. The workflow `ios-tests.yml` runs the tests in an iPad simulator weekly and before releases, and opens an issue when it fails (ADR 0008). `ci-rerun.yml` reruns CI jobs that failed because no macOS runner picked them up ("The job was not acquired by Runner"), at most twice per run; a job that failed in a step is a real failure. When the runner image changes, update the pinned Xcode in one PR.
@@ -226,7 +228,7 @@ scripts/                snapshot export, screen capture guard, simulator fixture
 Tools/TestHost/         SlidePilot Test Host: the only process allowed to capture and drive the Mac test build (ADR 0018)
 Tools/StoreScreenshots/ App Store screenshot composer: captions, background, layouts, render.sh (docs/store-screenshots.md)
 Config/                 xcconfig files
-Packages/               SlidePilotCore, SlidePilotRendering, SlidePilotRemoteProtocol
+Packages/               SlidePilotCore, SlidePilotRendering, SlidePilotRemoteProtocol, SlidePilotCloudSync
 Fixtures/               sample Beamer PDFs + .tex sources, SlidePilot 1 notes files, test video (see its README)
 docs/                   features.md (feature catalog), architecture.md, decisions/; internal only
 site/                   user documentation (Starlight, GitHub Pages, docs.slidepilotapp.com; ADR 0021)
