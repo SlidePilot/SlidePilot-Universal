@@ -120,6 +120,11 @@ public actor SyncEngine: SyncTransportDelegate {
     /// Record names known in this run to hold a deletion mark: never the name of a new record.
     private var markedNames: Set<LinkRef> = []
     private var held: [LinkRef: HoldReason] = [:]
+    /// Accounts with a fetch finished since sync last became able to run in this process: only
+    /// they decide entries without a link. Not stored, so the record list of an earlier run, or
+    /// of the time before a pause, never decides one; records other devices created meanwhile
+    /// arrive first.
+    private var freshlyFetched: Set<String> = []
     /// In the order they were marked, so a run can be repeated.
     private var dirtyLinks: [LinkRef] = []
     private var dirtyEntries: [UUID] = []
@@ -220,6 +225,7 @@ public actor SyncEngine: SyncTransportDelegate {
                 }
             }
             self.isEnabled = isEnabled
+            if isEnabled { self.freshlyFetched = [] }
             await self.transport.setActive(isEnabled)
             await self.markEverything()
             await self.scheduleAllPending()
@@ -252,8 +258,8 @@ public actor SyncEngine: SyncTransportDelegate {
     ///
     /// Returns what the document has to do about NOTES-12. A single strong match among this
     /// device's entries whose PDF is lost is taken over at any time, offline too. Anything else is
-    /// decided only when an entry without a link may be matched (sync on, the account fetched, no
-    /// fetch under way); else `.none`, and NOTES-12 works as without sync. The app passes every
+    /// decided only when an entry without a link may be matched (sync on, a fetch finished since
+    /// sync became able to run, no fetch under way); else `.none`, and NOTES-12 works as without sync. The app passes every
     /// outcome, `.none` too, to `DocumentCompanion.applySyncOutcome`: until the document has no
     /// NOTES-12 decision left, an entry without stored data takes no record.
     @discardableResult
@@ -608,6 +614,8 @@ public actor SyncEngine: SyncTransportDelegate {
     private func handle(_ event: SyncTransportEvent) async throws {
         switch event {
         case .status(let status):
+            // Available again, or another account: entries without a link wait for the next fetch.
+            if status != transportStatus { freshlyFetched = [] }
             transportStatus = status
             if let id = status.accountID, accounts[id] == nil {
                 let account = SyncAccountState(accountID: id)
@@ -684,6 +692,7 @@ public actor SyncEngine: SyncTransportDelegate {
                 await stateStore.saveAccount(account)
             }
             guard !account.isRemovedFromICloud else { return }
+            freshlyFetched.insert(accountID)
             await checkExpiredRecords(in: accountID)
             await markEverything()
 
@@ -1051,11 +1060,11 @@ public actor SyncEngine: SyncTransportDelegate {
         }
     }
 
-    /// The account in which entries without a link may be decided now: sync on, the account
-    /// fetched once, and no fetch under way.
+    /// The account in which entries without a link may be decided now: sync on, a fetch finished
+    /// since sync last became able to run in this process, and no fetch under way.
     private func decidingAccount() -> String? {
         guard isActive, let accountID = currentAccountID, let account = accounts[accountID],
-              account.hasFetched, !account.isFetching
+              account.hasFetched, !account.isFetching, freshlyFetched.contains(accountID)
         else { return nil }
         return accountID
     }
@@ -1557,7 +1566,7 @@ public actor SyncEngine: SyncTransportDelegate {
                     state = .paused(.needsNewerVersion)
                 } else if accounts[id]?.isRemovedFromICloud == true {
                     state = .paused(.removedFromICloud)
-                } else if accounts[id]?.hasFetched != true
+                } else if accounts[id]?.hasFetched != true || !freshlyFetched.contains(id)
                     || accounts[id]?.links.contains(where: { name, link in
                         (link.needsSend || link.needsDeletion || link.needsDeletionMark) && held[LinkRef(account: id, name: name)] == nil
                     }) == true {
