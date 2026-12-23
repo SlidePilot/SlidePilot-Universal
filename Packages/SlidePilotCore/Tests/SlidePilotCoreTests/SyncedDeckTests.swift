@@ -12,6 +12,9 @@ import Testing
         settings.notesMode = .text
         settings.notesPosition = .left
         settings.groupsBuildSteps = false
+        settings.timerMode = .timer
+        settings.timerDuration = 1_200
+        settings.timerEndTime = Date(timeIntervalSince1970: 1_000_500.25)
         return CompanionEntry(
             pdf: PDFReference(bookmark: Data([1, 2]), fileName: "Talk.pdf", pageCount: 3, documentIdentifier: 7),
             lastOpened: Date(timeIntervalSince1970: 1_000_000.75),
@@ -42,6 +45,11 @@ import Testing
     @Test func holdsWhatSyncs() throws {
         let deck = try synced(entry())
         #expect(deck.notesMode == .text && deck.notesPosition == .left && deck.groupsBuildSteps == false)
+        #expect(deck.timerMode == .timer && deck.timerDuration == 1_200)
+        #expect(deck.documentSettings.declinedLegacyNotes == true && deck.documentSettings.pointerAppearance == .cursor)
+        // The settings that stay on this device are not part of it.
+        #expect(deck.documentSettings.layout == nil && deck.documentSettings.isNavigatorDisplayed == nil)
+        #expect(deck.documentSettings.timerEndTime == nil)
         #expect(deck.notes == [
             0: SyncSample.note("a"), 1: SyncSample.note("", separate: true), 2: SyncSample.note("c"), 6: SyncSample.note("", separate: true),
         ])
@@ -138,14 +146,16 @@ import Testing
         let result = deck.applied(to: entry)
         #expect(SyncedDeck(result, includingDrawings: true) == deck)
         #expect(result.settings.notesMode == .split && result.settings.notesPosition == nil && result.settings.groupsBuildSteps == nil)
+        #expect(result.settings.timerMode == nil && result.settings.declinedLegacyNotes == nil)
+        // The settings that stay on this device are untouched, also an end time with fractions.
+        #expect(result.settings.layout == entry.settings.layout && result.settings.isNavigatorDisplayed == true)
+        #expect(result.settings.timerEndTime == entry.settings.timerEndTime)
         #expect(result.notes?.pages == [Data(), SyncSample.text("new"), Data()] && result.notes?.separatePages == [1])
         #expect(result.drawings?.pages[4]?.strokes == [SyncSample.stroke(2).drawingStroke])
 
         // Everything else is the same: with the synced fields put back, the entry is the old one.
         var restored = result
-        restored.settings.notesMode = entry.settings.notesMode
-        restored.settings.notesPosition = entry.settings.notesPosition
-        restored.settings.groupsBuildSteps = entry.settings.groupsBuildSteps
+        restored.settings = result.settings.replacingSynced(with: try #require(entry.settings.syncedValues()))
         restored.notes = entry.notes
         restored.drawings = entry.drawings
         restored.lastOpened = entry.lastOpened

@@ -20,7 +20,7 @@ import Testing
     // The shape is part of the iCloud record: if this test fails, existing records break.
     @Test func hasAFixedShape() throws {
         let json = """
-        {"changeDates":{"backgrounds":[{"page":3,"time":3003}],"notes":[{"page":0,"time":2001},{"page":5,"time":2002}],"notesMode":1234},\
+        {"changeDates":{"backgrounds":[{"page":3,"time":3003}],"notes":[{"page":0,"time":2001},{"page":5,"time":2002}],"settings":{"notesMode":1234}},\
         "drawings":{"format":"relative-strokes","pages":[{"background":"white",\
         "hiddenStrokes":[{"color":[0.07,0.55,0.82,1],"points":[0.1,0.01,0.5,0.5]}],"page":3,\
         "strokes":[{"color":[0.07,0.55,0.82,1],"points":[0.1,0.02,0.5,0.5]}]}]},\
@@ -122,7 +122,10 @@ import Testing
             ("0.02", "1e999"),
             ("0.02,", ""),
             ("0.07,", ""),
-            (#""text"}}"#, #""later"}}"#),
+            // An unknown setting value passes through instead (`SyncSettingsTests`); a broken date does not.
+            (#""settings":{"notesMode":1234}"#, #""settings":{"notesMode":"1234"}"#),
+            (#""settings":{"notesMode":1234}"#, #""settings":{"notesMode":9223372036854775807}"#),
+            (#""settings":{"groupsBuildSteps""#, #""settings":["groupsBuildSteps""#),
             (#""background":"white""#, #""background":"black""#),
             ("relative-strokes", "other"),
         ]

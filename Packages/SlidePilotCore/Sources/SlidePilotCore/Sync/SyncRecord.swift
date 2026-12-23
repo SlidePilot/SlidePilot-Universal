@@ -5,7 +5,8 @@ import Foundation
 ///
 /// Every new field, and every new value of an existing one, needs a new `formatVersion`. An older
 /// app ignores a field it does not know and would drop it when it writes the record; a record of a
-/// later version it never writes.
+/// later version it never writes. Settings are the exception: a setting or a value that a later
+/// version added passes through this version unchanged (`passThrough`).
 ///
 /// Holds the user's notes and file names: never log it.
 public struct SyncRecord: Sendable, Equatable {
@@ -16,12 +17,27 @@ public struct SyncRecord: Sendable, Equatable {
     public let pdfModified: SyncTimestamp?
     public private(set) var content: SyncedDeck
     public private(set) var dates: SyncChangeDates
+    /// The settings of the payload that this version cannot hold, with their dates. Only records
+    /// from and for the server have them; the copies on the device (base, local side) never do, so
+    /// that after an update that learns a setting the base does not claim this device held it.
+    public private(set) var passThrough: SyncPassThroughSettings
 
-    public init(fingerprint: DeckFingerprint, pdfModified: SyncTimestamp?, content: SyncedDeck, dates: SyncChangeDates) {
+    public init(
+        fingerprint: DeckFingerprint, pdfModified: SyncTimestamp?, content: SyncedDeck, dates: SyncChangeDates,
+        passThrough: SyncPassThroughSettings = SyncPassThroughSettings()
+    ) {
         self.fingerprint = fingerprint
         self.pdfModified = pdfModified
         self.content = content
         self.dates = dates
+        self.passThrough = passThrough
+    }
+
+    /// The same as the device keeps it (see `passThrough`).
+    public func withoutPassThrough() -> SyncRecord {
+        var record = self
+        record.passThrough = SyncPassThroughSettings()
+        return record
     }
 
     /// The same without drawings and their dates. The base has to become this as soon as Save
@@ -33,6 +49,20 @@ public struct SyncRecord: Sendable, Equatable {
         record.dates.backgrounds = [:]
         return record
     }
+}
+
+/// Settings of a payload that this app version cannot hold: a setting it does not sync, or a value
+/// that does not decode and encode again to itself (`DocumentSettings.holds(_:forKey:)`), as a later
+/// version may write. They go back to the server unchanged, and no comparison of decks sees them. A
+/// setting that this version syncs counts as not saved on this device while its value is here.
+public struct SyncPassThroughSettings: Sendable, Equatable {
+    public internal(set) var values: [String: JSONValue] = [:]
+    /// Also of settings without a value.
+    public internal(set) var dates: [String: SyncTimestamp] = [:]
+
+    public init() {}
+
+    public var isEmpty: Bool { values.isEmpty && dates.isEmpty }
 }
 
 /// Where a version of a record comes from (ADR 0025, The engine). Not content: a record's
@@ -178,14 +208,6 @@ extension SyncRecord {
     /// The JSON shape. Part of the iCloud record, so keys and value types must not change after the
     /// first release. Times are milliseconds since 1970.
     private struct Payload: Codable {
-        struct Settings: Codable {
-            var notesMode: NotesMode?
-            var notesPosition: NotesPosition?
-            var groupsBuildSteps: Bool?
-
-            enum CodingKeys: String, CodingKey { case notesMode, notesPosition, groupsBuildSteps }
-        }
-
         struct Notes: Codable {
             var page: Int
             /// RTF in base 64.
@@ -203,20 +225,21 @@ extension SyncRecord {
         }
 
         struct Dates: Codable {
-            var notesMode: Int?
-            var notesPosition: Int?
-            var groupsBuildSteps: Int?
+            /// By setting name.
+            var settings: [String: Int]
             var notes: [PageDate]
             var backgrounds: [PageDate]
 
-            enum CodingKeys: String, CodingKey { case notesMode, notesPosition, groupsBuildSteps, notes, backgrounds }
+            enum CodingKeys: String, CodingKey { case settings, notes, backgrounds }
         }
 
         var formatVersion: Int
         var fingerprint: DeckFingerprint
         var pdfModified: Int?
         var lastOpened: Int
-        var settings: Settings
+        /// By setting name, in the canonical form of `DocumentSettings.canonicalValues()`, also those
+        /// that this version cannot hold.
+        var settings: [String: JSONValue]
         var notes: [Notes]
         /// As in a companion file. Missing if no device that carries drawings wrote the record.
         var drawings: CompanionDrawings?
@@ -239,16 +262,14 @@ extension SyncRecord {
             fingerprint = record.fingerprint
             pdfModified = record.pdfModified?.milliseconds
             lastOpened = content.lastOpened.milliseconds
-            settings = Settings(
-                notesMode: content.notesMode, notesPosition: content.notesPosition, groupsBuildSteps: content.groupsBuildSteps
-            )
+            // Disjoint: the merge drops from `passThrough` what the deck holds.
+            settings = record.passThrough.values.merging(content.settings) { _, held in held }
             notes = content.notes.sorted { $0.key < $1.key }.map {
                 Notes(page: $0.key, text: $0.value.text, isSeparate: $0.value.isSeparate)
             }
             drawings = content.drawings.map { CompanionDrawings(pages: $0.mapValues(\.pageDrawing)) }
             changeDates = Dates(
-                notesMode: dates.notesMode?.milliseconds, notesPosition: dates.notesPosition?.milliseconds,
-                groupsBuildSteps: dates.groupsBuildSteps?.milliseconds,
+                settings: record.passThrough.dates.merging(dates.settings) { _, held in held }.mapValues(\.milliseconds),
                 notes: pageDates(dates.notes), backgrounds: pageDates(dates.backgrounds)
             )
         }
@@ -268,19 +289,39 @@ extension SyncRecord {
                 guard let synced = SyncedDeck.pages(of: drawings) else { throw InvalidPayload() }
                 pages = synced
             }
+            // Each setting is held or passes through, with its date. A date without a value belongs to
+            // the deck if this version syncs the setting: it was removed.
+            var held: [String: JSONValue] = [:]
+            var passThrough = SyncPassThroughSettings()
+            for (key, value) in settings {
+                if DocumentSettings.holds(value, forKey: key) {
+                    held[key] = value
+                } else {
+                    passThrough.values[key] = value
+                }
+            }
+            var settingDates: [String: SyncTimestamp] = [:]
+            for (key, milliseconds) in changeDates.settings {
+                let date = try time(milliseconds)
+                if DocumentSettings.syncedKeys.contains(key) && passThrough.values[key] == nil {
+                    settingDates[key] = date
+                } else {
+                    passThrough.dates[key] = date
+                }
+            }
             let content = SyncedDeck(
-                notesMode: settings.notesMode, notesPosition: settings.notesPosition, groupsBuildSteps: settings.groupsBuildSteps,
+                settings: held,
                 notes: try byPage(notes.map { ($0.page, SyncedPageNotes(text: $0.text, isSeparate: $0.isSeparate)) }),
                 drawings: pages, lastOpened: try time(lastOpened)
             )
             var dates = SyncChangeDates()
-            dates.notesMode = try changeDates.notesMode.map(time)
-            dates.notesPosition = try changeDates.notesPosition.map(time)
-            dates.groupsBuildSteps = try changeDates.groupsBuildSteps.map(time)
+            dates.settings = settingDates
             dates.notes = try byPage(changeDates.notes.map { ($0.page, try time($0.time)) })
             dates.backgrounds = try byPage(changeDates.backgrounds.map { ($0.page, try time($0.time)) })
             guard content.hasValidPages, dates.hasValidPages else { throw InvalidPayload() }
-            return SyncRecord(fingerprint: fingerprint, pdfModified: try pdfModified.map(time), content: content, dates: dates)
+            return SyncRecord(
+                fingerprint: fingerprint, pdfModified: try pdfModified.map(time), content: content, dates: dates, passThrough: passThrough
+            )
         }
     }
 }

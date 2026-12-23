@@ -94,6 +94,7 @@ struct SyncGenerator: RandomNumberGenerator {
         }
         let content = SyncedDeck(
             notesMode: pick([nil, .text, .split]), notesPosition: pick([nil, .left, .right]), groupsBuildSteps: pick([nil, true, false]),
+            timerMode: pick([nil, .stopwatch, .timer]), timerDuration: pick([nil, 60, 1_800]),
             notes: notes, drawings: drawings, lastOpened: SyncSample.time(Int.random(in: 1_000...1_003, using: &self))
         )
         let empty = SyncedDeck(lastOpened: content.lastOpened)
@@ -121,6 +122,8 @@ struct SyncGenerator: RandomNumberGenerator {
                 notesMode: chance(3) ? pick([nil, .text, .split]) : old.notesMode,
                 notesPosition: chance(3) ? pick([nil, .left, .right]) : old.notesPosition,
                 groupsBuildSteps: chance(3) ? pick([nil, true, false]) : old.groupsBuildSteps,
+                timerMode: chance(3) ? pick([nil, .stopwatch, .timer]) : old.timerMode,
+                timerDuration: chance(3) ? pick([nil, 60, 1_800]) : old.timerDuration,
                 notes: notes, drawings: drawings,
                 lastOpened: SyncSample.time(old.lastOpened.milliseconds / 1000 + Int.random(in: 0...1, using: &self))
             )

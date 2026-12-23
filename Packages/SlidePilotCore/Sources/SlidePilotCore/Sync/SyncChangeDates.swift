@@ -47,9 +47,8 @@ extension SyncTimestamp? {
 /// (SYNC-02, ADR 0025). A unit without a date changed before every date. A removed unit keeps its
 /// date. Strokes have none: they are added or removed, never changed.
 public struct SyncChangeDates: Sendable, Equatable {
-    public internal(set) var notesMode: SyncTimestamp?
-    public internal(set) var notesPosition: SyncTimestamp?
-    public internal(set) var groupsBuildSteps: SyncTimestamp?
+    /// Each setting by its name in `SyncedDeck.settings`.
+    public internal(set) var settings: [String: SyncTimestamp] = [:]
     /// The notes of a page with its separate flag.
     public internal(set) var notes: [Int: SyncTimestamp] = [:]
     /// The visible canvas of a page.
@@ -62,9 +61,9 @@ public struct SyncChangeDates: Sendable, Equatable {
     public func stamped(from previous: SyncedDeck, to current: SyncedDeck, at time: Date) -> SyncChangeDates {
         let time = SyncTimestamp(time)
         var dates = self
-        if previous.notesMode != current.notesMode { dates.notesMode = time }
-        if previous.notesPosition != current.notesPosition { dates.notesPosition = time }
-        if previous.groupsBuildSteps != current.groupsBuildSteps { dates.groupsBuildSteps = time }
+        for key in Set(previous.settings.keys).union(current.settings.keys) where previous.settings[key] != current.settings[key] {
+            dates.settings[key] = time
+        }
         for page in Set(previous.notes.keys).union(current.notes.keys) where previous.notes[page] != current.notes[page] {
             dates.notes[page] = time
         }
