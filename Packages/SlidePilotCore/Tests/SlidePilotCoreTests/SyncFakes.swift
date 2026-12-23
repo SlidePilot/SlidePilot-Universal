@@ -95,7 +95,8 @@ actor FakeTransport: SyncTransport {
     let cloud: FakeCloud
     private weak var delegate: (any SyncTransportDelegate)?
     private(set) var status: SyncTransportStatus
-    private(set) var isActive = true
+    /// Inactive until the engine passes the user's switch, as the contract asks.
+    private(set) var isActive = false
     private(set) var pending: [SyncPendingChange] = []
     private var positions: [String: Int] = [:]
     /// Sends fail and stay pending, as with a server error.
@@ -108,9 +109,22 @@ actor FakeTransport: SyncTransport {
         self.status = status
     }
 
+    /// Off: a started engine hears no status until `reportStatus()`, as at launch before the
+    /// account is known.
+    private var reportsStatusOnStart = true
+
     func start(delegate: any SyncTransportDelegate) async {
         self.delegate = delegate
+        guard reportsStatusOnStart else { return }
         try? await delegate.transport(didReport: .status(status))
+    }
+
+    func setReportsStatusOnStart(_ reports: Bool) {
+        reportsStatusOnStart = reports
+    }
+
+    func reportStatus() async {
+        try? await delegate?.transport(didReport: .status(status))
     }
 
     func stop(delegate stopped: any SyncTransportDelegate) async {
@@ -155,8 +169,17 @@ actor FakeTransport: SyncTransport {
             // A transport for another account starts without the pending changes of the old one.
             pending = []
         }
+        let becameAvailable = status != self.status && { if case .available = status { true } else { false } }()
         self.status = status
         try? await delegate?.transport(didReport: .status(status))
+        // As the contract asks: a transport that became available fetches again.
+        if becameAvailable { await fetch() }
+    }
+
+    /// After sync was turned on, as the contract asks; the test drives it.
+    func fetchAfterActivation() async {
+        guard isActive else { return }
+        await fetch()
     }
 
     private var account: String? {
@@ -337,7 +360,10 @@ final class SyncCrashSwitch: Sendable {
 }
 
 /// One device: its companion store, sync state, engine and transport, in folders of its own.
-final class SyncDevice {
+///
+/// `@unchecked Sendable`: one test drives it, one call after another, also from the main actor
+/// when it opens documents; its mutable properties are never touched concurrently.
+final class SyncDevice: @unchecked Sendable {
     static let pdfName = "Talk.pdf"
 
     let root = FileManager.default.temporaryDirectory.appending(path: "SyncDevice-\(UUID().uuidString)")
@@ -350,15 +376,16 @@ final class SyncDevice {
     var isEnabled = true
     var carriesDrawings = true
     let pdfURL: URL
-    private let linksByName: Bool
     private let join: SyncEngine.JoinNotes
+    /// The fingerprint of each PDF by its file name, as the app would read it; a name without one
+    /// gets `SyncSample.fingerprint(name)`, which differs for every name.
+    let pdfs = PDFFingerprints()
 
     init(
-        cloud: FakeCloud, clock: SyncTestClock, account: String? = "A", linksByName: Bool = true,
+        cloud: FakeCloud, clock: SyncTestClock, account: String? = "A",
         join: @escaping SyncEngine.JoinNotes = SyncSample.join
     ) async {
         self.clock = clock
-        self.linksByName = linksByName
         self.join = join
         transport = FakeTransport(cloud: cloud, status: account.map { .available(accountID: $0) } ?? .paused(.signedOut, accountID: nil))
         pdfURL = locator.add(Self.pdfName)
@@ -366,20 +393,14 @@ final class SyncDevice {
         await start()
     }
 
-    /// Stands in for the matching of part 2c: a record goes to the entry of a PDF with its name.
-    static let linkingByName = SyncEngine.Linking(
-        recordForEntry: { entry, records in records.first { $0.record.fingerprint.location.fileName == entry.pdf.fileName }?.name },
-        entryForRecord: { record, entries in entries.first { $0.pdf.fileName == record.fingerprint.location.fileName }?.id }
-    )
-
     private func start() async {
         let crashes = crashes
+        let pdfs = pdfs
         engine = SyncEngine(
             companions: companions, state: SyncStateStore(directory: root.appending(path: "Sync")), transport: transport,
             isEnabled: isEnabled, carriesDrawings: carriesDrawings, joiningNotes: join,
-            fingerprints: { SyncPDF(fingerprint: SyncSample.fingerprint($0.pdf.fileName), modified: nil as Date?) },
-            now: { [clock] in clock.now() }, linking: linksByName ? Self.linkingByName : .none,
-            checkpoint: { await crashes.check($0) }
+            fingerprints: { SyncPDF(fingerprint: pdfs[$0.pdf.fileName], modified: nil as Date?) },
+            now: { [clock] in clock.now() }, checkpoint: { await crashes.check($0) }
         )
         await engine.start()
         await settle()
@@ -402,7 +423,7 @@ final class SyncDevice {
 
     /// Opens the PDF in the store (as a document does) and stores its entry.
     @discardableResult
-    func createEntry(named name: String = pdfName, _ change: (inout CompanionEntry) -> Void = { _ in }) async -> CompanionEntry {
+    func createEntry(named name: String = pdfName, _ change: @Sendable (inout CompanionEntry) -> Void = { _ in }) async -> CompanionEntry {
         let url = name == Self.pdfName ? pdfURL : (locator.files[name]?.url ?? locator.add(name))
         let opening = await companions.open(pdfAt: url, pageCount: 3)!
         var entry = opening.entry
@@ -433,7 +454,7 @@ final class SyncDevice {
         return SyncedDeck(entry, includingDrawings: includingDrawings)
     }
 
-    func edit(_ change: (inout CompanionEntry) -> Void) async {
+    func edit(_ change: @Sendable (inout CompanionEntry) -> Void) async {
         guard var entry = await entry() else { return }
         change(&entry)
         await companions.save(entry)
@@ -475,6 +496,10 @@ final class SyncDevice {
         self.isEnabled = isEnabled
         await engine.setEnabled(isEnabled)
         await settle()
+        if isEnabled {
+            await transport.fetchAfterActivation()
+            await settle()
+        }
     }
 
     /// Save drawings, as the app turns it off: one engine call strips the bases and the store.
@@ -524,8 +549,19 @@ extension CompanionEntry {
     }
 }
 
+/// The fingerprints a device's `FingerprintSource` returns, by file name.
+final class PDFFingerprints: Sendable {
+    private let fingerprints = Mutex<[String: DeckFingerprint]>([:])
+
+    subscript(name: String) -> DeckFingerprint {
+        get { fingerprints.withLock { $0[name] } ?? SyncSample.fingerprint(name) }
+        set { fingerprints.withLock { $0[name] = newValue } }
+    }
+}
+
 /// An owner that refuses every apply, as a window that is closing or holds unsaved changes.
 final class RefusingOwner: CompanionEntryOwner {
     func applySynced(_ deck: SyncedDeck, toEntry id: UUID, expected: SyncedDeck, includingDrawings: Bool) async -> Bool { false }
     func deleteSynced(entry id: UUID, expected: SyncedDeck, includingDrawings: Bool) async -> Bool { false }
+    func storeEntry(_ id: UUID) async -> Bool { false }
 }

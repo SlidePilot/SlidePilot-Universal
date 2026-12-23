@@ -74,6 +74,11 @@ struct SyncLink: Sendable, Equatable {
     var needsExpiryCheck = false
     /// A changed fingerprint alone may be sent (the document closed or the app left the foreground).
     var isFingerprintDue = false
+    /// Created by this device as a new record and not confirmed by the server yet. A version of the
+    /// server under its name that does not descend from this device's sends is another device's
+    /// record of the same name: it is matched before anything merges (ADR 0025, the refused first
+    /// save). A link that uploads again after its record disappeared is not new.
+    var isNew = false
     var apply: Apply?
 
     init(name: String, entryID: UUID? = nil, fetched: SyncFetchedRecord? = nil) {
@@ -93,6 +98,7 @@ struct SyncLink: Sendable, Equatable {
         unconfirmed = []
         needsSend = false
         isFingerprintDue = false
+        isNew = false
         apply = nil
     }
 
@@ -130,9 +136,20 @@ struct SyncAccountState: Sendable {
     /// The user removed the app's data from iCloud in the system settings: sync waits until the
     /// app turns it on again.
     var isRemovedFromICloud = false
+    /// From the first fetched change of a fetch until it finished: entries without a link wait,
+    /// because a partial set of records could turn an ambiguous match into a wrong single one.
+    var isFetching = false
     var links: [String: SyncLink] = [:]
     /// Record files of a later app version: left untouched, their names are not used.
     var laterVersionFiles: Set<String> = []
+    /// Pairs the user kept apart (SYNC-04): the entry is never matched with the record again.
+    var declined: Set<SyncDeclinedPair> = []
+}
+
+/// An entry of this device and a record the user did not want to join (SYNC-04).
+struct SyncDeclinedPair: Sendable, Hashable, Codable {
+    var entryID: UUID
+    var recordName: String
 }
 
 /// The sync state on disk (SYNC-02, ADR 0025): a folder per iCloud account next to the companion
@@ -174,7 +191,8 @@ public actor SyncStateStore {
               folder.lastPathComponent == Self.folderName(of: file.accountID)
         else { return nil }
         var account = SyncAccountState(
-            accountID: file.accountID, hasFetched: file.hasFetched, isRemovedFromICloud: file.isRemovedFromICloud ?? false
+            accountID: file.accountID, hasFetched: file.hasFetched, isRemovedFromICloud: file.isRemovedFromICloud ?? false,
+            isFetching: file.isFetching ?? false, declined: Set(file.declined ?? [])
         )
         let records = folder.appending(path: Self.recordsFolderName, directoryHint: .isDirectory)
         for url in (try? FileManager.default.contentsOfDirectory(at: records, includingPropertiesForKeys: nil)) ?? []
@@ -204,7 +222,8 @@ public actor SyncStateStore {
         guard !account.isFromLaterVersion else { return }
         let file = AccountFile(
             formatVersion: Self.formatVersion, accountID: account.accountID, hasFetched: account.hasFetched,
-            isRemovedFromICloud: account.isRemovedFromICloud
+            isRemovedFromICloud: account.isRemovedFromICloud, isFetching: account.isFetching,
+            declined: account.declined.sorted { ($0.entryID.uuidString, $0.recordName) < ($1.entryID.uuidString, $1.recordName) }
         )
         write(file, to: folder(of: account.accountID).appending(path: Self.accountFileName))
     }
@@ -216,6 +235,40 @@ public actor SyncStateStore {
     func remove(_ name: String, accountID: String) {
         try? FileManager.default.removeItem(at: fileURL(of: name, accountID: accountID))
     }
+
+    // MARK: - Fingerprints of entries without a link
+
+    /// Full fingerprints of entries without a link, for this device and every account. Read as
+    /// tolerantly as the rest: what cannot be read is computed again.
+    func loadUnlinkedPDFs() -> [UUID: SyncPDF] {
+        guard let data = try? Data(contentsOf: unlinkedPDFsURL),
+              let version = try? JSONDecoder().decode(VersionOnly.self, from: data).formatVersion,
+              version <= Self.formatVersion,
+              let file = try? JSONDecoder().decode(UnlinkedPDFsFile.self, from: data)
+        else { return [:] }
+        var pdfs: [UUID: SyncPDF] = [:]
+        for (key, stored) in file.pdfs {
+            guard let id = UUID(uuidString: key), let pdf = try? stored.pdf(), pdf.fingerprint.isContentRead else { continue }
+            pdfs[id] = pdf
+        }
+        return pdfs
+    }
+
+    /// Names-only fingerprints are never kept: the PDF may be found or downloaded later.
+    func saveUnlinkedPDFs(_ pdfs: [UUID: SyncPDF]) {
+        let kept = pdfs.filter(\.value.fingerprint.isContentRead)
+        guard !kept.isEmpty else {
+            try? FileManager.default.removeItem(at: unlinkedPDFsURL)
+            return
+        }
+        write(
+            UnlinkedPDFsFile(formatVersion: Self.formatVersion, pdfs: Dictionary(uniqueKeysWithValues: kept.map { ($0.key.uuidString, PDFFile($0.value)) })),
+            to: unlinkedPDFsURL
+        )
+    }
+
+    /// A file, not a folder, so `loadAccounts()` passes over it.
+    private var unlinkedPDFsURL: URL { directory.appending(path: "unlinked-pdfs.json", directoryHint: .notDirectory) }
 
     private func write(_ value: some Encodable, to url: URL) {
         do {
@@ -267,6 +320,13 @@ public actor SyncStateStore {
         var accountID: String
         var hasFetched: Bool
         var isRemovedFromICloud: Bool?
+        var isFetching: Bool?
+        var declined: [SyncDeclinedPair]?
+    }
+
+    private struct UnlinkedPDFsFile: Codable {
+        var formatVersion: Int
+        var pdfs: [String: PDFFile]
     }
 
     private struct PDFFile: Codable {
@@ -312,6 +372,7 @@ public actor SyncStateStore {
         var needsDeletion: Bool
         var needsExpiryCheck: Bool
         var isFingerprintDue: Bool
+        var isNew: Bool?
         var apply: ApplyFile?
 
         init(_ link: SyncLink) {
@@ -331,6 +392,7 @@ public actor SyncStateStore {
             needsDeletion = link.needsDeletion
             needsExpiryCheck = link.needsExpiryCheck
             isFingerprintDue = link.isFingerprintDue
+            isNew = link.isNew ? true : nil
             apply = link.apply.flatMap { apply in
                 let expected = SyncRecord(
                     fingerprint: apply.local.fingerprint, pdfModified: nil, content: apply.expected, dates: SyncChangeDates()
@@ -364,6 +426,7 @@ public actor SyncStateStore {
             link.needsDeletion = needsDeletion
             link.needsExpiryCheck = needsExpiryCheck
             link.isFingerprintDue = isFingerprintDue
+            link.isNew = isNew ?? false
             if let apply {
                 link.apply = SyncLink.Apply(
                     base: try apply.base.map(record), local: try record(apply.local), expected: try record(apply.expected).content

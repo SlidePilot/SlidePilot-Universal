@@ -18,8 +18,13 @@ enum SyncSample {
 
     static func strokes(_ numbers: [Int]) -> [SyncedStroke] { numbers.map(stroke) }
 
-    static func fingerprint(_ name: String = "Talk.pdf") -> DeckFingerprint {
-        DeckFingerprint(location: DeckLocation(fileName: name), title: nil, fileHash: name, pageTexts: ["One", "Two", "Three"])
+    /// The fingerprint of a PDF read from a file of this name: decks of different names differ in
+    /// their text too, decks of the same name are identical.
+    static func fingerprint(_ name: String = "Talk.pdf", contentOf content: String? = nil) -> DeckFingerprint {
+        let content = content ?? name
+        return DeckFingerprint(
+            location: DeckLocation(fileName: name), title: nil, fileHash: content, pageTexts: ["One \(content)", "Two \(content)", "Three \(content)"]
+        )
     }
 
     static func record(
