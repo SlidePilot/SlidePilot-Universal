@@ -490,10 +490,11 @@ private struct ColorPalette: View {
         .frame(idealWidth: width, minHeight: rowHeight * 3, idealHeight: rowHeight * Double(DrawingInk.choices.count) + 24 + separatorHeight)
     }
 
-    /// The Mac's separator is a row of its own.
+    /// The Mac's separator is a row of its own, and the list gives it a full row's height;
+    /// with less, the highlighter row is cut off at the popover's lower edge.
     private var separatorHeight: Double {
         #if os(macOS)
-        12
+        rowHeight
         #else
         0
         #endif
