@@ -32,6 +32,9 @@ struct StoredDataList: View {
 
     /// The open documents, so their windows drop deleted data too.
     @Environment(OpenCompanions.self) private var openCompanions: OpenCompanions?
+    /// iCloud sync, for the reach of a deletion (ADR 0025, Deleting); missing in snapshots and
+    /// previews, which then delete on this device only.
+    @Environment(SyncService.self) private var sync: SyncService?
     @State private var overview: StoredDataOverview?
     @State private var selection = Set<UUID>()
     @State private var deletion: Deletion?
@@ -103,11 +106,15 @@ struct StoredDataList: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { deletion in
-                switch deletion {
-                case .items:
+                switch (deletion, deletionReach) {
+                case (.items, .thisDevice):
                     Text("The notes, drawings and settings that SlidePilot stores are deleted. This can’t be undone.")
-                case .notFound:
+                case (.items, .allDevices):
+                    Text("The notes, drawings and settings that SlidePilot stores are deleted on this device and on your other devices that sync with iCloud. Changes on those devices that haven’t synced yet are kept. This can’t be undone.")
+                case (.notFound, .thisDevice):
                     Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted. This can’t be undone.")
+                case (.notFound, .allDevices):
+                    Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device and on your other devices that sync with iCloud. Changes on those devices that haven’t synced yet are kept. This can’t be undone.")
                 }
             }
         }
@@ -136,6 +143,11 @@ struct StoredDataList: View {
                 exportRequest = ExportRequest(id: item.id, pdfFileName: item.fileName)
             }
         }
+    }
+
+    /// With sync on, a deletion removes what was synced on the other devices too (SET-07).
+    private var deletionReach: StoredDataDeletionReach {
+        sync?.deletionReach ?? .thisDevice
     }
 
     private var dialogTitle: Text {

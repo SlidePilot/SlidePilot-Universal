@@ -46,7 +46,8 @@ final class OpenCompanions {
 
 extension View {
     /// Loads and saves the document's companion entry: per-document settings (SET-02), the
-    /// orphaned data hint (NOTES-12) and the document-edited indicator (DOC-09).
+    /// orphaned data hint (NOTES-12), the question before joining synced data (SYNC-04) and the
+    /// document-edited indicator (DOC-09).
     func companionFile(_ session: PresentationSession, fileURL: URL?) -> some View {
         modifier(CompanionFileModifier(session: session, fileURL: fileURL))
     }
@@ -154,6 +155,8 @@ private struct CompanionFileModifier: ViewModifier {
                     Text("A PDF named “\(orphan.pdf.fileName)” with the same number of pages can no longer be found. You can use its stored data for this PDF.")
                 }
             }
+            // Joining with a synced deck (SYNC-04), through the same queue.
+            .syncQuestionAlert(session)
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active {
                     saveInBackground(companion)
