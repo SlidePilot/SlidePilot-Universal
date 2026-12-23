@@ -534,10 +534,7 @@ extension CompanionEntry {
             slideStrokes: drawing.slideStrokes.filter { !removedIDs.contains($0.identity) } + SyncSample.strokes(added),
             whiteStrokes: drawing.whiteStrokes
         )
-        let edited = SyncedDeck(
-            notesMode: deck.notesMode, notesPosition: deck.notesPosition, groupsBuildSteps: deck.groupsBuildSteps,
-            notes: deck.notes, drawings: drawings, lastOpened: deck.lastOpened
-        )
+        let edited = SyncedDeck(settings: deck.settings, notes: deck.notes, drawings: drawings, lastOpened: deck.lastOpened)
         self = edited.applied(to: self)
     }
 

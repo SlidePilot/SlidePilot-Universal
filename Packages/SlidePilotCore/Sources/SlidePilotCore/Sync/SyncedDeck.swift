@@ -10,10 +10,9 @@ public struct SyncedDeck: Sendable, Equatable {
     /// Page indexes that can occur; anything else is damaged data.
     static let validPages = 0..<100_000
 
-    /// `nil` means "not saved for this document", as in `DocumentSettings`.
-    public let notesMode: NotesMode?
-    public let notesPosition: NotesPosition?
-    public let groupsBuildSteps: Bool?
+    /// The settings that sync (`DocumentSettings.syncedKeys`) in their canonical form, by name.
+    /// A missing one is "not saved for this document", as in `DocumentSettings`.
+    public let settings: [String: JSONValue]
     /// By page index, independent of the PDF's page count (NOTES-10). No page is empty.
     public let notes: [Int: SyncedPageNotes]
     /// By page index; no page is empty. `nil` if the device does not carry drawings because Save
@@ -22,21 +21,22 @@ public struct SyncedDeck: Sendable, Equatable {
     /// In whole seconds, as the companion file stores it.
     public let lastOpened: SyncTimestamp
 
+    /// Settings that do not sync are left out.
     init(
-        notesMode: NotesMode? = nil, notesPosition: NotesPosition? = nil, groupsBuildSteps: Bool? = nil,
+        settings: [String: JSONValue],
         notes: [Int: SyncedPageNotes] = [:], drawings: [Int: SyncedPageDrawing]? = [:], lastOpened: SyncTimestamp
     ) {
-        self.notesMode = notesMode
-        self.notesPosition = notesPosition
-        self.groupsBuildSteps = groupsBuildSteps
+        self.settings = settings.filter { DocumentSettings.syncedKeys.contains($0.key) }
         self.notes = notes.filter { !$0.value.isEmpty }
         self.drawings = drawings?.filter { !$0.value.isEmpty }
         self.lastOpened = SyncTimestamp(wholeSecondsOf: lastOpened.date)
     }
 
     /// `nil` if the entry has data that this form cannot hold: notes in another format than RTF, or
-    /// impossible page indexes or points. Such an entry must not sync, or that data would be lost.
+    /// impossible page indexes or points, or a setting that cannot be encoded. Such an entry must not
+    /// sync, or that data would be lost.
     public init?(_ entry: CompanionEntry, includingDrawings: Bool) {
+        guard let settings = entry.settings.syncedValues() else { return nil }
         var notes: [Int: SyncedPageNotes] = [:]
         if let stored = entry.notes {
             guard stored.format == .rtf else { return nil }
@@ -50,11 +50,7 @@ public struct SyncedDeck: Sendable, Equatable {
             guard let synced = Self.pages(of: entry.drawings) else { return nil }
             drawings = synced
         }
-        self.init(
-            notesMode: entry.settings.notesMode, notesPosition: entry.settings.notesPosition,
-            groupsBuildSteps: entry.settings.groupsBuildSteps, notes: notes, drawings: drawings,
-            lastOpened: SyncTimestamp(wholeSecondsOf: entry.lastOpened)
-        )
+        self.init(settings: settings, notes: notes, drawings: drawings, lastOpened: SyncTimestamp(wholeSecondsOf: entry.lastOpened))
         guard hasValidPages else { return nil }
     }
 
@@ -85,7 +81,8 @@ public struct SyncedDeck: Sendable, Equatable {
         return deck
     }
 
-    /// `entry` with this content. Everything that does not sync stays as it is, and so does all that
+    /// `entry` with this content. Everything that does not sync stays as it is (also the settings of
+    /// `DocumentSettings.neverSynced`), and so does all that
     /// already has this content: an unchanged page keeps its unrounded strokes, so an open document
     /// does not see it as changed. Without drawings the entry keeps its own.
     ///
@@ -93,9 +90,7 @@ public struct SyncedDeck: Sendable, Equatable {
     public func applied(to entry: CompanionEntry) -> CompanionEntry {
         guard let current = SyncedDeck(entry, includingDrawings: true) else { return entry }
         var entry = entry
-        entry.settings.notesMode = notesMode
-        entry.settings.notesPosition = notesPosition
-        entry.settings.groupsBuildSteps = groupsBuildSteps
+        entry.settings = entry.settings.replacingSynced(with: settings)
         if lastOpened != current.lastOpened { entry.lastOpened = lastOpened.date }
         if notes != current.notes {
             let count = max(entry.notes?.pages.count ?? 0, (notes.keys.max() ?? -1) + 1)

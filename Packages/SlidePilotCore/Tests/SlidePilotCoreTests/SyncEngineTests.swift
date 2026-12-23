@@ -72,7 +72,11 @@ struct SyncEngineTests {
 
     @Test func entryWithoutSyncedContentGetsNoRecord() async {
         let device = await device()
-        await device.createEntry { $0.settings.layout = .default; $0.settings.isPointerDisplayed = true }
+        await device.createEntry {
+            $0.settings.layout = .default
+            $0.settings.isNavigatorDisplayed = true
+            $0.settings.timerEndTime = Date(timeIntervalSince1970: 1_000)
+        }
         await device.sync()
         #expect(await cloud.records().isEmpty)
 
@@ -171,20 +175,23 @@ struct SyncEngineTests {
         let orphan = UUID()
         await device.createEntry {
             $0.setNote("one")
+            // The settings of `DocumentSettings.neverSynced`.
             $0.settings.layout = .default
             $0.settings.isNavigatorDisplayed = true
-            $0.settings.isPointerDisplayed = true
-            $0.settings.pointerAppearance = .targetRed
-            $0.settings.declinedLegacyNotes = true
+            $0.settings.timerEndTime = Date(timeIntervalSince1970: 1_234_567)
             $0.declinedOrphans = [orphan]
+            // A synced one.
+            $0.settings.pointerAppearance = .targetRed
         }
         await device.sync()
         let payload = try #require(await cloud.records().values.first?.payload)
         let json = try #require(try JSONSerialization.jsonObject(with: payload) as? [String: Any])
         let allowed: Set<String> = ["formatVersion", "fingerprint", "pdfModified", "lastOpened", "settings", "notes", "drawings", "changeDates", "revision", "ancestors"]
         #expect(Set(json.keys).isSubset(of: allowed))
+        let settings = try #require(json["settings"] as? [String: Any])
+        #expect(Set(settings.keys) == ["pointerAppearance"])
         let text = String(decoding: payload, as: UTF8.self)
-        for forbidden in ["layout", "Navigator", "Pointer", "pointerAppearance", "declined", "targetRed", orphan.uuidString, "bookmark", "/decks/"] {
+        for forbidden in ["layout", "Navigator", "timerEndTime", "1234567", "declinedOrphans", orphan.uuidString, "bookmark", "/decks/"] {
             #expect(!text.contains(forbidden), "payload holds \(forbidden)")
         }
     }

@@ -68,19 +68,3 @@ public struct SlidePilotFileImportCheck: Sendable, Equatable {
         self.reasons = reasons
     }
 }
-
-extension DocumentSettings {
-    /// Whether `overridden(by: other)` replaces a value stored here with another one. A
-    /// value that is not stored yet is not replaced: nothing of the user's is lost.
-    public func isChanged(byOverriding other: DocumentSettings) -> Bool {
-        func changes<Value: Equatable>(_ key: KeyPath<DocumentSettings, Value?>) -> Bool {
-            guard let stored = self[keyPath: key], let new = other[keyPath: key] else { return false }
-            return stored != new
-        }
-        // The fields of `overridden(by:)`.
-        return changes(\.layout) || changes(\.isNavigatorDisplayed)
-            || changes(\.isPointerDisplayed) || changes(\.pointerAppearance)
-            || changes(\.notesMode) || changes(\.notesPosition) || changes(\.groupsBuildSteps)
-            || changes(\.timerMode) || changes(\.timerDuration)
-    }
-}

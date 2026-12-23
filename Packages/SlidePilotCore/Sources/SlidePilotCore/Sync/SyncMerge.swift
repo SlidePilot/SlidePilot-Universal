@@ -18,7 +18,8 @@ public enum SyncMerge {
     public struct Result: Sendable, Equatable {
         /// What iCloud should hold.
         public let record: SyncRecord
-        /// What this device should hold: the same, without drawings if it does not carry them.
+        /// What this device should hold: the same, without drawings if it does not carry them, and
+        /// without what this version cannot hold (`SyncRecord.passThrough`).
         public let local: SyncRecord
         /// Whether `local` has other content than this device now.
         public let needsApply: Bool
@@ -47,22 +48,30 @@ public enum SyncMerge {
         let isLocalOpenedLast = local.content.lastOpened > remote.content.lastOpened
         var dates = SyncChangeDates()
 
-        func setting<Value: Equatable>(
-            _ value: KeyPath<SyncedDeck, Value?>, _ date: WritableKeyPath<SyncChangeDates, SyncTimestamp?>
-        ) -> Value? {
-            let localUnit = Dated(value: local.content[keyPath: value], date: local.dates[keyPath: date])
-            let remoteUnit = Dated(value: remote.content[keyPath: value], date: remote.dates[keyPath: date])
+        // Each setting is one unit.
+        var settings: [String: JSONValue] = [:]
+        let settingKeys = [local, remote].flatMap { Array($0.content.settings.keys) + Array($0.dates.settings.keys) }
+        for key in Set(settingKeys).sorted() {
+            let localUnit = Dated(value: local.content.settings[key], date: local.dates.settings[key])
+            let remoteUnit = Dated(value: remote.content.settings[key], date: remote.dates.settings[key])
             let merged = if let base {
-                Dated.merged(base: base.content[keyPath: value], local: localUnit, remote: remoteUnit)
+                Dated.merged(base: base.content.settings[key], local: localUnit, remote: remoteUnit)
             } else {
                 Dated.united(localUnit, remoteUnit, prefersLocal: remoteUnit.value == nil || (localUnit.value != nil && isLocalOpenedLast))
             }
-            dates[keyPath: date] = merged.date
-            return merged.value
+            settings[key] = merged.value
+            dates.settings[key] = merged.date
         }
-        let notesMode = setting(\.notesMode, \.notesMode)
-        let notesPosition = setting(\.notesPosition, \.notesPosition)
-        let groupsBuildSteps = setting(\.groupsBuildSteps, \.groupsBuildSteps)
+        // What this version cannot hold stays as the remote has it, unless the result holds the
+        // setting: then this device changed it, and its value replaces the one of the later version.
+        var passThrough = remote.passThrough
+        for key in settings.keys {
+            passThrough.values[key] = nil
+            passThrough.dates[key] = nil
+        }
+        for key in passThrough.values.keys {
+            dates.settings[key] = nil
+        }
 
         var notes: [Int: SyncedPageNotes] = [:]
         let notePages = [local, remote].flatMap { Array($0.content.notes.keys) + Array($0.dates.notes.keys) }
@@ -91,12 +100,11 @@ public enum SyncMerge {
         let record = SyncRecord(
             fingerprint: pdf.value, pdfModified: pdf.date,
             content: SyncedDeck(
-                notesMode: notesMode, notesPosition: notesPosition, groupsBuildSteps: groupsBuildSteps, notes: notes,
-                drawings: drawings, lastOpened: max(local.content.lastOpened, remote.content.lastOpened)
+                settings: settings, notes: notes, drawings: drawings, lastOpened: max(local.content.lastOpened, remote.content.lastOpened)
             ),
-            dates: dates
+            dates: dates, passThrough: passThrough
         )
-        let newLocal = local.content.drawings == nil ? record.withoutDrawings() : record
+        let newLocal = (local.content.drawings == nil ? record.withoutDrawings() : record).withoutPassThrough()
         return Result(
             record: record, local: newLocal, needsApply: newLocal.content != local.content, needsSend: record != remote
         )

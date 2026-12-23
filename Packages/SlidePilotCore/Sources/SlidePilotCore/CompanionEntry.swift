@@ -23,6 +23,8 @@ public struct PDFReference: Codable, Sendable, Equatable {
 /// for this document", so the app default or the global last-used value applies.
 ///
 /// New fields are added as optionals and decoded leniently, so older files stay readable.
+/// A new field syncs between devices and goes into `.slidepilot` files unless it is named in
+/// `neverSynced` or `notInFiles`; no other code names a field for that.
 /// The curtain state is never stored (CUR-03).
 public struct DocumentSettings: Sendable, Equatable {
     /// The presenter layout of this document (LAY-05).
@@ -75,7 +77,9 @@ public struct DocumentSettings: Sendable, Equatable {
 }
 
 extension DocumentSettings: Codable {
-    private enum CodingKeys: String, CodingKey {
+    /// One case per stored property, under the name it is stored and synced with. A property
+    /// without a case is never stored; the tests catch it (`DocumentSettingsKeysTests`).
+    enum CodingKeys: String, CodingKey, CaseIterable {
         case layout, isNavigatorDisplayed, declinedLegacyNotes
         case isPointerDisplayed, pointerAppearance
         case notesMode, notesPosition
@@ -83,35 +87,47 @@ extension DocumentSettings: Codable {
         case timerMode, timerDuration, timerEndTime
     }
 
+    typealias Key = CodingKeys
+
+    /// The settings that stay on this device and never sync (SYNC-02, ADR 0025). Every other
+    /// setting syncs, each as one unit, by being a field: nothing else names it.
+    static let neverSynced: Set<Key> = [
+        // This device's screen (LAY-05). It also needs a sorted encoding before it could sync:
+        // `PresenterLayout` encodes dictionaries keyed by an enum as arrays in no fixed order, so
+        // equal layouts would read as different.
+        .layout,
+        // This device's screen (LAY-06).
+        .isNavigatorDisplayed,
+        // Belongs to one talk on this device (TIME-10).
+        .timerEndTime,
+    ]
+
+    /// The settings that `.slidepilot` files leave out (NOTES-11, ADR 0019).
+    static let notInFiles: Set<Key> = [
+        // Only applies to the legacy notes file next to this PDF (NOTES-08).
+        .declinedLegacyNotes,
+        // Belongs to one talk on this device (TIME-10).
+        .timerEndTime,
+    ]
+
     /// A damaged or unknown field falls back to "not saved" instead of failing the entry.
+    /// Encoding is synthesized: `encodeIfPresent` per field, under `CodingKeys`.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        layout = try? container.decodeIfPresent(PresenterLayout.self, forKey: .layout)
-        isNavigatorDisplayed = try? container.decodeIfPresent(Bool.self, forKey: .isNavigatorDisplayed)
-        declinedLegacyNotes = try? container.decodeIfPresent(Bool.self, forKey: .declinedLegacyNotes)
-        isPointerDisplayed = try? container.decodeIfPresent(Bool.self, forKey: .isPointerDisplayed)
-        pointerAppearance = try? container.decodeIfPresent(PointerAppearance.self, forKey: .pointerAppearance)
-        notesMode = try? container.decodeIfPresent(NotesMode.self, forKey: .notesMode)
-        notesPosition = try? container.decodeIfPresent(NotesPosition.self, forKey: .notesPosition)
-        groupsBuildSteps = try? container.decodeIfPresent(Bool.self, forKey: .groupsBuildSteps)
-        timerMode = try? container.decodeIfPresent(TimeMode.self, forKey: .timerMode)
-        timerDuration = try? container.decodeIfPresent(Int.self, forKey: .timerDuration)
-        timerEndTime = try? container.decodeIfPresent(Date.self, forKey: .timerEndTime)
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encodeIfPresent(layout, forKey: .layout)
-        try container.encodeIfPresent(isNavigatorDisplayed, forKey: .isNavigatorDisplayed)
-        try container.encodeIfPresent(declinedLegacyNotes, forKey: .declinedLegacyNotes)
-        try container.encodeIfPresent(isPointerDisplayed, forKey: .isPointerDisplayed)
-        try container.encodeIfPresent(pointerAppearance, forKey: .pointerAppearance)
-        try container.encodeIfPresent(notesMode, forKey: .notesMode)
-        try container.encodeIfPresent(notesPosition, forKey: .notesPosition)
-        try container.encodeIfPresent(groupsBuildSteps, forKey: .groupsBuildSteps)
-        try container.encodeIfPresent(timerMode, forKey: .timerMode)
-        try container.encodeIfPresent(timerDuration, forKey: .timerDuration)
-        try container.encodeIfPresent(timerEndTime, forKey: .timerEndTime)
+        func lenient<Value: Decodable>(_ key: Key) -> Value? {
+            try? container.decodeIfPresent(Value.self, forKey: key)
+        }
+        layout = lenient(.layout)
+        isNavigatorDisplayed = lenient(.isNavigatorDisplayed)
+        declinedLegacyNotes = lenient(.declinedLegacyNotes)
+        isPointerDisplayed = lenient(.isPointerDisplayed)
+        pointerAppearance = lenient(.pointerAppearance)
+        notesMode = lenient(.notesMode)
+        notesPosition = lenient(.notesPosition)
+        groupsBuildSteps = lenient(.groupsBuildSteps)
+        timerMode = lenient(.timerMode)
+        timerDuration = lenient(.timerDuration)
+        timerEndTime = lenient(.timerEndTime)
     }
 }
 

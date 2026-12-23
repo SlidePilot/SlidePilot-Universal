@@ -38,11 +38,17 @@ public struct SyncPDF: Sendable, Equatable {
 struct SyncLink: Sendable, Equatable {
     /// An apply that was noted but not committed yet (crash safety, ADR 0025).
     struct Apply: Sendable, Equatable {
-        /// The base and local content after the apply.
-        var base: SyncRecord?
-        var local: SyncRecord
+        /// The base and local content after the apply, without `SyncRecord.passThrough`.
+        let base: SyncRecord?
+        let local: SyncRecord
         /// The entry's content that the apply replaces.
-        var expected: SyncedDeck
+        let expected: SyncedDeck
+
+        init(base: SyncRecord?, local: SyncRecord, expected: SyncedDeck) {
+            self.base = base?.withoutPassThrough()
+            self.local = local.withoutPassThrough()
+            self.expected = expected
+        }
     }
 
     let name: String
@@ -51,10 +57,16 @@ struct SyncLink: Sendable, Equatable {
     /// The record as last fetched or confirmed, also when this version cannot read it.
     var fetched: SyncFetchedRecord?
     /// What this device last had in common with iCloud, without drawings if it does not carry them.
-    var base: SyncRecord?
+    /// Like `local`, never with `SyncRecord.passThrough`: after an update that learns a setting, the
+    /// base must not claim that this device held it, or the setting would read as removed here.
+    var base: SyncRecord? {
+        didSet { if base?.passThrough.isEmpty == false { base = base?.withoutPassThrough() } }
+    }
     /// The last known content of the entry with its change dates. For a pending deletion mark:
     /// what this device sent for it instead of the mark, if anything.
-    var local: SyncRecord?
+    var local: SyncRecord? {
+        didSet { if local?.passThrough.isEmpty == false { local = local?.withoutPassThrough() } }
+    }
     /// This device's own PDF now, and as of its last sync.
     var ownPDF: SyncPDF?
     var syncedOwnPDF: SyncPDF?
@@ -439,8 +451,14 @@ public actor SyncStateStore {
 
 /// A record this device sent, with the lineage of that payload. It never holds more than the
 /// entry held when it was built: without drawings if the device did not carry them then, even
-/// though the payload passed the record's strokes through. It may become the base.
+/// though the payload passed the record's strokes through, and without the settings it passed
+/// through (`SyncRecord.passThrough`). It may become the base.
 struct SyncSentRecord: Sendable, Equatable {
-    var record: SyncRecord
-    var lineage: SyncLineage
+    let record: SyncRecord
+    let lineage: SyncLineage
+
+    init(record: SyncRecord, lineage: SyncLineage) {
+        self.record = record.withoutPassThrough()
+        self.lineage = lineage
+    }
 }
