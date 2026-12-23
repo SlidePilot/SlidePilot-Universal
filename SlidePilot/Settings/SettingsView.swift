@@ -21,6 +21,7 @@ struct SettingsView: View {
                     ProSettingsSection()
                     GeneralSettingsView()
                     StoredDataSection()
+                    SyncSettingsSection()
                 }
             }
             Tab("Presenter", systemImage: "rectangle.split.2x1", value: .presenter) {
@@ -51,6 +52,7 @@ struct SettingsView: View {
                     }
                 }
                 StoredDataSection()
+                SyncSettingsSection()
                 HelpSection()
             }
             .navigationTitle("Settings")
