@@ -97,14 +97,14 @@ private struct CompanionFileModifier: ViewModifier {
                 session.layout.onChange = { [companion] layout in
                     companion.updateSettings { $0.layout = layout }
                 }
-                if syncs, let sync {
-                    await sync.connect(session, at: fileURL)
-                }
+                // Also when sync turned on while the entry opened: the switch's own change
+                // came before there was an entry to connect.
+                sync?.startConnecting(session, at: fileURL)
             }
             // Turned on while the document is open: the same step as at open (SYNC-02).
             .onChange(of: sync?.isActive == true) { _, isActive in
                 guard isActive, let sync, let fileURL, companion.entry != nil else { return }
-                Task { await sync.connect(session, at: fileURL) }
+                sync.startConnecting(session, at: fileURL)
             }
             // The navigator is a per-document setting (SET-02, LAY-06). The compact sheet is
             // not: it would cover the slides when the document opens, and the sidebar keeps

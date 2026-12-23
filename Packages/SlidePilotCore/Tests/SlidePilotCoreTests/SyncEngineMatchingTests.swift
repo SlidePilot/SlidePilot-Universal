@@ -217,6 +217,27 @@ struct SyncEngineMatchingTests {
         #expect(await device.entry(named: "Moved.pdf")?.note() == "one")
     }
 
+    // An outcome that arrives after the document closed takes nothing over: the closed
+    // document's entry is the store's again.
+    @MainActor
+    @Test func aClosedDocumentTakesNothingOver() async throws {
+        let device = await device(["Moved.pdf": MatchingPDF.read("Moved.pdf", inCloud: false, hash: "h-original", texts: MatchingPDF.texts)])
+        let entry = await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        device.locator.files[SyncDevice.pdfName] = nil
+        let url = device.locator.add("Moved.pdf")
+        let document = DocumentCompanion(store: device.companions, saveDelay: .zero)
+        document.holdsOrphanOfferForSync = true
+        await document.open(pdfAt: url, pageCount: 3)
+        let id = try #require(document.entry?.id)
+        let outcome = await device.engine.pdfDidOpen(entry: id, pdf: MatchingPDF.pdf(device.pdfs["Moved.pdf"]))
+        #expect(outcome == .takeOver(entry.id))
+        await document.close()
+        #expect(await document.applySyncOutcome(outcome) == nil)
+        #expect(document.entry?.id == id)
+        #expect(await device.companions.entries().contains { $0.id == entry.id })
+    }
+
     @MainActor
     @Test func aWeakMatchOfALostEntryIsOfferedInsteadOfTheStoresCandidate() async throws {
         let device = await device(["Optics handout.pdf": MatchingPDF.handout])

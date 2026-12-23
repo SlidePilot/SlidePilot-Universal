@@ -46,7 +46,8 @@ public final class DocumentCompanion {
     @ObservationIgnored public var onSyncedChange: (@MainActor () -> Void)?
     /// The document closed (`close()`): the store owns the entry again, and sync does not change
     /// it through this document any more.
-    @ObservationIgnored private var isReleased = false
+    /// After `close()`: the entry is the store's again, and nothing of sync applies here any more.
+    @ObservationIgnored public private(set) var isReleased = false
     /// Settings changes made before the entry was loaded; applied to it when it arrives.
     @ObservationIgnored private var changesBeforeLoad: [(inout DocumentSettings) -> Void] = []
     /// With iCloud sync on, the app sets this before `open`: the store's NOTES-12 candidate is
@@ -185,6 +186,8 @@ public final class DocumentCompanion {
     /// sync), after an `open` with `holdsOrphanOfferForSync`. Returns the settings to apply after a
     /// takeover. Then the app calls `pdfDidOpen` again for the entry that took over the PDF.
     public func applySyncOutcome(_ outcome: SyncOpenOutcome) async -> DocumentSettings? {
+        // A closed document takes over nothing: its entry is the store's again.
+        guard !isReleased else { return nil }
         let held = heldOrphan
         heldOrphan = nil
         let settings: DocumentSettings?
@@ -233,13 +236,13 @@ public final class DocumentCompanion {
     }
 
     private func takeOver(_ orphanID: UUID) async -> DocumentSettings? {
-        guard let store, entry != nil else { return nil }
+        guard !isReleased, let store, entry != nil else { return nil }
         isTakingOver = true
         defer { isTakingOver = false }
         await flush()
         guard let current = entry, let merged = await store.takeOver(orphanID, for: current),
-              // Not when the stored data was deleted meanwhile (SET-07).
-              entry?.id == current.id
+              // Not when the stored data was deleted (SET-07) or the document closed meanwhile.
+              entry?.id == current.id, !isReleased
         else { return nil }
         entry = merged
         isStored = true

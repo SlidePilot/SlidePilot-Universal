@@ -110,9 +110,7 @@ struct DocumentView: View {
                     session.reload(with: version)
                     await session.companion.pdfDidReload(at: fileURL, pageCount: version.info.pageCount)
                     // Not awaited: an offer on screen would hold up the next reload.
-                    if let sync {
-                        Task { await sync.connect(session, at: fileURL) }
-                    }
+                    sync?.startConnecting(session, at: fileURL)
                 }
             }
             // The slide keys, ".", Esc and the window's part of the menu commands, by the
