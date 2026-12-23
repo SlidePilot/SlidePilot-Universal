@@ -82,7 +82,7 @@ struct DrawingCompatibilityTests {
         #expect(controller.images != nil)
         #expect(!controller.canDraw)
         #expect(controller.draw(.startDrawing).isEmpty)
-        #expect(controller.draw(.beginStroke(page: 0, points: [RelativePoint(x: 0, y: 0)], color: .black)).isEmpty)
+        #expect(controller.draw(.beginStroke(page: 0, points: [RelativePoint(x: 0, y: 0)], ink: .pen(.black))).isEmpty)
         #expect(controller.command(.nextSlide) == [.nextSlide])
         #expect(controller.deselect() == [.pointerFinished])
     }

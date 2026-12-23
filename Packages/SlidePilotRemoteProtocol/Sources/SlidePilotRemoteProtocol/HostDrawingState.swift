@@ -107,7 +107,7 @@ struct HostDrawingState: Sendable {
             // The drawing model drops a stroke that has not ended.
             closeOpenStroke()
             openStroke = OpenStroke(id: start.id)
-            return Answer(commands: [.beginStroke(page: start.page, points: points, color: color)])
+            return Answer(commands: [.beginStroke(page: start.page, points: points, ink: DrawingInk(storedColor: color))])
         case .extendStroke(let id, let points):
             guard openStroke?.id == id else { return drop(id) }
             guard let points = points.relativePoints, !points.isEmpty else { return Answer() }

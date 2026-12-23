@@ -42,6 +42,39 @@ import Testing
         }
     }
 
+    // MARK: - Highlighter (#300)
+
+    private let highlight = DrawingStroke(
+        ink: .highlighter, points: [RelativePoint(x: 0.1, y: 0.5), RelativePoint(x: 0.9, y: 0.5)]
+    )
+
+    /// A highlighter stroke is a wide ink annotation; the annotations keep the drawing order.
+    @Test func highlighterStrokesAreWideInkInDrawingOrder() throws {
+        let pdf = TestPDF.make(pages: 1, size: CGSize(width: 1200, height: 900))
+        let drawing = PageDrawing(strokes: [line, highlight])
+        let document = try reopen(try DrawingsPDFExporter.export(pdf: pdf, drawings: [0: drawing]))
+        let annotations = try #require(document.page(at: 0)?.annotations)
+        #expect(annotations.map(\.type) == ["Ink", "Ink"])
+        #expect(annotations.map { Double($0.border?.lineWidth ?? 0) } == [3, 40])
+        let reversed = try reopen(try DrawingsPDFExporter.export(pdf: pdf, drawings: [0: PageDrawing(strokes: [highlight, line])]))
+        let reversedAnnotations = try #require(reversed.page(at: 0)?.annotations)
+        #expect(reversedAnnotations.map { Double($0.border?.lineWidth ?? 0) } == [40, 3])
+    }
+
+    /// The page shows through the highlighter: red stays reddish and blue bluish.
+    @Test func thePageShowsThroughAHighlighterStroke() async throws {
+        let pdf = TestPDF.make(pages: 1)
+        let data = try DrawingsPDFExporter.export(pdf: pdf, drawings: [0: PageDrawing(strokes: [highlight])])
+        let image = try await render(data)
+        let (r, g, b) = try #require(PixelProbe.rgb(of: image, atUnit: CGPoint(x: 0.25, y: 0.5)))
+        // Red under 40 % yellow; PDFKit blends in its own color space, so the ranges are wide.
+        #expect(r >= 245 && (80...130).contains(g) && b <= 15)
+        let right = try #require(PixelProbe.rgb(of: image, atUnit: CGPoint(x: 0.75, y: 0.5)))
+        // Blue under 40 % yellow.
+        #expect((90...115).contains(right.0) && (80...130).contains(right.1) && (140...165).contains(right.2))
+        #expect(PixelProbe.color(of: image, atUnit: CGPoint(x: 0.25, y: 0.2)) == .red)
+    }
+
     /// The line follows the width of the page, or of the audience half with split notes.
     @Test(arguments: [
         (width: 362.8, region: PageRegion.full, expected: 1.0),

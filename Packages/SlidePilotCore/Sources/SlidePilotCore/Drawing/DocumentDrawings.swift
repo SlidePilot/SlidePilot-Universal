@@ -56,12 +56,14 @@ public final class DocumentDrawings {
     /// so do the drawings without "Save drawings" (DRAW-06).
     public var isInDrawSession: Bool { !drawingSources.isEmpty }
 
-    /// The color of this device's new strokes; black when a document opens.
-    public private(set) var color: StrokeColor = .black
+    /// What this device's new strokes are drawn with: a pen color or the highlighter
+    /// (DRAW-03); the black pen when a document opens.
+    public private(set) var ink: DrawingInk = .pen(.black)
 
-    /// The color used before the current one, for the Apple Pencil "switch to last used"
-    /// action (DRAW-11).
-    public private(set) var previousColor: StrokeColor?
+    /// The entry used before the current one, for the Apple Pencil "switch to last used"
+    /// action (DRAW-11). Pen and highlighter are entries of one list, so the action also
+    /// switches between them.
+    public private(set) var previousInk: DrawingInk?
 
     /// "Save drawings" (DRAW-06). Off: the drawings of all slides are deleted when the draw
     /// session ends. On: drawings stay per page. Slides can change while drawing either way
@@ -123,18 +125,18 @@ public final class DocumentDrawings {
 
     // MARK: - Color
 
-    /// Chooses the color of new strokes (DRAW-03).
-    public func selectColor(_ newColor: StrokeColor) {
-        guard newColor != color else { return }
-        previousColor = color
-        color = newColor
+    /// Chooses what new strokes are drawn with (DRAW-03).
+    public func selectInk(_ newInk: DrawingInk) {
+        guard newInk != ink else { return }
+        previousInk = ink
+        ink = newInk
     }
 
-    /// Switches to the previously used color (DRAW-11). Does nothing before a second color
+    /// Switches to the previously used entry (DRAW-11). Does nothing before a second one
     /// was used.
-    public func switchToPreviousColor() {
-        guard let previousColor else { return }
-        selectColor(previousColor)
+    public func switchToPreviousInk() {
+        guard let previousInk else { return }
+        selectInk(previousInk)
     }
 
     // MARK: - Reading
@@ -162,9 +164,9 @@ public final class DocumentDrawings {
 
     // MARK: - Editing
 
-    /// Starts showing this device's stroke in progress on `page`, in its current color.
+    /// Starts showing this device's stroke in progress on `page`, in its current ink.
     public func beginLiveStroke(onPage page: Int, at points: [RelativePoint]) {
-        beginLiveStroke(onPage: page, at: points, color: color, source: .local)
+        beginLiveStroke(onPage: page, at: points, ink: ink, source: .local)
     }
 
     /// Adds points to this device's stroke in progress.
@@ -186,8 +188,8 @@ public final class DocumentDrawings {
 
     /// Starts showing a stroke in progress of `source` on `page`. One that `source` has not
     /// ended yet is dropped.
-    public func beginLiveStroke(onPage page: Int, at points: [RelativePoint], color: StrokeColor, source: DrawingSource) {
-        liveStrokes[source] = LiveStroke(page: page, stroke: DrawingStroke(color: color, points: points))
+    public func beginLiveStroke(onPage page: Int, at points: [RelativePoint], ink: DrawingInk, source: DrawingSource) {
+        liveStrokes[source] = LiveStroke(page: page, stroke: DrawingStroke(ink: ink, points: points))
     }
 
     /// Adds points to the stroke in progress of `source`. Points can still arrive after it was

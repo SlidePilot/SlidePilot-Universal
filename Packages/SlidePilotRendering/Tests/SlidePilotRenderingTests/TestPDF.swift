@@ -86,6 +86,17 @@ enum PixelProbe {
 
     /// The color at a point given as a fraction of the image, origin top left.
     static func color(of image: CGImage, atUnit point: CGPoint) -> Color {
+        guard let (r, g, b) = rgb(of: image, atUnit: point) else { return .other }
+        switch (r, g, b) {
+        case (200..., ..<60, ..<60): return .red
+        case (..<60, ..<60, 200...): return .blue
+        case (220..., 220..., 220...): return .white
+        default: return .other
+        }
+    }
+
+    /// Red, green and blue (0…255) at a point given as a fraction of the image, origin top left.
+    static func rgb(of image: CGImage, atUnit point: CGPoint) -> (Int, Int, Int)? {
         var pixel: [UInt8] = [0, 0, 0, 0]
         let drawn = pixel.withUnsafeMutableBytes { buffer -> Bool in
             guard let context = CGContext(
@@ -102,13 +113,7 @@ enum PixelProbe {
             context.draw(image, in: CGRect(x: -x, y: -y, width: CGFloat(image.width), height: CGFloat(image.height)))
             return true
         }
-        guard drawn else { return .other }
-        let (r, g, b) = (Int(pixel[0]), Int(pixel[1]), Int(pixel[2]))
-        switch (r, g, b) {
-        case (200..., ..<60, ..<60): return .red
-        case (..<60, ..<60, 200...): return .blue
-        case (220..., 220..., 220...): return .white
-        default: return .other
-        }
+        guard drawn else { return nil }
+        return (Int(pixel[0]), Int(pixel[1]), Int(pixel[2]))
     }
 }

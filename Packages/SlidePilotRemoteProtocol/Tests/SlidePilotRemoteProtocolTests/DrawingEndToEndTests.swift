@@ -129,7 +129,7 @@ struct DrawingEndToEndTests {
         #expect(drawings.isInDrawSession)
         // The host's own layout and commands do not change (DRAW-05).
         #expect(!drawings.isDrawing)
-        rig.draw(.beginStroke(page: 0, points: [points[0], points[1]], color: .magenta), from: 1)
+        rig.draw(.beginStroke(page: 0, points: [points[0], points[1]], ink: .pen(.magenta)), from: 1)
         #expect(drawings.liveStrokes(onPage: 0).first?.points.count == 2)
         #expect(rig.controllers[1]?.liveStrokes(onPage: 0).count == 1)
         rig.draw(.endStroke(points: [points[2]]), from: 1)
@@ -144,7 +144,7 @@ struct DrawingEndToEndTests {
     /// replaces it.
     @Test func aReportedStrokeReplacesTheLiveOneOnTheHost() {
         connectDrawing(1)
-        rig.draw(.beginStroke(page: 0, points: [points[0]], color: .magenta), from: 1)
+        rig.draw(.beginStroke(page: 0, points: [points[0]], ink: .pen(.magenta)), from: 1)
         rig.draw(.extendStroke(points: [points[2]]), from: 1)
         #expect(drawings.liveStrokes.count == 1)
         rig.addStrokes([magenta], from: 1)
@@ -157,10 +157,10 @@ struct DrawingEndToEndTests {
     @Test func threeDevicesDrawAtOnceInTheirOwnColors() {
         connectDrawing(1, 2)
         drawings.startDrawing()
-        rig.draw(.beginStroke(page: 0, points: [points[0]], color: .magenta), from: 1)
+        rig.draw(.beginStroke(page: 0, points: [points[0]], ink: .pen(.magenta)), from: 1)
         drawings.beginLiveStroke(onPage: 0, at: [points[0]])
         rig.update()
-        rig.draw(.beginStroke(page: 0, points: [points[0]], color: .green), from: 2)
+        rig.draw(.beginStroke(page: 0, points: [points[0]], ink: .pen(.green)), from: 2)
         rig.draw(.extendStroke(points: [points[1]]), from: 1)
         #expect(drawings.liveStrokes(onPage: 0).count == 3)
         #expect(drawings.liveStrokes(onPage: 0).last?.color == .black)
@@ -183,7 +183,7 @@ struct DrawingEndToEndTests {
     @Test func undoTakesBackTheStrokeOfTheOtherDevice() {
         connectDrawing(1, 2)
         drawings.startDrawing()
-        rig.draw(.beginStroke(page: 0, points: points, color: .magenta), from: 1)
+        rig.draw(.beginStroke(page: 0, points: points, ink: .pen(.magenta)), from: 1)
         rig.draw(.endStroke(points: []), from: 1)
         // The other controller.
         #expect(rig.controllers[2]?.undoChange(onPage: 0) == .stroke)
@@ -202,7 +202,7 @@ struct DrawingEndToEndTests {
     /// The controller still draws on the slide it began on while the host moves on.
     @Test func commandsActOnThePageTheyName() {
         connectDrawing(1)
-        rig.draw(.beginStroke(page: 0, points: points, color: .magenta), from: 1)
+        rig.draw(.beginStroke(page: 0, points: points, ink: .pen(.magenta)), from: 1)
         rig.slideIndex = 2
         rig.update()
         rig.draw(.endStroke(points: []), from: 1)
@@ -219,7 +219,7 @@ struct DrawingEndToEndTests {
 
     @Test func switchingTheCanvasOnTheHostEndsTheStrokeOfTheController() {
         connectDrawing(1)
-        rig.draw(.beginStroke(page: 0, points: points, color: .magenta), from: 1)
+        rig.draw(.beginStroke(page: 0, points: points, ink: .pen(.magenta)), from: 1)
         drawings.setBackground(.white, onPage: 0)
         rig.update()
         #expect(rig.controllers[1]?.liveStrokes(onPage: 0).isEmpty == true)
@@ -230,7 +230,7 @@ struct DrawingEndToEndTests {
     @Test(arguments: [true, false])
     func leavingMidStrokeLeavesNoStroke(byDisconnecting: Bool) {
         connectDrawing(1, 2)
-        rig.draw(.beginStroke(page: 0, points: points, color: .magenta), from: 1)
+        rig.draw(.beginStroke(page: 0, points: points, ink: .pen(.magenta)), from: 1)
         #expect(rig.controllers[2]?.liveStrokes(onPage: 0).count == 1)
         if byDisconnecting { rig.disconnect(1) } else { rig.deselect(1) }
         #expect(drawings.liveStrokes.isEmpty)
@@ -243,7 +243,7 @@ struct DrawingEndToEndTests {
         drawings.keepsDrawings = false
         connectDrawing(1)
         drawings.startDrawing()
-        rig.draw(.beginStroke(page: 0, points: points, color: .magenta), from: 1)
+        rig.draw(.beginStroke(page: 0, points: points, ink: .pen(.magenta)), from: 1)
         rig.draw(.endStroke(points: []), from: 1)
         drawings.stopDrawing()
         rig.update()
@@ -259,7 +259,7 @@ struct DrawingEndToEndTests {
         connectDrawing(1)
         rig.connect(2, features: nil)
         let before = [1, 2].map { rig.imageRequests[$0]?.count ?? 0 }
-        rig.draw(.beginStroke(page: 0, points: points, color: .magenta), from: 1)
+        rig.draw(.beginStroke(page: 0, points: points, ink: .pen(.magenta)), from: 1)
         #expect(rig.imageRequests[2]?.count == before[1])
         rig.draw(.endStroke(points: []), from: 1)
         #expect(rig.imageRequests[1]?.count == before[0])
@@ -289,7 +289,7 @@ struct DrawingEndToEndTests {
         // The canvas of the controller, as the drawing layers map it.
         let mapping = CanvasMapping(section: zoom.visiblePart(of: controllerSection), canvasWidth: 400, canvasHeight: 300)
         let touches = [CGPoint(x: 40, y: 60), CGPoint(x: 200, y: 150), CGPoint(x: 390, y: 290)]
-        rig.draw(.beginStroke(page: 0, points: [mapping.relative(x: touches[0].x, y: touches[0].y)], color: .magenta), from: 1)
+        rig.draw(.beginStroke(page: 0, points: [mapping.relative(x: touches[0].x, y: touches[0].y)], ink: .pen(.magenta)), from: 1)
         rig.draw(.endStroke(points: touches.dropFirst().map { mapping.relative(x: $0.x, y: $0.y) }), from: 1)
 
         let landed = try #require(drawings.drawing(onPage: 0).strokes.first?.points)
@@ -306,7 +306,7 @@ struct DrawingEndToEndTests {
     /// The second finger of a pinch cancels the stroke of the first one (PRE-03).
     @Test func aCancelledStrokeLeavesNothingOnTheHost() {
         connectDrawing(1)
-        rig.draw(.beginStroke(page: 0, points: points, color: .magenta), from: 1)
+        rig.draw(.beginStroke(page: 0, points: points, ink: .pen(.magenta)), from: 1)
         #expect(drawings.liveStrokes.count == 1)
         rig.draw(.cancelStroke, from: 1)
         #expect(drawings.liveStrokes.isEmpty)
@@ -314,7 +314,7 @@ struct DrawingEndToEndTests {
         #expect(!drawings.canUndo(onPage: 0))
         #expect(rig.controllers[1]?.liveStrokes(onPage: 0).isEmpty == true)
         // The next stroke is drawn as usual.
-        rig.draw(.beginStroke(page: 0, points: points, color: .magenta), from: 1)
+        rig.draw(.beginStroke(page: 0, points: points, ink: .pen(.magenta)), from: 1)
         rig.draw(.endStroke(points: []), from: 1)
         #expect(drawings.drawing(onPage: 0).strokes == [magenta])
     }

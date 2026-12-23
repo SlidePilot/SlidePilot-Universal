@@ -14,12 +14,18 @@ public struct CanvasStrokeState: Sendable, Equatable {
         public let mapping: CanvasMapping
         /// The width of the tool; `nil` when unknown.
         public let lineWidth: Double?
+        /// The pen color or the highlighter of the tool, which the canvas' stroke does not
+        /// carry (#300); `nil` when unknown.
+        public let ink: DrawingInk?
 
-        public init(page: Int, background: CanvasBackground, mapping: CanvasMapping, lineWidth: Double? = nil) {
+        public init(
+            page: Int, background: CanvasBackground, mapping: CanvasMapping, lineWidth: Double? = nil, ink: DrawingInk? = nil
+        ) {
             self.page = page
             self.background = background
             self.mapping = mapping
             self.lineWidth = lineWidth
+            self.ink = ink
         }
     }
 

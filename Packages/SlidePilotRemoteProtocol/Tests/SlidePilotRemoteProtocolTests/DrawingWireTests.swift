@@ -26,7 +26,7 @@ struct DrawingWireTests {
         .selectPresentation(deck, imageSize: PixelSize(width: 800, height: 600), features: ControllerFeatures(vectorDrawings: true)),
         .setDrawing(true),
         .setDrawing(false),
-        .beginStroke(RemoteStrokeStart(id: 1, page: 3, color: .green, points: points)),
+        .beginStroke(RemoteStrokeStart(id: 1, page: 3, ink: .pen(.green), points: points)),
         .extendStroke(id: 1, points: RemotePoints(points)),
         .endStroke(id: 1, points: RemotePoints([])),
         .cancelStroke(id: .max),
@@ -176,5 +176,22 @@ struct DrawingWireTests {
         let update = RemoteDrawingUpdate(revision: 1, pages: [RemotePageDrawing(page: 0, drawing: drawing, undo: .stroke)])
         let size = Double(try HostMessage.drawing(Self.deck, update).wireData().count) / 1000
         #expect(kilobytes.contains(size), "\(size) KB")
+    }
+
+    // MARK: Highlighter (#300)
+
+    /// A highlighter stroke travels as a fully transparent color, in finished strokes, strokes
+    /// in progress and a controller's stroke start.
+    @Test func highlighterStrokesKeepTheirTool() throws {
+        let highlight = DrawingStroke(ink: .highlighter, points: Self.points)
+        let pen = DrawingStroke(color: .blue, points: Self.points)
+        #expect(RemoteStroke(highlight).drawingStroke == highlight)
+        #expect(RemoteStroke(pen).drawingStroke == pen)
+        #expect(RemoteLiveStroke(LiveStroke(page: 1, stroke: highlight)).liveStroke == LiveStroke(page: 1, stroke: highlight))
+        let start = RemoteStrokeStart(id: 1, page: 0, ink: .highlighter, points: Self.points)
+        let color = try #require(start.color.strokeColor)
+        #expect(color.alpha == 0)
+        #expect(DrawingInk(storedColor: color) == .highlighter)
+        #expect(DrawingInk(storedColor: .green) == .pen(.green))
     }
 }

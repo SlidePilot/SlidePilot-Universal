@@ -85,11 +85,11 @@ final class RemoteControl {
     private(set) var drawnPages: [Int: ControllerDrawnPage] = [:]
     private(set) var liveStrokes: [LiveStroke] = []
     private(set) var liveStrokesWithoutOwn: [LiveStroke] = []
-    /// The color of this device's new strokes (DRAW-03); black for each selected
-    /// presentation, as in a presenter that opens.
-    private(set) var color = StrokeColor.black
-    /// The color used before the current one (DRAW-11).
-    private(set) var previousColor: StrokeColor?
+    /// The pen color or the highlighter of this device's new strokes (DRAW-03); black for
+    /// each selected presentation, as in a presenter that opens.
+    private(set) var ink = DrawingInk.pen(.black)
+    /// The entry used before the current one (DRAW-11).
+    private(set) var previousInk: DrawingInk?
     /// The presentation `color` was chosen for; a reconnect picks it again and keeps the color.
     @ObservationIgnored private var coloredSelection: PresentationID?
     /// Whether two fingers were on the slide since the last touch sequence began; the swipe
@@ -224,8 +224,8 @@ final class RemoteControl {
         if liveStrokesWithoutOwn != otherStrokes { liveStrokesWithoutOwn = otherStrokes }
         if let selection = machine.selection, selection != coloredSelection {
             coloredSelection = selection
-            color = .black
-            previousColor = nil
+            ink = .pen(.black)
+            previousInk = nil
         }
     }
 
@@ -479,15 +479,15 @@ final class RemoteControl {
         return !messages.isEmpty
     }
 
-    func selectColor(_ newColor: StrokeColor) {
-        guard newColor != color else { return }
-        previousColor = color
-        color = newColor
+    func selectInk(_ newInk: DrawingInk) {
+        guard newInk != ink else { return }
+        previousInk = ink
+        ink = newInk
     }
 
-    func switchToPreviousColor() {
-        guard let previousColor else { return }
-        selectColor(previousColor)
+    func switchToPreviousInk() {
+        guard let previousInk else { return }
+        selectInk(previousInk)
     }
 
     /// The slide area is `size` points large at `scale` pixels per point.

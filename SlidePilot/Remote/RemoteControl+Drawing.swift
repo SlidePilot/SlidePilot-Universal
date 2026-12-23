@@ -34,7 +34,7 @@ extension RemoteControl: DrawingControlling {
     }
 
     func beginLiveStroke(onPage page: Int, at points: [RelativePoint]) {
-        draw(.beginStroke(page: page, points: points, color: color))
+        draw(.beginStroke(page: page, points: points, ink: ink))
     }
 
     func extendLiveStroke(with points: [RelativePoint]) {

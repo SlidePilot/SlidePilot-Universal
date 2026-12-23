@@ -386,8 +386,8 @@ extension MacSnapshots {
         let view = VStack(spacing: 16) {
             ForEach([20.0, 60.0], id: \.self) { size in
                 HStack(spacing: size / 2) {
-                    ForEach(StrokeColor.presets, id: \.self) { color in
-                        ColorSwatch(color: color)
+                    ForEach(DrawingInk.choices, id: \.self) { ink in
+                        InkSwatch(ink: ink)
                             .frame(width: size, height: size)
                     }
                 }

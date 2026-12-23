@@ -107,15 +107,15 @@ struct ControllerDrawingState: Sendable, Equatable {
             isDrawing = false
             removeStrokeInProgress()
             return [.setDrawing(false)]
-        case .beginStroke(let page, let points, let color):
+        case .beginStroke(let page, let points, let ink):
             guard Self.isPage(page, slideCount: slideCount) else { return [] }
             // The host drops a stroke that has not ended, too.
             removeStrokeInProgress()
             let id = nextStrokeID
             nextStrokeID += 1
-            let stroke = DrawingStroke(color: color, points: points)
+            let stroke = DrawingStroke(ink: ink, points: points)
             pendingStrokes.append(PendingStroke(id: id, liveStroke: LiveStroke(page: page, stroke: stroke)))
-            return [.beginStroke(RemoteStrokeStart(id: id, page: page, color: color, points: points))]
+            return [.beginStroke(RemoteStrokeStart(id: id, page: page, ink: ink, points: points))]
         case .extendStroke(let points):
             guard !points.isEmpty, let id = extendStrokeInProgress(with: points) else { return [] }
             return [.extendStroke(id: id, points: RemotePoints(points))]
@@ -146,7 +146,7 @@ struct ControllerDrawingState: Sendable, Equatable {
         // The host is not showing an unknown page any more; the stroke still belongs there.
         if let known = pages[page], known.drawing.background != background { return [] }
         return strokes.flatMap { stroke in
-            perform(.beginStroke(page: page, points: stroke.points, color: stroke.color), slideCount: slideCount)
+            perform(.beginStroke(page: page, points: stroke.points, ink: DrawingInk(of: stroke)), slideCount: slideCount)
                 + perform(.endStroke(points: []), slideCount: slideCount)
         }
     }

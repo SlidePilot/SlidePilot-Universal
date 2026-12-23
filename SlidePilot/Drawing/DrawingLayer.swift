@@ -59,7 +59,7 @@ struct DrawingCanvas: View {
                 // width of DRAW-02 on every surface.
                 DrawingRenderer.draw(
                     drawing, liveStrokes: liveStrokes, in: cgContext, mapping: mapping,
-                    lineWidth: PageDrawing.lineWidth(slideWidth: size.width) * zoom.scale
+                    slideWidth: size.width, scale: zoom.scale
                 )
             }
         }

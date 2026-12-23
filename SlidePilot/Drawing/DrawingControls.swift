@@ -202,7 +202,8 @@ struct DrawingToolbar: ToolbarContent {
 }
 
 #if os(macOS)
-/// Shows the current color; a click opens the six preset colors (DRAW-03). The Apple Pencil
+/// Shows the current pen color or the highlighter; a click opens the list of the six pen
+/// colors and the highlighter (DRAW-03, #300). The Apple Pencil
 /// opens the same popover (DRAW-11).
 private struct ColorButton: View {
     @Bindable var model: DrawingTools
@@ -215,18 +216,18 @@ private struct ColorButton: View {
         } label: {
             // A shape, not a symbol: toolbars tint symbol images, which would hide the
             // color, and show the title of a label whose icon is not a symbol.
-            ColorSwatch(color: model.drawings.color)
+            InkSwatch(ink: model.drawings.ink)
                 .frame(width: swatchSize, height: swatchSize)
         }
         .help(Text("Color"))
         .accessibilityLabel(Text("Color"))
-        .accessibilityValue(model.drawings.color.name)
+        .accessibilityValue(model.drawings.ink.name)
         .modifier(ColorPalettePopover(model: model))
     }
 }
 #endif
 
-/// The six preset colors in a popover (DRAW-03, DRAW-11).
+/// The six pen colors and the highlighter in a popover (DRAW-03, DRAW-11).
 private struct ColorPalettePopover: ViewModifier {
     @Bindable var model: DrawingTools
     var isEnabled = true
@@ -246,7 +247,8 @@ private struct ColorPalettePopover: ViewModifier {
 }
 
 #if os(iOS)
-/// Color on iPad and iPhone (DRAW-03): a menu with the six preset colors. iOS drops a button
+/// Color on iPad and iPhone (DRAW-03): a menu with the six pen colors and the highlighter.
+/// iOS drops a button
 /// with a custom view from a full bar instead of moving it into the overflow menu; a menu
 /// moves there as a submenu (#207, #322).
 private struct ColorMenu: View {
@@ -281,43 +283,57 @@ private struct ColorMenu: View {
             }
         }
         .help(Text("Color"))
-        .accessibilityValue(model.drawings.color.name)
+        .accessibilityValue(model.drawings.ink.name)
     }
 
-    private var picker: some View {
-        Picker("Color", selection: selection) {
-            ForEach(StrokeColor.presets, id: \.self) { color in
-                Label {
-                    color.name
-                } icon: {
-                    swatchImage(color)
-                }
-                .tag(color)
+    /// The six pen colors and, below a separator, the highlighter (#300). Two inline pickers
+    /// on one choice: a menu separates them with a line, and the checkmark is in whichever
+    /// holds the current entry.
+    @ViewBuilder private var picker: some View {
+        Picker("Color", selection: selection(of: .pen)) {
+            ForEach(StrokeColor.presets.map(DrawingInk.pen), id: \.self) { ink in
+                row(ink)
             }
         }
         .pickerStyle(.inline)
+        Picker("Highlighter", selection: selection(of: .highlighter)) {
+            row(.highlighter)
+        }
+        .pickerStyle(.inline)
+        .labelsHidden()
+    }
+
+    private func row(_ ink: DrawingInk) -> some View {
+        Label {
+            ink.name
+        } icon: {
+            swatchImage(ink)
+        }
+        .tag(Optional(ink))
     }
 
     private var label: some View {
         Label {
             Text("Color")
         } icon: {
-            swatchImage(model.drawings.color)
+            swatchImage(model.drawings.ink)
         }
     }
 
-    private var selection: Binding<StrokeColor> {
+    /// The current entry if it is one of `tool`, else no selection in that picker.
+    private func selection(of tool: StrokeTool) -> Binding<DrawingInk?> {
         Binding {
-            model.drawings.color
+            model.drawings.ink.tool == tool ? model.drawings.ink : nil
         } set: {
-            model.drawings.selectColor($0)
+            guard let ink = $0 else { return }
+            model.drawings.selectInk(ink)
         }
     }
 
-    /// The ring swatch as an image: menus and bars show images only, and draw them in their
+    /// The swatch as an image: menus and bars show images only, and draw them in their
     /// own colors only when the rendering mode is original.
-    private func swatchImage(_ color: StrokeColor) -> Image {
-        let renderer = ImageRenderer(content: ColorSwatch(color: color, contrastOverride: contrast)
+    private func swatchImage(_ ink: DrawingInk) -> Image {
+        let renderer = ImageRenderer(content: InkSwatch(ink: ink, contrastOverride: contrast)
             .frame(width: swatchSize, height: swatchSize)
             .environment(\.colorScheme, colorScheme)
             .environment(\.displayScale, displayScale))
@@ -327,6 +343,43 @@ private struct ColorMenu: View {
     }
 }
 #endif
+
+/// The picture of an entry of the color list, which also shows the active tool in the color
+/// control (DRAW-03, #300): the ring swatch for a pen, a wide translucent bar for the
+/// highlighter. No extra toolbar item tells pen from highlighter.
+struct InkSwatch: View {
+    let ink: DrawingInk
+    /// See `ColorSwatch.contrastOverride`.
+    var contrastOverride: ColorSchemeContrast?
+
+    var body: some View {
+        switch ink.tool {
+        case .pen:
+            ColorSwatch(color: ink.color, contrastOverride: contrastOverride)
+        case .highlighter:
+            // As wide as the swatch and half as high, with round ends like the stroke. Still
+            // translucent, but less than the stroke: at 40 % a bar this small is too faint
+            // to tell from the bar behind it. The outline keeps its shape on any background
+            // and gets stronger with Increase Contrast, like the pen swatch's ring.
+            Capsule()
+                .fill(ink.color.swatch.opacity(0.8))
+                .overlay {
+                    if increasedContrast {
+                        Capsule().strokeBorder(Color.primary.secondary, lineWidth: 1)
+                    } else {
+                        Capsule().strokeBorder(.separator, lineWidth: 0.5)
+                    }
+                }
+                .aspectRatio(2, contentMode: .fit)
+        }
+    }
+
+    @Environment(\.colorSchemeContrast) private var environmentContrast
+
+    private var increasedContrast: Bool {
+        (contrastOverride ?? environmentContrast) == .increased
+    }
+}
 
 /// The current color: a dot inside a ring of the same color, with a separator hairline.
 /// White on a light bar and black on a dark one would blend into the bar, so there the
@@ -390,12 +443,12 @@ struct ColorSwatch: View {
     }
 }
 
-/// The preset colors as a list; the current color has the list's selection. Choosing one
+/// The pen colors and the highlighter as a list; the current entry has the selection. Choosing one
 /// closes the popover.
 private struct ColorPalette: View {
     let model: DrawingTools
     /// A list in a popover has no size of its own: the height of one row, growing with
-    /// Dynamic Type, times the six presets.
+    /// Dynamic Type, times the seven entries.
     #if os(macOS)
     @ScaledMetric(relativeTo: .body) private var rowHeight = 32.0
     #else
@@ -406,27 +459,25 @@ private struct ColorPalette: View {
 
     var body: some View {
         List(selection: selection) {
-            ForEach(StrokeColor.presets, id: \.self) { color in
-                Label {
-                    color.name
-                } icon: {
-                    // The same ring swatch as the toolbar's color button.
-                    ColorSwatch(color: color)
-                        .frame(width: swatchSize, height: swatchSize)
-                }
-                .tag(color)
-                #if os(iOS)
-                // Rows on the popover's own background, not a list inside the popover; the
-                // current color in a bubble, like the selection of a Mac list.
-                .listRowBackground(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(color == model.drawings.color ? AnyShapeStyle(.fill.secondary) : AnyShapeStyle(.clear))
-                        .padding(.horizontal, 8)
-                )
-                .listRowSeparator(.hidden)
-                .accessibilityAddTraits(color == model.drawings.color ? .isSelected : [])
-                #endif
+            ForEach(StrokeColor.presets.map(DrawingInk.pen), id: \.self) { ink in
+                row(ink)
+                    #if os(iOS)
+                    // Only the line between the last pen color and the highlighter shows.
+                    .listRowSeparator(.hidden, edges: .top)
+                    .listRowSeparator(ink == .pen(StrokeColor.presets.last ?? .black) ? .visible : .hidden, edges: .bottom)
+                    #endif
             }
+            // The highlighter is set apart from the pen colors by a separator (#300).
+            #if os(macOS)
+            Divider()
+                .selectionDisabled()
+                .accessibilityHidden(true)
+            row(.highlighter)
+            #else
+            row(.highlighter)
+                .listRowSeparator(.visible, edges: .top)
+                .listRowSeparator(.hidden, edges: .bottom)
+            #endif
         }
         #if os(macOS)
         .listStyle(.sidebar)
@@ -436,16 +487,56 @@ private struct ColorPalette: View {
         .scrollContentBackground(.hidden)
         // Scrolls only when the largest text sizes need more than the estimated height.
         .scrollBounceBehavior(.basedOnSize)
-        .frame(idealWidth: width, minHeight: rowHeight * 3, idealHeight: rowHeight * Double(StrokeColor.presets.count) + 24)
+        .frame(idealWidth: width, minHeight: rowHeight * 3, idealHeight: rowHeight * Double(DrawingInk.choices.count) + 24 + separatorHeight)
     }
 
-    private var selection: Binding<StrokeColor?> {
+    /// The Mac's separator is a row of its own.
+    private var separatorHeight: Double {
+        #if os(macOS)
+        12
+        #else
+        0
+        #endif
+    }
+
+    private func row(_ ink: DrawingInk) -> some View {
+        Label {
+            ink.name
+        } icon: {
+            // The same swatch as the toolbar's color control.
+            InkSwatch(ink: ink)
+                .frame(width: swatchSize, height: swatchSize)
+        }
+        .tag(ink)
+        #if os(iOS)
+        // Rows on the popover's own background, not a list inside the popover; the
+        // current entry in a bubble, like the selection of a Mac list.
+        .listRowBackground(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(ink == model.drawings.ink ? AnyShapeStyle(.fill.secondary) : AnyShapeStyle(.clear))
+                .padding(.horizontal, 8)
+        )
+        .accessibilityAddTraits(ink == model.drawings.ink ? .isSelected : [])
+        #endif
+    }
+
+    private var selection: Binding<DrawingInk?> {
         Binding {
-            model.drawings.color
+            model.drawings.ink
         } set: {
-            guard let color = $0 else { return }
-            model.drawings.selectColor(color)
+            guard let ink = $0 else { return }
+            model.drawings.selectInk(ink)
             model.isColorPaletteShown = false
+        }
+    }
+}
+
+extension DrawingInk {
+    /// The entry's name in the color list, also the color control's VoiceOver value.
+    var name: Text {
+        switch tool {
+        case .pen: color.name
+        case .highlighter: Text("Highlighter")
         }
     }
 }
