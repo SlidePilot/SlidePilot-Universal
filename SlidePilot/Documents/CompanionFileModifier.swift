@@ -101,6 +101,13 @@ private struct CompanionFileModifier: ViewModifier {
                 // came before there was an entry to connect.
                 sync?.startConnecting(session, at: fileURL)
             }
+            // A change refused during a stroke or marked text is tried again when that ends,
+            // also when the stroke is cancelled (SYNC-02).
+            .onChange(of: session.acceptsSyncedChange) { _, accepts in
+                guard accepts else { return }
+                let companion = companion
+                Task { await companion.syncedChangesMayFollow() }
+            }
             // Turned on while the document is open: the same step as at open (SYNC-02).
             .onChange(of: sync?.isActive == true) { _, isActive in
                 guard isActive, let sync, let fileURL, companion.entry != nil else { return }
@@ -183,6 +190,9 @@ private struct CompanionFileModifier: ViewModifier {
         guard let sync else { return }
         companion.onSyncedChange = { [weak session, settings] in
             session?.applySyncedChange(savesDrawings: settings?.savesDrawings ?? false)
+        }
+        companion.acceptsSyncedChange = { [weak session] in
+            session?.acceptsSyncedChange ?? true
         }
         session.onCompanionReleased = { [sync] id in
             await sync.documentDidClose(entry: id)

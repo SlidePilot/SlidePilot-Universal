@@ -64,6 +64,13 @@ extension SyncService {
 }
 
 extension PresentationSession {
+    /// Whether iCloud sync may change the document now (`DocumentCompanion.acceptsSyncedChange`):
+    /// not during this device's stroke or while an input method has marked text in the notes.
+    /// Both end on their own; then the refused change is tried again.
+    var acceptsSyncedChange: Bool {
+        drawing.drawings.liveStroke == nil && !notes.isComposing
+    }
+
     /// iCloud sync changed the open document's entry (SYNC-02, `DocumentCompanion.onSyncedChange`).
     /// Notes are read from the companion, so the editor shows them by itself. Settings take the
     /// path of stored settings at open; the timer only changes when its stored values do, so a

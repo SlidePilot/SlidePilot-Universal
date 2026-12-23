@@ -41,6 +41,13 @@ public final class DocumentCompanion {
     /// window also drops what it keeps itself, such as the drawings (DRAW-07). Changes it
     /// makes then go to the empty entry and are not written back.
     @ObservationIgnored public var onStoredDataDeleted: (@MainActor () -> Void)?
+    /// Asked first when iCloud sync changes or deletes the entry (SYNC-02): `false` while the
+    /// document must not change under the user, e.g. during a stroke or while an input method
+    /// has marked text. A refused change is what a changed entry is to sync. Once that state
+    /// ends, the app calls `syncedChangesMayFollow()`, so the change is tried again.
+    @ObservationIgnored public var acceptsSyncedChange: (@MainActor () -> Bool)?
+    /// A synced change was refused since the last `syncedChangesMayFollow()`.
+    @ObservationIgnored private var hasRefusedSyncedChange = false
     /// Called after iCloud sync changed the entry (SYNC-02), so the window takes over the new
     /// notes, drawings and settings.
     @ObservationIgnored public var onSyncedChange: (@MainActor () -> Void)?
@@ -376,7 +383,7 @@ public final class DocumentCompanion {
 
 extension DocumentCompanion: CompanionEntryOwner {
     public func applySynced(_ deck: SyncedDeck, toEntry id: UUID, expected: SyncedDeck, includingDrawings: Bool) async -> Bool {
-        guard !isReleased, let current = entry, current.id == id,
+        guard acceptsSynced(), !isReleased, let current = entry, current.id == id,
               SyncedDeck(current, includingDrawings: includingDrawings) == expected
         else { return false }
         let updated = deck.applied(to: current)
@@ -390,11 +397,28 @@ extension DocumentCompanion: CompanionEntryOwner {
     }
 
     public func deleteSynced(entry id: UUID, expected: SyncedDeck, includingDrawings: Bool) async -> Bool {
-        guard !isReleased, let current = entry, current.id == id,
+        guard acceptsSynced(), !isReleased, let current = entry, current.id == id,
               SyncedDeck(current, includingDrawings: includingDrawings) == expected
         else { return false }
         await clearStoredData(cause: .sync)
         return true
+    }
+
+    private func acceptsSynced() -> Bool {
+        if acceptsSyncedChange?() == false {
+            hasRefusedSyncedChange = true
+            return false
+        }
+        return true
+    }
+
+    /// The state that refused synced changes ended (`acceptsSyncedChange`). A save tells sync
+    /// that the entry may change again, so a refused change is tried again. Without stored
+    /// data there is nothing to save yet; sync then waits for the next change of the entry.
+    public func syncedChangesMayFollow() async {
+        guard hasRefusedSyncedChange, !isReleased else { return }
+        hasRefusedSyncedChange = false
+        await flush()
     }
 
     public func storeEntry(_ id: UUID) async -> Bool {

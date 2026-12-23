@@ -223,6 +223,54 @@ struct SyncEngineRuleTests {
         #expect(await second.entry()?.note(page: 2) == "remote")
     }
 
+    // While the document refuses (a stroke, marked text), a change waits and nothing is lost;
+    // once the document says changes may follow, the engine tries again and the change lands.
+    @MainActor
+    @Test func aRefusedChangeIsTriedAgainAndLands() async throws {
+        let (first, second) = await twoDevices()
+        let document = DocumentCompanion(store: second.companions, saveDelay: .milliseconds(10))
+        await document.open(pdfAt: second.pdfURL, pageCount: 3)
+        let gate = SyncGate()
+        document.acceptsSyncedChange = { gate.accepts() }
+        var refreshes = 0
+        document.onSyncedChange = { refreshes += 1 }
+
+        await first.setNote("remote")
+        await first.sync()
+        await second.sync()
+        #expect(gate.asked > 0)
+        #expect(document.entry?.note() == "one")
+        #expect(refreshes == 0)
+        // Nothing tries again by itself while the document refuses.
+        await second.settle()
+        #expect(document.entry?.note() == "one")
+
+        gate.refuses = false
+        await document.syncedChangesMayFollow()
+        await second.settle()
+        #expect(document.entry?.note() == "remote")
+        #expect(refreshes == 1)
+        #expect(await second.entry()?.note() == "remote")
+        await second.sync()
+        await first.sync()
+        #expect(await first.entry()?.note() == "remote")
+    }
+
+    // Without a refusal, saying that changes may follow writes nothing.
+    @MainActor
+    @Test func changesMayFollowWithoutARefusalDoesNothing() async throws {
+        let (_, second) = await twoDevices()
+        let document = DocumentCompanion(store: second.companions, saveDelay: .milliseconds(10))
+        await document.open(pdfAt: second.pdfURL, pageCount: 3)
+        document.acceptsSyncedChange = { true }
+        await second.settle()
+        let pending = await second.transport.pending
+        await document.syncedChangesMayFollow()
+        await second.settle()
+        #expect(await second.transport.pending == pending)
+        #expect(document.entry?.note() == "one")
+    }
+
     @MainActor
     @Test func documentThatOpensWhileAMergeIsApplied() async throws {
         let (first, second) = await twoDevices()
@@ -334,5 +382,17 @@ struct SyncEngineRuleTests {
         #expect(await device.entry()?.note() == "one")
         #expect(await cloud.records().count == 1)
         #expect(await cloud.decodedRecords().first?.content.notes[0]?.text == Data("one".utf8))
+    }
+}
+
+/// What an open document answers to `DocumentCompanion.acceptsSyncedChange`.
+@MainActor
+final class SyncGate {
+    var refuses = true
+    private(set) var asked = 0
+
+    func accepts() -> Bool {
+        asked += 1
+        return !refuses
     }
 }

@@ -45,6 +45,7 @@ struct NotesTextView: NSViewRepresentable {
         textView.delegate = context.coordinator
         textView.textStorage?.delegate = context.coordinator
         textView.onFocusChange = { [model] isFocused in
+            if !isFocused { model.setComposing(false) }
             if model.isEditing != isFocused {
                 model.isEditing = isFocused
             }
@@ -204,6 +205,7 @@ final class NotesTextCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDel
     }
 
     func dismantle(_ textView: NSTextView?) {
+        model.setComposing(false)
         textView?.undoManager?.removeAllActions()
         model.finishEditing()
     }
@@ -232,8 +234,16 @@ final class NotesTextCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDel
         return modifiers == .command && (event.charactersIgnoringModifiers == "\r" || event.charactersIgnoringModifiers == "\u{3}")
     }
 
+    /// Marked text also ends without a change of the text, e.g. when the input method drops it.
+    func textViewDidChangeSelection(_ notification: Notification) {
+        guard let textView = notification.object as? NSTextView else { return }
+        model.setComposing(textView.hasMarkedText())
+    }
+
     func textDidChange(_ notification: Notification) {
-        guard !isLoading, let page, let textView = notification.object as? NSTextView else { return }
+        guard let textView = notification.object as? NSTextView else { return }
+        model.setComposing(textView.hasMarkedText())
+        guard !isLoading, let page else { return }
         model.setText(textView.attributedString(), forPage: page, replacing: loadedNote)
         loadedNote = model.note(forPage: page)
     }
