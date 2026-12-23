@@ -5,8 +5,8 @@ import Foundation
 ///
 /// Holds what the companion entry holds, without what only makes sense on one device: the
 /// PDF's bookmark and document identifier (they contain local paths), the entry ID, the
-/// last-opened date, declined orphans (NOTES-12) and the settings of
-/// `DocumentSettings.notInFiles`.
+/// last-opened date, declined orphans (NOTES-12) and the settings whose row in
+/// `DocumentSettings.CodingKeys.reach` says `inFiles: false`.
 /// The PDF itself is never part of it.
 public struct SlidePilotFile: Sendable, Equatable {
     /// The PDF's file name when the file was exported, to warn about a mismatch on import.

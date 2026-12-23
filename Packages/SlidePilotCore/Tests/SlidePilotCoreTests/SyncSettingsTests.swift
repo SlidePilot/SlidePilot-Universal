@@ -28,23 +28,51 @@ private typealias Sample = SyncSample
     // MARK: - Merging per setting
 
     @Test func theTimerSettingsMergeEachOnTheirOwn() throws {
-        func side(_ mode: TimeMode, _ duration: Int, modeChanged: Int, durationChanged: Int) -> SyncRecord {
+        func side(_ mode: TimeMode, _ duration: Int, _ end: Int?, changed: (mode: Int, duration: Int, end: Int)) -> SyncRecord {
             var dates = SyncChangeDates()
-            dates.timerMode = Sample.time(modeChanged)
-            dates.timerDuration = Sample.time(durationChanged)
-            return Sample.record(SyncedDeck(timerMode: mode, timerDuration: duration, lastOpened: Sample.time(0)), dates)
+            dates.timerMode = Sample.time(changed.mode)
+            dates.timerDuration = Sample.time(changed.duration)
+            dates.timerEndTime = Sample.time(changed.end)
+            let deck = SyncedDeck(
+                timerMode: mode, timerDuration: duration, timerEndTime: end.map { Date(timeIntervalSince1970: Double($0)) },
+                lastOpened: Sample.time(0)
+            )
+            return Sample.record(deck, dates)
         }
-        // Both devices changed both settings: per setting, the later change wins.
-        let base = Sample.record(SyncedDeck(timerDuration: 600, lastOpened: Sample.time(0)))
-        let local = side(.timer, 900, modeChanged: 5, durationChanged: 8)
-        let remote = side(.stopwatch, 1_200, modeChanged: 6, durationChanged: 7)
+        // Both devices changed all three: per setting, the later change wins. No grouping: every
+        // combination is a valid timer (`PresentationTimer.applyStoredTimer`).
+        let base = Sample.record(
+            SyncedDeck(timerDuration: 600, timerEndTime: Date(timeIntervalSince1970: 50_000), lastOpened: Sample.time(0))
+        )
+        let local = side(.timer, 900, 60_000, changed: (5, 8, 4))
+        let remote = side(.stopwatch, 1_200, nil, changed: (6, 7, 9))
         let result = try Sample.merge(base: base, local: local, remote: remote)
         #expect(result.record.content.timerMode == .stopwatch && result.record.dates.timerMode == Sample.time(6))
         #expect(result.record.content.timerDuration == 900 && result.record.dates.timerDuration == Sample.time(8))
+        #expect(result.record.content.timerEndTime == nil && result.record.dates.timerEndTime == Sample.time(9))
         #expect(result.needsApply && result.needsSend)
         // Only one side changed a setting: that change wins, whatever its date.
         let one = try Sample.merge(base: local, local: local, remote: remote).record.content
-        #expect(one.timerMode == .stopwatch && one.timerDuration == 1_200)
+        #expect(one.timerMode == .stopwatch && one.timerDuration == 1_200 && one.timerEndTime == nil)
+    }
+
+    @Test func anEndTimeAndItsRemovalReachTheOtherDevice() async {
+        let clock = SyncTestClock()
+        let cloud = FakeCloud()
+        let (first, second) = await SyncDevice.pair(cloud: cloud, clock: clock)
+        let end = Date(timeIntervalSince1970: 1_900_000_000)
+        await first.edit { $0.settings.timerMode = .timer; $0.settings.timerDuration = 600; $0.settings.timerEndTime = end }
+        await first.sync()
+        await second.sync()
+        #expect(await second.entry()?.settings.timerEndTime == end)
+
+        // Reset Time after the end, or the drop of a passed end time at open.
+        clock.advance(by: 10)
+        await first.edit { $0.settings.timerEndTime = nil }
+        await first.sync()
+        await second.sync()
+        let settings = await second.entry()?.settings
+        #expect(settings?.timerEndTime == nil && settings?.timerMode == .timer && settings?.timerDuration == 600)
     }
 
     @Test func timerSettingsChangedOnTwoDevicesMeet() async {
@@ -77,11 +105,10 @@ private typealias Sample = SyncSample
         let clock = SyncTestClock()
         let cloud = FakeCloud()
         let (first, second) = await SyncDevice.pair(cloud: cloud, clock: clock)
-        await second.edit { $0.settings.isNavigatorDisplayed = false; $0.settings.timerEndTime = Date(timeIntervalSince1970: 5_000.5) }
+        await second.edit { $0.settings.isNavigatorDisplayed = false }
         await first.edit {
             $0.settings.layout = .default
             $0.settings.isNavigatorDisplayed = true
-            $0.settings.timerEndTime = Date(timeIntervalSince1970: 9_000)
             $0.settings.groupsBuildSteps = false
         }
         await first.sync()
@@ -93,13 +120,29 @@ private typealias Sample = SyncSample
         }
         for payload in await cloud.records().values.map(\.payload) {
             let text = String(decoding: payload, as: UTF8.self)
-            #expect(!text.contains("layout") && !text.contains("Navigator") && !text.contains("timerEndTime"))
+            #expect(!text.contains("layout") && !text.contains("Navigator"))
         }
         // The apply changed the synced setting and nothing else.
         let settings = try #require(await second.entry()?.settings)
         #expect(settings.groupsBuildSteps == false)
         #expect(settings.isNavigatorDisplayed == false && settings.layout == nil)
-        #expect(settings.timerEndTime == Date(timeIntervalSince1970: 5_000.5))
+    }
+
+    // An unchanged setting keeps its exact stored value when another one is applied.
+    @Test func applyingKeepsTheExactValueOfAnUnchangedSetting() throws {
+        let end = Date(timeIntervalSince1970: 1_800_000_000.875)
+        let source = entry { $0.settings.timerEndTime = end; $0.settings.notesMode = .text }
+        var incoming = source.settings
+        incoming.notesMode = .split
+        let deck = SyncedDeck(settings: try #require(incoming.syncedValues()), notes: [:], drawings: nil, lastOpened: Sample.time(1_000))
+        let applied = deck.applied(to: source).settings
+        #expect(applied.notesMode == .split && applied.timerEndTime == end)
+        // A changed end time arrives in whole seconds; a missing one is removed.
+        incoming.timerEndTime = Date(timeIntervalSince1970: 1_800_000_100.5)
+        let changed = source.settings.replacingSynced(with: try #require(incoming.syncedValues()))
+        #expect(changed.timerEndTime == Date(timeIntervalSince1970: 1_800_000_100))
+        incoming.timerEndTime = nil
+        #expect(source.settings.replacingSynced(with: try #require(incoming.syncedValues())).timerEndTime == nil)
     }
 
     // MARK: - The canonical form
@@ -110,7 +153,7 @@ private typealias Sample = SyncSample
         let stored = try CompanionFileFormat.decode(CompanionFileFormat.encode(entry { $0.settings = open })).entry.settings
         #expect(stored.timerEndTime != open.timerEndTime)
         #expect(open.canonicalValues() == stored.canonicalValues())
-        #expect(open.canonicalValues()?["timerEndTime"] == .number(1_800_000_000))
+        #expect(open.canonicalValues()?["timerEndTime"] == .integer(1_800_000_000))
     }
 
     @Test func twoEncodingsOfTheSameSettingsAreEqual() throws {
@@ -123,7 +166,26 @@ private typealias Sample = SyncSample
         let second = try decoder.decode(JSONValue.self, from: Data(#"{"c":{"d":2.50},"b":[true,null,"x"],"a":1.0}"#.utf8))
         #expect(first == second)
         #expect(try decoder.decode(JSONValue.self, from: JSONEncoder().encode(first)) == first)
-        #expect(String(decoding: try JSONEncoder().encode(JSONValue.number(30)), as: UTF8.self) == "30")
+        #expect(String(decoding: try JSONEncoder().encode(JSONValue.integer(30)), as: UTF8.self) == "30")
+        #expect(try decoder.decode(JSONValue.self, from: Data("1.0".utf8)) == .integer(1))
+    }
+
+    @Test func integersPassThroughExactly() throws {
+        // 2^53 + 1: a Double cannot hold it.
+        let big: Int64 = 9_007_199_254_740_993
+        let payload = String(decoding: try laterPayload(), as: UTF8.self).replacingOccurrences(of: #""size":2"#, with: "\"size\":\(big)")
+        let remote = try decoded(Data(payload.utf8))
+        #expect(remote.passThrough.values["laterSetting"] == .object(["kind": .string("new"), "size": .integer(big)]))
+        let sent = String(decoding: try remote.encoded(lineage: .replacing(nil)), as: UTF8.self)
+        #expect(sent.contains("\"size\":\(big)"))
+        // Integers and Bools of this version still read back.
+        var settings = DocumentSettings()
+        settings.timerDuration = 1_500
+        settings.groupsBuildSteps = true
+        let values = try #require(settings.syncedValues())
+        #expect(values["timerDuration"] == .integer(1_500) && values["groupsBuildSteps"] == .bool(true))
+        let back = DocumentSettings(canonicalValues: values)
+        #expect(back.timerDuration == 1_500 && back.groupsBuildSteps == true)
     }
 
     // MARK: - What this version cannot hold
@@ -151,7 +213,7 @@ private typealias Sample = SyncSample
 
     private var laterPassThrough: SyncPassThroughSettings {
         var passThrough = SyncPassThroughSettings()
-        passThrough.values = ["laterSetting": .object(["kind": .string("new"), "size": .number(2)]), "notesMode": .string("hologram")]
+        passThrough.values = ["laterSetting": .object(["kind": .string("new"), "size": .integer(2)]), "notesMode": .string("hologram")]
         passThrough.dates = [
             "laterSetting": SyncTimestamp(milliseconds: 5_000)!, "notesMode": SyncTimestamp(milliseconds: 6_000)!,
             "laterRemoved": SyncTimestamp(milliseconds: 7_000)!,
@@ -196,20 +258,59 @@ private typealias Sample = SyncSample
         #expect(!next.needsSend && !next.needsApply)
     }
 
-    @Test func aLocalChangeReplacesAValueThisVersionCannotRead() throws {
+    /// The merge of `laterPayload` (`"notesMode": "hologram"`, changed at 6 s) with a local side.
+    private func mergedWithUnreadable(local mode: NotesMode?, changed: Int?, base baseMode: NotesMode?) throws -> SyncMerge.Result {
         let remote = try decoded(laterPayload())
         var dates = remote.dates
-        // Older than the remote's date: it still wins, as the remote's value is unknown here.
-        dates.notesMode = Sample.time(1)
+        dates.notesMode = changed.map(Sample.time)
         let local = Sample.record(
-            SyncedDeck(notesMode: .split, groupsBuildSteps: true, notes: [0: Sample.note("a")], lastOpened: Sample.time(1)), dates
+            SyncedDeck(notesMode: mode, groupsBuildSteps: true, notes: [0: Sample.note("a")], lastOpened: Sample.time(1)), dates
         )
-        let result = try Sample.merge(base: remote.withoutPassThrough(), local: local, remote: remote)
-        #expect(result.record.content.notesMode == .split && result.record.dates.notesMode == Sample.time(1))
-        #expect(result.record.passThrough.values.keys.sorted() == ["laterSetting"])
-        #expect(result.record.passThrough.dates.keys.sorted() == ["laterRemoved", "laterSetting"])
-        let sent = try object(try result.record.encoded(lineage: .replacing(nil)))
+        let base = Sample.record(
+            SyncedDeck(notesMode: baseMode, groupsBuildSteps: true, notes: [0: Sample.note("a")], lastOpened: Sample.time(1)),
+            remote.dates
+        )
+        return try Sample.merge(base: base, local: local, remote: remote)
+    }
+
+    // A value this version cannot read takes part in the merge with its own date.
+    @Test func aValueThisVersionCannotReadMergesLikeAnyOther() throws {
+        // Local unchanged: the unreadable value stays, this device's own value is removed, nothing is sent.
+        let unchanged = try mergedWithUnreadable(local: .text, changed: 2, base: .text)
+        #expect(unchanged.record.passThrough == laterPassThrough)
+        #expect(unchanged.local.content.notesMode == nil && unchanged.needsApply && !unchanged.needsSend)
+
+        // Local changed later than the unreadable value: the local value replaces it.
+        let later = try mergedWithUnreadable(local: .split, changed: 9, base: .text)
+        #expect(later.record.content.notesMode == .split && later.record.dates.notesMode == Sample.time(9))
+        #expect(later.record.passThrough.values.keys.sorted() == ["laterSetting"])
+        #expect(later.record.passThrough.dates.keys.sorted() == ["laterRemoved", "laterSetting"])
+        let sent = try object(try later.record.encoded(lineage: .replacing(nil)))
         #expect((sent["settings"] as? [String: Any])?["notesMode"] as? String == "split")
+        #expect(((sent["changeDates"] as? [String: Any])?["settings"] as? [String: Int])?["notesMode"] == 9_000)
+
+        // Changed earlier: the unreadable value stays and the local value is removed.
+        let earlier = try mergedWithUnreadable(local: .split, changed: 5, base: .text)
+        #expect(earlier.record.passThrough == laterPassThrough)
+        #expect(earlier.local.content.notesMode == nil && earlier.needsApply && !earlier.needsSend)
+    }
+
+    @Test func withoutABaseAnUnreadableValueMergesLikeAReadableOne() throws {
+        let remote = try decoded(laterPayload())
+        func local(_ mode: NotesMode?, opened: Int) -> SyncRecord {
+            Sample.record(SyncedDeck(notesMode: mode, groupsBuildSteps: true, notes: [0: Sample.note("a")], lastOpened: Sample.time(opened)))
+        }
+        // Opened last here: the local value.
+        let mine = try Sample.merge(base: nil, local: local(.split, opened: 5), remote: remote).record
+        #expect(mine.content.notesMode == .split && mine.passThrough.values["notesMode"] == nil)
+        // Opened last on the other device, or at the same time: the unreadable value stays.
+        for opened in [0, 1] {
+            let theirs = try Sample.merge(base: nil, local: local(.split, opened: opened), remote: remote)
+            #expect(theirs.record.passThrough.values["notesMode"] == .string("hologram"), "\(opened)")
+            #expect(theirs.local.content.notesMode == nil)
+        }
+        // No local value: the unreadable one stays.
+        #expect(try Sample.merge(base: nil, local: local(nil, opened: 5), remote: remote).record.passThrough == laterPassThrough)
     }
 
     // An app update learns a setting: the base stored by the older version never held it, so the

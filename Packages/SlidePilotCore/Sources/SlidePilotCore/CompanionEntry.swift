@@ -23,8 +23,9 @@ public struct PDFReference: Codable, Sendable, Equatable {
 /// for this document", so the app default or the global last-used value applies.
 ///
 /// New fields are added as optionals and decoded leniently, so older files stay readable.
-/// A new field syncs between devices and goes into `.slidepilot` files unless it is named in
-/// `neverSynced` or `notInFiles`; no other code names a field for that.
+/// To add a setting: add the property, its case in `CodingKeys`, its row in `CodingKeys.reach`,
+/// its lenient decode line, and set it in the test sample (`DocumentSettingsKeysTests`). The
+/// compiler asks for the row and the tests for the rest; no other code names a setting.
 /// The curtain state is never stored (CUR-03).
 public struct DocumentSettings: Sendable, Equatable {
     /// The presenter layout of this document (LAY-05).
@@ -50,7 +51,7 @@ public struct DocumentSettings: Sendable, Equatable {
     /// offers it again.
     public var timerDuration: Int?
     /// The point in time the timer counts down to (TIME-10). One that has passed is dropped
-    /// on open. Stays on this device: not in `.slidepilot` files and not synced.
+    /// on open. Syncs like the mode and set time, but stays out of `.slidepilot` files.
     public var timerEndTime: Date?
 
     public init(
@@ -89,27 +90,6 @@ extension DocumentSettings: Codable {
 
     typealias Key = CodingKeys
 
-    /// The settings that stay on this device and never sync (SYNC-02, ADR 0025). Every other
-    /// setting syncs, each as one unit, by being a field: nothing else names it.
-    static let neverSynced: Set<Key> = [
-        // This device's screen (LAY-05). It also needs a sorted encoding before it could sync:
-        // `PresenterLayout` encodes dictionaries keyed by an enum as arrays in no fixed order, so
-        // equal layouts would read as different.
-        .layout,
-        // This device's screen (LAY-06).
-        .isNavigatorDisplayed,
-        // Belongs to one talk on this device (TIME-10).
-        .timerEndTime,
-    ]
-
-    /// The settings that `.slidepilot` files leave out (NOTES-11, ADR 0019).
-    static let notInFiles: Set<Key> = [
-        // Only applies to the legacy notes file next to this PDF (NOTES-08).
-        .declinedLegacyNotes,
-        // Belongs to one talk on this device (TIME-10).
-        .timerEndTime,
-    ]
-
     /// A damaged or unknown field falls back to "not saved" instead of failing the entry.
     /// Encoding is synthesized: `encodeIfPresent` per field, under `CodingKeys`.
     public init(from decoder: any Decoder) throws {
@@ -128,6 +108,43 @@ extension DocumentSettings: Codable {
         timerMode = lenient(.timerMode)
         timerDuration = lenient(.timerDuration)
         timerEndTime = lenient(.timerEndTime)
+    }
+}
+
+extension DocumentSettings {
+    /// Where a setting goes besides this device's companion file.
+    struct Reach: Sendable, Equatable {
+        /// Whether it syncs between the user's devices through iCloud (SYNC-02, ADR 0025).
+        let syncs: Bool
+        /// Whether `.slidepilot` files hold it (NOTES-11, ADR 0019).
+        let inFiles: Bool
+    }
+}
+
+extension DocumentSettings.CodingKeys {
+    /// The one place that decides, per setting, whether it syncs and whether `.slidepilot` files
+    /// hold it. One row per setting and never a `default:` case, so a new setting does not compile
+    /// until its row is decided.
+    var reach: DocumentSettings.Reach {
+        switch self {
+        // This device's screen (LAY-05). Before this row could say `syncs: true`, `PresenterLayout`
+        // needs a sorted encoding: it encodes dictionaries keyed by an enum as arrays in no fixed
+        // order, so equal layouts would read as different.
+        case .layout: .init(syncs: false, inFiles: true)
+        // This device's screen (LAY-06).
+        case .isNavigatorDisplayed: .init(syncs: false, inFiles: true)
+        // About the legacy notes file next to this PDF (NOTES-08).
+        case .declinedLegacyNotes: .init(syncs: true, inFiles: false)
+        case .isPointerDisplayed: .init(syncs: true, inFiles: true)
+        case .pointerAppearance: .init(syncs: true, inFiles: true)
+        case .notesMode: .init(syncs: true, inFiles: true)
+        case .notesPosition: .init(syncs: true, inFiles: true)
+        case .groupsBuildSteps: .init(syncs: true, inFiles: true)
+        case .timerMode: .init(syncs: true, inFiles: true)
+        case .timerDuration: .init(syncs: true, inFiles: true)
+        // The moment of one talk (TIME-10); a file is for later or for others.
+        case .timerEndTime: .init(syncs: true, inFiles: false)
+        }
     }
 }
 

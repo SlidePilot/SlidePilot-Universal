@@ -47,9 +47,10 @@ import Testing
         #expect(deck.notesMode == .text && deck.notesPosition == .left && deck.groupsBuildSteps == false)
         #expect(deck.timerMode == .timer && deck.timerDuration == 1_200)
         #expect(deck.documentSettings.declinedLegacyNotes == true && deck.documentSettings.pointerAppearance == .cursor)
+        // In whole seconds, as the companion file stores it.
+        #expect(deck.timerEndTime == Date(timeIntervalSince1970: 1_000_500))
         // The settings that stay on this device are not part of it.
         #expect(deck.documentSettings.layout == nil && deck.documentSettings.isNavigatorDisplayed == nil)
-        #expect(deck.documentSettings.timerEndTime == nil)
         #expect(deck.notes == [
             0: SyncSample.note("a"), 1: SyncSample.note("", separate: true), 2: SyncSample.note("c"), 6: SyncSample.note("", separate: true),
         ])
@@ -146,16 +147,17 @@ import Testing
         let result = deck.applied(to: entry)
         #expect(SyncedDeck(result, includingDrawings: true) == deck)
         #expect(result.settings.notesMode == .split && result.settings.notesPosition == nil && result.settings.groupsBuildSteps == nil)
-        #expect(result.settings.timerMode == nil && result.settings.declinedLegacyNotes == nil)
-        // The settings that stay on this device are untouched, also an end time with fractions.
+        #expect(result.settings.timerMode == nil && result.settings.declinedLegacyNotes == nil && result.settings.timerEndTime == nil)
+        // The settings that stay on this device are untouched.
         #expect(result.settings.layout == entry.settings.layout && result.settings.isNavigatorDisplayed == true)
-        #expect(result.settings.timerEndTime == entry.settings.timerEndTime)
         #expect(result.notes?.pages == [Data(), SyncSample.text("new"), Data()] && result.notes?.separatePages == [1])
         #expect(result.drawings?.pages[4]?.strokes == [SyncSample.stroke(2).drawingStroke])
 
         // Everything else is the same: with the synced fields put back, the entry is the old one.
         var restored = result
         restored.settings = result.settings.replacingSynced(with: try #require(entry.settings.syncedValues()))
+        // The canonical form holds whole seconds; the entry's end time has fractions.
+        restored.settings.timerEndTime = entry.settings.timerEndTime
         restored.notes = entry.notes
         restored.drawings = entry.drawings
         restored.lastOpened = entry.lastOpened

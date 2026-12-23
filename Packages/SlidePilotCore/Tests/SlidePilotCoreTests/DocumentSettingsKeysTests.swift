@@ -3,8 +3,9 @@ import Testing
 @testable import SlidePilotCore
 
 /// The guard that lets `DocumentSettings` alone decide what syncs and what goes into `.slidepilot`
-/// files (SYNC-02, NOTES-11): a new field cannot be forgotten in the sample, and with every field
-/// set, every one is stored, decided and carried through.
+/// files (SYNC-02, NOTES-11): the compiler asks for a row of `CodingKeys.reach` per setting; these
+/// tests make sure a new field cannot be forgotten in the sample or the coding keys, and that with
+/// every field set, every one is stored and carried where its row says.
 @Suite("Document settings keys (SET-02, SYNC-02)") struct DocumentSettingsKeysTests {
     /// Every field set. Dates in whole seconds, as the companion file stores them.
     static func everyField() -> DocumentSettings {
@@ -53,17 +54,11 @@ import Testing
         #expect(try CompanionFileFormat.decode(data).entry.settings == Self.everyField())
     }
 
-    @Test func everyKeySyncsOrIsNamedAsNeverSyncing() {
-        for key in DocumentSettings.Key.allCases {
-            #expect(DocumentSettings.syncedKeys.contains(key.rawValue) != DocumentSettings.neverSynced.contains(key), "\(key)")
-        }
-    }
-
-    @Test func theListsNameExistingKeys() {
-        #expect(DocumentSettings.neverSynced.allSatisfy { propertyNames.contains($0.rawValue) })
-        #expect(DocumentSettings.notInFiles.allSatisfy { propertyNames.contains($0.rawValue) })
-        #expect(DocumentSettings.syncedKeys.isSubset(of: propertyNames))
-        #expect(DocumentSettings.fileKeys.isSubset(of: propertyNames))
+    @Test func theDerivedSetsAreTheRows() {
+        let keys = DocumentSettings.Key.allCases
+        #expect(DocumentSettings.syncedKeys == Set(keys.filter(\.reach.syncs).map(\.rawValue)))
+        #expect(DocumentSettings.fileKeys == Set(keys.filter(\.reach.inFiles).map(\.rawValue)))
+        #expect(DocumentSettings.syncedKeys.isSubset(of: propertyNames) && DocumentSettings.fileKeys.isSubset(of: propertyNames))
     }
 
     @Test func everySyncedSettingGoesThroughARecord() throws {
@@ -78,8 +73,8 @@ import Testing
         #expect(try encodedKeys(applied) == DocumentSettings.syncedKeys)
         #expect(Set(decoded.dates.settings.keys) == DocumentSettings.syncedKeys)
         // Equal to the sample without the settings that never sync.
-        for key in DocumentSettings.neverSynced {
-            #expect(applied.canonicalValues()?[key.rawValue] == nil)
+        for key in DocumentSettings.Key.allCases where !key.reach.syncs {
+            #expect(applied.canonicalValues()?[key.rawValue] == nil, "\(key)")
         }
         #expect(applied.canonicalValues() == Self.everyField().syncedValues())
         #expect(DocumentSettings(canonicalValues: try #require(Self.everyField().syncedValues())) == applied)

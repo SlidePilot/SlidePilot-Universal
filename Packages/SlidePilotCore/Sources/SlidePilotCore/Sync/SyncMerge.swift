@@ -48,29 +48,34 @@ public enum SyncMerge {
         let isLocalOpenedLast = local.content.lastOpened > remote.content.lastOpened
         var dates = SyncChangeDates()
 
-        // Each setting is one unit.
+        // Each setting this version syncs is one unit. A remote value that this version cannot read
+        // takes part like any other value, with its own date; only a winning one goes to the result's
+        // pass-through part instead of the deck. Base and local never hold such values. Settings
+        // this version does not sync are carried from the remote untouched.
         var settings: [String: JSONValue] = [:]
+        var passThrough = remote.passThrough
+        passThrough.values = passThrough.values.filter { !DocumentSettings.syncedKeys.contains($0.key) }
+        passThrough.dates = passThrough.dates.filter { !DocumentSettings.syncedKeys.contains($0.key) }
         let settingKeys = [local, remote].flatMap { Array($0.content.settings.keys) + Array($0.dates.settings.keys) }
-        for key in Set(settingKeys).sorted() {
+            + remote.passThrough.values.keys + remote.passThrough.dates.keys
+        for key in Set(settingKeys).filter(DocumentSettings.syncedKeys.contains).sorted() {
             let localUnit = Dated(value: local.content.settings[key], date: local.dates.settings[key])
-            let remoteUnit = Dated(value: remote.content.settings[key], date: remote.dates.settings[key])
+            let remoteUnit = Dated(
+                value: remote.content.settings[key] ?? remote.passThrough.values[key],
+                date: remote.dates.settings[key] ?? remote.passThrough.dates[key]
+            )
             let merged = if let base {
                 Dated.merged(base: base.content.settings[key], local: localUnit, remote: remoteUnit)
             } else {
                 Dated.united(localUnit, remoteUnit, prefersLocal: remoteUnit.value == nil || (localUnit.value != nil && isLocalOpenedLast))
             }
-            settings[key] = merged.value
-            dates.settings[key] = merged.date
-        }
-        // What this version cannot hold stays as the remote has it, unless the result holds the
-        // setting: then this device changed it, and its value replaces the one of the later version.
-        var passThrough = remote.passThrough
-        for key in settings.keys {
-            passThrough.values[key] = nil
-            passThrough.dates[key] = nil
-        }
-        for key in passThrough.values.keys {
-            dates.settings[key] = nil
+            if let value = merged.value, !DocumentSettings.holds(value, forKey: key) {
+                passThrough.values[key] = value
+                passThrough.dates[key] = merged.date
+            } else {
+                settings[key] = merged.value
+                dates.settings[key] = merged.date
+            }
         }
 
         var notes: [Int: SyncedPageNotes] = [:]

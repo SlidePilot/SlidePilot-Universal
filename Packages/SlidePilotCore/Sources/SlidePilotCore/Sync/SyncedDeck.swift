@@ -81,8 +81,8 @@ public struct SyncedDeck: Sendable, Equatable {
         return deck
     }
 
-    /// `entry` with this content. Everything that does not sync stays as it is (also the settings of
-    /// `DocumentSettings.neverSynced`), and so does all that
+    /// `entry` with this content. Everything that does not sync stays as it is (also the settings
+    /// whose row in `DocumentSettings.CodingKeys.reach` says `syncs: false`), and so does all that
     /// already has this content: an unchanged page keeps its unrounded strokes, so an open document
     /// does not see it as changed. Without drawings the entry keeps its own.
     ///

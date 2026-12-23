@@ -2,10 +2,10 @@ import Foundation
 
 /// Document settings as JSON values by key, so that sync (ADR 0025) and `.slidepilot` files
 /// (ADR 0019) treat every setting the same way without naming one. Which settings sync or go into
-/// files is decided only by `DocumentSettings.neverSynced` and `DocumentSettings.notInFiles`.
+/// files is decided only by `DocumentSettings.CodingKeys.reach`.
 extension DocumentSettings {
     /// The names of the settings that sync.
-    static let syncedKeys: Set<String> = Set(Key.allCases.filter { !neverSynced.contains($0) }.map(\.rawValue))
+    static let syncedKeys: Set<String> = Set(Key.allCases.filter(\.reach.syncs).map(\.rawValue))
 
     // MARK: - The canonical form (sync)
 
@@ -34,20 +34,21 @@ extension DocumentSettings {
         return DocumentSettings(canonicalValues: [key: value]).canonicalValues() == [key: value]
     }
 
-    /// These settings with the synced ones replaced by `values`: a synced setting missing from
-    /// `values` is removed, the settings that never sync stay as they are. Unchanged if the synced
-    /// part already equals `values`, so an open document's values are not rounded.
+    /// These settings with the synced ones replaced by `values`: a synced setting whose canonical
+    /// value differs is replaced, one missing from `values` is removed, and every other setting keeps
+    /// its exact stored value, as an unchanged page keeps its unrounded strokes (an end time with
+    /// fractions of a second, for example). The settings that never sync stay as they are.
     func replacingSynced(with values: [String: JSONValue]) -> DocumentSettings {
         let values = values.filter { Self.syncedKeys.contains($0.key) }
         guard let current = syncedValues(), current != values else { return self }
-        let incoming = DocumentSettings(canonicalValues: values)
-        return merging(incoming, keys: Self.syncedKeys, replacingMissing: true)
+        let changed = Self.syncedKeys.filter { current[$0] != values[$0] }
+        return merging(DocumentSettings(canonicalValues: values), keys: changed, replacingMissing: true)
     }
 
     // MARK: - `.slidepilot` files
 
     /// The names of the settings that `.slidepilot` files hold.
-    static let fileKeys: Set<String> = Set(Key.allCases.filter { !notInFiles.contains($0) }.map(\.rawValue))
+    static let fileKeys: Set<String> = Set(Key.allCases.filter(\.reach.inFiles).map(\.rawValue))
 
     /// The settings without those that `.slidepilot` files leave out.
     var withoutDeviceState: DocumentSettings {
