@@ -28,9 +28,7 @@ import Testing
                 SyncPDF(fingerprint: DeckFingerprint(unreadAt: DeckLocation(fileName: entry.pdf.fileName), pageCount: entry.pdf.pageCount), modified: nil)
             }
         )
-        // The transport starts inactive. SyncEngine.start() switches it on once the matching
-        // PR is merged; until then the test does it.
-        await transport.setActive(true)
+        // The transport starts inactive; SyncEngine.start() switches it on before it starts it.
         await engine.start()
         await eventually { backend.session != nil }
         let session = try #require(backend.session)
