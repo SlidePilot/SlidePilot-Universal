@@ -236,4 +236,14 @@ struct IndividualPointerSettingTests {
         #expect(AppSettings(store: store).appearance == .dark)
         #expect(AppSettings(store: InMemorySettingsStore(values: ["appearance": "sepia"])).appearance == .system)
     }
+
+    // SYNC-02: iCloud sync is on by default; the choice is stored.
+    @Test func syncsWithICloudByDefaultAndStoresTheChoice() {
+        let store = InMemorySettingsStore()
+        let settings = AppSettings(store: store)
+        #expect(settings.syncsWithICloud)
+        settings.syncsWithICloud = false
+        #expect(store.values[AppSettings.Key.syncsWithICloud] as? Bool == false)
+        #expect(!AppSettings(store: store).syncsWithICloud)
+    }
 }

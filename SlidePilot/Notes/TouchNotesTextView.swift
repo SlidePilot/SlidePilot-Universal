@@ -175,6 +175,7 @@ final class NotesTextCoordinator: NSObject, UITextViewDelegate, NSTextStorageDel
     }
 
     func dismantle() {
+        model.setComposing(false)
         model.finishEditing()
     }
 
@@ -185,12 +186,19 @@ final class NotesTextCoordinator: NSObject, UITextViewDelegate, NSTextStorageDel
     }
 
     func textViewDidEndEditing(_ textView: UITextView) {
+        model.setComposing(false)
         if model.isEditing {
             model.isEditing = false
         }
     }
 
+    /// Marked text also ends without a change of the text, e.g. when the input method drops it.
+    func textViewDidChangeSelection(_ textView: UITextView) {
+        model.setComposing(textView.markedTextRange != nil)
+    }
+
     func textViewDidChange(_ textView: UITextView) {
+        model.setComposing(textView.markedTextRange != nil)
         guard !isLoading, let page else { return }
         model.setText(textView.attributedText, forPage: page, replacing: loadedNote)
         loadedNote = model.note(forPage: page)

@@ -160,6 +160,41 @@ struct TimerPerDocumentTests {
         #expect(timer.displayedSeconds(at: at(30)) == 0)
     }
 
+    // MARK: - iCloud sync (SYNC-02)
+
+    // A synced change of other settings leaves the timer's stored values as they are: a
+    // running time goes on, also in overtime after its end time passed.
+    @Test func syncedChangeOfOtherSettingsKeepsTheTime() {
+        var timer = PresentationTimer()
+        timer.setEndTime(at(600), at: at(0))
+        var stored = DocumentSettings()
+        stored.storeTimer(of: timer)
+        var changed = stored
+        changed.groupsBuildSteps = true
+        let before = timer
+        // In overtime: applied as at open, this would drop the passed end time.
+        timer.applySyncedTimer(from: changed, replacing: stored, at: at(700))
+        #expect(timer == before)
+        #expect(timer.displayedSeconds(at: at(700)) == -100)
+
+        var stopwatch = PresentationTimer()
+        stopwatch.toggle(at: at(0))
+        let running = stopwatch
+        stopwatch.applySyncedTimer(from: changed, replacing: stored, at: at(10))
+        #expect(stopwatch == running)
+    }
+
+    // A synced new set time applies as an import does.
+    @Test func syncedNewSetTimeApplies() {
+        var timer = PresentationTimer()
+        timer.setTimer(seconds: 900)
+        timer.toggle(at: at(0))
+        let previous = settings(mode: .timer, duration: 900)
+        timer.applySyncedTimer(from: settings(mode: .timer, duration: 1_200), replacing: previous, at: at(5))
+        #expect(!timer.isRunning)
+        #expect(timer.displayedSeconds(at: at(10)) == 1_200)
+    }
+
     // MARK: - SlidePilot files (NOTES-11)
 
     @Test func travelsWithASlidePilotFile() throws {

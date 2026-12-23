@@ -15,6 +15,15 @@ final class NotesModel {
     /// Whether the notes editor has the keyboard. Set to `false` to finish editing (⌘↩,
     /// Done, a click outside the editor).
     var isEditing = false
+    /// Whether an input method has marked text in the editor, e.g. while composing Chinese.
+    /// iCloud sync waits meanwhile (`PresentationSession.acceptsSyncedChange`).
+    private(set) var isComposing = false
+
+    func setComposing(_ isComposing: Bool) {
+        if self.isComposing != isComposing {
+            self.isComposing = isComposing
+        }
+    }
 
     @ObservationIgnored private let companion: DocumentCompanion
 

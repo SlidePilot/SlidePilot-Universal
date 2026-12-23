@@ -1,0 +1,123 @@
+import Foundation
+import Observation
+import SlidePilotCloudSync
+import SlidePilotCore
+import SlidePilotRendering
+
+/// iCloud sync in the app (SYNC-02, ADR 0025): owns the one `SyncEngine`, created at launch next
+/// to the other app-wide objects and handed to the views through the environment.
+///
+/// Without a companion store there is no engine and documents work as without sync. The engine
+/// exists in every other build, also while the switch is off; a build without the iCloud
+/// container gets the unavailable transport, so nothing leaves the device.
+@MainActor
+@Observable
+final class SyncService {
+    /// The latest status of the engine (SYNC-02); `nil` until it reported one.
+    private(set) var status: SyncStatus?
+    /// The open questions about joining a PDF's data with a synced deck (SYNC-04).
+    private(set) var questions: [SyncJoinQuestion] = []
+
+    @ObservationIgnored let engine: SyncEngine?
+    /// The factory made the CloudKit transport: only then does the app register for pushes.
+    @ObservationIgnored let usesCloudKit: Bool
+    @ObservationIgnored private let settings: AppSettings
+    @ObservationIgnored private let companions: CompanionStore?
+    @ObservationIgnored private var start: Task<Void, Never>?
+    @ObservationIgnored private var listeners: [Task<Void, Never>] = []
+
+    init(settings: AppSettings, companions: CompanionStore? = .app) {
+        self.settings = settings
+        self.companions = companions
+        guard let companions, let state = try? SyncStateStore.appContainer(), let transportFolder = Self.transportFolder() else {
+            engine = nil
+            usesCloudKit = false
+            return
+        }
+        let transport = SyncTransportFactory.makeTransport(stateFolder: transportFolder)
+        usesCloudKit = transport is CloudSyncTransport
+        let engine = SyncEngine(
+            companions: companions, state: state, transport: transport,
+            isEnabled: settings.syncsWithICloud, carriesDrawings: settings.savesDrawings,
+            joiningNotes: { first, second in TextNotes.joined(first: first, second: second) },
+            fingerprints: { entry in await SyncFingerprints.unopened(entry) }
+        )
+        self.engine = engine
+        let statusUpdates = engine.statusUpdates
+        let questionUpdates = engine.questionUpdates
+        listeners = [
+            Task { [weak self] in
+                for await status in statusUpdates {
+                    self?.status = status
+                }
+            },
+            Task { [weak self] in
+                for await questions in questionUpdates {
+                    self?.questions = questions
+                }
+            },
+        ]
+        // From launch on, so changes made before the first document opens are synced too.
+        start = Task { await engine.start() }
+    }
+
+    isolated deinit {
+        listeners.forEach { $0.cancel() }
+    }
+
+    /// Whether open documents take part in sync now: there is an engine and the switch is on.
+    var isActive: Bool { engine != nil && settings.syncsWithICloud }
+
+    /// Returns once the engine loaded its state; documents wait for it before they open their
+    /// entry, so the store knows its observer first.
+    func ready() async {
+        await start?.value
+    }
+
+    /// The user's switch: stores it, then tells the engine.
+    func setEnabled(_ isEnabled: Bool) async {
+        settings.syncsWithICloud = isEnabled
+        await ready()
+        await engine?.setEnabled(isEnabled)
+    }
+
+    /// Save drawings (DRAW-06). Off: the engine first strips the drawings from its bases and
+    /// removes them from every entry in one step, so no send in between deletes them in iCloud;
+    /// only then the setting turns off and the open documents drop theirs. On: the setting
+    /// first, then the engine.
+    func setSavesDrawings(_ savesDrawings: Bool) async {
+        if savesDrawings {
+            settings.savesDrawings = true
+            await ready()
+            await engine?.setCarriesDrawings(true)
+        } else {
+            if let engine {
+                await ready()
+                await engine.setCarriesDrawings(false)
+            } else {
+                await companions?.removeAllDrawings()
+            }
+            settings.savesDrawings = false
+        }
+    }
+
+    /// The app leaves the foreground or quits: a changed fingerprint is sent now.
+    func appDidEnterBackground() async {
+        await ready()
+        await engine?.appDidEnterBackground()
+    }
+
+    /// The document of `entry` closed and released its entry.
+    func documentDidClose(entry id: UUID) async {
+        await ready()
+        await engine?.documentDidClose(entry: id)
+    }
+
+    /// Next to the companion files, like the engine's sync state.
+    private static func transportFolder() -> URL? {
+        guard let support = try? FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+        ) else { return nil }
+        return support.appending(path: "SyncTransport", directoryHint: .isDirectory)
+    }
+}

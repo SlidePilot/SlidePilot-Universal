@@ -52,6 +52,7 @@ public final class AppSettings {
         public static let appearance = "appearance"
         public static let timerFirstWarningMinutes = "timerFirstWarningMinutes"
         public static let timerSecondWarningMinutes = "timerSecondWarningMinutes"
+        public static let syncsWithICloud = "syncsWithICloud"
     }
 
     /// Keep the display awake while the app runs (SET-04, SET-05). Default off.
@@ -74,6 +75,12 @@ public final class AppSettings {
     /// Turning it off deletes all drawings; the app does that.
     public var savesDrawings: Bool {
         didSet { store.set(savesDrawings, forKey: Key.savesDrawings) }
+    }
+
+    /// iCloud sync of notes, drawings and document settings (SYNC-02, ADR 0025). Default on.
+    /// The app changes it through its sync service, which tells the engine.
+    public var syncsWithICloud: Bool {
+        didSet { store.set(syncsWithICloud, forKey: Key.syncsWithICloud) }
     }
 
     /// Other devices may find this one and control it once paired (REM-02). Default on, so
@@ -136,6 +143,7 @@ public final class AppSettings {
             .flatMap(AppAppearance.init(rawValue:)) ?? .default
         savesDrawings = store.object(forKey: Key.savesDrawings) as? Bool ?? true
         allowsRemoteControl = store.object(forKey: Key.allowsRemoteControl) as? Bool ?? true
+        syncsWithICloud = store.object(forKey: Key.syncsWithICloud) as? Bool ?? true
         layoutPadding = (store.object(forKey: Key.layoutPadding) as? Int)
             .flatMap(LayoutPadding.init(rawValue:)) ?? .default
         timeDisplaySize = (store.object(forKey: Key.timeDisplaySize) as? Int)

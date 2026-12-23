@@ -236,6 +236,34 @@ struct StoredDrawingsModelTests {
         #expect(reported == [[1: PageDrawing(strokes: [stroke()])], [:]])
     }
 
+    // SYNC-02: synced drawings replace every page; a page another device emptied is empty
+    // here too. Only changed pages lose their undo history, and a stroke in progress goes on.
+    @Test func syncedPagesReplaceAllPages() {
+        let drawings = DocumentDrawings()
+        drawings.keepsDrawings = true
+        drawings.startDrawing()
+        drawings.replaceStrokes([stroke(.green)], onPage: 0)
+        drawings.replaceStrokes([stroke(.green)], onPage: 2)
+        drawings.replaceStrokes([stroke(.green)], onPage: 5)
+        drawings.beginLiveStroke(onPage: 0, at: [a])
+
+        drawings.applySyncedPages([
+            0: PageDrawing(strokes: [stroke(.green), stroke(.orange)]),
+            2: PageDrawing(strokes: [stroke(.green)]),
+            7: PageDrawing(),
+        ])
+
+        #expect(drawings.drawing(onPage: 0).strokes == [stroke(.green), stroke(.orange)])
+        #expect(drawings.drawing(onPage: 2).strokes == [stroke(.green)])
+        #expect(drawings.drawing(onPage: 5).isEmpty)
+        #expect(drawings.pages[7] == nil)
+        // An undo on page 0 or 5 would bring back the drawing before the other device's change.
+        #expect(!drawings.canUndo(onPage: 0))
+        #expect(!drawings.canUndo(onPage: 5))
+        #expect(drawings.canUndo(onPage: 2))
+        #expect(drawings.liveStroke?.page == 0)
+    }
+
     // DRAW-06: turning "Save drawings" off deletes all drawings and their undo history.
     @Test func deleteAllRemovesEverything() {
         let drawings = DocumentDrawings()

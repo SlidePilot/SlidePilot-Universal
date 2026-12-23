@@ -9,10 +9,14 @@ extension CompanionStore {
     /// cannot be created; documents then open without stored data.
     static let app: CompanionStore? = try? CompanionStore.appContainer()
 
-    /// Removes settings-only entries that were not opened for 12 months (SET-03).
-    static func cleanUpAtLaunch() {
+    /// Removes settings-only entries that were not opened for 12 months (SET-03), once iCloud
+    /// sync listens, so it hears of each one (SYNC-02).
+    static func cleanUpAtLaunch(after sync: SyncService) {
         guard let app else { return }
-        Task { await app.removeExpiredEntries() }
+        Task {
+            await sync.ready()
+            await app.removeExpiredEntries()
+        }
     }
 }
 
@@ -54,6 +58,9 @@ private struct CompanionFileModifier: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
     /// The Mac saves these before quitting; iPadOS saves when the app leaves the foreground.
     @Environment(OpenCompanions.self) private var openCompanions: OpenCompanions?
+    /// iCloud sync (SYNC-02); missing in snapshots and previews, which then work without it.
+    @Environment(SyncService.self) private var sync: SyncService?
+    @Environment(AppSettings.self) private var settings: AppSettings?
     #if os(macOS)
     /// A reference, not a value: storing the window must not redraw the document window.
     @State private var windowReference = WindowReference()
@@ -68,6 +75,12 @@ private struct CompanionFileModifier: ViewModifier {
             // separator position, which would save the last-used layout over the stored one.
             .task(id: fileURL) {
                 guard let fileURL else { return }
+                // The engine observes the store before the entry opens. With sync on, the
+                // NOTES-12 offer waits for what sync finds for the PDF.
+                await sync?.ready()
+                let syncs = sync?.isActive == true
+                companion.holdsOrphanOfferForSync = syncs
+                connectToSync()
                 let settings = await companion.open(pdfAt: fileURL, pageCount: session.cache.info.pageCount)
                 guard !Task.isCancelled else { return }
                 if let settings {
@@ -84,6 +97,15 @@ private struct CompanionFileModifier: ViewModifier {
                 session.layout.onChange = { [companion] layout in
                     companion.updateSettings { $0.layout = layout }
                 }
+                // Also when sync turned on while the entry opened: the switch's own change
+                // came before there was an entry to connect.
+                sync?.startConnecting(session, at: fileURL)
+            }
+            .background { SyncedChangeRetry(session: session) }
+            // Turned on while the document is open: the same step as at open (SYNC-02).
+            .onChange(of: sync?.isActive == true) { _, isActive in
+                guard isActive, let sync, let fileURL, companion.entry != nil else { return }
+                sync.startConnecting(session, at: fileURL)
             }
             // The navigator is a per-document setting (SET-02, LAY-06). The compact sheet is
             // not: it would cover the slides when the document opens, and the sidebar keeps
@@ -156,6 +178,21 @@ private struct CompanionFileModifier: ViewModifier {
             #endif
     }
 
+    /// Changes from iCloud sync show in the window, and closing the document releases its
+    /// entry to the engine (SYNC-02).
+    private func connectToSync() {
+        guard let sync else { return }
+        companion.onSyncedChange = { [weak session, settings] in
+            session?.applySyncedChange(savesDrawings: settings?.savesDrawings ?? false)
+        }
+        companion.acceptsSyncedChange = { [weak session] in
+            session?.acceptsSyncedChange ?? true
+        }
+        session.onCompanionReleased = { [sync] id in
+            await sync.documentDidClose(entry: id)
+        }
+    }
+
     private func storeTimer() {
         let timer = session.timer
         companion.updateSettings { $0.storeTimer(of: timer) }
@@ -187,8 +224,9 @@ private struct CompanionFileModifier: ViewModifier {
 
 extension PresentationSession {
     /// Shows the stored per-document settings (SET-02): at the end of opening, after taking
-    /// over orphaned data (NOTES-12) and after importing a `.slidepilot` file (NOTES-11).
-    func applyStoredSettings(_ settings: DocumentSettings) {
+    /// over orphaned data (NOTES-12), after importing a `.slidepilot` file (NOTES-11) and
+    /// after iCloud sync changed them (SYNC-02, which applies the timer on its own).
+    func applyStoredSettings(_ settings: DocumentSettings, appliesTimer: Bool = true) {
         if let layout = settings.layout {
             self.layout.applyStoredLayout(layout)
         }
@@ -207,14 +245,16 @@ extension PresentationSession {
         }
         applyStoredNotesDisplay(mode: settings.notesMode, position: settings.notesPosition)
         // Unchanged values leave a running time alone (TIME-03, TIME-04).
-        timer.applyStoredTimer(from: settings)
+        if appliesTimer {
+            timer.applyStoredTimer(from: settings)
+        }
     }
 }
 
 
 #if os(iOS)
 /// The identifier of a background task, shared by the save and the expiration handler.
-private final class BackgroundTask {
+final class BackgroundTask {
     var id = UIBackgroundTaskIdentifier.invalid
 
     func end() {
@@ -231,3 +271,21 @@ private final class WindowReference {
     weak var window: NSWindow?
 }
 #endif
+
+/// Tries a change that iCloud sync could not make during a stroke or marked text again once
+/// that ends, also when the stroke is cancelled (SYNC-02). A leaf of its own: the stroke in
+/// progress changes with every point, which must not rebuild the document's modifier.
+private struct SyncedChangeRetry: View {
+    let session: PresentationSession
+
+    var body: some View {
+        Color.clear
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onChange(of: session.acceptsSyncedChange) { _, accepts in
+                guard accepts else { return }
+                let companion = session.companion
+                Task { await companion.syncedChangesMayFollow() }
+            }
+    }
+}

@@ -300,11 +300,26 @@ final class PresentationSession: Identifiable {
         if !showsTextNotes { notes.finishEditing() }
     }
 
+    /// Called after the document closed and handed its companion entry back to the store
+    /// (SYNC-02), with the entry's ID.
+    @ObservationIgnored var onCompanionReleased: (@MainActor (UUID) async -> Void)?
+    /// The one step that tells iCloud sync about this document's PDF (`SyncService.startConnecting`).
+    @ObservationIgnored var syncConnection: Task<Void, Never>?
+
     /// Removes the copies of embedded videos right away when the window closes (#142);
-    /// the session itself may be released later.
+    /// the session itself may be released later. The companion saves what is pending and
+    /// releases its entry, so iCloud sync changes it in the store from now on (SYNC-02).
     func documentClosed() {
         let embeddedFiles = embeddedFiles
         Task { await embeddedFiles.removeAll() }
+        syncConnection?.cancel()
+        syncConnection = nil
+        let companion = companion
+        let released = onCompanionReleased
+        Task {
+            await companion.close()
+            if let id = companion.entry?.id { await released?(id) }
+        }
     }
 
     /// Shows a recompiled version of the PDF (DOC-08). The page stays, clamped to the

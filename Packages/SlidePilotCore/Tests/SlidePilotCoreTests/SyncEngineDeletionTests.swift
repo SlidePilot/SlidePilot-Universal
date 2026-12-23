@@ -115,6 +115,29 @@ struct SyncEngineDeletionTests {
         #expect(await second.transport.pending.isEmpty)
     }
 
+    // A deletion that arrives while the document refuses waits, and clears it afterwards.
+    @MainActor
+    @Test func aRefusedMarkIsTriedAgain() async throws {
+        let (first, second) = await twoDevices()
+        let document = DocumentCompanion(store: second.companions, saveDelay: .milliseconds(10))
+        await document.open(pdfAt: second.pdfURL, pageCount: 3)
+        let gate = SyncGate()
+        document.acceptsSyncedChange = { gate.accepts() }
+        try await delete(on: first)
+        await first.sync()
+        await second.sync()
+        #expect(document.entry?.note() == "one")
+        #expect(!document.hasDeletedStoredData)
+        #expect(await second.companions.entries().count == 1)
+
+        gate.refuses = false
+        await document.syncedChangesMayFollow()
+        await second.settle()
+        #expect(document.entry?.note() == "")
+        #expect(document.hasDeletedStoredData)
+        #expect(await second.companions.entries().isEmpty)
+    }
+
     @Test func aMarkWhileAWindowClosesDeletesOnceItIsReleased() async throws {
         let (first, second) = await twoDevices()
         let owner = RefusingOwner()

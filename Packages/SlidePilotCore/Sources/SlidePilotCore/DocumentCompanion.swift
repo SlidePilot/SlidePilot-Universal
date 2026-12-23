@@ -41,12 +41,20 @@ public final class DocumentCompanion {
     /// window also drops what it keeps itself, such as the drawings (DRAW-07). Changes it
     /// makes then go to the empty entry and are not written back.
     @ObservationIgnored public var onStoredDataDeleted: (@MainActor () -> Void)?
+    /// Asked first when iCloud sync changes or deletes the entry (SYNC-02): `false` while the
+    /// document must not change under the user, e.g. during a stroke or while an input method
+    /// has marked text. A refused change is what a changed entry is to sync. Once that state
+    /// ends, the app calls `syncedChangesMayFollow()`, so the change is tried again.
+    @ObservationIgnored public var acceptsSyncedChange: (@MainActor () -> Bool)?
+    /// A synced change was refused since the last `syncedChangesMayFollow()`.
+    @ObservationIgnored private var hasRefusedSyncedChange = false
     /// Called after iCloud sync changed the entry (SYNC-02), so the window takes over the new
     /// notes, drawings and settings.
     @ObservationIgnored public var onSyncedChange: (@MainActor () -> Void)?
     /// The document closed (`close()`): the store owns the entry again, and sync does not change
     /// it through this document any more.
-    @ObservationIgnored private var isReleased = false
+    /// After `close()`: the entry is the store's again, and nothing of sync applies here any more.
+    @ObservationIgnored public private(set) var isReleased = false
     /// Settings changes made before the entry was loaded; applied to it when it arrives.
     @ObservationIgnored private var changesBeforeLoad: [(inout DocumentSettings) -> Void] = []
     /// With iCloud sync on, the app sets this before `open`: the store's NOTES-12 candidate is
@@ -185,6 +193,8 @@ public final class DocumentCompanion {
     /// sync), after an `open` with `holdsOrphanOfferForSync`. Returns the settings to apply after a
     /// takeover. Then the app calls `pdfDidOpen` again for the entry that took over the PDF.
     public func applySyncOutcome(_ outcome: SyncOpenOutcome) async -> DocumentSettings? {
+        // A closed document takes over nothing: its entry is the store's again.
+        guard !isReleased else { return nil }
         let held = heldOrphan
         heldOrphan = nil
         let settings: DocumentSettings?
@@ -233,13 +243,13 @@ public final class DocumentCompanion {
     }
 
     private func takeOver(_ orphanID: UUID) async -> DocumentSettings? {
-        guard let store, entry != nil else { return nil }
+        guard !isReleased, let store, entry != nil else { return nil }
         isTakingOver = true
         defer { isTakingOver = false }
         await flush()
         guard let current = entry, let merged = await store.takeOver(orphanID, for: current),
-              // Not when the stored data was deleted meanwhile (SET-07).
-              entry?.id == current.id
+              // Not when the stored data was deleted (SET-07) or the document closed meanwhile.
+              entry?.id == current.id, !isReleased
         else { return nil }
         entry = merged
         isStored = true
@@ -373,7 +383,7 @@ public final class DocumentCompanion {
 
 extension DocumentCompanion: CompanionEntryOwner {
     public func applySynced(_ deck: SyncedDeck, toEntry id: UUID, expected: SyncedDeck, includingDrawings: Bool) async -> Bool {
-        guard !isReleased, let current = entry, current.id == id,
+        guard acceptsSynced(), !isReleased, let current = entry, current.id == id,
               SyncedDeck(current, includingDrawings: includingDrawings) == expected
         else { return false }
         let updated = deck.applied(to: current)
@@ -387,11 +397,28 @@ extension DocumentCompanion: CompanionEntryOwner {
     }
 
     public func deleteSynced(entry id: UUID, expected: SyncedDeck, includingDrawings: Bool) async -> Bool {
-        guard !isReleased, let current = entry, current.id == id,
+        guard acceptsSynced(), !isReleased, let current = entry, current.id == id,
               SyncedDeck(current, includingDrawings: includingDrawings) == expected
         else { return false }
         await clearStoredData(cause: .sync)
         return true
+    }
+
+    private func acceptsSynced() -> Bool {
+        if acceptsSyncedChange?() == false {
+            hasRefusedSyncedChange = true
+            return false
+        }
+        return true
+    }
+
+    /// The state that refused synced changes ended (`acceptsSyncedChange`). A save tells sync
+    /// that the entry may change again, so a refused change is tried again. Without stored
+    /// data there is nothing to save yet; sync then waits for the next change of the entry.
+    public func syncedChangesMayFollow() async {
+        guard hasRefusedSyncedChange, !isReleased else { return }
+        hasRefusedSyncedChange = false
+        await flush()
     }
 
     public func storeEntry(_ id: UUID) async -> Bool {

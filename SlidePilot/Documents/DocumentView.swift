@@ -9,6 +9,8 @@ struct DocumentView: View {
     let fileURL: URL?
     @State private var session: PresentationSession
     @Environment(SessionRegistry.self) private var registry
+    /// iCloud sync (SYNC-02): a reloaded PDF gets a new fingerprint.
+    @Environment(SyncService.self) private var sync: SyncService?
     /// Shared by the toolbar's Time menu and the Tools menu's Set Timer….
     @State private var isSettingTimer = false
     /// The purchase offer opened from the trial hint (PRO-05).
@@ -107,6 +109,8 @@ struct DocumentView: View {
                 for await version in PDFFileObserver.versions(of: fileURL, current: session.data) {
                     session.reload(with: version)
                     await session.companion.pdfDidReload(at: fileURL, pageCount: version.info.pageCount)
+                    // Not awaited: an offer on screen would hold up the next reload.
+                    sync?.startConnecting(session, at: fileURL)
                 }
             }
             // The slide keys, ".", Esc and the window's part of the menu commands, by the
