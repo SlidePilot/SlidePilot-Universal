@@ -38,6 +38,9 @@ public actor FolderSyncTransport: SyncTransport {
     private var reportedActive: Bool?
     /// The next fetch reports `.fetchFinished` also when nothing changed.
     private var needsFullFetch = true
+    /// Counts starts and activations: a fetch that began before one does not end the full fetch
+    /// it asks for, also when that activation came while the fetch waited for the delegate.
+    private var activations = 0
     /// The newest version of each record that the delegate stored.
     private var known: [String: Version] = [:]
     /// In the order they were scheduled.
@@ -61,6 +64,7 @@ public actor FolderSyncTransport: SyncTransport {
         self.delegate = delegate
         reportedActive = nil
         needsFullFetch = true
+        activations += 1
         startPolling()
     }
 
@@ -74,7 +78,10 @@ public actor FolderSyncTransport: SyncTransport {
     public func setActive(_ isActive: Bool) async {
         guard self.isActive != isActive else { return }
         self.isActive = isActive
-        if isActive { needsFullFetch = true }
+        if isActive {
+            needsFullFetch = true
+            activations += 1
+        }
         startPolling()
     }
 
@@ -179,6 +186,7 @@ public actor FolderSyncTransport: SyncTransport {
     }
 
     private func fetch(for delegate: any SyncTransportDelegate) async throws {
+        let activation = activations
         var changed: [SyncFetchedRecord] = []
         var deleted: [String] = []
         var newest: [String: Version] = [:]
@@ -200,7 +208,7 @@ public actor FolderSyncTransport: SyncTransport {
             return
         }
         try await delegate.transport(didReport: .fetchFinished(accountID: Self.accountID))
-        needsFullFetch = false
+        if activations == activation { needsFullFetch = false }
     }
 
     // MARK: - Files

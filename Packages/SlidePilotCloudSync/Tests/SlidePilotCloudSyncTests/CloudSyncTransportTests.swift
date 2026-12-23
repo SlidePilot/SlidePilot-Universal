@@ -425,6 +425,42 @@ import Testing
         #expect(await delegate.fetchFinishedCount == 2)
     }
 
+    /// The engine decides entries without a record only after a fetch since sync could run
+    /// again, so every return to available ends a fetch, also one that found nothing.
+    @Test func switchingOnAgainFetchesAgain() async {
+        let backend = FakeBackend()
+        let (transport, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        await transport.setActive(false)
+        await eventually { await delegate.statuses.last == .paused(.switchedOff, accountID: "A") }
+        await transport.setActive(true)
+        await eventually { await delegate.statuses.last == .available(accountID: "A") }
+        await eventually("A fetch of the new session") { await delegate.fetchFinishedCount == 2 }
+    }
+
+    /// After the app's data was removed from iCloud the switch stays on; turning sync on again
+    /// changes no status, and still fetches.
+    @Test func switchingOnWhileOnFetchesAgain() async {
+        let backend = FakeBackend()
+        let (transport, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        await transport.setActive(true)
+        await eventually { await delegate.fetchFinishedCount == 2 }
+        #expect(backend.sessions.count == 1)
+    }
+
+    @Test func fullStorageThatIsAvailableAgainFetchesAgain() async throws {
+        let backend = FakeBackend()
+        let (_, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        await session.report(.zoneSaveFailed(.quotaExceeded))
+        await eventually { await delegate.statuses.last == .paused(.storageFull, accountID: "A") }
+        backend.signal(.appBecameActive)
+        await eventually { await delegate.statuses.last == .available(accountID: "A") }
+        await eventually { await delegate.fetchFinishedCount == 2 }
+    }
+
     @Test func failedOwnFetchIsTriedAgain() async throws {
         let backend = FakeBackend()
         let timer = ManualTimer()

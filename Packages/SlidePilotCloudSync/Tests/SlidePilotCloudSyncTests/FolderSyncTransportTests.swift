@@ -49,6 +49,23 @@ import Testing
         }
     }
 
+    /// The engine decides entries without a record only after a fetch since sync could run
+    /// again: the first fetch after start and after switching on ends even if nothing changed.
+    @Test func everyActivationEndsAFetchAlsoWithNothingNew() async throws {
+        let transport = FolderSyncTransport(folder: folder.appending(path: "Server"), pollInterval: .milliseconds(10))
+        let delegate = RecordingDelegate()
+        await transport.setActive(true)
+        await transport.start(delegate: delegate)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        #expect(await delegate.statuses == [.available(accountID: FolderSyncTransport.accountID)])
+
+        await transport.setActive(false)
+        await eventually { await delegate.statuses.last == .paused(.switchedOff, accountID: FolderSyncTransport.accountID) }
+        await transport.setActive(true)
+        await eventually { await delegate.fetchFinishedCount == 2 }
+        await transport.stop(delegate: delegate)
+    }
+
     @Test func twoDevicesOnOneFolderEndWithTheSameContent() async throws {
         let server = folder.appending(path: "Server")
         let first = Device("First", in: folder, server: server)

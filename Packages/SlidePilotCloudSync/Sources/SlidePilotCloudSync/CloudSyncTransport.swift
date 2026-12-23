@@ -149,7 +149,13 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     }
 
     public func setActive(_ isActive: Bool) async {
+        let wasActive = self.isActive
         self.isActive = isActive
+        if isActive, wasActive {
+            // Turned on again without having been off (after the app's data was removed from
+            // iCloud): the status does not change, so fetch here, as after any activation.
+            requestFetch()
+        }
         if !isActive {
             endSession()
             retryTask?.cancel()

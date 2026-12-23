@@ -11,9 +11,10 @@ import Foundation
 /// only record intent and return. The transport holds its delegate weakly.
 ///
 /// A transport always ends a fetch with `.fetchFinished`, also one that found nothing, and fetches
-/// again after it became available (sync turned on, the account available again): from the first
-/// `.fetched` of a fetch until its `.fetchFinished`, entries without a record wait (ADR 0025,
-/// "How a match is carried out"), and only `.fetchFinished` ends that wait.
+/// again whenever it became available (started, sync turned on, the account available again or
+/// another one). Entries without a record wait from becoming available until the first
+/// `.fetchFinished` after it, and from the first `.fetched` of a fetch until its `.fetchFinished`
+/// (ADR 0025, "How a match is carried out"); only `.fetchFinished` ends that wait.
 public protocol SyncTransport: AnyObject, Sendable {
     /// Starts reporting to `delegate`, beginning with the current status. Called once per engine;
     /// a new engine on the same transport (after a restart) replaces the delegate.
