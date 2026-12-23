@@ -229,6 +229,160 @@
         }
       }
     },
+    "%lld documents belong to another iCloud account. Sync them with the iCloud account you’re signed in to now." : {
+      "comment" : "Stored Document Data footer (SYNC-08) below Sync All with This Account.",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Dokument gehört zu einem anderen iCloud-Account. Synchronisiere es mit dem iCloud-Account, bei dem du jetzt angemeldet bist."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Dokumente gehören zu einem anderen iCloud-Account. Synchronisiere sie mit dem iCloud-Account, bei dem du jetzt angemeldet bist."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld document belongs to another iCloud account. Sync it with the iCloud account you’re signed in to now."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld documents belong to another iCloud account. Sync them with the iCloud account you’re signed in to now."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld document appartient à un autre compte iCloud. Synchronisez-le avec le compte iCloud auquel vous êtes connecté maintenant."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld documents appartiennent à un autre compte iCloud. Synchronisez-les avec le compte iCloud auquel vous êtes connecté maintenant."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 个文稿属于另一个 iCloud 账户。将其与你当前登录的 iCloud 账户同步。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 个文稿属于另一个 iCloud 账户。将其与你当前登录的 iCloud 账户同步。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld documents were synced with another iCloud account. Sync them with the iCloud account you’re signed in to now? Not Now keeps them on this device without syncing, and you won’t be asked again." : {
+      "comment" : "Alert message (SYNC-08): asked once after the iCloud account changed.",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Dokument wurde mit einem anderen iCloud-Account synchronisiert. Mit dem iCloud-Account synchronisieren, bei dem du jetzt angemeldet bist? Mit „Nicht jetzt“ bleibt es ohne Synchronisierung auf diesem Gerät, und du wirst nicht wieder gefragt."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Dokumente wurden mit einem anderen iCloud-Account synchronisiert. Mit dem iCloud-Account synchronisieren, bei dem du jetzt angemeldet bist? Mit „Nicht jetzt“ bleiben sie ohne Synchronisierung auf diesem Gerät, und du wirst nicht wieder gefragt."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld document was synced with another iCloud account. Sync it with the iCloud account you’re signed in to now? Not Now keeps it on this device without syncing, and you won’t be asked again."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld documents were synced with another iCloud account. Sync them with the iCloud account you’re signed in to now? Not Now keeps them on this device without syncing, and you won’t be asked again."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld document a été synchronisé avec un autre compte iCloud. Le synchroniser avec le compte iCloud auquel vous êtes connecté maintenant ? Avec « Plus tard », il reste sur cet appareil sans être synchronisé, et la question ne sera plus posée."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld documents ont été synchronisés avec un autre compte iCloud. Les synchroniser avec le compte iCloud auquel vous êtes connecté maintenant ? Avec « Plus tard », ils restent sur cet appareil sans être synchronisés, et la question ne sera plus posée."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 个文稿曾与另一个 iCloud 账户同步。要将其与你当前登录的 iCloud 账户同步吗？选择“稍后”会将其保留在此设备上而不同步，且不会再次询问。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 个文稿曾与另一个 iCloud 账户同步。要将其与你当前登录的 iCloud 账户同步吗？选择“稍后”会将其保留在此设备上而不同步，且不会再次询问。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld matches" : {
       "localizations" : {
         "en" : {
@@ -749,6 +903,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "布局"
+          }
+        }
+      }
+    },
+    "Belongs to another iCloud account" : {
+      "comment" : "Stored Document Data row (SYNC-08): the document synced with another iCloud account and does not sync now.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gehört zu einem anderen iCloud-Account"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appartient à un autre compte iCloud"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "属于另一个 iCloud 账户"
           }
         }
       }
@@ -7650,6 +7827,75 @@
         }
       }
     },
+    "Sync All with This Account" : {
+      "comment" : "Stored Document Data (SYNC-08): sync every document of another iCloud account with the current account.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle mit diesem Account synchronisieren"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tout synchroniser avec ce compte"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部与此账户同步"
+          }
+        }
+      }
+    },
+    "Sync Documents with This iCloud Account?" : {
+      "comment" : "Alert title (SYNC-08): documents of another iCloud account could sync with the current one.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dokumente mit diesem iCloud-Account synchronisieren?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchroniser les documents avec ce compte iCloud ?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要将文稿与此 iCloud 账户同步吗？"
+          }
+        }
+      }
+    },
+    "Sync with This Account" : {
+      "comment" : "Button (SYNC-08): sync documents of another iCloud account with the current account.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit diesem Account synchronisieren"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchroniser avec ce compte"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与此账户同步"
+          }
+        }
+      }
+    },
     "SyncStatus.ICloudOff.iOS" : {
       "comment" : "Why iCloud sync is paused (iPad, iPhone): iCloud is off for this app in the system's Settings app.",
       "localizations" : {
@@ -9790,6 +10036,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "找不到视频“%@”"
+          }
+        }
+      }
+    },
+    "Waits for your answer" : {
+      "comment" : "Stored Document Data row (SYNC-04): the document does not sync until the user answers whether to use synced data.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet auf deine Antwort"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente de votre réponse"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在等待你的回答"
           }
         }
       }

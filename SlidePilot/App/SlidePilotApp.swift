@@ -142,6 +142,8 @@ struct SlidePilotApp: App {
 
         Settings {
             SettingsView()
+                // The next window that opens asks about another account's documents (SYNC-08).
+                .accountQuestionAlert()
                 .environment(settings)
                 .environment(sync)
                 .environment(remote)
@@ -207,6 +209,9 @@ struct SlidePilotApp: App {
                         .environment(settings)
                         .environment(pro)
                         .environment(appDelegate.companions)
+                        .environment(sync)
+                    // The question about another account's documents (SYNC-08).
+                    AccountQuestionLaunchHost()
                         .environment(sync)
                     LaunchBrowserGrabber()
                 }

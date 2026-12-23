@@ -72,6 +72,22 @@ struct MacSnapshots {
         try await WindowSnapshot.record(sheet, name: "sync-question-\(appearance.rawValue)")
     }
 
+    // SYNC-08: the once-question about documents of another iCloud account, as a sheet of the
+    // window that asks.
+    @Test(arguments: WindowSnapshot.Appearance.allCases)
+    func accountQuestion(appearance: WindowSnapshot.Appearance) async throws {
+        let document = try PDFFileDocument(data: Fixture.data("plain-slides.pdf"))
+        let view = DocumentView(document: document, layoutStore: InMemoryPresenterLayoutStore())
+            .snapshotScene()
+            .accountQuestionAlert(SyncAccountQuestion(count: 3, accountID: "sample")) { _, _ in }
+        let window = WindowSnapshot.makeWindow(view, size: CGSize(width: 1200, height: 750), appearance: appearance)
+        defer { window.close() }
+        try await Task.sleep(for: .seconds(1))
+        let sheet = try #require(window.attachedSheet)
+        sheet.appearance = appearance.nsAppearance
+        try await WindowSnapshot.record(sheet, name: "account-question-\(appearance.rawValue)")
+    }
+
     // NAV-03: after a slide change the Go Back toolbar button is enabled.
     @Test(arguments: WindowSnapshot.Appearance.allCases)
     func goBackEnabled(appearance: WindowSnapshot.Appearance) async throws {
@@ -319,6 +335,10 @@ extension MacSnapshots {
             ("settings-sync-paused", true, SyncSettingsStatus(message: .paused(.removedFromICloud), notSynced: .otherAccount(2))),
             ("settings-sync-paused-icloud-off", true, SyncSettingsStatus(message: .paused(.iCloudOff))),
             ("settings-sync-off", false, SyncSettingsStatus(message: .upToDate)),
+            // SYNC-08: documents of another account that this one can take, and one it cannot.
+            ("settings-sync-other-account", true, SyncSettingsStatus(
+                message: .upToDate, notSynced: .documents(1), takeOver: .init(count: 2, isEnabled: true)
+            )),
         ]
         for (name, isOn, status) in states {
             let view = SettingsPane { SyncSettingsContent(sync: nil, isOn: isOn, status: status) }.environment(settings)

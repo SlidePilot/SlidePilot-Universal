@@ -43,13 +43,36 @@ struct StoredDataList: View {
 
     private var hasItems: Bool { overview?.items?.isEmpty == false }
 
+    /// Listed documents of another iCloud account that this account can take (SYNC-08).
+    private var takeableCount: Int {
+        guard let takeable = sync?.takeableEntryIDs, !takeable.isEmpty else { return 0 }
+        return overview?.items?.count { takeable.contains($0.id) } ?? 0
+    }
+
     var body: some View {
         List(selection: $selection) {
             if let items = overview?.items, !items.isEmpty {
+                if takeableCount > 0 {
+                    // One action for all documents of another iCloud account (SYNC-08).
+                    Section {
+                        Button("Sync All with This Account", systemImage: "icloud.and.arrow.up") {
+                            sync?.takeOverEntries()
+                        }
+                        .disabled(sync?.canTakeOverEntries != true)
+                    } footer: {
+                        Text("\(takeableCount) documents belong to another iCloud account. Sync them with the iCloud account you’re signed in to now.")
+                    }
+                }
                 Section {
                     ForEach(items) { item in
-                        StoredDataRow(item: item)
+                        StoredDataRow(item: item, exception: sync?.exception(forEntry: item.id))
                             .contextMenu {
+                                if sync?.takeableEntryIDs.contains(item.id) == true {
+                                    Button("Sync with This Account", systemImage: "icloud.and.arrow.up") {
+                                        sync?.takeOverEntries(Set([item.id]))
+                                    }
+                                    .disabled(sync?.canTakeOverEntries != true)
+                                }
                                 exportButton(for: item)
                                 Button("Delete…", systemImage: "trash", role: .destructive) {
                                     deletion = .items(selection.contains(item.id) ? selection : [item.id])
@@ -179,6 +202,8 @@ struct StoredDataList: View {
 /// One entry: PDF name, what it holds, last opened, size and whether the PDF is found.
 private struct StoredDataRow: View {
     let item: StoredDataItem
+    /// Only where the entry deviates from the rest (SYNC-08); `nil` while sync is off or paused.
+    var exception: SyncEntryException?
 
     var body: some View {
         LabeledContent {
@@ -197,6 +222,14 @@ private struct StoredDataRow: View {
                         .accessibilityHidden(true)
                     Text("PDF not found")
                 }
+            }
+            switch exception {
+            case .otherAccount?:
+                Text("Belongs to another iCloud account")
+            case .waitingForAnswer?:
+                Text("Waits for your answer")
+            case nil:
+                EmptyView()
             }
         }
         .accessibilityElement(children: .combine)

@@ -17,6 +17,8 @@ final class SyncService {
     private(set) var status: SyncStatus?
     /// The open questions about joining a PDF's data with a synced deck (SYNC-04).
     private(set) var questions: [SyncJoinQuestion] = []
+    /// The windows that can show the question about another account's documents (SYNC-08).
+    let accountQuestionHosts = AccountQuestionHosts()
 
     @ObservationIgnored let engine: SyncEngine?
     /// The factory made the CloudKit transport: only then does the app register for pushes.

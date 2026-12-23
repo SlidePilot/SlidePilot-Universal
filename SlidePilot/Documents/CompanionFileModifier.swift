@@ -157,6 +157,8 @@ private struct CompanionFileModifier: ViewModifier {
             }
             // Joining with a synced deck (SYNC-04), through the same queue.
             .syncQuestionAlert(session)
+            // Documents of another iCloud account (SYNC-08), if no other window asks.
+            .accountQuestionAlert()
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active {
                     saveInBackground(companion)
