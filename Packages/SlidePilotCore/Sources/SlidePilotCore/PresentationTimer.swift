@@ -259,6 +259,19 @@ public struct PresentationTimer: Sendable, Equatable {
         if shownTimeChanges { reset() }
     }
 
+    /// iCloud sync changed the stored settings from `previous` to `settings` while the document
+    /// is open (SYNC-02). Applied as at open only when the timer the two would give differs, so
+    /// a change of other settings never disturbs a running time, also not an end time that has
+    /// passed while the presenter is in overtime (TIME-10).
+    public mutating func applySyncedTimer(from settings: DocumentSettings, replacing previous: DocumentSettings, at now: Date = Date()) {
+        var before = PresentationTimer()
+        before.applyStoredTimer(from: previous, at: now)
+        var after = PresentationTimer()
+        after.applyStoredTimer(from: settings, at: now)
+        guard before != after else { return }
+        applyStoredTimer(from: settings, at: now)
+    }
+
     private mutating func start(at now: Date) {
         guard !isRunning else { return }
         runningSince = now

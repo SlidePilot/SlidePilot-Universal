@@ -301,6 +301,22 @@ public final class DocumentDrawings {
         pages = merged
     }
 
+    /// Takes over the drawings of all pages after iCloud sync changed them (SYNC-02): unlike
+    /// `loadStoredPages(_:)`, a page missing in `synced` is empty now. A changed page loses its
+    /// undo history, which could bring back strokes another device removed; unchanged pages keep
+    /// theirs. Strokes in progress go on, unless their page switched its canvas.
+    public func applySyncedPages(_ synced: [Int: PageDrawing]) {
+        var updated: [Int: PageDrawing] = [:]
+        for (page, drawing) in synced where !drawing.isEmpty {
+            updated[page] = drawing
+        }
+        for page in Set(pages.keys).union(updated.keys) where pages[page] != updated[page] {
+            cancelLiveStrokes(onPage: page, switchingTo: updated[page]?.background ?? PageDrawing().background)
+            histories[page] = nil
+        }
+        pages = updated
+    }
+
     /// Deletes every drawing and its undo history, when "Save drawings" is turned off
     /// (DRAW-06). Draw mode and the color stay.
     public func deleteAll() {
