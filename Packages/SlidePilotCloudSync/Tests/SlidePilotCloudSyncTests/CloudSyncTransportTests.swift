@@ -385,11 +385,14 @@ import Testing
 
     @Test func fullStorageIsTriedAgainWhenTheAppBecomesActive() async throws {
         let backend = FakeBackend()
-        let (_, delegate) = await started(backend)
+        let clock = FakeClock()
+        let (_, delegate) = await started(backend, clock: clock)
         await eventually { await delegate.fetchFinishedCount == 1 }
         let session = try #require(backend.session)
         await session.report(.zoneSaveFailed(.quotaExceeded))
         await eventually { await delegate.statuses.last == .paused(.storageFull, accountID: "A") }
+        // An activation retries at most every 30 s.
+        clock.advance(by: .seconds(30))
         backend.signal(.appBecameActive)
         await eventually { await delegate.statuses.last == .available(accountID: "A") }
     }
@@ -472,11 +475,14 @@ import Testing
 
     @Test func fullStorageThatIsAvailableAgainFetchesAgain() async throws {
         let backend = FakeBackend()
-        let (_, delegate) = await started(backend)
+        let clock = FakeClock()
+        let (_, delegate) = await started(backend, clock: clock)
         await eventually { await delegate.fetchFinishedCount == 1 }
         let session = try #require(backend.session)
         await session.report(.zoneSaveFailed(.quotaExceeded))
         await eventually { await delegate.statuses.last == .paused(.storageFull, accountID: "A") }
+        // An activation retries at most every 30 s.
+        clock.advance(by: .seconds(30))
         backend.signal(.appBecameActive)
         await eventually { await delegate.statuses.last == .available(accountID: "A") }
         await eventually { await delegate.fetchFinishedCount == 2 }

@@ -25,10 +25,11 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     public struct Options: Sendable {
         /// The waits before trying again after a failure, one after another; the last one repeats.
         /// The first again once every kind that failed (account check, fetch, send) worked and no
-        /// record waits for a retry. Also tried when the app becomes active.
+        /// record waits for a retry. Also tried when the app becomes active, at most once per
+        /// `activationFetchInterval`; an activation never starts the waits over.
         public var retryDelays: [Duration]
         /// How long a full iCloud storage waits before the transport tries again (also when the
-        /// app becomes active).
+        /// app becomes active, as for `retryDelays`).
         public var storageRetryDelay: Duration
         /// After this long without a success since the first failure, a failure is shown.
         public var hintDelay: Duration
@@ -50,7 +51,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         /// needs about 0.06 Mbit/s). A larger record goes alone.
         public var batchLimit: Int
         public var batchBytes: Int
-        /// The app becoming active fetches, unless a fetch started less than this long ago.
+        /// The app becoming active fetches, or retries what failed, unless a fetch or retry started
+        /// less than this long ago.
         public var activationFetchInterval: Duration
         public var sleep: @Sendable (Duration) async throws -> Void
         public var now: @Sendable () -> ContinuousClock.Instant
@@ -90,6 +92,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         case retry
         /// Shows failures that are now old enough.
         case checkHints
+        /// The app became active: retries what failed, or checks the account.
+        case activation
         /// The fetch when the app becomes active: queued after that activation's refresh or
         /// retry, so it never runs before an account change is noticed.
         case activationFetch
@@ -245,8 +249,11 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
 
     /// Records the engine asked for again by name (`refetch`): fetched with the next fetch.
     private var refetchNames: Set<String> = []
-    /// When the last fetch of this transport started, for the rate of fetches on activation.
-    private var lastFetchStart: ContinuousClock.Instant?
+    /// When the last fetch or retry of this transport started, for the rate of activations.
+    private var lastAttemptStart: ContinuousClock.Instant?
+    /// The user removed the app's data from iCloud: nothing is fetched on activation until the
+    /// engine turns sync on again (`setActive(true)`), which is the user's answer.
+    private var isRemovedFromICloud = false
 
     private var fetchGeneration = 0
     private var fetchTask: Task<Void, Never>?
@@ -321,6 +328,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     public func setActive(_ isActive: Bool) async {
         let wasActive = self.isActive
         self.isActive = isActive
+        if isActive { isRemovedFromICloud = false }
         if isActive, wasActive {
             // Turned on again without having been off (after the app's data was removed from
             // iCloud): the status does not change, so fetch here, as after any activation.
@@ -416,6 +424,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         case .refresh(let force): await refresh(force: force)
         case .retry: await retryNow()
         case .checkHints: await updateHints()
+        case .activation: await activated()
         case .activationFetch: fetchOnActivation()
         }
     }
@@ -430,20 +439,40 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             networkFailed = false
             commandSink.yield(.refresh(force: false))
         case .appBecameActive:
-            if hasSomethingToRetry {
-                commandSink.yield(.retry)
-            } else {
-                commandSink.yield(.refresh(force: false))
-            }
-            commandSink.yield(.activationFetch)
+            commandSink.yield(.activation)
         }
     }
 
+    /// No fetch or retry started within `activationFetchInterval`.
+    private var isActivationAttemptDue: Bool {
+        guard let lastAttemptStart else { return true }
+        return lastAttemptStart.duration(to: options.now()) >= options.activationFetchInterval
+    }
+
+    /// The app became active: what failed is tried again before its backoff ends, but at most once
+    /// per `activationFetchInterval`, and the backoff goes on where it was. Then the activation
+    /// fetch, queued after this, so it runs once an account change is noticed.
+    private func activated() async {
+        guard isActive, delegate != nil else { return }
+        if hasSomethingToRetry {
+            // A refresh here could start a session the backoff waits for: only the retry.
+            guard isActivationAttemptDue, !isRemovedFromICloud else { return }
+            await retryNow()
+        } else {
+            await refresh(force: false)
+        }
+        commandSink.yield(.activationFetch)
+    }
+
     /// CKSyncEngine fetches on push notifications, which can be late or missing: the app becoming
-    /// active catches up, at most once per `activationFetchInterval`.
+    /// active catches up, at most once per `activationFetchInterval`. Not during a pause this
+    /// transport knows: switched off, no session, a paused status, or a removal from iCloud the
+    /// user has not answered. The engine's own pauses are not known here: a sync state of a later
+    /// app version (`needsNewerVersion`), and a removal from iCloud noted in an earlier run. There
+    /// an activation still fetches, and the engine keeps what it cannot use yet.
     private func fetchOnActivation() {
-        guard isActive, running != nil, fetchTask == nil else { return }
-        if let lastFetchStart, lastFetchStart.duration(to: options.now()) < options.activationFetchInterval { return }
+        guard isActive, delegate != nil, let running, case .available(let id)? = reported, id == running.accountID,
+              !isRemovedFromICloud, fetchTask == nil, isActivationAttemptDue else { return }
         requestFetch()
     }
 
@@ -613,6 +642,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
 
     private func switchAccount(to id: String) {
         clearIntents()
+        isRemovedFromICloud = false
         accountDisagrees = false
         fetchTimeouts = 0
         accountID = id
@@ -818,7 +848,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         }
         fetchGeneration += 1
         ownFetchFailure = nil
-        lastFetchStart = options.now()
+        lastAttemptStart = options.now()
         let generation = fetchGeneration
         let sessionID = running.id
         let session = running.session
@@ -1028,6 +1058,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     private func retryNow() async {
         retryTask?.cancel()
         retryTask = nil
+        lastAttemptStart = options.now()
         let wasFull = isStorageFull
         isStorageFull = false
         guard isActive, delegate != nil else {
@@ -1482,6 +1513,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         case .purged: .removedFromICloud(accountID: current.accountID)
         case .encryptedDataReset, .deleted: .encryptedDataReset(accountID: current.accountID)
         }
+        if reason == .purged { isRemovedFromICloud = true }
         guard await deliver(event), running?.id == sessionID else { return }
         persistCandidate()
         await updateHints()
