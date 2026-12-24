@@ -101,16 +101,28 @@ public final class DocumentCompanion {
             await closing?.value
             // A change made while closed is written only over what this document wrote.
             await flush()
+            // Still closed while the store opens the entry: a close meanwhile keeps it closed,
+            // and a save meanwhile still only writes over what this document wrote.
+            var opening: CompanionStore.Opening?
+            let edits = editCount
+            if !closesAgain, let current = entry {
+                opening = await store.open(pdfAt: url, pageCount: pageCount, owner: self)
+                if opening?.entry.id != current.id { opening = nil }
+            }
             reopenings -= 1
             if closesAgain {
+                if let opening { await store.release(opening.entry.id, owner: self) }
                 if reopenings == 0 { closesAgain = false }
+                return nil
+            }
+            if entry != nil {
+                if let opening { adopt(opening, editedMeanwhile: editCount != edits) }
+                isReleased = false
+                hasLeftStore = false
                 return nil
             }
             isReleased = false
             hasLeftStore = false
-            if let current = entry {
-                return await reopen(current, pdfAt: url, pageCount: pageCount, store: store)
-            }
         }
         if let current = entry {
             await flush()
@@ -147,12 +159,12 @@ public final class DocumentCompanion {
         return loaded.settings
     }
 
-    /// Opens the entry again after `close()`. The close saved it, and sync may have changed the
-    /// stored entry since: the stored one is taken as a whole and never written over.
-    private func reopen(_ current: CompanionEntry, pdfAt url: URL, pageCount: Int, store: CompanionStore) async -> DocumentSettings? {
-        guard let opening = await store.open(pdfAt: url, pageCount: pageCount, owner: owner),
-              opening.entry.id == current.id
-        else { return nil }
+    /// Takes the entry opened again after `close()`. The close saved it, and sync may have
+    /// changed the stored entry since: the stored one is taken as a whole and never written over.
+    private func adopt(_ opening: CompanionStore.Opening, editedMeanwhile: Bool) {
+        if editedMeanwhile {
+            companionLog.info("A change made while a closed document opened again was not kept: the stored entry wins")
+        }
         written = opening.entry
         isStored = opening.isStored
         if opening.entry != entry {
@@ -161,7 +173,6 @@ public final class DocumentCompanion {
             if changed { onSyncedChange?() }
         }
         isEdited = false
-        return nil
     }
 
     /// Changes the per-document settings and saves them (SET-02). Changes made before the
