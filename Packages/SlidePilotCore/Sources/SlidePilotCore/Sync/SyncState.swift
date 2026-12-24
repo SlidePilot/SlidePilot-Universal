@@ -308,18 +308,20 @@ public actor SyncStateStore {
     // MARK: - Writing
 
     /// Removes the record files `names` of the account that still cannot be read, once the full
-    /// fetch brought back every record they may have held. Never a later version's file, nor
-    /// one that was written again meanwhile or waits for a write that failed (its link would
-    /// then live in memory only).
+    /// fetch brought back every record they may have held: damaged ones, and links stored under
+    /// another file name than their record's, which launches read as damaged too. Never a later
+    /// version's file, nor one that was written again meanwhile or waits for a write that failed
+    /// (its link would then live in memory only).
     func removeDamagedLinkFiles(_ names: Set<String>, accountID: String) {
         let records = folder(of: accountID).appending(path: Self.recordsFolderName, directoryHint: .isDirectory)
         for name in names.sorted() {
             let url = records.appending(path: name + ".json")
             guard failedWrites[url] == nil, let data = try? Data(contentsOf: url) else { continue }
             if let version = try? JSONDecoder().decode(VersionOnly.self, from: data).formatVersion {
-                guard version <= Self.formatVersion,
-                      (try? JSONDecoder().decode(LinkFile.self, from: data).link()) == nil
-                else { continue }
+                guard version <= Self.formatVersion else { continue }
+                if let link = try? JSONDecoder().decode(LinkFile.self, from: data).link(), Self.fileName(of: link.name) == name {
+                    continue
+                }
             }
             _ = perform(.remove, at: url)
         }

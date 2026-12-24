@@ -373,6 +373,28 @@ struct SyncEngineAccountSafetyTests {
         #expect(await device.transport.refetchAllRequests == ["A"])
     }
 
+    /// A valid link stored under another file name than its record's counts as damaged at
+    /// launch; once the full fetch finished it goes like a damaged one, so later launches do not
+    /// fetch everything again.
+    @Test func aLinkUnderAWrongFileNameGoesAfterTheFullFetch() async throws {
+        let device = await device()
+        let entry = await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        let name = try #require(await cloud.records().keys.first)
+        let records = try accountFolder(of: device).appending(path: "records")
+        await device.engine.stop()
+        let copy = records.appending(path: "copy.json")
+        try FileManager.default.copyItem(at: records.appending(path: SyncStateStore.fileName(of: name) + ".json"), to: copy)
+        await device.restart()
+        for _ in 0..<2 { await device.sync() }
+        #expect(await device.transport.refetchAllRequests == ["A"])
+        #expect(!FileManager.default.fileExists(atPath: copy.path(percentEncoded: false)))
+        #expect(await device.engine.links() == [name: entry.id])
+        await device.restart()
+        await device.sync()
+        #expect(await device.transport.refetchAllRequests == ["A"], "No full fetch at the next launch")
+    }
+
     /// A fetch that finishes after the full refetch was asked for but is not that refetch (it
     /// was on its way already) proves nothing: the damaged file stays until the full one ends.
     @Test func anEarlierFetchDoesNotEndTheWaitForTheFullRefetch() async throws {
@@ -401,10 +423,12 @@ struct SyncEngineAccountSafetyTests {
         let records = directory.appending(path: SyncStateStore.folderName(of: "A")).appending(path: "records")
         try Data("{".utf8).write(to: records.appending(path: "damaged.json"))
         try Data(#"{ "formatVersion": 99 }"#.utf8).write(to: records.appending(path: "later.json"))
+        try Data(#"{ "formatVersion": 99, "name": "good" }"#.utf8).write(to: records.appending(path: "laterNamed.json"))
         let good = SyncStateStore.fileName(of: "good")
-        await store.removeDamagedLinkFiles(["damaged", "later", good], accountID: "A")
+        try FileManager.default.copyItem(at: records.appending(path: good + ".json"), to: records.appending(path: "misnamed.json"))
+        await store.removeDamagedLinkFiles(["damaged", "later", "laterNamed", "misnamed", good], accountID: "A")
         let left = try FileManager.default.contentsOfDirectory(atPath: records.path(percentEncoded: false)).sorted()
-        #expect(left == ["\(good).json", "later.json"].sorted())
+        #expect(left == ["\(good).json", "later.json", "laterNamed.json"].sorted())
     }
 
     /// A damaged file whose link came back but could not be written yet stays: removing it would
