@@ -38,6 +38,8 @@ struct StoredDataList: View {
     @State private var overview: StoredDataOverview?
     @State private var selection = Set<UUID>()
     @State private var deletion: Deletion?
+    /// The entries the Sync as New Copy confirmation asks about (SYNC-08).
+    @State private var newCopy: Set<UUID>?
     /// The running export (`fileExport`).
     @State private var exportRequest: ExportRequest?
 
@@ -56,6 +58,16 @@ struct StoredDataList: View {
 
     /// The selected entries that this account can take.
     private var takeableSelection: Set<UUID> { selection.intersection(takeableIDs) }
+
+    /// Listed entries whose copy in iCloud is damaged and that Sync as New Copy can upload now.
+    private var newCopyIDs: Set<UUID> {
+        guard let sync, sync.canTakeOverEntries else { return [] }
+        let ids = sync.newCopyEntryIDs
+        guard !ids.isEmpty else { return [] }
+        return Set(overview?.items?.lazy.map(\.id).filter(ids.contains) ?? [])
+    }
+
+    private var newCopySelection: Set<UUID> { selection.intersection(newCopyIDs) }
 
     var body: some View {
         List(selection: $selection) {
@@ -76,6 +88,11 @@ struct StoredDataList: View {
                                     // Like Delete…: the selection when the row is part of it.
                                     Button("Sync with This Account", systemImage: "icloud.and.arrow.up") {
                                         sync?.takeOverEntries(selection.contains(item.id) ? takeableSelection : [item.id])
+                                    }
+                                }
+                                if newCopyIDs.contains(item.id) {
+                                    Button("Sync as New Copy…", systemImage: "icloud.and.arrow.up") {
+                                        newCopy = selection.contains(item.id) ? newCopySelection : [item.id]
                                     }
                                 }
                                 exportButton(for: item)
@@ -133,6 +150,13 @@ struct StoredDataList: View {
                     }
                 }
             }
+            if !newCopyIDs.isEmpty {
+                ToolbarItemGroup(placement: Self.takeOverPlacement) {
+                    SelectionButton("Sync as New Copy…", isDisabled: newCopySelection.isEmpty) {
+                        newCopy = newCopySelection
+                    }
+                }
+            }
             ToolbarItemGroup(placement: Self.deletePlacement) {
                 // A visible way to delete the selection.
                 SelectionButton("Delete…", role: .destructive, isDisabled: selection.isEmpty) {
@@ -174,6 +198,21 @@ struct StoredDataList: View {
                 case (.notFound, .partlyOtherAccount):
                     Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device. Those that sync with this iCloud account are also deleted on your other devices that sync with it; changes there that haven’t synced yet are kept. Another iCloud account keeps its copy of the rest. This can’t be undone.")
                 }
+            }
+        }
+        .queuedPresentation($newCopy.isPresented) { view, isPresented in
+            view.confirmationDialog(
+                newCopyTitle,
+                isPresented: isPresented,
+                titleVisibility: .visible,
+                presenting: newCopy
+            ) { ids in
+                Button("Sync as New Copy") {
+                    sync?.syncAsNewCopy(ids)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("The copy in iCloud can’t be read and is left as it is. The notes, drawings and settings on this device are uploaded as a new copy. On your other devices that show the same note, choose Sync as New Copy there to combine their data with it.")
             }
         }
         .fileExport($exportRequest, failureTitle: "The SlidePilot File Couldn’t Be Exported") { request in
@@ -231,6 +270,12 @@ struct StoredDataList: View {
         case .items(let ids): ids
         case .notFound: Set(overview?.notFoundItems.map(\.id) ?? [])
         }
+    }
+
+    private var newCopyTitle: Text {
+        guard let ids = newCopy, ids.count == 1 else { return Text("Sync the Selected PDFs as New Copies?") }
+        let name = overview?.items?.first { ids.contains($0.id) }?.displayName ?? ""
+        return Text("Sync “\(name)” as a New Copy?")
     }
 
     private var dialogTitle: Text {

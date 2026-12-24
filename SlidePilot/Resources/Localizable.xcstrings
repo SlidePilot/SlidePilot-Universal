@@ -3635,25 +3635,140 @@
         }
       }
     },
-    "Its copy in iCloud can’t be read, so SlidePilot leaves it as it is." : {
+    "Its copy in iCloud can’t be read, so SlidePilot leaves it as it is. Choose Sync as New Copy to sync this device’s data again." : {
       "comment" : "Stored Document Data row (SYNC-08): why the document does not sync and what helps.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Seine Kopie in iCloud kann nicht gelesen werden, daher lässt SlidePilot sie unverändert."
+            "value" : "Seine Kopie in iCloud kann nicht gelesen werden, daher lässt SlidePilot sie unverändert. Wähle „Als neue Kopie synchronisieren“, um die Daten dieses Geräts wieder zu synchronisieren."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sa copie dans iCloud est illisible ; SlidePilot la laisse telle quelle."
+            "value" : "Sa copie dans iCloud est illisible ; SlidePilot la laisse telle quelle. Choisissez « Synchroniser comme nouvelle copie » pour synchroniser à nouveau les données de cet appareil."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "它在 iCloud 中的副本无法读取，因此 SlidePilot 不会更改它。"
+            "value" : "它在 iCloud 中的副本无法读取，因此 SlidePilot 不会更改它。选取“作为新副本同步”以再次同步此设备上的数据。"
+          }
+        }
+      }
+    },
+    "Sync as New Copy" : {
+      "comment" : "Button of the Sync as New Copy confirmation (SYNC-08).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als neue Kopie synchronisieren"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchroniser comme nouvelle copie"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作为新副本同步"
+          }
+        }
+      }
+    },
+    "Sync as New Copy…" : {
+      "comment" : "Context menu and toolbar action in Stored Document Data (SYNC-08): uploads the data of entries whose copy in iCloud is damaged as a new copy, after a confirmation.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als neue Kopie synchronisieren …"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchroniser comme nouvelle copie…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作为新副本同步…"
+          }
+        }
+      }
+    },
+    "Sync the Selected PDFs as New Copies?" : {
+      "comment" : "Title of the Sync as New Copy confirmation for several PDFs (SYNC-08).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgewählte PDFs als neue Kopien synchronisieren?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchroniser les PDF sélectionnés comme nouvelles copies ?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要将所选 PDF 作为新副本同步吗？"
+          }
+        }
+      }
+    },
+    "Sync “%@” as a New Copy?" : {
+      "comment" : "Title of the Sync as New Copy confirmation for one PDF (SYNC-08); the argument is the PDF's name.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ als neue Kopie synchronisieren?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchroniser « %@ » comme nouvelle copie ?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要将“%@”作为新副本同步吗？"
+          }
+        }
+      }
+    },
+    "The copy in iCloud can’t be read and is left as it is. The notes, drawings and settings on this device are uploaded as a new copy. On your other devices that show the same note, choose Sync as New Copy there to combine their data with it." : {
+      "comment" : "Message of the Sync as New Copy confirmation (SYNC-08).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Kopie in iCloud kann nicht gelesen werden und bleibt, wie sie ist. Die Notizen, Zeichnungen und Einstellungen auf diesem Gerät werden als neue Kopie hochgeladen. Wähle auf deinen anderen Geräten mit demselben Hinweis dort ebenfalls „Als neue Kopie synchronisieren“, um ihre Daten damit zusammenzuführen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La copie dans iCloud ne peut pas être lue et reste telle quelle. Les notes, dessins et réglages de cet appareil sont envoyés comme nouvelle copie. Sur vos autres appareils qui affichent la même remarque, choisissez aussi « Synchroniser comme nouvelle copie » pour y combiner leurs données."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud 中的副本无法读取，将保持原样。此设备上的备注、绘图和设置将作为新副本上传。在显示相同提示的其他设备上，也选取“作为新副本同步”，即可将其数据与之合并。"
           }
         }
       }

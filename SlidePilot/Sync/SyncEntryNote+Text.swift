@@ -19,7 +19,7 @@ extension SyncEntryNote {
         case .needsUpdate:
             "A newer version of SlidePilot saved it. Update SlidePilot on this device."
         case .damagedRecord:
-            "Its copy in iCloud can’t be read, so SlidePilot leaves it as it is."
+            "Its copy in iCloud can’t be read, so SlidePilot leaves it as it is. Choose Sync as New Copy to sync this device’s data again."
         case .notesNotJoined(let page?):
             "The notes of page \(page + 1) changed here and on another device and can’t be combined. It syncs again once they’re the same on both."
         case .notesNotJoined(nil):

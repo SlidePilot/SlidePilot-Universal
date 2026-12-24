@@ -35,6 +35,9 @@ public struct SyncStatus: Sendable, Equatable {
     /// The entries of `otherAccountEntryCount`: deleting one deletes it on this device only
     /// (SET-07), as its account is not signed in here.
     public var otherAccountEntryIDs: Set<UUID> = []
+    /// Entries of the current account whose record is damaged and that Sync as New Copy can
+    /// release now (`SyncEngine.syncAsNewCopy`); empty while the account cannot decide.
+    public var newCopyEntryIDs: Set<UUID> = []
     /// Whether `SyncEngine.takeOverOtherAccountEntries` works now: sync on and not paused, and a
     /// fetch finished since sync became able to run.
     public var canTakeOver = false
@@ -398,6 +401,31 @@ public actor SyncEngine: SyncTransportDelegate {
             try await self.drain()
         }
         return isTaken
+    }
+
+    /// Sync as New Copy (SYNC-08): entries linked to a damaged record of `accountID` give it up, as
+    /// a takeover releases a link, and are decided again as entries without a link. The damaged
+    /// record is never overwritten, deleted or marked; its link keeps it without an entry. It is
+    /// never a match candidate (`freeRecord` needs a readable record) and its name stays taken,
+    /// so the entry uploads as a new record; another device that does the same attaches to that
+    /// one by the usual matching and merges without a base, which keeps everything.
+    /// A record of a later version, a held deletion mark and a record that turned readable are
+    /// left alone. Refused while `accountID` cannot decide; returns whether it ran.
+    public func syncAsNewCopy(_ ids: Set<UUID>, in accountID: String) async -> Bool {
+        var isDone = false
+        await perform {
+            guard self.decidingAccount() == accountID else { return }
+            isDone = true
+            for ref in self.refs(inAccount: accountID) {
+                guard self.held[ref] == .unreadableRecord(isLaterVersion: false), let link = self.link(ref),
+                      let id = link.entryID, ids.contains(id), !link.needsDeletionMark,
+                      await self.canDecide(entry: id)
+                else { continue }
+                await self.release(ref, link: link, entry: id, for: accountID)
+            }
+            try await self.drain()
+        }
+        return isDone
     }
 
     /// Releases an entry from its link in another account for `accountID` (SYNC-08). The stamp is
@@ -1819,6 +1847,13 @@ public actor SyncEngine: SyncTransportDelegate {
             for id in otherAccountEntries where exceptions[id] == nil { exceptions[id] = .otherAccount }
         }
         let deciding = decidingAccount()
+        var newCopyEntries: Set<UUID> = []
+        if let deciding {
+            for (ref, reason) in held where ref.account == deciding && reason == .unreadableRecord(isLaterVersion: false) {
+                guard let link = link(ref), let id = link.entryID, !link.needsDeletionMark else { continue }
+                newCopyEntries.insert(id)
+            }
+        }
         var questionCount = 0
         if let deciding, accounts[deciding]?.declinesOtherAccountEntries == false {
             questionCount = takeableEntries.count
@@ -1827,7 +1862,7 @@ public actor SyncEngine: SyncTransportDelegate {
             state: state, otherAccountEntryCount: otherAccountEntries.count, heldEntryCount: heldEntries,
             waitingEntryCount: waitingEntries.count, exceptions: exceptions, otherAccountQuestionCount: questionCount,
             accountID: currentAccountID, takeableEntryIDs: takeableEntries, otherAccountEntryIDs: Set(otherAccountEntries),
-            canTakeOver: deciding != nil
+            newCopyEntryIDs: newCopyEntries, canTakeOver: deciding != nil
         )
     }
 
