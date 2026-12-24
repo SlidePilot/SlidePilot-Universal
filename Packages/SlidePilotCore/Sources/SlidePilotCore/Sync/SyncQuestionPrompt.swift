@@ -80,8 +80,9 @@ public enum StoredDataDeletionReach: Sendable, Equatable {
     case partlyOtherAccount
 
     /// - Parameters:
-    ///   - syncIsActive: the app runs a sync engine and the user's iCloud sync switch is on
-    ///     (`SyncService.isActive`); the engine sends a deletion mark exactly then.
+    ///   - syncIsActive: the app runs a sync engine, the user's iCloud sync switch is on and the
+    ///     build can sync (`SyncService.reachesOtherDevices`); the engine sends a deletion mark
+    ///     exactly then.
     ///   - status: the engine's latest status, `nil` before its first (then a mark may go up for
     ///     any of them, so the text says so).
     ///   - ids: the entries to delete; those of another account never get a mark.
