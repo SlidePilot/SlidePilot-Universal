@@ -24,7 +24,10 @@ struct AccountQuestionLaunchHost: View {
         Color.clear
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-            .onAppear { sync?.accountQuestionHosts.register(hostID) }
+            .onAppear {
+                guard let sync else { return MissingService.report(SyncService.self, in: Self.self) }
+                sync.accountQuestionHosts.register(hostID)
+            }
             .onDisappear {
                 sync?.accountQuestionHosts.unregister(hostID)
                 shown?.dismiss(animated: false)
