@@ -14,6 +14,7 @@ final class FakeBackend: CloudSyncBackend {
         var signals: AsyncStream<CloudSignal>.Continuation?
         var holdsAccountChecks = false
         var accountGates: [CheckedContinuation<Void, Never>] = []
+        var newSessionsHoldFetches = false
     }
 
     private let state: Mutex<State>
@@ -52,6 +53,11 @@ final class FakeBackend: CloudSyncBackend {
 
     var heldAccountChecks: Int { state.withLock { $0.accountGates.count } }
 
+    /// Sessions made from now on hold their fetches.
+    func setNextSessionHoldsFetches(_ holds: Bool) {
+        state.withLock { $0.newSessionsHoldFetches = holds }
+    }
+
     func releaseAccountChecks() {
         let gates = state.withLock { state in
             defer { state.accountGates = [] }
@@ -62,6 +68,7 @@ final class FakeBackend: CloudSyncBackend {
 
     func makeSession(id: UUID, accountID: String, state data: Data?, handler: any CloudSessionHandler) -> any CloudSession {
         let session = FakeSession(id: id, accountID: accountID, state: data, handler: handler, server: server)
+        if state.withLock({ $0.newSessionsHoldFetches }) { session.setHoldsFetches(true) }
         state.withLock { $0.sessions.append(session) }
         return session
     }
@@ -123,6 +130,7 @@ final class FakeSession: CloudSession {
         var holdsFetches = false
         var fetchGate: CheckedContinuation<Void, Never>?
         var sendFailure: CloudFailure?
+        var lateFetchFailure: CloudFailure?
     }
 
     let id: UUID
@@ -200,7 +208,7 @@ final class FakeSession: CloudSession {
         if let failure { throw CloudOperationError(failure) }
         if holds { await withCheckedContinuation { continuation in state.withLock { $0.fetchGate = continuation } } }
         await report(.willFetch)
-        if let server {
+        if let server, state.withLock({ $0.lateFetchFailure == nil }) {
             let changes = await server.changes(since: accountID, session: id)
             if !changes.changed.isEmpty || !changes.deleted.isEmpty {
                 await report(.fetched(changed: changes.changed, deleted: changes.deleted))
@@ -208,6 +216,13 @@ final class FakeSession: CloudSession {
             await report(.zoneFetchEnded(nil))
         }
         await report(.didFetch)
+        if let late = state.withLock({ $0.lateFetchFailure }) { throw CloudOperationError(late) }
+    }
+
+    /// As CKSyncEngine when the database stage fails: the fetch reports its start and end with no
+    /// zone event, then throws.
+    func setLateFetchFailure(_ failure: CloudFailure?) {
+        state.withLock { $0.lateFetchFailure = failure }
     }
 
     func end() {

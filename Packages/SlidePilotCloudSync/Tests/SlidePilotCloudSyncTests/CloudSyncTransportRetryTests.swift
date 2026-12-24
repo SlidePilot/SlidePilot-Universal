@@ -230,10 +230,14 @@ actor ModelEngine: SyncTransportDelegate {
         await engine.edit("a", Data("a".utf8))
         await eventually { first.pending.contains(.save("a")) }
         await first.report(.accountChange(currentAccountID: "B"))
+        // The account check still says A: the next session starts on the backoff.
+        await eventually { timer.isWaiting }
+        timer.fire()
         await eventually { backend.sessions.count == 2 }
         let second = try #require(backend.session)
-        await eventually { second.pending.contains(.save("a")) }
-        await second.send()
+        // The retry sends at once; otherwise the save waits in the new session.
+        await eventually { await server.record("a") != nil || second.pending.contains(.save("a")) }
+        if second.pending.contains(.save("a")) { await second.send() }
         await eventually { await server.record("a") != nil }
     }
 
@@ -599,6 +603,8 @@ actor ModelEngine: SyncTransportDelegate {
             case 8:
                 session?.setFetchFailure([nil, .other, .network][Int(random.next() % 3)])
                 session?.setSendFailure(random.next() % 4 == 0 ? .network : nil)
+                // A fetch whose database stage fails: its end comes, then it throws.
+                session?.setLateFetchFailure(random.next() % 4 == 0 ? .other : nil)
             default:
                 if random.next() % 2 == 0 { timer.fire() } else { backend.signal(.appBecameActive) }
             }
@@ -613,6 +619,7 @@ actor ModelEngine: SyncTransportDelegate {
         for session in backend.sessions {
             session.setHoldsSends(false)
             session.setFetchFailure(nil)
+            session.setLateFetchFailure(nil)
             session.setSendFailure(nil)
             session.releaseSend()
         }
@@ -624,6 +631,7 @@ actor ModelEngine: SyncTransportDelegate {
             }
             if let session = backend.session, !session.isEnded {
                 session.setFetchFailure(nil)
+                session.setLateFetchFailure(nil)
                 session.setSendFailure(nil)
                 await session.send()
             }
