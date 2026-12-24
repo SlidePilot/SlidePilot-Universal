@@ -251,7 +251,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// Accounts whose full fetch (`refetchAll`) is under way.
     private var fullFetches: Set<String> = []
     /// Links `endLink` kept because the stamp of their entry could not be written.
-    private var deferredEndLinks: [LinkRef: (StampAfterLink, RecordAfterLink)] = [:]
+    private var deferredEndLinks: [LinkRef: (stamp: StampAfterLink, record: RecordAfterLink, isEntryGone: Bool)] = [:]
     /// Accounts with a fetch finished since sync last became able to run in this process: only
     /// they decide entries without a link. Not stored, so the record list of an earlier run, or
     /// of the time before a pause, never decides one; records other devices created meanwhile
@@ -587,7 +587,7 @@ public actor SyncEngine: SyncTransportDelegate {
             // The link goes on disk only after the stamp that keeps its entry in its account:
             // until the stamp can be written, the link stays and this is tried again (`perform`).
             released[id] = stampBefore
-            deferredEndLinks[ref] = (stamp, record)
+            deferredEndLinks[ref] = (stamp, record, isEntryGone)
             return
         }
         deferredEndLinks[ref] = nil
@@ -1718,10 +1718,10 @@ public actor SyncEngine: SyncTransportDelegate {
     /// Ends the links whose stamp could not be written before, once nothing waits for a write.
     private func endDeferredLinks() async {
         guard !deferredEndLinks.isEmpty, !(await stateStore.hasFailedWrites) else { return }
-        for (ref, (stamp, record)) in deferredEndLinks.sorted(by: { $0.key.name < $1.key.name }) {
+        for (ref, deferred) in deferredEndLinks.sorted(by: { $0.key.name < $1.key.name }) {
             deferredEndLinks[ref] = nil
             guard let link = self.link(ref), let id = link.entryID else { continue }
-            await endLink(ref, link: link, entry: id, stamp: stamp, record: record)
+            await endLink(ref, link: link, entry: id, stamp: deferred.stamp, record: deferred.record, isEntryGone: deferred.isEntryGone)
         }
     }
 
