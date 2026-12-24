@@ -11,11 +11,11 @@ import Testing
 
     /// A started transport for account A with its running session.
     func started(
-        _ backend: FakeBackend = FakeBackend(), isActive: Bool = true, timer: ManualTimer = ManualTimer()
+        _ backend: FakeBackend = FakeBackend(), isActive: Bool = true, timer: ManualTimer = ManualTimer(),
+        clock: FakeClock = FakeClock()
     ) async -> (CloudSyncTransport, RecordingDelegate) {
-        let transport = CloudSyncTransport(
-            backend: backend, folder: folder, options: .init(retryDelay: .seconds(1), sleep: timer.sleep)
-        )
+        let transport = CloudSyncTransport(backend: backend, folder: folder, options: Self.options(timer: timer, clock: clock))
+        
         keeper.keep(transport)
         if isActive { await transport.setActive(true) }
         let delegate = RecordingDelegate()
@@ -23,14 +23,23 @@ import Testing
         return (transport, delegate)
     }
 
+    /// Every wait of its own length, so a test fires exactly the one it means: retries 1 s, the
+    /// account check 30 s, hints 60 s, fetches 120 s, sends 600 s.
+    static func options(timer: ManualTimer, clock: FakeClock) -> CloudSyncTransport.Options {
+        .init(
+            retryDelays: [timer.retry], storageRetryDelay: timer.retry, hintDelay: .seconds(60), accountCheckLimit: .seconds(30),
+            fetchLimit: .seconds(120), sendLimit: .seconds(600), sleep: timer.sleep, now: clock.now
+        )
+    }
+
     // MARK: - Status
 
     @Test(arguments: [
         (CloudAccountStatus.available(accountID: "A"), SyncTransportStatus.available(accountID: "A")),
         (.noAccount, .paused(.signedOut, accountID: nil)),
-        (.restricted, .paused(.iCloudOff, accountID: nil)),
-        (.temporarilyUnavailable, .paused(.signedOut, accountID: nil)),
-        (.couldNotDetermine, .paused(.noNetwork, accountID: nil)),
+        (.restricted, .paused(.restricted, accountID: nil)),
+        (.temporarilyUnavailable, .paused(.accountNeedsConfirmation, accountID: nil)),
+        (.checkFailed(isNetwork: true), .paused(.noNetwork, accountID: nil)),
     ])
     func reportsTheStatusOfEveryAccountStateFirst(account: CloudAccountStatus, expected: SyncTransportStatus) async {
         let backend = FakeBackend(account: account)
@@ -47,14 +56,26 @@ import Testing
         }
     }
 
-    @Test func couldNotDetermineKeepsTheLastKnownAccount() async {
+    @Test(arguments: [CloudAccountStatus.couldNotDetermine, .checkFailed(isNetwork: false)])
+    func anUnknownAccountKeepsTheLastStatusAndSession(_ unknown: CloudAccountStatus) async {
+        let backend = FakeBackend()
+        let (_, delegate) = await started(backend)
+        await eventually { await delegate.statuses.last == .available(accountID: "A") }
+        backend.account = unknown
+        backend.signal(.accountChanged)
+        await eventually { await delegate.events.last == .health(.retrying) }
+        #expect(await delegate.statuses == [.available(accountID: "A")])
+        #expect(backend.session?.isEnded == false)
+    }
+
+    @Test func couldNotDetermineWithoutPathIsNoNetwork() async {
         let backend = FakeBackend()
         let (_, delegate) = await started(backend)
         await eventually { await delegate.statuses.last == .available(accountID: "A") }
         backend.account = .couldNotDetermine
-        backend.signal(.accountChanged)
+        backend.signal(.network(isAvailable: false))
         await eventually { await delegate.statuses.last == .paused(.noNetwork, accountID: "A") }
-        #expect(backend.session?.isEnded == false)
+        #expect(!(await delegate.events.contains(.health(.retrying))))
     }
 
     @Test func networkLossPausesAndItsReturnFetches() async {

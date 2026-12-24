@@ -8,6 +8,8 @@ public struct SyncSettingsStatus: Sendable, Equatable {
     public enum Message: Sendable, Equatable {
         case upToDate
         case syncing
+        /// iCloud does not answer; SlidePilot keeps trying and nothing is paused.
+        case retrying
         case paused(Pause)
     }
 
@@ -15,7 +17,8 @@ public struct SyncSettingsStatus: Sendable, Equatable {
     /// this device is safe.
     public enum Pause: Sendable, Equatable, CaseIterable {
         case signedOut
-        case iCloudOff
+        case accountNeedsConfirmation
+        case restricted
         case noNetwork
         case storageFull
         /// The user removed the app's data from iCloud; sync waits until they turn it on again
@@ -23,8 +26,21 @@ public struct SyncSettingsStatus: Sendable, Equatable {
         case removedFromICloud
         /// A later app version synced with this account; only an update helps.
         case needsNewerVersion
-        /// Anything else: sync tries again on its own.
-        case other
+        /// This build does not sync. A build that syncs never reports it; the text is the
+        /// build's own line, so it is true wherever it shows.
+        case unavailable
+    }
+
+    /// Deletions of this device that have not reached the other devices yet, by why they wait
+    /// (SYNC-03): one line each, apart from the documents.
+    public struct HeldDeletions: Sendable, Equatable {
+        public var hold: SyncDeletionHold
+        public var count: Int
+
+        public init(hold: SyncDeletionHold, count: Int) {
+            self.hold = hold
+            self.count = count
+        }
     }
 
     /// The extra line below the status, only when documents do not sync.
@@ -52,12 +68,15 @@ public struct SyncSettingsStatus: Sendable, Equatable {
     /// The other documents that do not sync; never those of `takeOver`.
     public var notSynced: NotSynced?
     public var takeOver: TakeOver?
+    /// In the order of `SyncDeletionHold.allCases`; empty while sync is off or paused.
+    public var heldDeletions: [HeldDeletions] = []
 
     /// A given state, for previews and snapshots.
-    public init(message: Message, notSynced: NotSynced? = nil, takeOver: TakeOver? = nil) {
+    public init(message: Message, notSynced: NotSynced? = nil, takeOver: TakeOver? = nil, heldDeletions: [HeldDeletions] = []) {
         self.message = message
         self.notSynced = notSynced
         self.takeOver = takeOver
+        self.heldDeletions = heldDeletions
     }
 
     /// `nil` (the engine has not reported yet) reads as syncing: the engine is starting.
@@ -69,6 +88,9 @@ public struct SyncSettingsStatus: Sendable, Equatable {
             return
         }
         self.message = Self.message(for: status.state)
+        heldDeletions = SyncDeletionHold.allCases.compactMap { hold in
+            status.heldDeletions[hold].flatMap { $0 > 0 ? HeldDeletions(hold: hold, count: $0) : nil }
+        }
         // Counted from the entries' reasons, so every counted entry has a note in Stored Document
         // Data (`SyncEntryNote`). Empty while sync is off or paused: the status row says why.
         var counts: [SyncEntryNote.Line: Int] = [:]
@@ -94,19 +116,20 @@ public struct SyncSettingsStatus: Sendable, Equatable {
         switch state {
         case .upToDate: .upToDate
         case .syncing: .syncing
+        case .notResponding: .retrying
         case .paused(let reason):
             switch reason {
             // The row shows only while the switch is on; this is the moment before the engine
             // took the new value.
             case .switchedOff: .syncing
             case .signedOut: .paused(.signedOut)
-            case .iCloudOff: .paused(.iCloudOff)
+            case .accountNeedsConfirmation: .paused(.accountNeedsConfirmation)
+            case .restricted: .paused(.restricted)
             case .noNetwork: .paused(.noNetwork)
             case .storageFull: .paused(.storageFull)
             case .removedFromICloud: .paused(.removedFromICloud)
             case .needsNewerVersion: .paused(.needsNewerVersion)
-            // A build that can sync does not report it; if it ever does, the general text.
-            case .unavailable: .paused(.other)
+            case .unavailable: .paused(.unavailable)
             }
         }
     }
@@ -120,15 +143,20 @@ public enum SyncSettingsAvailability: Sendable, Equatable {
     case notInFreeDownload
     /// Any other build without the iCloud container, such as Debug.
     case notInThisBuild
+    /// A build that syncs, but the companion store or the sync state could not be opened at
+    /// launch: only a new launch tries again.
+    case couldNotStart
 
     /// - Parameters:
     ///   - hasEngine: the app created the sync engine (it has a companion store).
     ///   - transportSyncs: the transport talks to iCloud or the debug folder, not the
-    ///     unavailable one.
+    ///     unavailable one; for a build without an engine, whether it would.
     ///   - isFreeDownload: the build is the free Mac download.
     public init(hasEngine: Bool, transportSyncs: Bool, isFreeDownload: Bool) {
         if hasEngine && transportSyncs {
             self = .available
+        } else if transportSyncs && !isFreeDownload {
+            self = .couldNotStart
         } else if isFreeDownload {
             self = .notInFreeDownload
         } else {

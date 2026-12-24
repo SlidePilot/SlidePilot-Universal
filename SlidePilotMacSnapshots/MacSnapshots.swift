@@ -332,9 +332,20 @@ extension MacSnapshots {
         let settings = AppSettings(store: InMemorySettingsStore())
         let states: [(String, Bool, SyncSettingsStatus)] = [
             ("settings-sync-up-to-date", true, SyncSettingsStatus(message: .upToDate)),
+            ("settings-sync-syncing", true, SyncSettingsStatus(message: .syncing)),
+            // #445: every status text, so the user docs can be checked against them.
+            ("settings-sync-retrying", true, SyncSettingsStatus(message: .retrying)),
+            ("settings-sync-paused-signed-out", true, SyncSettingsStatus(message: .paused(.signedOut))),
+            ("settings-sync-paused-no-network", true, SyncSettingsStatus(message: .paused(.noNetwork))),
+            ("settings-sync-paused-storage-full", true, SyncSettingsStatus(message: .paused(.storageFull))),
+            ("settings-sync-paused-needs-update", true, SyncSettingsStatus(message: .paused(.needsNewerVersion))),
+            ("settings-sync-held-deletions", true, SyncSettingsStatus(
+                message: .upToDate, heldDeletions: SyncDeletionHold.allCases.map { .init(hold: $0, count: 2) }
+            )),
             // While paused no document counts: the status row says why.
             ("settings-sync-paused", true, SyncSettingsStatus(message: .paused(.removedFromICloud))),
-            ("settings-sync-paused-icloud-off", true, SyncSettingsStatus(message: .paused(.iCloudOff))),
+            ("settings-sync-paused-restricted", true, SyncSettingsStatus(message: .paused(.restricted))),
+            ("settings-sync-paused-confirm-account", true, SyncSettingsStatus(message: .paused(.accountNeedsConfirmation))),
             ("settings-sync-off", false, SyncSettingsStatus(message: .upToDate)),
             // SYNC-08: documents of another account that this one can take, and one it cannot.
             ("settings-sync-other-account", true, SyncSettingsStatus(
@@ -343,10 +354,13 @@ extension MacSnapshots {
         ]
         for (name, isOn, status) in states {
             let view = SettingsPane { SyncSettingsContent(sync: nil, isOn: isOn, status: status) }.environment(settings)
-            try await WindowSnapshot.record(view, name: name, size: CGSize(width: 500, height: 260), appearance: appearance)
+            let height: CGFloat = name == "settings-sync-held-deletions" ? 460 : 260
+            try await WindowSnapshot.record(view, name: name, size: CGSize(width: 500, height: height), appearance: appearance)
         }
         let unavailable = SettingsPane { SyncSettingsSection() }.environment(settings)
         try await WindowSnapshot.record(unavailable, name: "settings-sync-unavailable", size: CGSize(width: 500, height: 120), appearance: appearance)
+        let couldNotStart = SettingsPane { SyncUnavailableSection(availability: .couldNotStart) }
+        try await WindowSnapshot.record(couldNotStart, name: "settings-sync-could-not-start", size: CGSize(width: 500, height: 140), appearance: appearance)
     }
 
     // SYNC-08: every note a row of Stored Document Data can show, one row each.
@@ -355,7 +369,7 @@ extension MacSnapshots {
         let view = List(StoredDataNoteSamples.rows, id: \.item.id) { row in
             StoredDataRow(item: row.item, note: row.note)
         }
-        try await WindowSnapshot.record(view, name: "stored-data-notes", size: CGSize(width: 560, height: 1060), appearance: appearance)
+        try await WindowSnapshot.record(view, name: "stored-data-notes", size: CGSize(width: 560, height: 1260), appearance: appearance)
     }
 
     // LAY-04, TIME-08: the Presenter pane with the timer warnings in their Timer section.

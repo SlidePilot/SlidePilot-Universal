@@ -96,7 +96,10 @@ import Testing
         #expect(DeckRecordMapping.failure(CKError(.quotaExceeded)) == .quotaExceeded)
         #expect(DeckRecordMapping.failure(CKError(.networkUnavailable)) == .network)
         #expect(DeckRecordMapping.failure(CKError(.networkFailure)) == .network)
-        for code in [CKError.Code.notAuthenticated, .accountTemporarilyUnavailable, .requestRateLimited, .serviceUnavailable, .zoneBusy] {
+        // The account is checked again; the rest CloudKit retries itself.
+        #expect(DeckRecordMapping.failure(CKError(.notAuthenticated)) == .account)
+        #expect(DeckRecordMapping.failure(CKError(.accountTemporarilyUnavailable)) == .account)
+        for code in [CKError.Code.requestRateLimited, .serviceUnavailable, .zoneBusy] {
             #expect(DeckRecordMapping.failure(CKError(code)) == .retriedByCloudKit)
         }
         #expect(DeckRecordMapping.failure(CKError(.invalidArguments)) == .other)

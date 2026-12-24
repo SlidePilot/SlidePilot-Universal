@@ -94,9 +94,15 @@ public struct SyncOutgoingRecord: Sendable, Equatable {
 public enum SyncPauseReason: Sendable, Equatable {
     /// The user's switch in Settings is off.
     case switchedOff
+    /// No iCloud account, or iCloud turned off for this app (CloudKit reports both alike).
     case signedOut
-    /// iCloud is off for this app in the system settings.
-    case iCloudOff
+    /// Signed in, but the account must be confirmed in the system settings before CloudKit works
+    /// (`CKAccountStatus.temporarilyUnavailable`).
+    case accountNeedsConfirmation
+    /// iCloud is restricted on this device, for example by Screen Time or device management
+    /// (`CKAccountStatus.restricted`).
+    case restricted
+    /// The network path is down, or the last attempt failed for lack of network.
     case noNetwork
     case storageFull
     /// This build cannot sync (no iCloud entitlement).
@@ -144,4 +150,22 @@ public enum SyncTransportEvent: Sendable, Equatable {
     case removedFromICloud(accountID: String)
     /// The account's encrypted data was reset: every record is gone.
     case encryptedDataReset(accountID: String)
+    /// How the transport's own attempts go (SYNC-03). Only shown: it changes neither what the
+    /// engine sends nor what it decides.
+    case health(SyncTransportHealth)
+    /// The records whose save keeps failing while the account as a whole works, all of them at
+    /// once: each replaces the previous set. Only shown, like `health`.
+    case recordsFailing(Set<String>, accountID: String)
+}
+
+/// Whether the transport's attempts succeed (SYNC-03). Lack of network is a pause of its own
+/// (`SyncPauseReason.noNetwork`), never this.
+public enum SyncTransportHealth: Sendable, Equatable {
+    /// The last attempts succeeded, or nothing failed.
+    case fine
+    /// An attempt failed, the transport tries again: not up to date, not yet a hint either.
+    case retrying
+    /// No attempt succeeded for a while (an account check, a fetch, the zone, or one that did not
+    /// answer in time); the transport keeps trying and the first success ends it.
+    case notResponding
 }

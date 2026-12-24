@@ -66,7 +66,7 @@ final class AccountsBackend: CloudSyncBackend {
     }
 
     private func started(_ backend: AccountsBackend) async -> (CloudSyncTransport, RecordingDelegate) {
-        let transport = CloudSyncTransport(backend: backend, folder: folder, options: .init(retryDelay: .seconds(1), sleep: ManualTimer().sleep))
+        let transport = CloudSyncTransport(backend: backend, folder: folder, options: .init(retryDelays: [.seconds(1)], sleep: ManualTimer().sleep))
         keeper.keep(transport)
         await transport.setActive(true)
         let delegate = RecordingDelegate()

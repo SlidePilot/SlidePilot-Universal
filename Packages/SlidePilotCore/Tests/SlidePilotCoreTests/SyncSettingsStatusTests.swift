@@ -14,14 +14,16 @@ struct SyncSettingsStatusTests {
     @Test(arguments: [
         (SyncStatus.State.upToDate, SyncSettingsStatus.Message.upToDate),
         (.syncing, .syncing),
+        (.notResponding, .retrying),
         (.paused(.switchedOff), .syncing),
         (.paused(.signedOut), .paused(.signedOut)),
-        (.paused(.iCloudOff), .paused(.iCloudOff)),
+        (.paused(.restricted), .paused(.restricted)),
+        (.paused(.accountNeedsConfirmation), .paused(.accountNeedsConfirmation)),
         (.paused(.noNetwork), .paused(.noNetwork)),
         (.paused(.storageFull), .paused(.storageFull)),
         (.paused(.removedFromICloud), .paused(.removedFromICloud)),
         (.paused(.needsNewerVersion), .paused(.needsNewerVersion)),
-        (.paused(.unavailable), .paused(.other)),
+        (.paused(.unavailable), .paused(.unavailable)),
     ])
     func everyStateHasOneMessage(state: SyncStatus.State, message: SyncSettingsStatus.Message) {
         #expect(SyncSettingsStatus(status(state)).message == message)
@@ -83,7 +85,7 @@ struct SyncSettingsStatusTests {
     /// `SyncEntryNote` and must be added here.
     static let everyException: [SyncEntryException] = [
         .otherAccount, .waitingForAnswer, .recordOfLaterVersion, .damagedRecord,
-        .notesNotJoined(page: 0), .notesNotJoined(page: nil),
+        .notesNotJoined(page: 0), .notesNotJoined(page: nil), .notEncodable, .notUploadedYet,
     ] + SyncEntryBlock.allCases.flatMap { [SyncEntryException.otherAccountCannotSync($0), .cannotSync($0)] }
 
     /// The guard of the rule: every entry the iCloud section counts has a note in Stored Document
@@ -96,6 +98,8 @@ struct SyncSettingsStatusTests {
                 // The takeover's action belongs to its line; Sync as New Copy to the damaged record.
                 #expect((note.remedy == .takeOver) == (note.line == .takeOver))
                 #expect((note.remedy == .syncAsNewCopy) == (note == .damagedRecord))
+                // The two that heal by themselves (#445) offer no action: their text says what happens.
+                if note == .notEncodable || note == .notUploadedYet { #expect(note.remedy == nil) }
             }
         }
         let shown = SyncSettingsStatus(status(.upToDate, exceptions: Self.everyException))
@@ -132,6 +136,34 @@ struct SyncSettingsStatusTests {
         #expect(SyncSettingsAvailability(hasEngine: true, transportSyncs: false, isFreeDownload: true) == .notInFreeDownload)
         #expect(SyncSettingsAvailability(hasEngine: false, transportSyncs: false, isFreeDownload: true) == .notInFreeDownload)
         #expect(SyncSettingsAvailability(hasEngine: true, transportSyncs: false, isFreeDownload: false) == .notInThisBuild)
-        #expect(SyncSettingsAvailability(hasEngine: false, transportSyncs: true, isFreeDownload: false) == .notInThisBuild)
+        #expect(SyncSettingsAvailability(hasEngine: false, transportSyncs: true, isFreeDownload: false) == .couldNotStart)
+    }
+
+    /// Every state of the engine reaches the status row, and Retrying… is no pause (#445).
+    @Test func everyEngineStateHasAMessage() {
+        let reasons: [SyncPauseReason] = [
+            .switchedOff, .signedOut, .accountNeedsConfirmation, .restricted, .noNetwork, .storageFull, .unavailable,
+            .needsNewerVersion, .removedFromICloud,
+        ]
+        let states: [SyncStatus.State] = [.upToDate, .syncing, .notResponding] + reasons.map { .paused($0) }
+        let messages = states.map { SyncSettingsStatus(status($0)).message }
+        #expect(messages.contains(.retrying))
+        #expect(!messages.contains(.paused(.unavailable)) || states.contains(.paused(.unavailable)))
+        #expect(SyncSettingsStatus(status(.notResponding)).message != .upToDate)
+    }
+
+    @Test func heldDeletionsAreOneLineEachApartFromTheDocuments() {
+        var engine = status(.upToDate)
+        engine.heldDeletions = [.notesNotJoined: 2, .recordOfLaterVersion: 1, .damagedRecord: 0]
+        let shown = SyncSettingsStatus(engine)
+        #expect(shown.heldDeletions == [.init(hold: .recordOfLaterVersion, count: 1), .init(hold: .notesNotJoined, count: 2)])
+        #expect(shown.notSynced == nil)
+    }
+
+    @Test func aBuildThatWouldSyncButHasNoEngineCouldNotStart() {
+        #expect(SyncSettingsAvailability(hasEngine: false, transportSyncs: true, isFreeDownload: false) == .couldNotStart)
+        #expect(SyncSettingsAvailability(hasEngine: false, transportSyncs: false, isFreeDownload: false) == .notInThisBuild)
+        #expect(SyncSettingsAvailability(hasEngine: false, transportSyncs: false, isFreeDownload: true) == .notInFreeDownload)
+        #expect(SyncSettingsAvailability(hasEngine: true, transportSyncs: true, isFreeDownload: false) == .available)
     }
 }

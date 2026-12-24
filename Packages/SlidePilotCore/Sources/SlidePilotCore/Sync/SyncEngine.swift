@@ -5,6 +5,9 @@ public struct SyncStatus: Sendable, Equatable {
     public enum State: Sendable, Equatable {
         case upToDate
         case syncing
+        /// iCloud has not answered for a while (`SyncTransportHealth.notResponding`); sync keeps
+        /// trying and is not paused (ADR 0025, "Status").
+        case notResponding
         case paused(SyncPauseReason)
     }
 
@@ -41,6 +44,21 @@ public struct SyncStatus: Sendable, Equatable {
     /// Whether `SyncEngine.takeOverOtherAccountEntries` works now: sync on and not paused, and a
     /// fetch finished since sync became able to run.
     public var canTakeOver = false
+    /// Deletions of this device that did not reach iCloud and wait (SYNC-03): their entries are
+    /// gone, so they have no row in Stored Document Data. Counted by why they wait.
+    public var heldDeletions: [SyncDeletionHold: Int] = [:]
+}
+
+/// Why a deletion of this device waits before it reaches the other devices (SYNC-03).
+public enum SyncDeletionHold: Sendable, Hashable, CaseIterable {
+    /// A later version of the app saved the record; this one never overwrites it.
+    case recordOfLaterVersion
+    /// The record in iCloud cannot be read; it is left as it is.
+    case damagedRecord
+    /// Another device changed the notes of a page the deletion removes; they could not be joined.
+    case notesNotJoined
+    /// The deletion could not be encoded for iCloud.
+    case notEncodable
 }
 
 
@@ -85,6 +103,9 @@ public actor SyncEngine: SyncTransportDelegate {
         case cannotMerge(page: Int?)
         /// The entry is of a later companion version, or holds data a record cannot hold.
         case cannotSync(SyncEntryBlock)
+        /// The record (or the deletion mark) could not be encoded; deterministic, so only a change
+        /// of the content or an update of the app ends it.
+        case notEncodable
 
         var isCannotSync: Bool {
             if case .cannotSync = self { true } else { false }
@@ -138,6 +159,11 @@ public actor SyncEngine: SyncTransportDelegate {
 
     private var accounts: [String: SyncAccountState] = [:]
     private var transportStatus = SyncTransportStatus.paused(.unavailable, accountID: nil)
+    /// Until the transport's first status the engine shows that it is syncing (the launch).
+    private var hasTransportStatus = false
+    private var transportHealth = SyncTransportHealth.fine
+    /// Records whose save keeps failing, by account (`SyncTransportEvent.recordsFailing`).
+    private var failingRecords: [String: Set<String>] = [:]
     private var isEnabled: Bool
     private var carriesDrawings: Bool
     private var isStarted = false
@@ -551,7 +577,12 @@ public actor SyncEngine: SyncTransportDelegate {
             // only after its content was applied to the entry.
             guard let record = try await self.reconcile(ref, forPayload: true), var link = self.link(ref) else { return }
             let lineage = SyncLineage.replacing(link.fetched.flatMap { SyncRecord.lineage(of: $0.payload) })
-            guard let payload = try? record.encoded(lineage: lineage) else { return }
+            guard let payload = try? record.encoded(lineage: lineage) else {
+                // Nothing goes out and nothing is lost: the link still needs its send, and every
+                // later reconcile tries again.
+                self.held[ref] = .notEncodable
+                return
+            }
             link.sentOwnPDF = link.ownPDF
             // What the entry held: a device without drawings passes the record's strokes through
             // in the payload, but they never become its base through this send.
@@ -768,6 +799,7 @@ public actor SyncEngine: SyncTransportDelegate {
             // Available again, or another account: entries without a link wait for the next fetch.
             if status != transportStatus { freshlyFetched = [] }
             transportStatus = status
+            hasTransportStatus = true
             if let id = status.accountID, accounts[id] == nil {
                 let account = SyncAccountState(accountID: id)
                 accounts[id] = account
@@ -930,6 +962,12 @@ public actor SyncEngine: SyncTransportDelegate {
             accounts[accountID] = account
             await stateStore.saveAccount(account)
 
+        case .health(let health):
+            transportHealth = health
+
+        case .recordsFailing(let names, let accountID):
+            failingRecords[accountID] = names.isEmpty ? nil : names
+
         case .encryptedDataReset(let accountID):
             guard var account = accounts[accountID], !account.isFromLaterVersion else { return }
             for ref in refs(inAccount: accountID) { await remove(ref) }
@@ -1074,7 +1112,11 @@ public actor SyncEngine: SyncTransportDelegate {
         case nil:
             // Sent but never confirmed: the mark; if the server holds a version, it refuses the
             // save and the deletion is computed again with that one.
-            return markPayload.map { SyncOutgoingRecord(name: ref.name, payload: $0, changeTag: nil) }
+            guard let markPayload else {
+                held[ref] = .notEncodable
+                return nil
+            }
+            return SyncOutgoingRecord(name: ref.name, payload: markPayload, changeTag: nil)
         case .deletionMark:
             await remove(ref)
             return nil
@@ -1123,10 +1165,17 @@ public actor SyncEngine: SyncTransportDelegate {
             return nil
         }
         if !result.record.content.hasContent {
-            return markPayload.map { SyncOutgoingRecord(name: ref.name, payload: $0, changeTag: changeTag) }
+            guard let markPayload else {
+                held[ref] = .notEncodable
+                return nil
+            }
+            return SyncOutgoingRecord(name: ref.name, payload: markPayload, changeTag: changeTag)
         }
         let lineage = SyncLineage.replacing(link.fetched.flatMap { SyncRecord.lineage(of: $0.payload) })
-        guard let payload = try? result.record.encoded(lineage: lineage) else { return nil }
+        guard let payload = try? result.record.encoded(lineage: lineage) else {
+            held[ref] = .notEncodable
+            return nil
+        }
         // Kept apart from `unconfirmed`, which may make a record the base: this one never is.
         link.local = result.record
         await save(link, ref)
@@ -1786,21 +1835,39 @@ public actor SyncEngine: SyncTransportDelegate {
 
     private func currentStatus() -> SyncStatus {
         let state: SyncStatus.State
+        let isNotResponding = transportHealth == .notResponding
         if !isEnabled {
             state = .paused(.switchedOff)
+        } else if !hasTransportStatus {
+            // The launch: until the first account status, unless the check does not answer.
+            state = isNotResponding ? .notResponding : .syncing
         } else {
             switch transportStatus {
             case .paused(let reason, _):
-                state = .paused(reason)
+                switch reason {
+                // An account status from before checks that fail: nothing is known now.
+                case .signedOut, .accountNeedsConfirmation, .restricted:
+                    state = isNotResponding ? .notResponding : .paused(reason)
+                case .switchedOff, .noNetwork, .storageFull, .unavailable, .needsNewerVersion, .removedFromICloud:
+                    state = .paused(reason)
+                }
             case .available(let id):
+                let failing = failingRecords[id] ?? []
+                let links = accounts[id]?.links ?? [:]
+                let waitsToSend = links.contains { name, link in
+                    (link.needsSend || link.needsDeletion || link.needsDeletionMark)
+                        && held[LinkRef(account: id, name: name)] == nil && !failing.contains(name)
+                }
+                // A deletion that keeps failing has no row to show it on: it counts for the account.
+                let deletionFails = failing.contains { links[$0].map { $0.entryID == nil } ?? false }
                 if accounts[id]?.isFromLaterVersion != false || hasLaterVersionState {
                     state = .paused(.needsNewerVersion)
                 } else if accounts[id]?.isRemovedFromICloud == true {
                     state = .paused(.removedFromICloud)
-                } else if accounts[id]?.hasFetched != true || !freshlyFetched.contains(id)
-                    || accounts[id]?.links.contains(where: { name, link in
-                        (link.needsSend || link.needsDeletion || link.needsDeletionMark) && held[LinkRef(account: id, name: name)] == nil
-                    }) == true {
+                } else if isNotResponding || deletionFails {
+                    state = .notResponding
+                } else if accounts[id]?.hasFetched != true || !freshlyFetched.contains(id) || waitsToSend
+                    || transportHealth == .retrying {
                     state = .syncing
                 } else {
                     state = .upToDate
@@ -1820,7 +1887,7 @@ public actor SyncEngine: SyncTransportDelegate {
                 takeableEntries.insert(id)
             }
         }
-        let heldEntries = held.keys.count { currentAccountID == nil || $0.account == currentAccountID }
+        let heldEntries = held.keys.count { (currentAccountID == nil || $0.account == currentAccountID) && link($0)?.entryID != nil }
         let waitingEntries = waiting.filter { id, waits in
             waits.hasSyncedContent && ref(ofEntry: id) == nil && released[id].map { $0 == currentAccountID } ?? true
         }.keys
@@ -1836,16 +1903,37 @@ public actor SyncEngine: SyncTransportDelegate {
                     case .unreadableRecord(let isLaterVersion): isLaterVersion ? .recordOfLaterVersion : .damagedRecord
                     case .cannotMerge(let page): .notesNotJoined(page: page)
                     case .cannotSync(let block): .cannotSync(block)
+                    case .notEncodable: .notEncodable
                     }
                 } else {
                     switch reason {
                     case .cannotSync(let block): .otherAccountCannotSync(block)
                     // Taking it over decides it anew in the current account.
-                    case .unreadableRecord, .cannotMerge: .otherAccount
+                    case .unreadableRecord, .cannotMerge, .notEncodable: .otherAccount
                     }
                 }
             }
             for id in otherAccountEntries where exceptions[id] == nil { exceptions[id] = .otherAccount }
+            for name in failingRecords[current] ?? [] {
+                guard let id = link(LinkRef(account: current, name: name))?.entryID, exceptions[id] == nil else { continue }
+                exceptions[id] = .notUploadedYet
+            }
+        }
+        // Deletions whose entry is gone and that wait: the user was told they reach the other
+        // devices, so the iCloud section says that they have not yet, and why.
+        var heldDeletions: [SyncDeletionHold: Int] = [:]
+        if isActive, let current = currentAccountID {
+            for (ref, reason) in held where ref.account == current {
+                guard let link = link(ref), link.entryID == nil, link.needsDeletionMark else { continue }
+                let hold: SyncDeletionHold? = switch reason {
+                case .unreadableRecord(let isLaterVersion): isLaterVersion ? .recordOfLaterVersion : .damagedRecord
+                case .cannotMerge: .notesNotJoined
+                case .notEncodable: .notEncodable
+                // An entry's own reason; a deletion has no entry.
+                case .cannotSync: nil
+                }
+                if let hold { heldDeletions[hold, default: 0] += 1 }
+            }
         }
         let deciding = decidingAccount()
         var newCopyEntries: Set<UUID> = []
@@ -1863,7 +1951,7 @@ public actor SyncEngine: SyncTransportDelegate {
             state: state, otherAccountEntryCount: otherAccountEntries.count, heldEntryCount: heldEntries,
             waitingEntryCount: waitingEntries.count, exceptions: exceptions, otherAccountQuestionCount: questionCount,
             accountID: currentAccountID, takeableEntryIDs: takeableEntries, otherAccountEntryIDs: Set(otherAccountEntries),
-            newCopyEntryIDs: newCopyEntries, canTakeOver: deciding != nil
+            newCopyEntryIDs: newCopyEntries, canTakeOver: deciding != nil, heldDeletions: heldDeletions
         )
     }
 

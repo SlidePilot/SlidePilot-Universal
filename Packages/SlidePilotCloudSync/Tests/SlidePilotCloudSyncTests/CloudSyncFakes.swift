@@ -12,6 +12,9 @@ final class FakeBackend: CloudSyncBackend {
         var accountReads = 0
         var sessions: [FakeSession] = []
         var signals: AsyncStream<CloudSignal>.Continuation?
+        var holdsAccountChecks = false
+        var accountGates: [CheckedContinuation<Void, Never>] = []
+        var newSessionsHoldFetches = false
     }
 
     private let state: Mutex<State>
@@ -33,14 +36,39 @@ final class FakeBackend: CloudSyncBackend {
     var session: FakeSession? { sessions.last }
 
     func accountStatus() async -> CloudAccountStatus {
-        state.withLock {
+        let holds = state.withLock {
             $0.accountReads += 1
-            return $0.account
+            return $0.holdsAccountChecks
         }
+        if holds {
+            await withCheckedContinuation { continuation in state.withLock { $0.accountGates.append(continuation) } }
+        }
+        return state.withLock { $0.account }
+    }
+
+    /// Account checks wait until `releaseAccountChecks()`.
+    func setHoldsAccountChecks(_ holds: Bool) {
+        state.withLock { $0.holdsAccountChecks = holds }
+    }
+
+    var heldAccountChecks: Int { state.withLock { $0.accountGates.count } }
+
+    /// Sessions made from now on hold their fetches.
+    func setNextSessionHoldsFetches(_ holds: Bool) {
+        state.withLock { $0.newSessionsHoldFetches = holds }
+    }
+
+    func releaseAccountChecks() {
+        let gates = state.withLock { state in
+            defer { state.accountGates = [] }
+            return state.accountGates
+        }
+        for gate in gates { gate.resume() }
     }
 
     func makeSession(id: UUID, accountID: String, state data: Data?, handler: any CloudSessionHandler) -> any CloudSession {
         let session = FakeSession(id: id, accountID: accountID, state: data, handler: handler, server: server)
+        if state.withLock({ $0.newSessionsHoldFetches }) { session.setHoldsFetches(true) }
         state.withLock { $0.sessions.append(session) }
         return session
     }
@@ -56,8 +84,40 @@ final class FakeBackend: CloudSyncBackend {
     }
 }
 
+/// One at a time, in the order asked: `CKSyncEngine` sends one batch and reports its result
+/// before it asks for the next.
+final class SendTurns: Sendable {
+    private let state = Mutex<(isBusy: Bool, waiting: [CheckedContinuation<Void, Never>])>((false, []))
+
+    func take() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let isFree = state.withLock { state in
+                guard state.isBusy else {
+                    state.isBusy = true
+                    return true
+                }
+                state.waiting.append(continuation)
+                return false
+            }
+            if isFree { continuation.resume() }
+        }
+    }
+
+    func give() {
+        let next = state.withLock { state -> CheckedContinuation<Void, Never>? in
+            guard !state.waiting.isEmpty else {
+                state.isBusy = false
+                return nil
+            }
+            return state.waiting.removeFirst()
+        }
+        next?.resume()
+    }
+}
+
 /// One `CKSyncEngine`: holds pending changes as it would and reports what the test tells it to.
 final class FakeSession: CloudSession {
+    private let turns = SendTurns()
     private struct State {
         var pending: [SyncPendingChange] = []
         var zoneSaves = 0
@@ -66,7 +126,11 @@ final class FakeSession: CloudSession {
         var sendGate: CheckedContinuation<Void, Never>?
         var holdsSends = false
         var isEnded = false
-        var failsFetches = false
+        var fetchFailure: CloudFailure?
+        var holdsFetches = false
+        var fetchGate: CheckedContinuation<Void, Never>?
+        var sendFailure: CloudFailure?
+        var lateFetchFailure: CloudFailure?
     }
 
     let id: UUID
@@ -91,7 +155,26 @@ final class FakeSession: CloudSession {
     var isEnded: Bool { state.withLock { $0.isEnded } }
 
     func setFailsFetches(_ fails: Bool) {
-        state.withLock { $0.failsFetches = fails }
+        setFetchFailure(fails ? .other : nil)
+    }
+
+    /// The next fetches throw `CloudOperationError(failure)`; nil: they work.
+    func setFetchFailure(_ failure: CloudFailure?) {
+        state.withLock { $0.fetchFailure = failure }
+    }
+
+    /// Fetches wait in `fetch` until `releaseFetch()`.
+    func setHoldsFetches(_ holds: Bool) {
+        state.withLock { $0.holdsFetches = holds }
+    }
+
+    var isFetchHeld: Bool { state.withLock { $0.fetchGate != nil } }
+
+    func releaseFetch() {
+        state.withLock { state in
+            defer { state.fetchGate = nil }
+            return state.fetchGate
+        }?.resume()
     }
 
     /// As `CKSyncEngine`: a later change of a record replaces an earlier one.
@@ -118,13 +201,14 @@ final class FakeSession: CloudSession {
 
     /// Reports what the server holds since this session's last fetch, between will and did.
     func fetch() async throws {
-        let fails = state.withLock { state in
+        let (failure, holds) = state.withLock { state in
             state.fetches += 1
-            return state.failsFetches
+            return (state.fetchFailure, state.holdsFetches)
         }
-        if fails { throw CancellationError() }
+        if let failure { throw CloudOperationError(failure) }
+        if holds { await withCheckedContinuation { continuation in state.withLock { $0.fetchGate = continuation } } }
         await report(.willFetch)
-        if let server {
+        if let server, state.withLock({ $0.lateFetchFailure == nil }) {
             let changes = await server.changes(since: accountID, session: id)
             if !changes.changed.isEmpty || !changes.deleted.isEmpty {
                 await report(.fetched(changed: changes.changed, deleted: changes.deleted))
@@ -132,6 +216,13 @@ final class FakeSession: CloudSession {
             await report(.zoneFetchEnded(nil))
         }
         await report(.didFetch)
+        if let late = state.withLock({ $0.lateFetchFailure }) { throw CloudOperationError(late) }
+    }
+
+    /// As CKSyncEngine when the database stage fails: the fetch reports its start and end with no
+    /// zone event, then throws.
+    func setLateFetchFailure(_ failure: CloudFailure?) {
+        state.withLock { $0.lateFetchFailure = failure }
     }
 
     func end() {
@@ -145,7 +236,13 @@ final class FakeSession: CloudSession {
             return state.holdsSends
         }
         if holds { await withCheckedContinuation { continuation in state.withLock { $0.sendGate = continuation } } }
+        if let failure = state.withLock({ $0.sendFailure }) { throw CloudOperationError(failure) }
         await send()
+    }
+
+    /// The next sends throw `CloudOperationError(failure)` as a whole; nil: they work.
+    func setSendFailure(_ failure: CloudFailure?) {
+        state.withLock { $0.sendFailure = failure }
     }
 
     /// Sends wait in `sendPending` until `releaseSend()`.
@@ -184,6 +281,8 @@ final class FakeSession: CloudSession {
     @discardableResult
     func send() async -> CloudBatch? {
         guard let server else { return nil }
+        await turns.take()
+        defer { turns.give() }
         await report(.willSend)
         let batch = await nextBatch()
         if let batch {
@@ -336,16 +435,22 @@ func settle() async {
     }
 }
 
-/// A retry timer the test fires by hand. A cancelled sleep throws, as `Task.sleep` does.
+/// Timers the test fires by hand, by their duration. A cancelled sleep throws, as `Task.sleep`
+/// does. `fire()` and `isWaiting` concern the retry wait the tests use (one second).
 final class ManualTimer: Sendable {
-    private let waiting = Mutex<[UUID: CheckedContinuation<Void, any Error>]>([:])
+    private let waiting = Mutex<[UUID: (duration: Duration, continuation: CheckedContinuation<Void, any Error>)]>([:])
+    let retry: Duration
+
+    init(retry: Duration = .seconds(1)) {
+        self.retry = retry
+    }
 
     var sleep: @Sendable (Duration) async throws -> Void {
-        { [self] _ in
+        { [self] duration in
             let id = UUID()
             try await withTaskCancellationHandler {
                 try await withCheckedThrowingContinuation { continuation in
-                    waiting.withLock { $0[id] = continuation }
+                    waiting.withLock { $0[id] = (duration, continuation) }
                     if Task.isCancelled { cancel(id) }
                 }
             } onCancel: {
@@ -355,17 +460,42 @@ final class ManualTimer: Sendable {
     }
 
     private func cancel(_ id: UUID) {
-        waiting.withLock { $0.removeValue(forKey: id) }?.resume(throwing: CancellationError())
+        waiting.withLock { $0.removeValue(forKey: id) }?.continuation.resume(throwing: CancellationError())
     }
 
-    var isWaiting: Bool { waiting.withLock { !$0.isEmpty } }
+    var isWaiting: Bool { isWaiting(for: retry) }
+
+    func isWaiting(for duration: Duration) -> Bool {
+        waiting.withLock { $0.values.contains { $0.duration == duration } }
+    }
+
+    /// The durations of all sleeps that wait now.
+    var waitingDurations: [Duration] { waiting.withLock { $0.values.map(\.duration).sorted() } }
 
     func fire() {
-        let all = waiting.withLock { waiting in
-            defer { waiting = [:] }
-            return waiting.values
+        fire(retry)
+    }
+
+    func fire(_ duration: Duration) {
+        let due = waiting.withLock { waiting in
+            let ids = waiting.filter { $0.value.duration == duration }.map(\.key)
+            return ids.compactMap { waiting.removeValue(forKey: $0)?.continuation }
         }
-        for continuation in all { continuation.resume() }
+        for continuation in due { continuation.resume() }
+    }
+}
+
+/// A clock the test moves forward.
+final class FakeClock: Sendable {
+    private let start = ContinuousClock.now
+    private let offset = Mutex(Duration.zero)
+
+    var now: @Sendable () -> ContinuousClock.Instant {
+        { [self] in start + offset.withLock { $0 } }
+    }
+
+    func advance(by duration: Duration) {
+        offset.withLock { $0 += duration }
     }
 }
 

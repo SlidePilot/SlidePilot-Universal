@@ -198,7 +198,7 @@ struct SyncEngineTests {
 
     // MARK: - Paused states
 
-    static let pauses: [SyncPauseReason] = [.signedOut, .iCloudOff, .noNetwork, .storageFull, .switchedOff]
+    static let pauses: [SyncPauseReason] = [.signedOut, .restricted, .accountNeedsConfirmation, .noNetwork, .storageFull, .switchedOff]
 
     @Test(arguments: pauses)
     func pausedStateKeepsLocalDataAndResumes(_ reason: SyncPauseReason) async {

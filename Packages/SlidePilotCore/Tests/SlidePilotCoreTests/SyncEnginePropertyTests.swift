@@ -10,7 +10,7 @@ import Testing
 @Suite
 struct SyncEnginePropertyTests {
     private static let pages = 0..<3
-    private static let pauses: [SyncPauseReason] = [.signedOut, .iCloudOff, .noNetwork, .storageFull, .switchedOff]
+    private static let pauses: [SyncPauseReason] = [.signedOut, .restricted, .noNetwork, .storageFull, .switchedOff]
 
     @Test(arguments: 0..<40)
     func devicesConverge(seed: Int) async throws {

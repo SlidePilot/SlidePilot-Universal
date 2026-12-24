@@ -13,7 +13,7 @@ enum StoredDataNoteSamples {
             (.otherAccount, true), (.otherAccountNeedsUpdate, true), (.otherAccountUnsupportedData, true),
             (.waitingForAnswer, true), (.waitingForAnswerPDFNotFound, false), (.needsUpdate, true),
             (.damagedRecord, true), (.notesNotJoined(page: 4), true), (.notesNotJoined(page: nil), true),
-            (.unsupportedData, true),
+            (.unsupportedData, true), (.notEncodable, true), (.notUploadedYet, true),
         ]
         let opened = Date(timeIntervalSince1970: 1_798_000_000)
         return notes.enumerated().map { index, sample in

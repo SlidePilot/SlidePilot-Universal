@@ -112,7 +112,9 @@ enum DeckRecordMapping {
         case .networkFailure, .networkUnavailable:
             return .network
         // The errors CKSyncEngine documents as handled on its own: it keeps the change.
-        case .notAuthenticated, .accountTemporarilyUnavailable, .requestRateLimited, .serviceUnavailable, .zoneBusy:
+        case .notAuthenticated, .accountTemporarilyUnavailable:
+            return .account
+        case .requestRateLimited, .serviceUnavailable, .zoneBusy:
             return .retriedByCloudKit
         default:
             return .other
