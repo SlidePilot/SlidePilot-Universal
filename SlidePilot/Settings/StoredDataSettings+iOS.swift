@@ -19,6 +19,8 @@ extension StoredDataList {
     static let actionsPlacement = ToolbarItemPlacement.bottomBar
     /// Sync All with This Account (SYNC-08): in a section above the entries.
     static let showsTakeOverSection = true
+    /// Confirmations point at the bar button that asked for them.
+    static let confirmsAtControls = true
 }
 
 /// Edit mode and the Delete key of a hardware keyboard.
