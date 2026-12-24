@@ -200,7 +200,7 @@ import Testing
         await transport.schedule([.delete("d")], accountID: "A")
         await eventually { session.isFetchHeld }
         await eventually { timer.isWaiting(for: .seconds(120)) }
-        await session.report(.stateUpdate(Data("progress".utf8)))
+        await session.report(.fetched(changed: [], deleted: []))
         // The watchdog was armed again; the old one was cancelled and only one waits.
         await eventually { timer.waitingDurations.filter { $0 == .seconds(120) }.count == 1 }
         #expect(!session.isEnded)

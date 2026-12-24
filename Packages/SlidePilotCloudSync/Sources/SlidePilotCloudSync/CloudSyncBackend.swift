@@ -47,7 +47,8 @@ public protocol CloudSession: AnyObject, Sendable {
     /// Fetches now; returns once the handler handled every event of the fetch. A failure throws
     /// `CloudOperationError` where the backend can tell its kind.
     func fetch() async throws
-    /// Sends the pending changes now. Failures arrive as events, so callers ignore its error.
+    /// Sends the pending changes now. Failures of single records arrive as events; a send that
+    /// failed as a whole throws `CloudOperationError` where the backend can tell its kind.
     func sendPending() async throws
     /// Stops the engine without waiting: no event or batch request reaches the handler any more.
     func end()

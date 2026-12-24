@@ -153,7 +153,16 @@ final class CloudKitSession: CloudSession, CKSyncEngineDelegate {
 
     func sendPending() async throws {
         guard let engine else { throw CancellationError() }
-        try await engine.sendChanges()
+        do {
+            try await engine.sendChanges()
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as CKError where error.code == .partialFailure {
+            // The records that failed arrive as events, each with its own cause.
+            return
+        } catch {
+            throw CloudOperationError(DeckRecordMapping.failure(error))
+        }
     }
 
     func end() {

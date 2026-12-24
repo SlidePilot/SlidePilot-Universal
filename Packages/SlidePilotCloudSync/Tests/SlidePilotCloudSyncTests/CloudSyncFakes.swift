@@ -77,8 +77,40 @@ final class FakeBackend: CloudSyncBackend {
     }
 }
 
+/// One at a time, in the order asked: `CKSyncEngine` sends one batch and reports its result
+/// before it asks for the next.
+final class SendTurns: Sendable {
+    private let state = Mutex<(isBusy: Bool, waiting: [CheckedContinuation<Void, Never>])>((false, []))
+
+    func take() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let isFree = state.withLock { state in
+                guard state.isBusy else {
+                    state.isBusy = true
+                    return true
+                }
+                state.waiting.append(continuation)
+                return false
+            }
+            if isFree { continuation.resume() }
+        }
+    }
+
+    func give() {
+        let next = state.withLock { state -> CheckedContinuation<Void, Never>? in
+            guard !state.waiting.isEmpty else {
+                state.isBusy = false
+                return nil
+            }
+            return state.waiting.removeFirst()
+        }
+        next?.resume()
+    }
+}
+
 /// One `CKSyncEngine`: holds pending changes as it would and reports what the test tells it to.
 final class FakeSession: CloudSession {
+    private let turns = SendTurns()
     private struct State {
         var pending: [SyncPendingChange] = []
         var zoneSaves = 0
@@ -90,6 +122,7 @@ final class FakeSession: CloudSession {
         var fetchFailure: CloudFailure?
         var holdsFetches = false
         var fetchGate: CheckedContinuation<Void, Never>?
+        var sendFailure: CloudFailure?
     }
 
     let id: UUID
@@ -188,7 +221,13 @@ final class FakeSession: CloudSession {
             return state.holdsSends
         }
         if holds { await withCheckedContinuation { continuation in state.withLock { $0.sendGate = continuation } } }
+        if let failure = state.withLock({ $0.sendFailure }) { throw CloudOperationError(failure) }
         await send()
+    }
+
+    /// The next sends throw `CloudOperationError(failure)` as a whole; nil: they work.
+    func setSendFailure(_ failure: CloudFailure?) {
+        state.withLock { $0.sendFailure = failure }
     }
 
     /// Sends wait in `sendPending` until `releaseSend()`.
@@ -227,6 +266,8 @@ final class FakeSession: CloudSession {
     @discardableResult
     func send() async -> CloudBatch? {
         guard let server else { return nil }
+        await turns.take()
+        defer { turns.give() }
         await report(.willSend)
         let batch = await nextBatch()
         if let batch {

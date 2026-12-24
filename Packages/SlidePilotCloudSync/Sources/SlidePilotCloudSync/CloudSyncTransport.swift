@@ -22,7 +22,8 @@ import Synchronization
 public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     public struct Options: Sendable {
         /// The waits before trying again after a failure, one after another; the last one repeats.
-        /// A success starts again with the first. Also tried when the app becomes active.
+        /// The first again once every kind that failed (account check, fetch, send) worked and no
+        /// record waits for a retry. Also tried when the app becomes active.
         public var retryDelays: [Duration]
         /// How long a full iCloud storage waits before the transport tries again (also when the
         /// app becomes active).
@@ -36,7 +37,9 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         /// A send counts as failed when its session reports nothing for this long; a batch can
         /// carry `batchBytes`.
         public var sendLimit: Duration
-        /// At most this many records per sent batch, and at most about this many payload bytes.
+        /// At most this many records per sent batch, and at most about this many payload bytes:
+        /// small enough that a slow uplink sends a batch within `sendLimit` (4 MiB in 10 min
+        /// needs about 0.06 Mbit/s). A larger record goes alone.
         public var batchLimit: Int
         public var batchBytes: Int
         public var sleep: @Sendable (Duration) async throws -> Void
@@ -49,7 +52,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             accountCheckLimit: Duration = .seconds(30),
             fetchLimit: Duration = .seconds(120),
             sendLimit: Duration = .seconds(600),
-            batchLimit: Int = 100, batchBytes: Int = 32 << 20,
+            batchLimit: Int = 100, batchBytes: Int = 4 << 20,
             sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
             now: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
         ) {
@@ -88,6 +91,20 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         case other
     }
 
+    private enum SendOutcome {
+        case sent
+        case cancelled
+        case failed(CloudFailure)
+    }
+
+    /// What failed, for the backoff: it starts over only once each failed kind worked again, so
+    /// a fetch that works does not reset the wait of sends that keep failing.
+    private enum Kind {
+        case account
+        case fetch
+        case send
+    }
+
     private let backend: any CloudSyncBackend
     private let store: TransportStateStore
     private let options: Options
@@ -124,27 +141,39 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     private var sendRoundFailed = false
     private var failingSince: ContinuousClock.Instant?
     private var health = SyncTransportHealth.fine
-    /// Saves and deletions refused for another reason than the account's, by the first refusal
-    /// since their last success.
+    /// Saves refused, by the first refusal since their last success.
     private var failingRecords: [String: ContinuousClock.Instant] = [:]
     private var reportedFailingRecords: Set<String> = []
     /// One call delivers hints at a time: session callbacks, the send task and the command worker
     /// all update them, and two deliveries in flight could reach the engine out of order.
     private var isUpdatingHints = false
     private var hintsNeedUpdate = false
-    /// Deletions refused for another reason than the account's: they have no document to show
-    /// them on, so they count for the account as a whole.
+    /// Deletions refused: they have no document to show them on, so they count for the account
+    /// as a whole.
     private var failingDeletions: Set<String> = []
     private var failingRecordsAccount: String?
     private var hintTask: Task<Void, Never>?
     private var hintDue: ContinuousClock.Instant?
     /// Index into `Options.retryDelays` of the next wait.
     private var retryAttempt = 0
+    /// The kinds that failed since they last worked.
+    private var failedKinds: Set<Kind> = []
 
     private var running: Running?
     private var candidateState: Data?
-    /// Fetches and sends in progress, between their will and did events.
-    private var operations = 0
+    /// A session ended before its state was persisted: what was added to it since may be lost,
+    /// so the next available status is reported also when it did not change, which makes the
+    /// engine schedule everything that waits again.
+    private var needsReschedule = false
+    /// Fetches and sends in progress, between their will and did events (also those
+    /// CKSyncEngine starts on its own).
+    /// Operations CKSyncEngine started and has not ended: it pairs every will… event with its
+    /// did… event (observed, not documented by Apple). A session that ends resets them.
+    private var fetchOperations = 0
+    private var sendOperations = 0
+    private var operations: Int { fetchOperations + sendOperations }
+    /// The running send's batch request met a paused status: it sent nothing.
+    private var sendRefused = false
     private var zoneFetchFailed = false
     /// Payloads of saves on their way, by record name, for the saved records' reports.
     private var inFlight: [String: Data] = [:]
@@ -247,7 +276,12 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         for change in changes {
             retryLater.remove(change)
             switch change {
-            case .save:
+            case .save(let name):
+                // The engine's newer intent: a deletion that still waits for a fetch would
+                // replace this save in CKSyncEngine once added, and the save would be lost.
+                awaitingFetch[name] = nil
+                retryLater.remove(.delete(name))
+                if failingDeletions.remove(name) != nil { commandSink.yield(.checkHints) }
                 if running != nil {
                     addSaves([change])
                 } else if !buffered.contains(change) {
@@ -312,6 +346,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         switch status {
         case .available(let id)?:
             accountCheckFailing = false
+            worked(.account)
             if let running, running.accountID != id { endSession() }
             if accountID != id { switchAccount(to: id) }
             store.setLastAccountID(id)
@@ -322,6 +357,11 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             guard isActive, delegate != nil, accountID == id, accountChanges == changes else { return }
             if running == nil {
                 startSession(accountID: id)
+                // A session that ended while the status was delivered may have taken changes
+                // with it: the engine schedules them again into this one.
+                if needsReschedule, case .available = current {
+                    await report(current, force: false)
+                }
             } else if !wasAvailable, case .available = current {
                 // Back from a pause: catch up with what changed meanwhile, and send what waited.
                 requestFetch()
@@ -337,7 +377,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             // A running session keeps its account.
             accountCheckFailing = false
             networkFailed = true
-            scheduleRetry()
+            scheduleRetry(after: .account)
             await report(.paused(.noNetwork, accountID: knownAccount), force: force)
             await updateHints()
         case nil, .couldNotDetermine?, .checkFailed(isNetwork: false)?:
@@ -350,12 +390,13 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             // Nothing is known: the last status stays (before the first one the engine shows
             // that it is syncing) and a running session keeps its account.
             accountCheckFailing = true
-            await noteFailure()
+            await noteFailure(of: .account)
         }
     }
 
     private func accountUnusable(_ reason: SyncPauseReason, force: Bool) async {
         accountCheckFailing = false
+        worked(.account)
         leaveAccount()
         await report(.paused(reason, accountID: nil), force: force)
         await updateHints()
@@ -393,9 +434,15 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
 
     @discardableResult
     private func report(_ status: SyncTransportStatus, force: Bool) async -> Bool {
-        guard force || status != reported else { return true }
+        let isAvailable = if case .available = status { true } else { false }
+        guard force || status != reported || (needsReschedule && isAvailable) else { return true }
         reported = status
-        return await deliver(.status(status))
+        // The engine schedules everything that waits while it handles an available status.
+        // Cleared before, so a session that ends during the delivery sets it again and wins.
+        if isAvailable { needsReschedule = false }
+        let isDelivered = await deliver(.status(status))
+        if !isDelivered, isAvailable { needsReschedule = true }
+        return isDelivered
     }
 
     /// Hands an event to the delegate; `false` if it was not delivered, which ends the session.
@@ -418,6 +465,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     private func switchAccount(to id: String) {
         clearIntents()
         accountID = id
+        failedKinds = []
+        retryAttempt = 0
         isStorageFull = false
         networkFailed = false
         fetchFailing = false
@@ -448,7 +497,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         let session = backend.makeSession(id: sessionID, accountID: id, state: store.engineState(accountID: id), handler: self)
         running = Running(id: sessionID, session: session, accountID: id)
         candidateState = nil
-        operations = 0
+        fetchOperations = 0
+        sendOperations = 0
         zoneFetchFailed = false
         inFlight = [:]
         let saves = buffered
@@ -458,12 +508,16 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     }
 
     /// Ends the session at once; the persisted state stays as it was before the last event that
-    /// was not delivered.
+    /// was not delivered. Changes added since may be missing from it: the next available status
+    /// is reported again, so the engine schedules them anew (`needsReschedule`).
     private func endSession() {
         guard let ended = running else { return }
         running = nil
+        needsReschedule = true
         candidateState = nil
-        operations = 0
+        fetchOperations = 0
+        sendOperations = 0
+        sendRefused = false
         inFlight = [:]
         fetchTask?.cancel()
         fetchTask = nil
@@ -509,21 +563,64 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         let sessionID = running.id
         let session = running.session
         sendRoundFailed = false
+        sendRefused = false
         sendTask = Task { [weak self] in
-            try? await session.sendPending()
-            await self?.sendEnded(sessionID)
+            let outcome: SendOutcome
+            do {
+                try await session.sendPending()
+                outcome = .sent
+            } catch is CancellationError {
+                // Ended with its session; proves neither way.
+                outcome = .cancelled
+            } catch let error as CloudOperationError {
+                outcome = .failed(error.failure)
+            } catch {
+                outcome = .failed(.other)
+            }
+            await self?.sendEnded(sessionID, outcome: outcome)
         }
         armWatchdog()
     }
 
-    private func sendEnded(_ sessionID: UUID) async {
+    /// Records that failed arrive as events; a send that throws failed as a whole. One that
+    /// sent nothing because the status was paused proves nothing.
+    private func sendEnded(_ sessionID: UUID, outcome: SendOutcome) async {
         guard running?.id == sessionID else { return }
         sendTask = nil
+        // A send that threw is over, also if CKSyncEngine reported no end for it.
+        if case .failed = outcome { sendOperations = 0 }
         armWatchdog()
-        if !sendRoundFailed, sendFailing {
-            sendFailing = false
+        switch outcome {
+        case .cancelled:
+            break
+        case .failed(.network):
+            await networkFailedNow(after: .send)
+        case .failed(.retriedByCloudKit):
+            // CKSyncEngine tries again after the wait the server asked for: shown only.
+            sendFailing = true
+            failedKinds.insert(.send)
+            await updateHints()
+        case .failed(.quotaExceeded):
+            await storageBecameFull()
+        case .failed(.conflict), .failed(.recordMissing), .failed(.zoneMissing), .failed(.zonePurged):
+            // Failures of single records: they arrive as events, each with its own cause.
+            await updateHints()
+        case .failed(.account):
+            // The account check tells the user why; if the account is fine, it is retried.
+            commandSink.yield(.refresh(force: false))
+            sendFailing = true
+            await noteFailure(of: .send)
+        case .failed:
+            sendFailing = true
+            await noteFailure(of: .send)
+        case .sent:
+            if !sendRoundFailed, !sendRefused {
+                sendFailing = false
+                worked(.send)
+            }
             await updateHints()
         }
+        guard running?.id == sessionID else { return }
         if sendAgain {
             sendAgain = false
             requestSend()
@@ -550,6 +647,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
                 try await session.fetch()
             } catch let error as CloudOperationError where error.failure == .network {
                 failure = .network
+            } catch let error as CloudOperationError where error.failure == .zoneMissing {
+                // A zone that does not exist yet holds nothing to fetch: the fetch finished.
             } catch {
                 failure = .other
             }
@@ -561,6 +660,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     private func ownFetchEnded(generation: Int, sessionID: UUID, failure thrown: FetchFailure?) async {
         guard running?.id == sessionID else { return }
         fetchTask = nil
+        // A fetch that threw is over, also if CKSyncEngine reported no end for it.
+        if thrown != nil { fetchOperations = 0 }
         armWatchdog()
         switch thrown ?? ownFetchFailure {
         case nil:
@@ -577,11 +678,11 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             if !due.isEmpty { running?.session.add(due.map { .delete($0) }) }
         case .network?:
             needsFetchRetry = true
-            await networkFailedNow()
+            await networkFailedNow(after: .fetch)
         case .other?:
             needsFetchRetry = true
             fetchFailing = true
-            await noteFailure()
+            await noteFailure(of: .fetch)
         }
         if fetchAgain, running?.id == sessionID {
             fetchAgain = false
@@ -591,15 +692,20 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
 
     // MARK: - Time limits
 
-    /// Arms the watchdog for the running fetch or send, or disarms it when none runs. Every event
-    /// of the session arms it again, so only silence counts.
+    private var isFetching: Bool { fetchTask != nil || fetchOperations > 0 }
+    private var isSending: Bool { sendTask != nil || sendOperations > 0 }
+
+    /// Arms the watchdog for the running fetch or send, also one CKSyncEngine started on its own,
+    /// or disarms it when none runs. Every event of the session that comes from the operation
+    /// arms it again, so only silence counts. A send gets the send limit, also with a fetch
+    /// behind it.
     private func armWatchdog() {
         watchdog?.cancel()
         watchdog = nil
-        guard running != nil, fetchTask != nil || sendTask != nil else { return }
+        guard running != nil, isFetching || isSending else { return }
         watchdogGeneration += 1
         let generation = watchdogGeneration
-        let limit = sendTask != nil ? max(options.sendLimit, options.fetchLimit) : options.fetchLimit
+        let limit = isSending ? max(options.sendLimit, options.fetchLimit) : options.fetchLimit
         let sleep = options.sleep
         watchdog = Task { [weak self] in
             do {
@@ -614,27 +720,35 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     private func disarmWatchdog() {
         watchdog?.cancel()
         watchdog = nil
+        // A firing already on its way finds another generation.
+        watchdogGeneration += 1
     }
 
     /// The fetch or send did not answer in time: its session ends, so nothing it reports later is
     /// applied, and the retry starts a new session from the last persisted state.
     private func watchdogFired(_ generation: Int) async {
         guard generation == watchdogGeneration, running != nil else { return }
-        let wasFetching = fetchTask != nil
-        let wasSending = sendTask != nil
+        let wasFetching = isFetching
+        let wasSending = isSending
         guard wasFetching || wasSending else { return }
         endSession()
         if wasFetching {
             fetchFailing = true
             needsFetchRetry = true
+            failedKinds.insert(.fetch)
         }
-        if wasSending { sendFailing = true }
-        await noteFailure()
+        if wasSending {
+            sendFailing = true
+            failedKinds.insert(.send)
+        }
+        await noteFailure(of: wasSending ? .send : .fetch)
     }
 
     // MARK: - Retrying
 
-    private func scheduleRetry() {
+    /// Tries again on the backoff after a failure of `kind`.
+    private func scheduleRetry(after kind: Kind) {
+        failedKinds.insert(kind)
         guard retryTask == nil else { return }
         let delay: Duration
         if isStorageFull, !isFailing, !networkFailed {
@@ -679,12 +793,13 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         let changes = retryLater.sorted { "\($0)" < "\($1)" }
         retryLater = []
         addSaves(changes.filter { if case .save = $0 { true } else { false } })
-        var needsFetch = needsFetchRetry || networkFailed
+        var hasDeletions = false
         for case .delete(let name) in changes {
             awaitingFetch[name] = fetchGeneration + 1
-            needsFetch = true
+            hasDeletions = true
         }
-        if needsFetch, fetchTask == nil { requestFetch() }
+        // A running fetch is the retry of a failed one; deletions wait for the fetch after it.
+        if hasDeletions || (fetchTask == nil && (needsFetchRetry || networkFailed)) { requestFetch() }
         requestSend()
     }
 
@@ -693,9 +808,9 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     private var isFailing: Bool { accountCheckFailing || fetchFailing || sendFailing || !failingDeletions.isEmpty }
 
     /// After a failure of the account as a whole: tries again, and shows it once it is old enough.
-    private func noteFailure() async {
+    private func noteFailure(of kind: Kind) async {
         if failingSince == nil { failingSince = options.now() }
-        scheduleRetry()
+        scheduleRetry(after: kind)
         await updateHints()
     }
 
@@ -703,17 +818,30 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         if failingRecords[name] == nil { failingRecords[name] = options.now() }
     }
 
+    /// `kind` worked: the backoff starts over once nothing that failed is still failing.
+    private func worked(_ kind: Kind) {
+        // Other records going out prove nothing for one that keeps failing.
+        if kind == .send, !retryLater.isEmpty || !failingRecords.isEmpty || !failingDeletions.isEmpty { return }
+        failedKinds.remove(kind)
+        if failedKinds.isEmpty { retryAttempt = 0 }
+    }
+
+    /// With the switch off nothing is tried, so nothing stays failed: no timer would end it.
     private func clearFailures() {
         accountCheckFailing = false
         fetchFailing = false
         sendFailing = false
         failingRecords = [:]
         failingDeletions = []
+        isStorageFull = false
+        networkFailed = false
+        failedKinds = []
         retryAttempt = 0
     }
 
     private func fetchWorked() async {
         networkWorks()
+        worked(.fetch)
         guard fetchFailing else { return }
         fetchFailing = false
         await updateHints()
@@ -753,9 +881,6 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         } else {
             failingSince = nil
             target = .fine
-        }
-        if !isFailing, !networkFailed, retryLater.isEmpty, failingRecords.isEmpty, !isStorageFull {
-            retryAttempt = 0
         }
         if target != health {
             health = target
@@ -812,8 +937,20 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     public func session(_ id: UUID, didReport event: CloudSessionEvent) async {
         guard let current = running, current.id == id else { return }
         let accountID = current.accountID
-        // The session answered: the running fetch or send is not silent.
-        if fetchTask != nil || sendTask != nil { armWatchdog() }
+        // The session answered: the running fetch or send is not silent. A state update can come
+        // from this transport's own adds, so it proves nothing.
+        let isProgress = if case .stateUpdate = event { false } else { true }
+        switch event {
+        case .willFetch: fetchOperations += 1
+        case .willSend: sendOperations += 1
+        case .didFetch: fetchOperations = max(0, fetchOperations - 1)
+        case .didSend: sendOperations = max(0, sendOperations - 1)
+        default: break
+        }
+        // Armed again before the event is handled (handling can take a while), and once more
+        // after it, for what runs then.
+        if isProgress { armWatchdog() }
+        defer { if isProgress, running?.id == id { armWatchdog() } }
         switch event {
         case .stateUpdate(let state):
             candidateState = state
@@ -827,11 +964,10 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             commandSink.yield(.refresh(force: false))
 
         case .willFetch:
-            operations += 1
             zoneFetchFailed = false
 
         case .willSend:
-            operations += 1
+            break
 
         case .fetched(let changed, let deleted):
             guard !changed.isEmpty || !deleted.isEmpty else { return }
@@ -852,25 +988,30 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
                 // A fetch CKSyncEngine started on its own: nobody else handles its failure.
                 if fetchTask == nil {
                     needsFetchRetry = true
-                    await networkFailedNow()
+                    await networkFailedNow(after: .fetch)
                 }
             case .account?:
                 zoneFetchFailed = true
                 ownFetchFailure = .other
-                // The account check tells the user why.
+                // The account check tells the user why; if the account is fine, it is retried
+                // and shown as any other failure.
                 commandSink.yield(.refresh(force: false))
+                if fetchTask == nil {
+                    needsFetchRetry = true
+                    fetchFailing = true
+                    await noteFailure(of: .fetch)
+                }
             case .some:
                 zoneFetchFailed = true
                 ownFetchFailure = .other
                 if fetchTask == nil {
                     needsFetchRetry = true
                     fetchFailing = true
-                    await noteFailure()
+                    await noteFailure(of: .fetch)
                 }
             }
 
         case .didFetch:
-            operations = max(0, operations - 1)
             if !zoneFetchFailed {
                 ownFetchReportedFinish = true
                 guard await deliver(.fetchFinished(accountID: accountID)), running?.id == id else { return }
@@ -880,7 +1021,6 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             persistCandidate()
 
         case .didSend:
-            operations = max(0, operations - 1)
             persistCandidate()
 
         case .zoneDeleted(let reason):
@@ -896,25 +1036,32 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             case .quotaExceeded:
                 await storageBecameFull()
             case .network:
-                await networkFailedNow()
+                await networkFailedNow(after: .send)
             case .retriedByCloudKit:
+                // CKSyncEngine tries again, after the wait the server asked for: shown only.
                 running?.hasZone = true
                 sendFailing = true
-                await noteFailure()
+                failedKinds.insert(.send)
+                await updateHints()
             case .account:
-                running?.hasZone = true
+                // The account check tells the user why; if the account is fine, it is retried
+                // and shown as any other failure.
                 commandSink.yield(.refresh(force: false))
+                sendFailing = true
+                await noteFailure(of: .send)
             default:
                 // The saves fail with zoneMissing and come back here through retryLater.
                 sendFailing = true
-                await noteFailure()
+                await noteFailure(of: .send)
             }
         }
     }
 
     public func session(_ id: UUID, batchFor pending: [SyncPendingChange]) async -> CloudBatch? {
-        guard let current = running, current.id == id, case .available(let accountID)? = reported, accountID == current.accountID else {
+        guard let current = running, current.id == id else { return nil }
+        guard case .available(let accountID)? = reported, accountID == current.accountID else {
             // Nothing goes out while paused; the changes stay pending and are scheduled again.
+            sendRefused = true
             return nil
         }
         var batch = CloudBatch()
@@ -945,7 +1092,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
                     bytes += outgoing.payload.count
                 } else {
                     current.session.remove([change])
-                    failingRecords[name] = nil
+                    // Withdrawn by the engine: its failure is no hint any more.
+                    if failingRecords.removeValue(forKey: name) != nil { commandSink.yield(.checkHints) }
                 }
             case .delete(let name):
                 guard !batch.deletions.contains(name) else { continue }
@@ -961,7 +1109,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
                     batch.deletions.append(name)
                 } else {
                     current.session.remove([change])
-                    failingDeletions.remove(name)
+                    if failingDeletions.remove(name) != nil { commandSink.yield(.checkHints) }
                 }
             }
         }
@@ -977,8 +1125,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     }
 
     /// An attempt failed for lack of network: shown at once, probed on the backoff.
-    private func networkFailedNow() async {
-        scheduleRetry()
+    private func networkFailedNow(after kind: Kind) async {
+        scheduleRetry(after: kind)
         guard !networkFailed else { return }
         networkFailed = true
         commandSink.yield(.refresh(force: false))
@@ -986,7 +1134,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
 
     private func storageBecameFull() async {
         isStorageFull = true
-        scheduleRetry()
+        scheduleRetry(after: .send)
         commandSink.yield(.refresh(force: false))
     }
 
@@ -1050,18 +1198,20 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             case .network:
                 // CKSyncEngine keeps it pending; the probe sends it once the network works.
                 lacksNetwork = true
-            case .account:
-                needsAccountCheck = true
             case .retriedByCloudKit:
-                // CKSyncEngine keeps it and tries again; shown if it keeps failing.
+                // CKSyncEngine keeps it and tries again, after the wait the server asked for;
+                // shown if it keeps failing.
                 noteRecordFailure(failed.name)
-            case .zonePurged, .other:
+                failedKinds.insert(.send)
+            case .zonePurged, .other, .account:
                 inFlight[failed.name] = nil
                 retryLater.insert(change)
                 needsRetry = true
                 noteRecordFailure(failed.name)
-                // A purged zone is reported by the next fetch.
+                // A purged zone is reported by the next fetch; the account check says why an
+                // account refused it, and if the account is fine it is retried as any other.
                 if failed.failure == .zonePurged { needsFetch = true }
+                if failed.failure == .account { needsAccountCheck = true }
             }
         }
         for failed in sent.failedDeletes {
@@ -1071,9 +1221,13 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
                 deleted.append(failed.name)
             case .network:
                 lacksNetwork = true
+            case .retriedByCloudKit:
+                failingDeletions.insert(failed.name)
+                failedKinds.insert(.send)
             case .account:
                 needsAccountCheck = true
-            case .retriedByCloudKit:
+                retryLater.insert(.delete(failed.name))
+                needsRetry = true
                 failingDeletions.insert(failed.name)
             case .quotaExceeded, .conflict, .other:
                 retryLater.insert(.delete(failed.name))
@@ -1110,23 +1264,29 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         for event in events {
             guard await deliver(event), running?.id == sessionID else { return }
         }
+        let isRetriedByCloudKit = sent.failedSaves.contains { $0.failure == .retriedByCloudKit }
+            || sent.failedDeletes.contains { $0.failure == .retriedByCloudKit }
+        let roundFailed = needsRetry || lacksNetwork || isFull || needsAccountCheck || zoneStillMissing || isRetriedByCloudKit
+        // A send that also failed in part is no proof that sends work again (the backoff of
+        // the failed part goes on), only that the network does.
+        if roundFailed { sendRoundFailed = true }
         if !saved.isEmpty || !deleted.isEmpty {
             networkWorks()
             if !zoneStillMissing { sendFailing = false }
+            if !roundFailed { worked(.send) }
         }
         persistCandidate()
 
-        if needsRetry || !failingRecords.isEmpty { scheduleRetry() }
+        // Only what CKSyncEngine does not try again itself: explicit retries would ignore the
+        // wait the server asked for.
+        if needsRetry { scheduleRetry(after: .send) }
         if needsFetch { requestFetch() }
         if needsAccountCheck { commandSink.yield(.refresh(force: false)) }
-        if lacksNetwork { await networkFailedNow() }
+        if lacksNetwork { await networkFailedNow(after: .send) }
         if isFull { await storageBecameFull() }
         if zoneStillMissing {
             sendFailing = true
-            sendRoundFailed = true
-            await noteFailure()
-        } else if !failingDeletions.isEmpty {
-            await noteFailure()
+            await noteFailure(of: .send)
         } else {
             await updateHints()
         }
