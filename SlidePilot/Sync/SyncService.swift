@@ -85,9 +85,15 @@ final class SyncService {
         listeners.forEach { $0.cancel() }
     }
 
-    /// Whether open documents take part in sync now: there is an engine, the build can sync and
-    /// the switch is on.
-    var isActive: Bool { engine != nil && canSync && settings.syncsWithICloud }
+    /// Whether open documents are connected to the engine: there is an engine and the switch is
+    /// on. Also in builds that cannot sync (the free download, the test build), so fingerprints
+    /// are kept and a lost entry is still taken over on a strong match, as before.
+    var connectsDocuments: Bool { engine != nil && settings.syncsWithICloud }
+
+    /// Whether changes can reach other devices: documents are connected and the build has a
+    /// transport that syncs. Only for what the user is told or offered (the deletion reach, the
+    /// NOTES-12 offer held for what sync finds), never for whether documents connect.
+    var reachesOtherDevices: Bool { connectsDocuments && canSync }
 
     /// Returns once the engine loaded its state; documents wait for it before they open their
     /// entry, so the store knows its observer first.
@@ -127,6 +133,12 @@ final class SyncService {
     /// one send goes out and is awaited, outside the engine's queue. The callers limit the time.
     func appDidEnterBackground() async {
         await openCompanions?.flushAll()
+        await sendPendingChanges()
+    }
+
+    /// Sends what the saved documents changed, once the engine took every save in. The caller
+    /// saved the open documents before.
+    func sendPendingChanges() async {
         await ready()
         guard let engine else { return }
         await engine.waitUntilIdle()

@@ -80,8 +80,7 @@ private struct CompanionFileModifier: ViewModifier {
                 // The engine observes the store before the entry opens. With sync on, the
                 // NOTES-12 offer waits for what sync finds for the PDF.
                 await sync?.ready()
-                let syncs = sync?.isActive == true
-                companion.holdsOrphanOfferForSync = syncs
+                companion.holdsOrphanOfferForSync = sync?.reachesOtherDevices == true
                 connectToSync()
                 let settings = await companion.open(pdfAt: fileURL, pageCount: session.cache.info.pageCount)
                 guard !Task.isCancelled else { return }
@@ -105,8 +104,8 @@ private struct CompanionFileModifier: ViewModifier {
             }
             .background { SyncedChangeRetry(session: session) }
             // Turned on while the document is open: the same step as at open (SYNC-02).
-            .onChange(of: sync?.isActive == true) { _, isActive in
-                guard isActive, let sync, let fileURL, companion.entry != nil else { return }
+            .onChange(of: sync?.connectsDocuments == true) { _, connects in
+                guard connects, let sync, let fileURL, companion.entry != nil else { return }
                 sync.startConnecting(session, at: fileURL)
             }
             // The navigator is a per-document setting (SET-02, LAY-06). The compact sheet is
