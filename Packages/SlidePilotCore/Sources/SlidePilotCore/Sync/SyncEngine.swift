@@ -411,6 +411,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// one by the usual matching and merges without a base, which keeps everything.
     /// A record of a later version, a held deletion mark and a record that turned readable are
     /// left alone. Refused while `accountID` cannot decide; returns whether it ran.
+    @discardableResult
     public func syncAsNewCopy(_ ids: Set<UUID>, in accountID: String) async -> Bool {
         var isDone = false
         await perform {

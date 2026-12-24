@@ -91,7 +91,7 @@ struct StoredDataList: View {
                                     }
                                 }
                                 if newCopyIDs.contains(item.id) {
-                                    Button("Sync as New Copy…", systemImage: "icloud.and.arrow.up") {
+                                    Button("Sync as New Copy…", systemImage: "doc.on.doc") {
                                         newCopy = selection.contains(item.id) ? newCopySelection : [item.id]
                                     }
                                 }
@@ -139,21 +139,22 @@ struct StoredDataList: View {
         }
         .navigationTitle("Stored Document Data")
         .toolbar {
-            if takeableCount > 0 {
-                // A way to take the selection without the context menu, also from the keyboard.
+            if takeableCount > 0 || !newCopyIDs.isEmpty {
+                // Ways to act on the selection without the context menu, also from the keyboard;
+                // one group, so their order stays fixed.
                 ToolbarItemGroup(placement: Self.takeOverPlacement) {
-                    SelectionButton("Sync with This Account", isDisabled: takeableSelection.isEmpty) {
-                        sync?.takeOverEntries(takeableSelection)
+                    if takeableCount > 0 {
+                        SelectionButton("Sync with This Account", isDisabled: takeableSelection.isEmpty) {
+                            sync?.takeOverEntries(takeableSelection)
+                        }
+                        if !Self.showsTakeOverSection {
+                            syncAllButton
+                        }
                     }
-                    if !Self.showsTakeOverSection {
-                        syncAllButton
-                    }
-                }
-            }
-            if !newCopyIDs.isEmpty {
-                ToolbarItemGroup(placement: Self.takeOverPlacement) {
-                    SelectionButton("Sync as New Copy…", isDisabled: newCopySelection.isEmpty) {
-                        newCopy = newCopySelection
+                    if !newCopyIDs.isEmpty {
+                        SelectionButton("Sync as New Copy…", isDisabled: newCopySelection.isEmpty) {
+                            newCopy = newCopySelection
+                        }
                     }
                 }
             }
@@ -212,7 +213,7 @@ struct StoredDataList: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { _ in
-                Text("The copy in iCloud can’t be read and is left as it is. The notes, drawings and settings on this device are uploaded as a new copy. On your other devices that show the same note, choose Sync as New Copy there to combine their data with it.")
+                Text("The copy in iCloud can’t be read and is left as it is. The notes, drawings and settings on this device are uploaded as a new copy. On your other devices that show this message for the PDF, choose Sync as New Copy there to combine their data with it.")
             }
         }
         .fileExport($exportRequest, failureTitle: "The SlidePilot File Couldn’t Be Exported") { request in

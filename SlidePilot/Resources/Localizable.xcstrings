@@ -3687,7 +3687,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Als neue Kopie synchronisieren …"
+            "value" : "Als neue Kopie synchronisieren …"
           }
         },
         "fr" : {
@@ -3750,25 +3750,25 @@
         }
       }
     },
-    "The copy in iCloud can’t be read and is left as it is. The notes, drawings and settings on this device are uploaded as a new copy. On your other devices that show the same note, choose Sync as New Copy there to combine their data with it." : {
+    "The copy in iCloud can’t be read and is left as it is. The notes, drawings and settings on this device are uploaded as a new copy. On your other devices that show this message for the PDF, choose Sync as New Copy there to combine their data with it." : {
       "comment" : "Message of the Sync as New Copy confirmation (SYNC-08).",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Kopie in iCloud kann nicht gelesen werden und bleibt, wie sie ist. Die Notizen, Zeichnungen und Einstellungen auf diesem Gerät werden als neue Kopie hochgeladen. Wähle auf deinen anderen Geräten mit demselben Hinweis dort ebenfalls „Als neue Kopie synchronisieren“, um ihre Daten damit zusammenzuführen."
+            "value" : "Die Kopie in iCloud kann nicht gelesen werden und bleibt, wie sie ist. Die Notizen, Zeichnungen und Einstellungen auf diesem Gerät werden als neue Kopie hochgeladen. Wähle auf deinen anderen Geräten mit diesem Hinweis zum PDF dort ebenfalls „Als neue Kopie synchronisieren“, um ihre Daten damit zusammenzuführen."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La copie dans iCloud ne peut pas être lue et reste telle quelle. Les notes, dessins et réglages de cet appareil sont envoyés comme nouvelle copie. Sur vos autres appareils qui affichent la même remarque, choisissez aussi « Synchroniser comme nouvelle copie » pour y combiner leurs données."
+            "value" : "La copie dans iCloud ne peut pas être lue et reste telle quelle. Les notes, dessins et réglages de cet appareil sont envoyés comme nouvelle copie. Sur vos autres appareils qui affichent ce message pour le PDF, choisissez aussi « Synchroniser comme nouvelle copie » pour y combiner leurs données."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud 中的副本无法读取，将保持原样。此设备上的备注、绘图和设置将作为新副本上传。在显示相同提示的其他设备上，也选取“作为新副本同步”，即可将其数据与之合并。"
+            "value" : "iCloud 中的副本无法读取，将保持原样。此设备上的备注、绘图和设置将作为新副本上传。在为此 PDF 显示此提示的其他设备上，也选取“作为新副本同步”，即可将其数据与之合并。"
           }
         }
       }
