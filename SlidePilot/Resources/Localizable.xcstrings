@@ -691,7 +691,7 @@
         }
       }
     },
-    "%lld documents were synced with another iCloud account. Sync them with the iCloud account you’re signed in to now? Not Now keeps them on this device without syncing, and you won’t be asked again." : {
+    "%lld documents were synced with another iCloud account. Sync them with the iCloud account you’re signed in to now? Not Now keeps them on this device without syncing, and you won’t be asked again for this iCloud account." : {
       "comment" : "Alert message (SYNC-08): asked once after the iCloud account changed.",
       "localizations" : {
         "de" : {
@@ -700,13 +700,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld Dokument wurde mit einem anderen iCloud-Account synchronisiert. Mit dem iCloud-Account synchronisieren, bei dem du jetzt angemeldet bist? Mit „Nicht jetzt“ bleibt es ohne Synchronisierung auf diesem Gerät, und du wirst nicht wieder gefragt."
+                  "value" : "%lld Dokument wurde mit einem anderen iCloud-Account synchronisiert. Mit dem iCloud-Account synchronisieren, bei dem du jetzt angemeldet bist? Mit „Nicht jetzt“ bleibt es ohne Synchronisierung auf diesem Gerät, und du wirst für diesen iCloud-Account nicht wieder gefragt."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld Dokumente wurden mit einem anderen iCloud-Account synchronisiert. Mit dem iCloud-Account synchronisieren, bei dem du jetzt angemeldet bist? Mit „Nicht jetzt“ bleiben sie ohne Synchronisierung auf diesem Gerät, und du wirst nicht wieder gefragt."
+                  "value" : "%lld Dokumente wurden mit einem anderen iCloud-Account synchronisiert. Mit dem iCloud-Account synchronisieren, bei dem du jetzt angemeldet bist? Mit „Nicht jetzt“ bleiben sie ohne Synchronisierung auf diesem Gerät, und du wirst für diesen iCloud-Account nicht wieder gefragt."
                 }
               }
             }
@@ -718,13 +718,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld document was synced with another iCloud account. Sync it with the iCloud account you’re signed in to now? Not Now keeps it on this device without syncing, and you won’t be asked again."
+                  "value" : "%lld document was synced with another iCloud account. Sync it with the iCloud account you’re signed in to now? Not Now keeps it on this device without syncing, and you won’t be asked again for this iCloud account."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld documents were synced with another iCloud account. Sync them with the iCloud account you’re signed in to now? Not Now keeps them on this device without syncing, and you won’t be asked again."
+                  "value" : "%lld documents were synced with another iCloud account. Sync them with the iCloud account you’re signed in to now? Not Now keeps them on this device without syncing, and you won’t be asked again for this iCloud account."
                 }
               }
             }
@@ -736,13 +736,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld document a été synchronisé avec un autre compte iCloud. Le synchroniser avec le compte iCloud auquel vous êtes connecté maintenant ? Avec « Plus tard », il reste sur cet appareil sans être synchronisé, et la question ne sera plus posée."
+                  "value" : "%lld document a été synchronisé avec un autre compte iCloud. Le synchroniser avec le compte iCloud auquel vous êtes connecté maintenant ? Avec « Plus tard », il reste sur cet appareil sans être synchronisé, et la question ne sera plus posée pour ce compte iCloud."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld documents ont été synchronisés avec un autre compte iCloud. Les synchroniser avec le compte iCloud auquel vous êtes connecté maintenant ? Avec « Plus tard », ils restent sur cet appareil sans être synchronisés, et la question ne sera plus posée."
+                  "value" : "%lld documents ont été synchronisés avec un autre compte iCloud. Les synchroniser avec le compte iCloud auquel vous êtes connecté maintenant ? Avec « Plus tard », ils restent sur cet appareil sans être synchronisés, et la question ne sera plus posée pour ce compte iCloud."
                 }
               }
             }
@@ -754,13 +754,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld 个文稿曾与另一个 iCloud 账户同步。要将其与你当前登录的 iCloud 账户同步吗？选择“稍后”会将其保留在此设备上而不同步，且不会再次询问。"
+                  "value" : "%lld 个文稿曾与另一个 iCloud 账户同步。要将其与你当前登录的 iCloud 账户同步吗？选择“稍后”会将其保留在此设备上而不同步，且对于此 iCloud 账户不会再次询问。"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld 个文稿曾与另一个 iCloud 账户同步。要将其与你当前登录的 iCloud 账户同步吗？选择“稍后”会将其保留在此设备上而不同步，且不会再次询问。"
+                  "value" : "%lld 个文稿曾与另一个 iCloud 账户同步。要将其与你当前登录的 iCloud 账户同步吗？选择“稍后”会将其保留在此设备上而不同步，且对于此 iCloud 账户不会再次询问。"
                 }
               }
             }
@@ -1315,25 +1315,25 @@
         }
       }
     },
-    "Belongs to another iCloud account and holds data that SlidePilot can’t sync." : {
+    "Belongs to another iCloud account and holds data that SlidePilot can’t sync. It stays on this device only." : {
       "comment" : "Stored Document Data row (SYNC-08): why the document does not sync and what helps.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gehört zu einem anderen iCloud-Account und enthält Daten, die SlidePilot nicht synchronisieren kann."
+            "value" : "Gehört zu einem anderen iCloud-Account und enthält Daten, die SlidePilot nicht synchronisieren kann. Es bleibt nur auf diesem Gerät."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Appartient à un autre compte iCloud et contient des données que SlidePilot ne peut pas synchroniser."
+            "value" : "Appartient à un autre compte iCloud et contient des données que SlidePilot ne peut pas synchroniser. Il reste uniquement sur cet appareil."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "属于另一个 iCloud 账户，且包含 SlidePilot 无法同步的数据。"
+            "value" : "属于另一个 iCloud 账户，且包含 SlidePilot 无法同步的数据。它仅保留在此设备上。"
           }
         }
       }
@@ -3921,25 +3921,25 @@
         }
       }
     },
-    "Holds data that SlidePilot can’t sync." : {
+    "Holds data that SlidePilot can’t sync. It stays on this device only." : {
       "comment" : "Stored Document Data row (SYNC-08): why the document does not sync and what helps.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enthält Daten, die SlidePilot nicht synchronisieren kann."
+            "value" : "Enthält Daten, die SlidePilot nicht synchronisieren kann. Es bleibt nur auf diesem Gerät."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Contient des données que SlidePilot ne peut pas synchroniser."
+            "value" : "Contient des données que SlidePilot ne peut pas synchroniser. Il reste uniquement sur cet appareil."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "包含 SlidePilot 无法同步的数据。"
+            "value" : "包含 SlidePilot 无法同步的数据。它仅保留在此设备上。"
           }
         }
       }
@@ -3966,25 +3966,140 @@
         }
       }
     },
-    "Its copy in iCloud can’t be read, so SlidePilot leaves it as it is. It reaches your other devices once another device saves a readable copy." : {
+    "Its copy in iCloud can’t be read, so SlidePilot leaves it as it is. Choose Sync as New Copy to sync this device’s data again." : {
       "comment" : "Stored Document Data row (SYNC-08): why the document does not sync and what helps.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Seine Kopie in iCloud kann nicht gelesen werden, daher lässt SlidePilot sie unverändert."
+            "value" : "Seine Kopie in iCloud kann nicht gelesen werden, daher lässt SlidePilot sie unverändert. Wähle „Als neue Kopie synchronisieren“, um die Daten dieses Geräts wieder zu synchronisieren."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sa copie dans iCloud est illisible ; SlidePilot la laisse telle quelle."
+            "value" : "Sa copie dans iCloud est illisible ; SlidePilot la laisse telle quelle. Choisissez « Synchroniser comme nouvelle copie » pour synchroniser à nouveau les données de cet appareil."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "它在 iCloud 中的副本无法读取，因此 SlidePilot 不会更改它。"
+            "value" : "它在 iCloud 中的副本无法读取，因此 SlidePilot 不会更改它。选取“作为新副本同步”以再次同步此设备上的数据。"
+          }
+        }
+      }
+    },
+    "Sync as New Copy" : {
+      "comment" : "Button of the Sync as New Copy confirmation (SYNC-08).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als neue Kopie synchronisieren"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchroniser comme nouvelle copie"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作为新副本同步"
+          }
+        }
+      }
+    },
+    "Sync as New Copy…" : {
+      "comment" : "Context menu and toolbar action in Stored Document Data (SYNC-08): uploads the data of entries whose copy in iCloud is damaged as a new copy, after a confirmation.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als neue Kopie synchronisieren …"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchroniser comme nouvelle copie…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作为新副本同步…"
+          }
+        }
+      }
+    },
+    "Sync the Selected PDFs as New Copies?" : {
+      "comment" : "Title of the Sync as New Copy confirmation for several PDFs (SYNC-08).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgewählte PDFs als neue Kopien synchronisieren?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchroniser les PDF sélectionnés comme nouvelles copies ?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要将所选 PDF 作为新副本同步吗？"
+          }
+        }
+      }
+    },
+    "Sync “%@” as a New Copy?" : {
+      "comment" : "Title of the Sync as New Copy confirmation for one PDF (SYNC-08); the argument is the PDF's name.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ als neue Kopie synchronisieren?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchroniser « %@ » comme nouvelle copie ?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要将“%@”作为新副本同步吗？"
+          }
+        }
+      }
+    },
+    "The copy in iCloud can’t be read and is left as it is. The notes, drawings and settings on this device are uploaded as a new copy. On your other devices that show this message for the PDF, choose Sync as New Copy there to combine their data with it." : {
+      "comment" : "Message of the Sync as New Copy confirmation (SYNC-08).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Kopie in iCloud kann nicht gelesen werden und bleibt, wie sie ist. Die Notizen, Zeichnungen und Einstellungen auf diesem Gerät werden als neue Kopie hochgeladen. Wähle auf deinen anderen Geräten mit diesem Hinweis zum PDF dort ebenfalls „Als neue Kopie synchronisieren“, um ihre Daten damit zusammenzuführen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La copie dans iCloud ne peut pas être lue et reste telle quelle. Les notes, dessins et réglages de cet appareil sont envoyés comme nouvelle copie. Sur vos autres appareils qui affichent ce message pour le PDF, choisissez aussi « Synchroniser comme nouvelle copie » pour y combiner leurs données."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud 中的副本无法读取，将保持原样。此设备上的备注、绘图和设置将作为新副本上传。在为此 PDF 显示此提示的其他设备上，也选取“作为新副本同步”，即可将其数据与之合并。"
           }
         }
       }
@@ -4031,6 +4146,98 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "第 %lld 页的备注在此设备和另一台设备上都有更改，无法合并。两边相同后会再次同步。"
+          }
+        }
+      }
+    },
+    "The notes, drawings and settings that SlidePilot stores are deleted on this device. They belong to another iCloud account, which keeps its copy. This can’t be undone." : {
+      "comment" : "Confirmation message (SET-07): deleting stored data of entries that belong to another iCloud account (all or some).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Notizen, Zeichnungen und Einstellungen, die SlidePilot speichert, werden auf diesem Gerät gelöscht. Sie gehören zu einem anderen iCloud-Account, der seine Kopie behält. Das kann nicht widerrufen werden."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les notes, dessins et réglages que SlidePilot conserve sont supprimés sur cet appareil. Ils appartiennent à un autre compte iCloud, qui conserve sa copie. Cette action est irréversible."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot 存储的备注、绘图和设置将在此设备上被删除。它们属于另一个 iCloud 账户，该账户会保留其副本。此操作无法撤销。"
+          }
+        }
+      }
+    },
+    "The notes, drawings and settings that SlidePilot stores are deleted on this device. Those that sync with this iCloud account are also deleted on your other devices that sync with it; changes there that haven’t synced yet are kept. Another iCloud account keeps its copy of the rest. This can’t be undone." : {
+      "comment" : "Confirmation message (SET-07): deleting stored data of entries that belong to another iCloud account (all or some).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Notizen, Zeichnungen und Einstellungen, die SlidePilot speichert, werden auf diesem Gerät gelöscht. Was mit diesem iCloud-Account synchronisiert, wird auch auf deinen anderen Geräten gelöscht, die mit ihm synchronisieren; dort noch nicht synchronisierte Änderungen bleiben erhalten. Vom Rest behält ein anderer iCloud-Account seine Kopie. Das kann nicht widerrufen werden."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les notes, dessins et réglages que SlidePilot conserve sont supprimés sur cet appareil. Ceux qui sont synchronisés avec ce compte iCloud sont aussi supprimés sur vos autres appareils synchronisés avec lui ; les modifications qui n’y sont pas encore synchronisées sont conservées. Un autre compte iCloud conserve sa copie du reste. Cette action est irréversible."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot 存储的备注、绘图和设置将在此设备上被删除。与此 iCloud 账户同步的内容也会在与其同步的其他设备上被删除；那些设备上尚未同步的更改会保留。其余内容的副本由另一个 iCloud 账户保留。此操作无法撤销。"
+          }
+        }
+      }
+    },
+    "These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device. They belong to another iCloud account, which keeps its copy. This can’t be undone." : {
+      "comment" : "Confirmation message (SET-07): deleting stored data of entries that belong to another iCloud account (all or some).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese PDFs wurden vielleicht gelöscht oder liegen auf einem nicht verbundenen Laufwerk oder nicht geladen in iCloud. Ihre Notizen, Zeichnungen und Einstellungen werden auf diesem Gerät gelöscht. Sie gehören zu einem anderen iCloud-Account, der seine Kopie behält. Das kann nicht widerrufen werden."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces PDF ont peut-être été supprimés, ou se trouvent sur un disque non connecté ou dans iCloud sans être téléchargés. Leurs notes, dessins et réglages sont supprimés sur cet appareil. Ils appartiennent à un autre compte iCloud, qui conserve sa copie. Cette action est irréversible."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这些 PDF 可能已被删除，或位于未连接的磁盘、未下载的 iCloud 中。其备注、绘图和设置将在此设备上被删除。它们属于另一个 iCloud 账户，该账户会保留其副本。此操作无法撤销。"
+          }
+        }
+      }
+    },
+    "These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device. Those that sync with this iCloud account are also deleted on your other devices that sync with it; changes there that haven’t synced yet are kept. Another iCloud account keeps its copy of the rest. This can’t be undone." : {
+      "comment" : "Confirmation message (SET-07): deleting stored data of entries that belong to another iCloud account (all or some).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese PDFs wurden vielleicht gelöscht oder liegen auf einem nicht verbundenen Laufwerk oder nicht geladen in iCloud. Ihre Notizen, Zeichnungen und Einstellungen werden auf diesem Gerät gelöscht. Was mit diesem iCloud-Account synchronisiert, wird auch auf deinen anderen Geräten gelöscht, die mit ihm synchronisieren; dort noch nicht synchronisierte Änderungen bleiben erhalten. Vom Rest behält ein anderer iCloud-Account seine Kopie. Das kann nicht widerrufen werden."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces PDF ont peut-être été supprimés, ou se trouvent sur un disque non connecté ou dans iCloud sans être téléchargés. Leurs notes, dessins et réglages sont supprimés sur cet appareil. Ceux qui sont synchronisés avec ce compte iCloud sont aussi supprimés sur vos autres appareils synchronisés avec lui ; les modifications qui n’y sont pas encore synchronisées sont conservées. Un autre compte iCloud conserve sa copie du reste. Cette action est irréversible."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这些 PDF 可能已被删除，或位于未连接的磁盘、未下载的 iCloud 中。其备注、绘图和设置将在此设备上被删除。与此 iCloud 账户同步的内容也会在与其同步的其他设备上被删除；那些设备上尚未同步的更改会保留。其余内容的副本由另一个 iCloud 账户保留。此操作无法撤销。"
           }
         }
       }

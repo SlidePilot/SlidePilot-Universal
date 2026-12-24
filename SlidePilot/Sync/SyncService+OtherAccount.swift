@@ -67,6 +67,16 @@ extension SyncService {
         Task { await engine.takeOverOtherAccountEntries(ids ?? takeableEntryIDs, into: accountID) }
     }
 
+    /// Entries whose damaged record Sync as New Copy can give up now (SYNC-08); empty while it
+    /// cannot.
+    var newCopyEntryIDs: Set<UUID> { status?.newCopyEntryIDs ?? [] }
+
+    /// Uploads the given entries as new copies; their damaged records stay as they are.
+    func syncAsNewCopy(_ ids: Set<UUID>) {
+        guard let engine, let accountID = status?.accountID else { return }
+        Task { await engine.syncAsNewCopy(ids, in: accountID) }
+    }
+
     /// The note on the entry's row in Stored Document Data (SYNC-08), if it does not sync like
     /// the rest; `nil` for every entry while sync is off or paused as a whole.
     func note(for item: StoredDataItem) -> SyncEntryNote? {

@@ -70,6 +70,8 @@ public enum SyncEntryNote: Sendable, Hashable {
     public enum Remedy: Sendable, Hashable {
         /// Sync with This Account (`SyncEngine.takeOverOtherAccountEntries`).
         case takeOver
+        /// Sync as New Copy (`SyncEngine.syncAsNewCopy`), after a confirmation.
+        case syncAsNewCopy
     }
 
     /// The line of the iCloud section that counts the entry (SYNC-03).
@@ -101,8 +103,9 @@ public enum SyncEntryNote: Sendable, Hashable {
     public var remedy: Remedy? {
         switch self {
         case .otherAccount: .takeOver
+        case .damagedRecord: .syncAsNewCopy
         case .otherAccountNeedsUpdate, .otherAccountUnsupportedData, .waitingForAnswer,
-             .waitingForAnswerPDFNotFound, .needsUpdate, .damagedRecord, .notesNotJoined, .unsupportedData, .notEncodable,
+             .waitingForAnswerPDFNotFound, .needsUpdate, .notesNotJoined, .unsupportedData, .notEncodable,
              .notUploadedYet: nil
         }
     }
@@ -122,7 +125,7 @@ extension SyncStatus {
     /// this account cannot take them yet (before its first finished fetch). Their note and
     /// action would promise what does not work; the status row says that sync is still busy.
     public var shownExceptions: [UUID: SyncEntryException] {
-        canTakeOver ? exceptions : exceptions.filter { $0.value != .otherAccount }
+        canTakeOver ? exceptions : exceptions.filter { $0.value != .otherAccount && $0.value != .damagedRecord }
     }
 }
 

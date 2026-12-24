@@ -38,6 +38,8 @@ struct StoredDataList: View {
     @State private var overview: StoredDataOverview?
     @State private var selection = Set<UUID>()
     @State private var deletion: Deletion?
+    /// The entries the Sync as New Copy confirmation asks about (SYNC-08).
+    @State private var newCopy: Set<UUID>?
     /// The running export (`fileExport`).
     @State private var exportRequest: ExportRequest?
 
@@ -56,6 +58,16 @@ struct StoredDataList: View {
 
     /// The selected entries that this account can take.
     private var takeableSelection: Set<UUID> { selection.intersection(takeableIDs) }
+
+    /// Listed entries whose copy in iCloud is damaged and that Sync as New Copy can upload now.
+    private var newCopyIDs: Set<UUID> {
+        guard let sync, sync.canTakeOverEntries else { return [] }
+        let ids = sync.newCopyEntryIDs
+        guard !ids.isEmpty else { return [] }
+        return Set(overview?.items?.lazy.map(\.id).filter(ids.contains) ?? [])
+    }
+
+    private var newCopySelection: Set<UUID> { selection.intersection(newCopyIDs) }
 
     var body: some View {
         List(selection: $selection) {
@@ -76,6 +88,11 @@ struct StoredDataList: View {
                                     // Like Delete…: the selection when the row is part of it.
                                     Button("Sync with This Account", systemImage: "icloud.and.arrow.up") {
                                         sync?.takeOverEntries(selection.contains(item.id) ? takeableSelection : [item.id])
+                                    }
+                                }
+                                if newCopyIDs.contains(item.id) {
+                                    Button("Sync as New Copy…", systemImage: "doc.on.doc") {
+                                        newCopy = selection.contains(item.id) ? newCopySelection : [item.id]
                                     }
                                 }
                                 exportButton(for: item)
@@ -122,14 +139,22 @@ struct StoredDataList: View {
         }
         .navigationTitle("Stored Document Data")
         .toolbar {
-            if takeableCount > 0 {
-                // A way to take the selection without the context menu, also from the keyboard.
+            if takeableCount > 0 || !newCopyIDs.isEmpty {
+                // Ways to act on the selection without the context menu, also from the keyboard;
+                // one group, so their order stays fixed.
                 ToolbarItemGroup(placement: Self.takeOverPlacement) {
-                    SelectionButton("Sync with This Account", isDisabled: takeableSelection.isEmpty) {
-                        sync?.takeOverEntries(takeableSelection)
+                    if takeableCount > 0 {
+                        SelectionButton("Sync with This Account", isDisabled: takeableSelection.isEmpty) {
+                            sync?.takeOverEntries(takeableSelection)
+                        }
+                        if !Self.showsTakeOverSection {
+                            syncAllButton
+                        }
                     }
-                    if !Self.showsTakeOverSection {
-                        syncAllButton
+                    if !newCopyIDs.isEmpty {
+                        SelectionButton("Sync as New Copy…", isDisabled: newCopySelection.isEmpty) {
+                            newCopy = newCopySelection
+                        }
                     }
                 }
             }
@@ -156,7 +181,7 @@ struct StoredDataList: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { deletion in
-                switch (deletion, deletionReach) {
+                switch (deletion, deletionReach(of: deletion)) {
                 case (.items, .thisDevice):
                     Text("The notes, drawings and settings that SlidePilot stores are deleted. This can’t be undone.")
                 case (.items, .allDevices):
@@ -165,7 +190,30 @@ struct StoredDataList: View {
                     Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted. This can’t be undone.")
                 case (.notFound, .allDevices):
                     Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device and on your other devices that sync with iCloud. Changes on those devices that haven’t synced yet are kept. This can’t be undone.")
+                case (.items, .otherAccount):
+                    Text("The notes, drawings and settings that SlidePilot stores are deleted on this device. They belong to another iCloud account, which keeps its copy. This can’t be undone.")
+                case (.notFound, .otherAccount):
+                    Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device. They belong to another iCloud account, which keeps its copy. This can’t be undone.")
+                case (.items, .partlyOtherAccount):
+                    Text("The notes, drawings and settings that SlidePilot stores are deleted on this device. Those that sync with this iCloud account are also deleted on your other devices that sync with it; changes there that haven’t synced yet are kept. Another iCloud account keeps its copy of the rest. This can’t be undone.")
+                case (.notFound, .partlyOtherAccount):
+                    Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device. Those that sync with this iCloud account are also deleted on your other devices that sync with it; changes there that haven’t synced yet are kept. Another iCloud account keeps its copy of the rest. This can’t be undone.")
                 }
+            }
+        }
+        .queuedPresentation($newCopy.isPresented) { view, isPresented in
+            view.confirmationDialog(
+                newCopyTitle,
+                isPresented: isPresented,
+                titleVisibility: .visible,
+                presenting: newCopy
+            ) { ids in
+                Button("Sync as New Copy") {
+                    sync?.syncAsNewCopy(ids)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("The copy in iCloud can’t be read and is left as it is. The notes, drawings and settings on this device are uploaded as a new copy. On your other devices that show this message for the PDF, choose Sync as New Copy there to combine their data with it.")
             }
         }
         .fileExport($exportRequest, failureTitle: "The SlidePilot File Couldn’t Be Exported") { request in
@@ -212,9 +260,23 @@ struct StoredDataList: View {
         }
     }
 
-    /// With sync on, a deletion removes what was synced on the other devices too (SET-07).
-    private var deletionReach: StoredDataDeletionReach {
-        sync?.deletionReach ?? .thisDevice
+    /// With sync on, a deletion removes what was synced on the other devices too (SET-07); an
+    /// entry of another account is deleted on this device only.
+    private func deletionReach(of deletion: Deletion) -> StoredDataDeletionReach {
+        sync?.deletionReach(for: ids(of: deletion)) ?? .thisDevice
+    }
+
+    private func ids(of deletion: Deletion) -> Set<UUID> {
+        switch deletion {
+        case .items(let ids): ids
+        case .notFound: Set(overview?.notFoundItems.map(\.id) ?? [])
+        }
+    }
+
+    private var newCopyTitle: Text {
+        guard let ids = newCopy, ids.count == 1 else { return Text("Sync the Selected PDFs as New Copies?") }
+        let name = overview?.items?.first { ids.contains($0.id) }?.displayName ?? ""
+        return Text("Sync “\(name)” as a New Copy?")
     }
 
     private var dialogTitle: Text {

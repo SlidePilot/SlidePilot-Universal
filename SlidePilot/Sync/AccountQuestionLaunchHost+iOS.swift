@@ -10,8 +10,10 @@ import UIKit
 struct AccountQuestionLaunchHost: View {
     @Environment(SyncService.self) private var sync: SyncService?
     @State private var hostID = UUID()
-    /// The alert on screen, so a changed count does not stack a second one.
+    /// The alert on screen and the question it asks, so a changed question replaces it instead
+    /// of stacking a second one, and never leaves one whose answer would do nothing.
     @State private var shown: UIAlertController?
+    @State private var shownQuestion: SyncAccountQuestion?
 
     private var question: SyncAccountQuestion? {
         guard let sync, sync.accountQuestionHosts.shows(hostID) else { return nil }
@@ -27,6 +29,7 @@ struct AccountQuestionLaunchHost: View {
                 sync?.accountQuestionHosts.unregister(hostID)
                 shown?.dismiss(animated: false)
                 shown = nil
+                shownQuestion = nil
             }
             .task(id: question) {
                 await present(question)
@@ -38,18 +41,27 @@ struct AccountQuestionLaunchHost: View {
             // Withdrawn by the engine (answered elsewhere, sync off): the alert goes too.
             shown?.dismiss(animated: true)
             shown = nil
+            shownQuestion = nil
             return
         }
-        guard shown == nil else { return }
+        if let alert = shown {
+            guard shownQuestion != question else { return }
+            // Another count or account: the old answer would do nothing, so ask again.
+            alert.dismiss(animated: false)
+            shown = nil
+            shownQuestion = nil
+        }
         // The browser may still be animating in at launch; ask again until it can present.
         while !Task.isCancelled {
             if let presenter = LaunchScreenPresenter.topViewController(), presenter.presentedViewController == nil,
                !presenter.isBeingPresented, !(presenter is UIAlertController) {
                 let alert = Self.alert(for: question) { takesOver in
                     shown = nil
+                    shownQuestion = nil
                     sync.answer(question, takesOver: takesOver)
                 }
                 shown = alert
+                shownQuestion = question
                 presenter.present(alert, animated: true)
                 return
             }

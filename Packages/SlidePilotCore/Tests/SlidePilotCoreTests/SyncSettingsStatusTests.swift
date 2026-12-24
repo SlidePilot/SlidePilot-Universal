@@ -95,8 +95,11 @@ struct SyncSettingsStatusTests {
             for isPDFFound in [true, false] {
                 let note = SyncEntryNote(exception, isPDFFound: isPDFFound)
                 #expect(note.line == exception.line)
-                // Only the takeover has an action, and only its line offers it.
+                // The takeover's action belongs to its line; Sync as New Copy to the damaged record.
                 #expect((note.remedy == .takeOver) == (note.line == .takeOver))
+                #expect((note.remedy == .syncAsNewCopy) == (note == .damagedRecord))
+                // The two that heal by themselves (#445) offer no action: their text says what happens.
+                if note == .notEncodable || note == .notUploadedYet { #expect(note.remedy == nil) }
             }
         }
         let shown = SyncSettingsStatus(status(.upToDate, exceptions: Self.everyException))

@@ -69,21 +69,29 @@ public enum StoredDataDeletionReach: Sendable, Equatable {
     /// device had not synced stay there (rules 1 and 3). While sync is paused for another
     /// reason the mark waits and goes up when it resumes, so the text is the same.
     case allDevices
+    /// Every deleted entry belongs to another iCloud account: deleted on this device only, and
+    /// what that account holds stays as it is (no mark waits for it to sign in here).
+    case otherAccount
+    /// Some entries belong to the current account (`allDevices`), others to another one
+    /// (`otherAccount`).
+    case partlyOtherAccount
 
     /// - Parameters:
     ///   - syncIsActive: the app runs a sync engine and the user's iCloud sync switch is on
     ///     (`SyncService.isActive`); the engine sends a deletion mark exactly then.
     ///   - status: the engine's latest status, `nil` before its first.
-    public init(syncIsActive: Bool, status: SyncStatus?) {
-        guard syncIsActive else {
+    ///   - ids: the entries to delete; those of another account never get a mark.
+    public init(syncIsActive: Bool, status: SyncStatus?, deleting ids: Set<UUID> = []) {
+        // A build without iCloud never sends anything.
+        guard syncIsActive, status?.state != .paused(.unavailable) else {
             self = .thisDevice
             return
         }
-        // A build without iCloud never sends anything.
-        if status?.state == .paused(.unavailable) {
-            self = .thisDevice
-        } else {
+        let others = ids.intersection(status?.otherAccountEntryIDs ?? [])
+        if others.isEmpty {
             self = .allDevices
+        } else {
+            self = others.count == ids.count ? .otherAccount : .partlyOtherAccount
         }
     }
 }
