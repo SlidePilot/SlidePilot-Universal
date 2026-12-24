@@ -65,6 +65,15 @@ final class SyncService {
         start = Task { await engine.start() }
     }
 
+    #if DEBUG
+    /// A service without an engine that shows a fixed status, for the Mac snapshots: its actions
+    /// do nothing.
+    convenience init(fixedStatus: SyncStatus, settings: AppSettings) {
+        self.init(settings: settings, companions: nil)
+        status = fixedStatus
+    }
+    #endif
+
     isolated deinit {
         listeners.forEach { $0.cancel() }
     }

@@ -4824,7 +4824,7 @@
       }
     },
     "More" : {
-      "comment" : "Toolbar menu with Layout, Notes, Import and Export and Settings (large iPhone in landscape).",
+      "comment" : "Toolbar menu with Layout, Notes, Import and Export and Settings (large iPhone in landscape); also the menu next to Delete… in Stored Document Data (sync actions and Delete Not Found…).",
       "localizations" : {
         "de" : {
           "stringUnit" : {

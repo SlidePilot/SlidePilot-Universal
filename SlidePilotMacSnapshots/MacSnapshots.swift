@@ -1,5 +1,6 @@
 import PDFKit
-import SlidePilotCore
+// The memberwise init of SyncStatus, for the fixed sync states of Stored Document Data.
+@testable import SlidePilotCore
 import SwiftUI
 import Testing
 @testable import SlidePilot
@@ -370,6 +371,65 @@ extension MacSnapshots {
             StoredDataRow(item: row.item, note: row.note)
         }
         try await WindowSnapshot.record(view, name: "stored-data-notes", size: CGSize(width: 560, height: 1260), appearance: appearance)
+    }
+
+    // SET-07, SYNC-08: the Stored Document Data sheet with its button row (Delete…, More, Done)
+    // in four states: no sync action, documents of another account, a damaged record, both. The
+    // entries are real ones of a store in a temporary folder (fixture PDFs, one of them deleted
+    // so its PDF is not found); the sync status is fixed. Nothing is selected, and the open
+    // More menu is a window of its own that a snapshot cannot draw.
+    @Test(arguments: WindowSnapshot.Appearance.allCases)
+    func storedDataToolbar(appearance: WindowSnapshot.Appearance) async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "stored-data-\(UUID().uuidString)")
+        let pdfs = folder.appending(path: "PDFs", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: pdfs, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = CompanionStore(directory: folder.appending(path: "Store", directoryHint: .isDirectory))
+        var ids: [UUID] = []
+        for name in ["plain-slides.pdf", "notes-bottom.pdf", "outline.pdf", "links.pdf"] {
+            let url = pdfs.appending(path: name)
+            try Fixture.data(name).write(to: url)
+            var entry = try #require(await store.open(pdfAt: url, pageCount: 3)).entry
+            entry.notes = CompanionNotes(format: .rtf, pages: [Data([1, 2, 3])])
+            await store.save(entry)
+            ids.append(entry.id)
+        }
+        // links.pdf is gone: Delete Not Found… is enabled.
+        try FileManager.default.removeItem(at: pdfs.appending(path: "links.pdf"))
+
+        let other: Set<UUID> = [ids[0], ids[1]]
+        let damaged: Set<UUID> = [ids[2]]
+        let states: [(name: String, other: Set<UUID>, damaged: Set<UUID>)] = [
+            ("stored-data-toolbar-plain", [], []),
+            ("stored-data-toolbar-other-account", other, []),
+            ("stored-data-toolbar-damaged", [], damaged),
+            ("stored-data-toolbar-both", other, damaged),
+        ]
+        let settings = AppSettings(store: InMemorySettingsStore())
+        for state in states {
+            var status = SyncStatus(state: .upToDate, otherAccountEntryCount: state.other.count, heldEntryCount: state.damaged.count, waitingEntryCount: 0)
+            status.accountID = "snapshot"
+            status.canTakeOver = true
+            status.takeableEntryIDs = state.other
+            status.otherAccountEntryIDs = state.other
+            status.newCopyEntryIDs = state.damaged
+            for id in state.other { status.exceptions[id] = .otherAccount }
+            for id in state.damaged { status.exceptions[id] = .damagedRecord }
+            let sync = SyncService(fixedStatus: status, settings: settings)
+            // The sheet as the General pane presents it, on a window of its own.
+            let view = Color.clear
+                .sheet(isPresented: .constant(true)) {
+                    StoredDataSheet(store: store) {}
+                        .frame(width: 560, height: 520)
+                        .environment(sync)
+                }
+            let window = WindowSnapshot.makeWindow(view, size: CGSize(width: 720, height: 640), appearance: appearance)
+            defer { window.close() }
+            try await Task.sleep(for: .seconds(1))
+            let sheet = try #require(window.attachedSheet)
+            sheet.appearance = appearance.nsAppearance
+            try await WindowSnapshot.record(sheet, name: "\(state.name)-\(appearance.rawValue)")
+        }
     }
 
     // LAY-04, TIME-08: the Presenter pane with the timer warnings in their Timer section.

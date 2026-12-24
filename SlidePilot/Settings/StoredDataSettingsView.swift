@@ -35,6 +35,8 @@ struct StoredDataList: View {
     /// iCloud sync, for the reach of a deletion (ADR 0025, Deleting); missing in snapshots and
     /// previews, which then delete on this device only.
     @Environment(SyncService.self) private var sync: SyncService?
+    /// The store to list; another one only in snapshots.
+    var store: CompanionStore? = .app
     @State private var overview: StoredDataOverview?
     @State private var selection = Set<UUID>()
     @State private var deletion: Deletion?
@@ -123,7 +125,7 @@ struct StoredDataList: View {
             #endif
         }
         // The Delete key, edit mode, and the hint below the list where footers are cut off.
-        .modifier(StoredDataListChrome(hasItems: hasItems, hints: bottomHints) {
+        .modifier(StoredDataListChrome(hasItems: hasItems, hints: bottomHints, selection: $selection) {
             guard !selection.isEmpty else { return false }
             deletion = .items(selection)
             return true
@@ -139,34 +141,15 @@ struct StoredDataList: View {
         }
         .navigationTitle("Stored Document Data")
         .toolbar {
-            if takeableCount > 0 || !newCopyIDs.isEmpty {
-                // Ways to act on the selection without the context menu, also from the keyboard;
-                // one group, so their order stays fixed.
-                ToolbarItemGroup(placement: Self.takeOverPlacement) {
-                    if takeableCount > 0 {
-                        SelectionButton("Sync with This Account", isDisabled: takeableSelection.isEmpty) {
-                            sync?.takeOverEntries(takeableSelection)
-                        }
-                        if !Self.showsTakeOverSection {
-                            syncAllButton
-                        }
-                    }
-                    if !newCopyIDs.isEmpty {
-                        SelectionButton("Sync as New Copy…", isDisabled: newCopySelection.isEmpty) {
-                            newCopy = newCopySelection
-                        }
-                    }
-                }
-            }
-            ToolbarItemGroup(placement: Self.deletePlacement) {
-                // A visible way to delete the selection.
-                SelectionButton("Delete…", role: .destructive, isDisabled: selection.isEmpty) {
+            // Two items that never change, so the system has nothing to collapse into its own
+            // overflow and the bar never jumps: Delete… for the selection, and one menu with
+            // every other action, those that do not apply today left out.
+            ToolbarItemGroup(placement: Self.actionsPlacement) {
+                Button("Delete…", systemImage: "trash", role: .destructive) {
                     deletion = .items(selection)
                 }
-                Button("Delete Not Found…", role: .destructive) {
-                    deletion = .notFound
-                }
-                .disabled(overview?.notFoundItems.isEmpty ?? true)
+                .disabled(selection.isEmpty)
+                moreMenu
             }
         }
         .queuedPresentation($deletion.isPresented) { view, isPresented in
@@ -222,7 +205,7 @@ struct StoredDataList: View {
         }
         .task {
             if overview == nil {
-                overview = StoredDataOverview(store: .app) { [openCompanions] in openCompanions?.all ?? [] }
+                overview = StoredDataOverview(store: store) { [openCompanions] in openCompanions?.all ?? [] }
             }
             await overview?.reload()
         }
@@ -241,6 +224,37 @@ struct StoredDataList: View {
     private var bottomHints: [Text] {
         guard !Self.showsTakeOverSection, takeableCount > 0 else { return [exportHint] }
         return [takeOverHint, exportHint]
+    }
+
+    /// Every action besides Delete…, in a fixed order; also reachable from the keyboard, unlike
+    /// the context menu. Shown with only Delete Not Found…, too, so the bar keeps its two items.
+    private var moreMenu: some View {
+        Menu("More", systemImage: "ellipsis") {
+            if takeableCount > 0 {
+                Button("Sync with This Account", systemImage: "icloud.and.arrow.up") {
+                    sync?.takeOverEntries(takeableSelection)
+                }
+                .disabled(takeableSelection.isEmpty)
+                if !Self.showsTakeOverSection {
+                    syncAllButton
+                }
+            }
+            if !newCopyIDs.isEmpty {
+                Button("Sync as New Copy…", systemImage: "doc.on.doc") {
+                    newCopy = newCopySelection
+                }
+                .disabled(newCopySelection.isEmpty)
+            }
+            if takeableCount > 0 || !newCopyIDs.isEmpty {
+                Divider()
+            }
+            Button("Delete Not Found…", systemImage: "trash", role: .destructive) {
+                deletion = .notFound
+            }
+            .disabled(overview?.notFoundItems.isEmpty ?? true)
+        }
+        // From the bottom bar the system would put the first item next to the button, last.
+        .menuOrder(.fixed)
     }
 
     private var syncAllButton: some View {
