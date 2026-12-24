@@ -268,9 +268,10 @@ public actor SyncStateStore {
     }
 
     /// The account each entry without a link was released for by a takeover (SYNC-08): it is
-    /// decided only in that account. A file of a later version reads as no stamps; that version
-    /// pauses sync anyway only if an account state is of it, so this is read tolerantly too.
-    func loadReleasedAccounts() -> [UUID: String] {
+    /// decided only in that account. `nil` if the file is of a later version: this version cannot
+    /// know which entries it stamps, so the engine pauses sync and never writes the file.
+    func loadReleasedAccounts() -> [UUID: String]? {
+        if isUnlinkedFileOfLaterVersion { return nil }
         guard let file = loadUnlinkedFile() else { return [:] }
         var released: [UUID: String] = [:]
         for (key, accountID) in file.releasedFor ?? [:] {
@@ -296,6 +297,13 @@ public actor SyncStateStore {
             ),
             to: unlinkedPDFsURL
         )
+    }
+
+    private var isUnlinkedFileOfLaterVersion: Bool {
+        guard let data = try? Data(contentsOf: unlinkedPDFsURL),
+              let version = try? JSONDecoder().decode(VersionOnly.self, from: data).formatVersion
+        else { return false }
+        return version > Self.formatVersion
     }
 
     private func loadUnlinkedFile() -> UnlinkedPDFsFile? {

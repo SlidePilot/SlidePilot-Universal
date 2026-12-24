@@ -751,4 +751,45 @@ struct SyncAccountChangeCheckTests {
             #expect(await device.engine.status.otherAccountQuestionCount == 1)
         }
     }
+
+    /// A later version stamped the entry, released for B, in a file this version cannot read: it
+    /// must not go up into the current account, and the file must stay as it is.
+    @Test(arguments: ["B", "C"])
+    func stampsOfALaterVersionPauseSyncAndStayUntouched(restartedUnder account: String) async throws {
+        let device = await deviceSyncedInA()
+        await device.setStatus(.available(accountID: "B"))
+        await releaseOnDiskAsACrashWould(device)
+        let file = device.root.appending(path: "Sync").appending(path: "unlinked-pdfs.json")
+        let later = Data(#"{"formatVersion": 99, "pdfs": {}}"#.utf8)
+        try later.write(to: file)
+        await device.transport.setStatus(.available(accountID: account))
+        await device.restart()
+        await device.sync()
+        await device.setNote("one|later")
+        await device.sync()
+        #expect(await cloud.records(account: account).isEmpty)
+        #expect(await device.engine.status.state == .paused(.needsNewerVersion))
+        #expect(await device.engine.status.otherAccountQuestionCount == 0)
+        #expect(try Data(contentsOf: file) == later)
+    }
+
+    /// A link file of a later version, in another account: its entry is not uploaded elsewhere.
+    @Test func aLinkFileOfALaterVersionPausesSync() async throws {
+        let device = await deviceSyncedInA()
+        await device.engine.stop()
+        let syncFolder = device.root.appending(path: "Sync")
+        let accountFolder = try #require(try FileManager.default.contentsOfDirectory(at: syncFolder, includingPropertiesForKeys: nil).first { $0.hasDirectoryPath })
+        let records = accountFolder.appending(path: "records")
+        let link = try #require(try FileManager.default.contentsOfDirectory(at: records, includingPropertiesForKeys: nil).first)
+        var json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: link)) as? [String: Any])
+        json["formatVersion"] = 99
+        let later = try JSONSerialization.data(withJSONObject: json)
+        try later.write(to: link)
+        await device.restart()
+        await device.setStatus(.available(accountID: "B"))
+        await device.sync()
+        #expect(await cloud.records(account: "B").isEmpty)
+        #expect(await device.engine.status.state == .paused(.needsNewerVersion))
+        #expect(try Data(contentsOf: link) == later)
+    }
 }

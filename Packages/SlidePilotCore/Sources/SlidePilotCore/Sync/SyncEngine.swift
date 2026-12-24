@@ -149,6 +149,8 @@ public actor SyncEngine: SyncTransportDelegate {
     /// only in that account and counts as an entry of another account everywhere else, exactly
     /// as a linked one. While the entry still has its old link, the link wins.
     private var released: [UUID: String] = [:]
+    /// The file of `keptPDFs` and `released` is of a later version: never written, sync paused.
+    private var isUnlinkedStateOfLaterVersion = false
     /// Entries without a link that wait for an answer (SYNC-04).
     private var waiting: [UUID: Waiting] = [:]
     /// Open PDFs without stored data whose match is an entry with a lost PDF, or ambiguous with
@@ -641,7 +643,11 @@ public actor SyncEngine: SyncTransportDelegate {
         }
         let entryIDs = Set(await companions.entries().map(\.id))
         keptPDFs = await stateStore.loadUnlinkedPDFs()
-        released = await stateStore.loadReleasedAccounts()
+        if let stamps = await stateStore.loadReleasedAccounts() {
+            released = stamps
+        } else {
+            isUnlinkedStateOfLaterVersion = true
+        }
         for account in accounts.keys.sorted() {
             for ref in refs(inAccount: account) {
                 guard var link = self.link(ref) else { continue }
@@ -1401,6 +1407,8 @@ public actor SyncEngine: SyncTransportDelegate {
     }
 
     private func saveUnlinked() async {
+        // A later version's file keeps its stamps: overwriting it would free its entries.
+        guard !isUnlinkedStateOfLaterVersion else { return }
         await stateStore.saveUnlinkedPDFs(keptPDFs, releasedFor: released)
     }
 
@@ -1665,15 +1673,17 @@ public actor SyncEngine: SyncTransportDelegate {
     private var currentAccountID: String? { transportStatus.accountID }
 
     private var isActive: Bool {
-        guard isEnabled, case .available(let id) = transportStatus, !hasLaterVersionAccount else { return false }
+        guard isEnabled, case .available(let id) = transportStatus, !hasLaterVersionState else { return false }
         return accounts[id]?.isFromLaterVersion == false && accounts[id]?.isRemovedFromICloud == false
     }
 
-    /// An account state on this device of a later app version pauses sync as a whole: this version
-    /// cannot read its links, so it cannot know which entries belong to that account, and nothing
-    /// is decided, sent or asked (SYNC-08).
-    private var hasLaterVersionAccount: Bool {
-        accounts.values.contains(where: \.isFromLaterVersion)
+    /// A sync state file on this device of a later app version (an account, a link, or the stamps
+    /// of entries without a link) pauses sync as a whole: this version cannot read it, so it
+    /// cannot know which entries belong to which account, and nothing is decided, sent or asked
+    /// (SYNC-08).
+    private var hasLaterVersionState: Bool {
+        isUnlinkedStateOfLaterVersion
+            || accounts.values.contains { $0.isFromLaterVersion || !$0.laterVersionFiles.isEmpty }
     }
 
     private func scheduleSave(_ ref: LinkRef) async {
@@ -1754,7 +1764,7 @@ public actor SyncEngine: SyncTransportDelegate {
             case .paused(let reason, _):
                 state = .paused(reason)
             case .available(let id):
-                if accounts[id]?.isFromLaterVersion != false || hasLaterVersionAccount {
+                if accounts[id]?.isFromLaterVersion != false || hasLaterVersionState {
                     state = .paused(.needsNewerVersion)
                 } else if accounts[id]?.isRemovedFromICloud == true {
                     state = .paused(.removedFromICloud)
