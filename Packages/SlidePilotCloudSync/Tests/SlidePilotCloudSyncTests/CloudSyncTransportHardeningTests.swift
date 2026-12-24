@@ -1,5 +1,6 @@
 import Foundation
 import SlidePilotCore
+import Synchronization
 import Testing
 @testable import SlidePilotCloudSync
 
@@ -169,6 +170,61 @@ import Testing
         #expect(session.sendRequests == requests + 1)
     }
 
+    @Test func sendNowDuringASendWaitsForOneMoreSendAfterIt() async throws {
+        let server = FakeServer()
+        let backend = FakeBackend(server: server)
+        let (transport, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        session.setHoldsSends(true)
+        await delegate.setPayload(Data("a".utf8), for: "a")
+        await transport.schedule([.save("a")], accountID: "A")
+        let first = Flag()
+        Task {
+            await transport.sendNow()
+            first.set()
+        }
+        await eventually { session.isSendHeld }
+
+        // The running send may have started before this change.
+        await delegate.setPayload(Data("b".utf8), for: "b")
+        await transport.schedule([.save("b")], accountID: "A")
+        let second = Flag()
+        Task {
+            await transport.sendNow()
+            second.set()
+        }
+        await settle()
+        session.releaseSend()
+        await eventually { first.isSet }
+        await eventually("One more send after it") { session.isSendHeld }
+        #expect(!second.isSet)
+        session.releaseSend()
+        await eventually { second.isSet }
+        #expect(session.sendRequests == 2)
+    }
+
+    @Test func sendNowWithASendThatHangsReturnsOnceTheTimeLimitEndsTheSession() async throws {
+        let backend = FakeBackend(server: FakeServer())
+        let (transport, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        // Held without an answer to cancelling, as a CKSyncEngine that hangs.
+        session.setHoldsSends(true)
+        await transport.schedule([.save("a")], accountID: "A")
+        let done = Flag()
+        Task {
+            await transport.sendNow()
+            done.set()
+        }
+        await eventually { session.isSendHeld }
+        await eventually { timer.isWaiting(for: .seconds(600)) }
+        timer.fire(.seconds(600))
+        await eventually { session.isEnded }
+        await eventually("sendNow returns") { done.isSet }
+        session.releaseSend()
+    }
+
     @Test func sendNowWithoutSessionReturns() async {
         let transport = CloudSyncTransport(backend: FakeBackend(), folder: folder)
         keeper.keep(transport)
@@ -294,5 +350,16 @@ import Testing
         clock.advance(by: .seconds(1))
         backend.signal(.appBecameActive)
         await eventually { session.fetches == 3 }
+    }
+}
+
+/// Set once by a task, read by the test.
+final class Flag: Sendable {
+    private let value = Mutex(false)
+
+    var isSet: Bool { value.withLock { $0 } }
+
+    func set() {
+        value.withLock { $0 = true }
     }
 }

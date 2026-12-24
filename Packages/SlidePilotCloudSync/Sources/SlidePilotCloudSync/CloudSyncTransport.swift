@@ -270,6 +270,11 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     private var fetchTask: Task<Void, Never>?
     private var sendTask: Task<Void, Never>?
     private var sendAgain = false
+    /// Sends of the running session that ended, for `sendNow`.
+    private var endedSends = 0
+    /// `sendNow` calls waiting for `endedSends` to reach their target; all resume when the
+    /// session ends, so none waits for a send that hangs past its time limit.
+    private var sendWaiters: [(target: Int, continuation: CheckedContinuation<Void, Never>)] = []
     private var fetchAgain = false
     private var ownFetchFailure: FetchFailure?
     private var retryTask: Task<Void, Never>?
@@ -430,10 +435,16 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             guard current.session.hasPendingChanges else { return }
             requestSend()
         }
-        for _ in 0..<(wasSending ? 2 : 1) {
-            guard let task = sendTask, running?.id == current.id else { return }
-            await task.value
-        }
+        guard sendTask != nil, running?.id == current.id else { return }
+        let target = endedSends + (wasSending ? 2 : 1)
+        await withCheckedContinuation { sendWaiters.append((target, $0)) }
+    }
+
+    /// Resumes the `sendNow` calls whose sends ended; all of them when `all` (the session ended).
+    private func resumeSendWaiters(all: Bool = false) {
+        let due = sendWaiters.filter { all || $0.target <= endedSends }
+        sendWaiters.removeAll { all || $0.target <= endedSends }
+        for waiter in due { waiter.continuation.resume() }
     }
 
     /// Whether the app's registration for pushes worked. Without pushes CKSyncEngine hears of
@@ -777,6 +788,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         sendAgain = false
         fetchAgain = false
         disarmWatchdog()
+        endedSends = 0
+        resumeSendWaiters(all: true)
         ended.session.end()
     }
 
@@ -849,6 +862,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     private func sendEnded(_ sessionID: UUID, outcome: SendOutcome) async {
         guard running?.id == sessionID else { return }
         sendTask = nil
+        // Counted at once: a `sendNow` during the awaits below waits for the send after this one.
+        endedSends += 1
         // A send that threw is over, also if CKSyncEngine reported no end for it.
         if case .failed = outcome { sendOperations = 0 }
         armWatchdog()
@@ -896,6 +911,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             sendAgain = false
             requestSend()
         }
+        // After the next send started, which the waiters for two sends wait for.
+        resumeSendWaiters()
     }
 
     // MARK: - Fetching
