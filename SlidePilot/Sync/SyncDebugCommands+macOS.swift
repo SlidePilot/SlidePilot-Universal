@@ -7,6 +7,9 @@ import SwiftUI
 /// builds; not localized, as no user sees it.
 struct SyncDebugCommands: Commands {
     let sync: SyncService
+    @AppStorage(SyncTransportFactory.debugFolderTransportKey) private var usesFolderTransport = false
+    @AppStorage(SyncTransportFactory.debugFolderAccountKey) private var folderAccount = ""
+    @AppStorage(SettingsPaneDebug.smallScreenKey) private var simulatesSmallScreen = false
 
     var body: some Commands {
         CommandMenu(Text(verbatim: "Debug")) {
@@ -23,22 +26,18 @@ struct SyncDebugCommands: Commands {
             }
             Divider()
             // Read at launch only: quit and open the app again after changing these.
-            Toggle(isOn: Binding {
-                UserDefaults.standard.bool(forKey: SyncTransportFactory.debugFolderTransportKey)
-            } set: { isOn in
-                UserDefaults.standard.set(isOn, forKey: SyncTransportFactory.debugFolderTransportKey)
-            }) {
+            Toggle(isOn: $usesFolderTransport) {
                 Text(verbatim: "Folder Transport at Next Launch")
             }
-            Picker(selection: Binding {
-                UserDefaults.standard.string(forKey: SyncTransportFactory.debugFolderAccountKey) ?? ""
-            } set: { account in
-                UserDefaults.standard.set(account, forKey: SyncTransportFactory.debugFolderAccountKey)
-            }) {
+            Picker(selection: $folderAccount) {
                 Text(verbatim: "Account A").tag("")
                 Text(verbatim: "Account B").tag("debug-account-b")
             } label: {
                 Text(verbatim: "Folder Transport Account at Next Launch")
+            }
+            Divider()
+            Toggle(isOn: $simulatesSmallScreen) {
+                Text(verbatim: "Settings as on a 1280 × 800 Screen")
             }
         }
     }

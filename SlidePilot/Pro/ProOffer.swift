@@ -371,7 +371,7 @@ struct LibraryTrialHint: View {
     }
 
     private func presentOffer() {
-        LaunchScreenPresenter.present(.formSheet, services: services) { close in
+        LaunchScreenPresenter.present(.formSheet, holdsQuestions: true, services: services) { close in
             ProOfferView(reason: nil, close: close)
         }
     }

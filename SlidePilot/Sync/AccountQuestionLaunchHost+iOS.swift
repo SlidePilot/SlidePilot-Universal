@@ -87,9 +87,7 @@ struct AccountQuestionLaunchHost: View {
     /// Never over another alert, and not over remote mode, which is full screen while a
     /// presentation is controlled, or over the Pro offer: the question waits until they close.
     private static func canAsk(over presenter: UIViewController) -> Bool {
-        !(presenter is UIAlertController)
-            && !(presenter is UIHostingController<HostedRoot<RemoteControlView>?>)
-            && !(presenter is UIHostingController<HostedRoot<ProOfferView>?>)
+        !(presenter is UIAlertController) && (presenter as? LaunchScreenHosted)?.holdsQuestions != true
     }
 
     private static func alert(for question: SyncAccountQuestion, answer: @escaping (Bool) -> Void) -> UIAlertController {

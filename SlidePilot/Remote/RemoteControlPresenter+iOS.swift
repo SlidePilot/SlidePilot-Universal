@@ -8,7 +8,7 @@ import UIKit
 /// SwiftUI sheet, so this presents a hosting controller from UIKit.
 enum RemoteControlPresenter {
     static func present(services: AppServices) {
-        LaunchScreenPresenter.present(.fullScreen, services: services) { close in
+        LaunchScreenPresenter.present(.fullScreen, holdsQuestions: true, services: services) { close in
             RemoteControlView(close: close)
         }
     }
@@ -32,17 +32,40 @@ enum LaunchScreenPresenter {
 
     /// Presents `content` over the top view controller with all app-wide objects in its
     /// environment: a view hosted from UIKit does not inherit the scene's (AppServices).
-    /// `content` gets the action that dismisses it.
+    /// `content` gets the action that dismisses it. `holdsQuestions`: a question that comes up
+    /// meanwhile (SYNC-08) waits until it is dismissed, for views that must not be covered
+    /// (remote mode, a purchase); the caller decides, so a new view cannot forget it.
     static func present<Content: View>(
         _ style: UIModalPresentationStyle,
+        holdsQuestions: Bool,
         services: AppServices,
         @ViewBuilder content: (_ close: @escaping () -> Void) -> Content
     ) {
         guard let presenter = topViewController() else { return }
-        let host = UIHostingController<HostedRoot<Content>?>(rootView: nil)
+        let host = LaunchScreenHost<Content>(holdsQuestions: holdsQuestions)
         host.rootView = HostedRoot(content: content { [weak host] in host?.dismiss(animated: true) }, services: services)
         host.modalPresentationStyle = style
         presenter.present(host, animated: true)
+    }
+}
+
+/// What the launch screen presents, marked with whether questions wait for it.
+@MainActor
+protocol LaunchScreenHosted: UIViewController {
+    var holdsQuestions: Bool { get }
+}
+
+private final class LaunchScreenHost<Content: View>: UIHostingController<HostedRoot<Content>?>, LaunchScreenHosted {
+    let holdsQuestions: Bool
+
+    init(holdsQuestions: Bool) {
+        self.holdsQuestions = holdsQuestions
+        super.init(rootView: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("Not created from a storyboard")
     }
 }
 

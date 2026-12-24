@@ -59,6 +59,15 @@ struct StoredDataList: View {
 
     private var hasItems: Bool { overview?.items?.isEmpty == false }
 
+    /// The debug rows of every note (`StoredDataNoteSamples`); never in Release builds.
+    private var showsNoteSamples: Bool {
+        #if DEBUG
+        StoredDataNoteSamples.isShown || sync?.debugOverride?.showsNoteSamples == true
+        #else
+        false
+        #endif
+    }
+
     /// Listed entries of another iCloud account that this account can take now (SYNC-08):
     /// none while the account can't take entries, so no action shows that does nothing.
     private var takeableIDs: Set<UUID> {
@@ -153,7 +162,7 @@ struct StoredDataList: View {
                 }
             }
             #if DEBUG
-            if StoredDataNoteSamples.isShown || sync?.debugOverride?.showsNoteSamples == true {
+            if showsNoteSamples {
                 Section {
                     ForEach(StoredDataNoteSamples.rows, id: \.item.id) { row in
                         StoredDataRow(item: row.item, note: row.note)
@@ -171,7 +180,7 @@ struct StoredDataList: View {
             return true
         })
         .overlay {
-            if overview?.items?.isEmpty == true {
+            if overview?.items?.isEmpty == true, !showsNoteSamples {
                 ContentUnavailableView(
                     "No Stored Data",
                     systemImage: "doc.text",
@@ -399,9 +408,11 @@ struct StoredDataRow: View {
             }
             if let note {
                 // Secondary like the iCloud section's lines, not tertiary as the fourth line of
-                // a label would be: it is the one line that may ask for something.
+                // a label would be: it is the one line that may ask for something. The color,
+                // not the hierarchical style, which on iOS would step down from the label's
+                // already secondary lines.
                 Text(note.text)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.secondary)
             }
         }
         .accessibilityElement(children: .combine)
