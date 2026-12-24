@@ -57,7 +57,8 @@ public final class DocumentCompanion {
     @ObservationIgnored public private(set) var isReleased = false
     /// The `close()` that is writing and releasing, until it ended.
     @ObservationIgnored private var closing: Task<Void, Never>?
-    /// `open` calls that wait for `closing`, and whether a `close()` came after the last of them.
+    /// `open` calls of a closed document that have not ended yet, and whether a `close()` came
+    /// after the last of them.
     @ObservationIgnored private var reopenings = 0
     @ObservationIgnored private var closesAgain = false
     /// What this document last wrote to or read from the store.
@@ -181,8 +182,8 @@ public final class DocumentCompanion {
 
     /// Takes the entry the store opened again after `close()`. While the document was closed,
     /// the store owned the entry: what it holds beyond what this document wrote is a change by
-    /// sync or a deletion (then the store opened a new entry), and wins. Opening the PDF itself only sets the PDF reference and the
-    /// open date, so edits made meanwhile are kept then.
+    /// sync or a deletion (then the store opened a new entry), and wins. Opening the PDF itself
+    /// only sets the PDF reference and the open date, so edits made meanwhile are kept then.
     private func take(_ opening: CompanionStore.Opening) {
         guard let local = entry else { return }
         let stored = opening.entry
