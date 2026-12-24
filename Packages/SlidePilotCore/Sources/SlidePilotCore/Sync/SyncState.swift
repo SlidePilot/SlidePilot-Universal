@@ -350,6 +350,12 @@ public actor SyncStateStore {
         perform(.remove, at: fileURL(of: name, accountID: accountID))
     }
 
+    /// Whether the link file of `name` is on disk with no write of it waiting.
+    func isStored(_ name: String, accountID: String) -> Bool {
+        let url = fileURL(of: name, accountID: accountID)
+        return failedWrites[url] == nil && FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
+    }
+
     // MARK: - Failed writes
 
     /// Whether a write or removal failed and was not done since: what this device holds in

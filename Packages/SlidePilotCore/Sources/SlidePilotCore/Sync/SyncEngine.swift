@@ -1017,6 +1017,10 @@ public actor SyncEngine: SyncTransportDelegate {
                 let isMark = if case .deletionMark = SyncRecord.decode(record.payload) { true } else { false }
                 if isMark { markedNames.insert(ref) }
                 if isRemoved {
+                    // A link that still has its entry: its end waited for the stamp of that
+                    // entry (`deferredEndLinks`). Replaced now, the entry would have neither on
+                    // disk; it stays until sync is on again.
+                    guard self.link(ref)?.entryID == nil else { continue }
                     if isMark { await remove(ref) } else { await save(SyncLink(name: record.name, fetched: record), ref) }
                     continue
                 }
@@ -1060,6 +1064,7 @@ public actor SyncEngine: SyncTransportDelegate {
             }
             for name in deleted {
                 if isRemoved {
+                    guard self.link(LinkRef(account: accountID, name: name))?.entryID == nil else { continue }
                     await remove(LinkRef(account: accountID, name: name))
                 } else {
                     await recordDisappeared(LinkRef(account: accountID, name: name))
@@ -1801,8 +1806,7 @@ public actor SyncEngine: SyncTransportDelegate {
         if let stamp = released[id], let deciding = decidingAccount() {
             if deciding == ref.account {
                 // Back in its account before the release went through: it stays here.
-                released[id] = nil
-                await saveUnlinked()
+                await endStamp(of: id, linkedAt: ref)
             } else if deciding == stamp {
                 // A takeover stopped between its stamp and the release: it goes on.
                 await release(ref, link: link, entry: id, for: stamp)
@@ -2107,14 +2111,21 @@ public actor SyncEngine: SyncTransportDelegate {
 
     private func save(_ link: SyncLink, _ ref: LinkRef) async {
         accounts[ref.account]?.links[ref.name] = link
-        await stateStore.save(link, accountID: ref.account)
-        // Linked in the account it was stamped for: the takeover ended. Written after the link,
-        // so a crash between the two leaves both, and the link wins. A link of another account
-        // never ends a stamp (it wins while it lasts, `reconcile`).
-        if let id = link.entryID, released[id] == ref.account {
-            released[id] = nil
-            await saveUnlinked()
+        let isStored = await stateStore.save(link, accountID: ref.account)
+        // Linked in the account it was stamped for: the takeover ended. A link of another
+        // account never ends a stamp (it wins while it lasts, `reconcile`).
+        if isStored, let id = link.entryID, released[id] == ref.account {
+            await endStamp(of: id, linkedAt: ref)
         }
+    }
+
+    /// Ends the stamp of an entry now linked at `ref`, only once that link is on disk, so the
+    /// entry always has one of the two there (ADR 0025): a crash in between leaves both, and the
+    /// link wins. Otherwise the stamp stays, and the next save or reconcile of the link ends it.
+    private func endStamp(of id: UUID, linkedAt ref: LinkRef) async {
+        guard released[id] != nil, link(ref)?.entryID == id, await stateStore.isStored(ref.name, accountID: ref.account) else { return }
+        released[id] = nil
+        await saveUnlinked()
     }
 
     private func remove(_ ref: LinkRef) async {

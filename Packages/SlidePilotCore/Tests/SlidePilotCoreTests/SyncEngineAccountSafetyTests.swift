@@ -299,6 +299,79 @@ struct SyncEngineAccountSafetyTests {
         }
     }
 
+    /// Whether the entry has a link or a stamp on disk (ADR 0025, "an entry that ever belonged to
+    /// an account always has a link or a stamp on disk").
+    private func isKeptOnDisk(_ id: UUID, of device: SyncDevice) async -> Bool {
+        let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
+        if await store.loadAccounts().contains(where: { $0.links.values.contains { $0.entryID == id } }) { return true }
+        return await store.loadReleasedAccounts()?[id] != nil
+    }
+
+    /// A stamp ends only once the link of its entry is on disk: a link write that fails and a
+    /// kill before it is retried leave the stamp, and nothing goes into a third account.
+    @Test func aStampStaysUntilTheLinkOfItsEntryIsWritten() async throws {
+        let device = await device()
+        let entry = await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        // Released for B and not decided there yet, as a takeover leaves it.
+        await device.engine.stop()
+        let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
+        for state in await store.loadAccounts() {
+            for var link in state.links.values where link.entryID == entry.id {
+                await store.saveUnlinkedPDFs([entry.id: try #require(link.ownPDF)], releasedFor: [entry.id: "B"])
+                link.unlink()
+                await store.save(link, accountID: state.accountID)
+            }
+        }
+        await device.transport.setStatus(.available(accountID: "B"))
+        device.writeFailures.file = "records"
+        device.writeFailures.isOn = true
+        await device.restart()
+        await device.sync()
+        #expect(await isKeptOnDisk(entry.id, of: device))
+        // Killed before the link is written.
+        await device.engine.stop()
+        device.writeFailures.isOn = false
+        #expect(await isKeptOnDisk(entry.id, of: device))
+
+        await device.transport.setStatus(.available(accountID: "C"))
+        await device.restart()
+        for _ in 0..<2 { await device.sync() }
+        #expect(await cloud.records(account: "C").isEmpty)
+        await device.setStatus(.available(accountID: "B"))
+        for _ in 0..<2 { await device.sync() }
+        #expect(await notes(inAccount: "B") == ["one"])
+        #expect(await device.engine.links().values.compactMap { $0 } == [entry.id])
+    }
+
+    /// While sync waits after a removal from iCloud, a record another device uploaded again
+    /// never replaces a link whose end waits for the stamp of its entry.
+    @Test func aRecordUploadedAgainKeepsALinkWhoseStampIsNotWritten() async throws {
+        let (first, second) = await twoDevicesInA()
+        let id = try #require(await first.entry()?.id)
+        await cloud.removeAll(account: "A")
+        first.writeFailures.file = "unlinked-pdfs.json"
+        first.writeFailures.isOn = true
+        await first.transport.deliver(.removedFromICloud(accountID: "A"))
+        await first.settle()
+        await second.transport.deliver(.removedFromICloud(accountID: "A"))
+        await second.settle()
+        await second.setEnabled(true)
+        await second.sync()
+        #expect(await cloud.records(account: "A").count == 1)
+        await first.fetch()
+        // Killed before the stamp is written.
+        await first.engine.stop()
+        first.writeFailures.isOn = false
+        #expect(await isKeptOnDisk(id, of: first))
+
+        await first.transport.setStatus(.available(accountID: "B"))
+        await first.restart()
+        for _ in 0..<2 { await first.sync() }
+        #expect(await cloud.records(account: "B").isEmpty)
+        #expect(await first.entry()?.note() == "one")
+    }
+
     // MARK: - A damaged link file
 
     /// Breaks the link file of the device's one record.
