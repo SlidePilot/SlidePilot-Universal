@@ -820,10 +820,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             return
         }
         candidateState = nil
-        // Newer than an unwritten one of the account, which it replaces.
-        let isWritten = store.saveEngineState(state, accountID: running.accountID)
-        if !isWritten { syncLog.error("Engine state not written") }
-        unwrittenStates[running.accountID] = isWritten ? nil : state
+        // Newer than an unwritten one of the account, which it replaces; the next call logs it.
+        unwrittenStates[running.accountID] = store.saveEngineState(state, accountID: running.accountID) ? nil : state
         writeUnwrittenStates()
     }
 
@@ -831,7 +829,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         for (accountID, state) in unwrittenStates where store.saveEngineState(state, accountID: accountID) {
             unwrittenStates[accountID] = nil
         }
-        if !unwrittenStates.isEmpty { syncLog.error("Engine states still not written: \(self.unwrittenStates.count, privacy: .public)") }
+        if !unwrittenStates.isEmpty { syncLog.error("Engine states not written: \(self.unwrittenStates.count, privacy: .public)") }
     }
 
     // MARK: - Sending
