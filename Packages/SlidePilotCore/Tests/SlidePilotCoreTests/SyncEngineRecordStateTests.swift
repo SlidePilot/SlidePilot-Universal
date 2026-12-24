@@ -215,6 +215,53 @@ struct SyncEngineRecordStateTests {
         #expect(await y.transport.refetchCount == asked, "Not asked for again")
     }
 
+    /// Past the limit the record is asked for once more at every launch and whenever the account
+    /// becomes available, not after each answer; a payload that arrives then heals it.
+    @Test func aDamagedRecordWithoutPayloadIsAskedForAgainAtLaunchAndWhenAvailable() async throws {
+        let (_, y) = await SyncDevice.pair(cloud: cloud, clock: clock)
+        let name = try #require(await cloud.records().keys.first)
+        let id = try #require(await y.entry()?.id)
+        let readable = try #require(await cloud.records()[name]?.payload)
+        await cloud.replacePayloadQuietly(name, payload: Data())
+        for _ in 0..<4 { try await answerRefetch(name, on: y) }
+        #expect(await y.engine.status.exceptions[id] == .damagedRecord)
+        let asked = await y.transport.refetchCount
+
+        await y.restart()
+        #expect(await y.transport.refetchCount == asked + 1)
+        try await answerRefetch(name, on: y)
+        #expect(await y.transport.refetchCount == asked + 1, "Not after the answer")
+        #expect(await y.engine.status.exceptions[id] == .damagedRecord)
+
+        await y.setStatus(.paused(.signedOut, accountID: nil))
+        await y.setStatus(.available(accountID: "A"))
+        #expect(await y.transport.refetchCount == asked + 2)
+        #expect(await y.engine.status.exceptions[id] == .damagedRecord)
+
+        await cloud.replacePayloadQuietly(name, payload: readable)
+        await y.restart()
+        try await answerRefetch(name, on: y)
+        #expect(await y.engine.status.exceptions.isEmpty)
+        #expect(await y.engine.status.newCopyEntryIDs.isEmpty)
+        #expect(await y.entry()?.note() == "one")
+    }
+
+    /// The same event delivered again after the engine reported it as not stored is no new
+    /// attempt to fetch the payload.
+    @Test func aRedeliveryAfterAnEventNotStoredDoesNotCount() async throws {
+        let (_, y) = await SyncDevice.pair(cloud: cloud, clock: clock)
+        let name = try #require(await cloud.records().keys.first)
+        await cloud.replacePayloadQuietly(name, payload: Data())
+        y.writeFailures.file = "records"
+        y.writeFailures.isOn = true
+        try await answerRefetch(name, on: y)
+        y.writeFailures.isOn = false
+        try await answerRefetch(name, on: y)
+        let store = SyncStateStore(directory: y.root.appending(path: "Sync"))
+        let link = await store.loadAccounts().first { $0.accountID == "A" }?.links[name]
+        #expect(link?.missingPayloadFetches == 1)
+    }
+
     /// A payload in between starts the count over.
     @Test func aPayloadStartsTheRefetchCountOver() async throws {
         let (_, y) = await SyncDevice.pair(cloud: cloud, clock: clock)

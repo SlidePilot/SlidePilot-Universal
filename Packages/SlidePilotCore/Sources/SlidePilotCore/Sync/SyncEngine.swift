@@ -217,6 +217,9 @@ public actor SyncEngine: SyncTransportDelegate {
     /// Until the transport's first status the engine shows that it is syncing (the launch).
     private var hasTransportStatus = false
     private var transportHealth = SyncTransportHealth.fine
+    /// The records of the last fetch the engine reported as not stored (`SyncEventNotStored`): the
+    /// transport delivers it again, and that is no new attempt to fetch a missing payload.
+    private var unstoredArrivals: [LinkRef: SyncFetchedRecord] = [:]
     /// Records whose save keeps failing, by account (`SyncTransportEvent.recordsFailing`).
     private var failingRecords: [String: Set<String>] = [:]
     private var isEnabled: Bool
@@ -672,10 +675,18 @@ public actor SyncEngine: SyncTransportDelegate {
     // MARK: - Calls of the transport
 
     public func transport(didReport event: SyncTransportEvent) async throws {
-        guard await perform({ try await self.handle(event) }) else { throw SyncEngineStopped() }
-        // Kept in memory and written again at the next step, but not on disk now: a launch would
-        // not know the event, so the transport must not count it as stored.
-        if await stateStore.hasFailedWrites { throw SyncEventNotStored() }
+        var isStored = true
+        let isHandled = await perform {
+            try await self.handle(event)
+            // Kept in memory and written again at the next step, but not on disk now: a launch
+            // would not know the event, so the transport must not count it as stored.
+            isStored = !(await self.stateStore.hasFailedWrites)
+            if !isStored, case .fetched(let changed, _, let accountID) = event {
+                self.unstoredArrivals = Dictionary(changed.map { (LinkRef(account: accountID, name: $0.name), $0) }) { $1 }
+            }
+        }
+        guard isHandled else { throw SyncEngineStopped() }
+        if !isStored { throw SyncEventNotStored() }
     }
 
     /// Rule 4 of ADR 0025, Deleting, checked again when the deletion goes out: the record as
@@ -1012,6 +1023,8 @@ public actor SyncEngine: SyncTransportDelegate {
             await scheduleAllPending()
 
         case .fetched(let changed, let deleted, let accountID):
+            let redelivered = unstoredArrivals
+            unstoredArrivals = [:]
             guard accountID == currentAccountID, var account = accounts[accountID] else { return }
             let isRemoved = account.isRemovedFromICloud
             // Entries without a link wait until the fetch finished: a partial set of records could
@@ -1047,7 +1060,8 @@ public actor SyncEngine: SyncTransportDelegate {
                         guard await matchFirstConflict(ref, link: link, server: record) else { continue }
                     }
                     link.isNew = false
-                    link.missingPayloadFetches = Self.isNotDownloaded(record) ? link.missingPayloadFetches + 1 : 0
+                    let isAttempt = redelivered[ref] != record
+                    link.missingPayloadFetches = Self.isNotDownloaded(record) ? link.missingPayloadFetches + (isAttempt ? 1 : 0) : 0
                     link.fetched = record
                     adoptSentAncestor(&link)
                     // A pending expiry deletion of a record that got content or was opened stops
@@ -2036,7 +2050,10 @@ public actor SyncEngine: SyncTransportDelegate {
             // link as records without an entry, and are decided as usual.
             await transport.refetchAll(accountID: accountID)
         }
-        let notDownloaded = refs(inAccount: accountID).filter { self.link($0).map(Self.isNotDownloaded) == true }
+        // Also those past the refetch limit, which count as damaged: once more at each launch and
+        // whenever the account becomes available, not after each answer (`.fetched`). A payload
+        // that arrives heals the record.
+        let notDownloaded = refs(inAccount: accountID).filter { self.link($0)?.fetched.map(Self.isNotDownloaded) == true }
         if !notDownloaded.isEmpty {
             await transport.refetch(Set(notDownloaded.map(\.name)), accountID: accountID)
         }
