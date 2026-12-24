@@ -9,7 +9,9 @@ import SlidePilotCore
 enum SyncTransportFactory {
     static func makeTransport(stateFolder: URL) -> any SyncTransport {
         #if DEBUG
-        if let folder = debugServerFolder() { return FolderSyncTransport(folder: folder) }
+        if let folder = debugServerFolder() {
+            return FolderSyncTransport(folder: folder, accountID: debugAccountID() ?? FolderSyncTransport.accountID)
+        }
         #endif
         guard let container = containerIdentifier() else { return UnavailableSyncTransport() }
         return CloudSyncTransport(backend: CloudKitBackend(containerIdentifier: container), folder: stateFolder)
@@ -38,6 +40,15 @@ enum SyncTransportFactory {
         let path = arguments[index + 1]
         guard path.hasPrefix("/") else { return nil }
         return URL(filePath: path, directoryHint: .isDirectory)
+    }
+
+    /// Another account for the debug transport, from `-SlidePilotSyncDebugAccount <name>`, to test
+    /// an account change (SYNC-08); give it a server folder of its own.
+    static func debugAccountID(arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+        guard let index = arguments.firstIndex(of: "-SlidePilotSyncDebugAccount"), arguments.indices.contains(index + 1),
+              !arguments[index + 1].isEmpty
+        else { return nil }
+        return arguments[index + 1]
     }
     #endif
 }

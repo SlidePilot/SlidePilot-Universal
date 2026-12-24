@@ -262,6 +262,7 @@ struct SyncEngineTests {
         #expect(await second.entry()?.note(page: 2) == "from second")
         #expect(await first.engine.status.heldEntryCount == 1)
         #expect(await second.engine.status.heldEntryCount == 1)
+        #expect(Array(await first.engine.status.exceptions.values) == [.recordOfLaterVersion])
 
         // A readable version arrives (written by another device) and merges with the kept base:
         // the edits of both devices stay.
@@ -282,6 +283,7 @@ struct SyncEngineTests {
             #expect(entry?.note(page: 1) == "from elsewhere")
             #expect(entry?.note(page: 2) == "from second")
             #expect(await device.engine.status.heldEntryCount == 0)
+            #expect(await device.engine.status.exceptions.isEmpty)
         }
     }
 
@@ -293,6 +295,7 @@ struct SyncEngineTests {
         await second.createEntry { $0.setNote("two") }
         await second.sync()
         #expect(await second.engine.status.heldEntryCount == 1)
+        #expect(Array(await second.engine.status.exceptions.values) == [.notesNotJoined(page: 0)])
         #expect(await second.entry()?.note() == "two")
         #expect(await cloud.decodedRecords().first?.content.notes[0]?.text == Data("one".utf8))
     }

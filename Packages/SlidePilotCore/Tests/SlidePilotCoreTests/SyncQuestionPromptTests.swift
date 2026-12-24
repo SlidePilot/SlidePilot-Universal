@@ -94,4 +94,15 @@ struct SyncQuestionPromptTests {
         let status = state.map { SyncStatus(state: $0, otherAccountEntryCount: 0, heldEntryCount: 0, waitingEntryCount: 0) }
         #expect(StoredDataDeletionReach(syncIsActive: isActive, status: status) == expected)
     }
+
+    /// Entries of another account are deleted on this device only (SET-07), and the text says so.
+    @Test func entriesOfAnotherAccountAreDeletedOnThisDeviceOnly() {
+        let (mine, other) = (UUID(), UUID())
+        var status = SyncStatus(state: .upToDate, otherAccountEntryCount: 1, heldEntryCount: 0, waitingEntryCount: 0)
+        status.otherAccountEntryIDs = [other]
+        #expect(StoredDataDeletionReach(syncIsActive: true, status: status, deleting: [mine]) == .allDevices)
+        #expect(StoredDataDeletionReach(syncIsActive: true, status: status, deleting: [other]) == .otherAccount)
+        #expect(StoredDataDeletionReach(syncIsActive: true, status: status, deleting: [mine, other]) == .partlyOtherAccount)
+        #expect(StoredDataDeletionReach(syncIsActive: false, status: status, deleting: [other]) == .thisDevice)
+    }
 }

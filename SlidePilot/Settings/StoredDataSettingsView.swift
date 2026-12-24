@@ -38,18 +38,63 @@ struct StoredDataList: View {
     @State private var overview: StoredDataOverview?
     @State private var selection = Set<UUID>()
     @State private var deletion: Deletion?
+    /// The entries the Sync as New Copy confirmation asks about (SYNC-08).
+    @State private var newCopy: Set<UUID>?
     /// The running export (`fileExport`).
     @State private var exportRequest: ExportRequest?
 
     private var hasItems: Bool { overview?.items?.isEmpty == false }
 
+    /// Listed entries of another iCloud account that this account can take now (SYNC-08):
+    /// none while the account can't take entries, so no action shows that does nothing.
+    private var takeableIDs: Set<UUID> {
+        guard let sync, sync.canTakeOverEntries else { return [] }
+        let takeable = sync.takeableEntryIDs
+        guard !takeable.isEmpty else { return [] }
+        return Set(overview?.items?.lazy.map(\.id).filter(takeable.contains) ?? [])
+    }
+
+    private var takeableCount: Int { takeableIDs.count }
+
+    /// The selected entries that this account can take.
+    private var takeableSelection: Set<UUID> { selection.intersection(takeableIDs) }
+
+    /// Listed entries whose copy in iCloud is damaged and that Sync as New Copy can upload now.
+    private var newCopyIDs: Set<UUID> {
+        guard let sync, sync.canTakeOverEntries else { return [] }
+        let ids = sync.newCopyEntryIDs
+        guard !ids.isEmpty else { return [] }
+        return Set(overview?.items?.lazy.map(\.id).filter(ids.contains) ?? [])
+    }
+
+    private var newCopySelection: Set<UUID> { selection.intersection(newCopyIDs) }
+
     var body: some View {
         List(selection: $selection) {
             if let items = overview?.items, !items.isEmpty {
+                if Self.showsTakeOverSection, takeableCount > 0 {
+                    // One action for all documents of another iCloud account (SYNC-08).
+                    Section {
+                        syncAllButton
+                    } footer: {
+                        takeOverHint
+                    }
+                }
                 Section {
                     ForEach(items) { item in
-                        StoredDataRow(item: item)
+                        StoredDataRow(item: item, note: sync?.note(for: item))
                             .contextMenu {
+                                if takeableIDs.contains(item.id) {
+                                    // Like Delete…: the selection when the row is part of it.
+                                    Button("Sync with This Account", systemImage: "icloud.and.arrow.up") {
+                                        sync?.takeOverEntries(selection.contains(item.id) ? takeableSelection : [item.id])
+                                    }
+                                }
+                                if newCopyIDs.contains(item.id) {
+                                    Button("Sync as New Copy…", systemImage: "doc.on.doc") {
+                                        newCopy = selection.contains(item.id) ? newCopySelection : [item.id]
+                                    }
+                                }
                                 exportButton(for: item)
                                 Button("Delete…", systemImage: "trash", role: .destructive) {
                                     deletion = .items(selection.contains(item.id) ? selection : [item.id])
@@ -65,9 +110,20 @@ struct StoredDataList: View {
                     }
                 }
             }
+            #if DEBUG
+            if StoredDataNoteSamples.isShown {
+                Section {
+                    ForEach(StoredDataNoteSamples.rows, id: \.item.id) { row in
+                        StoredDataRow(item: row.item, note: row.note)
+                    }
+                } header: {
+                    Text(verbatim: "Note samples (Debug)")
+                }
+            }
+            #endif
         }
         // The Delete key, edit mode, and the hint below the list where footers are cut off.
-        .modifier(StoredDataListChrome(hasItems: hasItems, hint: exportHint) {
+        .modifier(StoredDataListChrome(hasItems: hasItems, hints: bottomHints) {
             guard !selection.isEmpty else { return false }
             deletion = .items(selection)
             return true
@@ -83,9 +139,28 @@ struct StoredDataList: View {
         }
         .navigationTitle("Stored Document Data")
         .toolbar {
+            if takeableCount > 0 || !newCopyIDs.isEmpty {
+                // Ways to act on the selection without the context menu, also from the keyboard;
+                // one group, so their order stays fixed.
+                ToolbarItemGroup(placement: Self.takeOverPlacement) {
+                    if takeableCount > 0 {
+                        SelectionButton("Sync with This Account", isDisabled: takeableSelection.isEmpty) {
+                            sync?.takeOverEntries(takeableSelection)
+                        }
+                        if !Self.showsTakeOverSection {
+                            syncAllButton
+                        }
+                    }
+                    if !newCopyIDs.isEmpty {
+                        SelectionButton("Sync as New Copy…", isDisabled: newCopySelection.isEmpty) {
+                            newCopy = newCopySelection
+                        }
+                    }
+                }
+            }
             ToolbarItemGroup(placement: Self.deletePlacement) {
                 // A visible way to delete the selection.
-                DeleteSelectionButton(isDisabled: selection.isEmpty) {
+                SelectionButton("Delete…", role: .destructive, isDisabled: selection.isEmpty) {
                     deletion = .items(selection)
                 }
                 Button("Delete Not Found…", role: .destructive) {
@@ -106,7 +181,7 @@ struct StoredDataList: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { deletion in
-                switch (deletion, deletionReach) {
+                switch (deletion, deletionReach(of: deletion)) {
                 case (.items, .thisDevice):
                     Text("The notes, drawings and settings that SlidePilot stores are deleted. This can’t be undone.")
                 case (.items, .allDevices):
@@ -115,7 +190,30 @@ struct StoredDataList: View {
                     Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted. This can’t be undone.")
                 case (.notFound, .allDevices):
                     Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device and on your other devices that sync with iCloud. Changes on those devices that haven’t synced yet are kept. This can’t be undone.")
+                case (.items, .otherAccount):
+                    Text("The notes, drawings and settings that SlidePilot stores are deleted on this device. They belong to another iCloud account, which keeps its copy. This can’t be undone.")
+                case (.notFound, .otherAccount):
+                    Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device. They belong to another iCloud account, which keeps its copy. This can’t be undone.")
+                case (.items, .partlyOtherAccount):
+                    Text("The notes, drawings and settings that SlidePilot stores are deleted on this device. Those that sync with this iCloud account are also deleted on your other devices that sync with it; changes there that haven’t synced yet are kept. Another iCloud account keeps its copy of the rest. This can’t be undone.")
+                case (.notFound, .partlyOtherAccount):
+                    Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device. Those that sync with this iCloud account are also deleted on your other devices that sync with it; changes there that haven’t synced yet are kept. Another iCloud account keeps its copy of the rest. This can’t be undone.")
                 }
+            }
+        }
+        .queuedPresentation($newCopy.isPresented) { view, isPresented in
+            view.confirmationDialog(
+                newCopyTitle,
+                isPresented: isPresented,
+                titleVisibility: .visible,
+                presenting: newCopy
+            ) { ids in
+                Button("Sync as New Copy") {
+                    sync?.syncAsNewCopy(ids)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("The copy in iCloud can’t be read and is left as it is. The notes, drawings and settings on this device are uploaded as a new copy. On your other devices that show this message for the PDF, choose Sync as New Copy there to combine their data with it.")
             }
         }
         .fileExport($exportRequest, failureTitle: "The SlidePilot File Couldn’t Be Exported") { request in
@@ -134,6 +232,23 @@ struct StoredDataList: View {
         Text("To keep the notes, drawings and settings of a PDF, choose Export… in its context menu before deleting its data.")
     }
 
+    private var takeOverHint: Text {
+        Text("\(takeableCount) documents belong to another iCloud account. Sync them with the iCloud account you’re signed in to now.")
+    }
+
+    /// The hint below the list where footers are cut off: on the Mac it also carries the
+    /// count of documents of another iCloud account, whose action is in the toolbar.
+    private var bottomHints: [Text] {
+        guard !Self.showsTakeOverSection, takeableCount > 0 else { return [exportHint] }
+        return [takeOverHint, exportHint]
+    }
+
+    private var syncAllButton: some View {
+        Button("Sync All with This Account", systemImage: "icloud.and.arrow.up") {
+            sync?.takeOverEntries(takeableIDs)
+        }
+    }
+
     /// Exports the entry as a `.slidepilot` file (NOTES-11): a save panel on the Mac, the
     /// share sheet on iPad and iPhone. A button, not a `ShareLink`: the context menu is gone
     /// when the share sheet would open, so the link showed nothing (#255).
@@ -145,9 +260,23 @@ struct StoredDataList: View {
         }
     }
 
-    /// With sync on, a deletion removes what was synced on the other devices too (SET-07).
-    private var deletionReach: StoredDataDeletionReach {
-        sync?.deletionReach ?? .thisDevice
+    /// With sync on, a deletion removes what was synced on the other devices too (SET-07); an
+    /// entry of another account is deleted on this device only.
+    private func deletionReach(of deletion: Deletion) -> StoredDataDeletionReach {
+        sync?.deletionReach(for: ids(of: deletion)) ?? .thisDevice
+    }
+
+    private func ids(of deletion: Deletion) -> Set<UUID> {
+        switch deletion {
+        case .items(let ids): ids
+        case .notFound: Set(overview?.notFoundItems.map(\.id) ?? [])
+        }
+    }
+
+    private var newCopyTitle: Text {
+        guard let ids = newCopy, ids.count == 1 else { return Text("Sync the Selected PDFs as New Copies?") }
+        let name = overview?.items?.first { ids.contains($0.id) }?.displayName ?? ""
+        return Text("Sync “\(name)” as a New Copy?")
     }
 
     private var dialogTitle: Text {
@@ -177,8 +306,11 @@ struct StoredDataList: View {
 }
 
 /// One entry: PDF name, what it holds, last opened, size and whether the PDF is found.
-private struct StoredDataRow: View {
+struct StoredDataRow: View {
     let item: StoredDataItem
+    /// Only where the entry does not sync like the rest (SYNC-08); `nil` while sync is off or
+    /// paused.
+    var note: SyncEntryNote?
 
     var body: some View {
         LabeledContent {
@@ -197,6 +329,9 @@ private struct StoredDataRow: View {
                         .accessibilityHidden(true)
                     Text("PDF not found")
                 }
+            }
+            if let note {
+                Text(note.text)
             }
         }
         .accessibilityElement(children: .combine)

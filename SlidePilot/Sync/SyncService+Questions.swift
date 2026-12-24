@@ -13,8 +13,8 @@ extension SyncService {
         return SyncQuestionPrompt.isStillOpen(question, in: await engine.questions)
     }
 
-    /// Where deleting stored data now takes effect (SET-07, ADR 0025, Deleting).
-    var deletionReach: StoredDataDeletionReach {
-        StoredDataDeletionReach(syncIsActive: isActive, status: status)
+    /// Where deleting the stored data of `ids` now takes effect (SET-07, ADR 0025, Deleting).
+    func deletionReach(for ids: Set<UUID>) -> StoredDataDeletionReach {
+        StoredDataDeletionReach(syncIsActive: isActive, status: status, deleting: ids)
     }
 }

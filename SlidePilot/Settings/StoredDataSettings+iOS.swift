@@ -17,18 +17,31 @@ extension StoredDataList {
     static let showsHintInFooter = true
     /// The navigation bar is too narrow for the delete buttons next to the title.
     static let deletePlacement = ToolbarItemPlacement.bottomBar
+    /// Sync All with This Account (SYNC-08): in a section above the entries.
+    static let showsTakeOverSection = true
+    /// Sync with This Account for the selection.
+    static let takeOverPlacement = ToolbarItemPlacement.bottomBar
 }
 
-/// Delete… for the selection, while editing: a list selects only in edit mode here.
-struct DeleteSelectionButton: View {
+/// An action on the selection (Delete…, Sync with This Account), while editing: a list selects only in edit mode here.
+struct SelectionButton: View {
+    let title: LocalizedStringKey
+    var role: ButtonRole?
     let isDisabled: Bool
     let action: () -> Void
+
+    init(_ title: LocalizedStringKey, role: ButtonRole? = nil, isDisabled: Bool, action: @escaping () -> Void) {
+        self.title = title
+        self.role = role
+        self.isDisabled = isDisabled
+        self.action = action
+    }
 
     @Environment(\.editMode) private var editMode
 
     var body: some View {
         if editMode?.wrappedValue.isEditing == true {
-            Button("Delete…", role: .destructive, action: action)
+            Button(title, role: role, action: action)
                 .disabled(isDisabled)
         }
     }
@@ -37,7 +50,7 @@ struct DeleteSelectionButton: View {
 /// Edit mode and the Delete key of a hardware keyboard.
 struct StoredDataListChrome: ViewModifier {
     let hasItems: Bool
-    let hint: Text
+    let hints: [Text]
     /// Asks to delete the selection; `false` when nothing is selected.
     let deleteSelection: () -> Bool
 

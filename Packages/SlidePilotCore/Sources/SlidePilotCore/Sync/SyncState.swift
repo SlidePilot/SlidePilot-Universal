@@ -156,6 +156,9 @@ struct SyncAccountState: Sendable {
     var laterVersionFiles: Set<String> = []
     /// Pairs the user kept apart (SYNC-04): the entry is never matched with the record again.
     var declined: Set<SyncDeclinedPair> = []
+    /// The user answered Not Now when asked whether entries of another iCloud account should sync
+    /// with this one (SYNC-08): this account never asks again.
+    var declinesOtherAccountEntries = false
 }
 
 /// An entry of this device and a record the user did not want to join (SYNC-04).
@@ -204,7 +207,8 @@ public actor SyncStateStore {
         else { return nil }
         var account = SyncAccountState(
             accountID: file.accountID, hasFetched: file.hasFetched, isRemovedFromICloud: file.isRemovedFromICloud ?? false,
-            isFetching: file.isFetching ?? false, declined: Set(file.declined ?? [])
+            isFetching: file.isFetching ?? false, declined: Set(file.declined ?? []),
+            declinesOtherAccountEntries: file.declinesOtherAccountEntries ?? false
         )
         let records = folder.appending(path: Self.recordsFolderName, directoryHint: .isDirectory)
         for url in (try? FileManager.default.contentsOfDirectory(at: records, includingPropertiesForKeys: nil)) ?? []
@@ -235,7 +239,8 @@ public actor SyncStateStore {
         let file = AccountFile(
             formatVersion: Self.formatVersion, accountID: account.accountID, hasFetched: account.hasFetched,
             isRemovedFromICloud: account.isRemovedFromICloud, isFetching: account.isFetching,
-            declined: account.declined.sorted { ($0.entryID.uuidString, $0.recordName) < ($1.entryID.uuidString, $1.recordName) }
+            declined: account.declined.sorted { ($0.entryID.uuidString, $0.recordName) < ($1.entryID.uuidString, $1.recordName) },
+            declinesOtherAccountEntries: account.declinesOtherAccountEntries ? true : nil
         )
         write(file, to: folder(of: account.accountID).appending(path: Self.accountFileName))
     }
@@ -253,11 +258,7 @@ public actor SyncStateStore {
     /// Full fingerprints of entries without a link, for this device and every account. Read as
     /// tolerantly as the rest: what cannot be read is computed again.
     func loadUnlinkedPDFs() -> [UUID: SyncPDF] {
-        guard let data = try? Data(contentsOf: unlinkedPDFsURL),
-              let version = try? JSONDecoder().decode(VersionOnly.self, from: data).formatVersion,
-              version <= Self.formatVersion,
-              let file = try? JSONDecoder().decode(UnlinkedPDFsFile.self, from: data)
-        else { return [:] }
+        guard let file = loadUnlinkedFile() else { return [:] }
         var pdfs: [UUID: SyncPDF] = [:]
         for (key, stored) in file.pdfs {
             guard let id = UUID(uuidString: key), let pdf = try? stored.pdf(), pdf.fingerprint.isContentRead else { continue }
@@ -266,17 +267,51 @@ public actor SyncStateStore {
         return pdfs
     }
 
-    /// Names-only fingerprints are never kept: the PDF may be found or downloaded later.
-    func saveUnlinkedPDFs(_ pdfs: [UUID: SyncPDF]) {
+    /// The account each entry without a link was released for by a takeover (SYNC-08): it is
+    /// decided only in that account. `nil` if the file is of a later version: this version cannot
+    /// know which entries it stamps, so the engine pauses sync and never writes the file.
+    func loadReleasedAccounts() -> [UUID: String]? {
+        if isUnlinkedFileOfLaterVersion { return nil }
+        guard let file = loadUnlinkedFile() else { return [:] }
+        var released: [UUID: String] = [:]
+        for (key, accountID) in file.releasedFor ?? [:] {
+            guard let id = UUID(uuidString: key) else { continue }
+            released[id] = accountID
+        }
+        return released
+    }
+
+    /// Names-only fingerprints are never kept: the PDF may be found or downloaded later. One
+    /// write for both, so a takeover stores the stamp together with the fingerprint.
+    func saveUnlinkedPDFs(_ pdfs: [UUID: SyncPDF], releasedFor released: [UUID: String]) {
         let kept = pdfs.filter(\.value.fingerprint.isContentRead)
-        guard !kept.isEmpty else {
+        guard !kept.isEmpty || !released.isEmpty else {
             try? FileManager.default.removeItem(at: unlinkedPDFsURL)
             return
         }
         write(
-            UnlinkedPDFsFile(formatVersion: Self.formatVersion, pdfs: Dictionary(uniqueKeysWithValues: kept.map { ($0.key.uuidString, PDFFile($0.value)) })),
+            UnlinkedPDFsFile(
+                formatVersion: Self.formatVersion,
+                pdfs: Dictionary(uniqueKeysWithValues: kept.map { ($0.key.uuidString, PDFFile($0.value)) }),
+                releasedFor: released.isEmpty ? nil : Dictionary(uniqueKeysWithValues: released.map { ($0.key.uuidString, $0.value) })
+            ),
             to: unlinkedPDFsURL
         )
+    }
+
+    private var isUnlinkedFileOfLaterVersion: Bool {
+        guard let data = try? Data(contentsOf: unlinkedPDFsURL),
+              let version = try? JSONDecoder().decode(VersionOnly.self, from: data).formatVersion
+        else { return false }
+        return version > Self.formatVersion
+    }
+
+    private func loadUnlinkedFile() -> UnlinkedPDFsFile? {
+        guard let data = try? Data(contentsOf: unlinkedPDFsURL),
+              let version = try? JSONDecoder().decode(VersionOnly.self, from: data).formatVersion,
+              version <= Self.formatVersion
+        else { return nil }
+        return try? JSONDecoder().decode(UnlinkedPDFsFile.self, from: data)
     }
 
     /// A file, not a folder, so `loadAccounts()` passes over it.
@@ -334,11 +369,14 @@ public actor SyncStateStore {
         var isRemovedFromICloud: Bool?
         var isFetching: Bool?
         var declined: [SyncDeclinedPair]?
+        var declinesOtherAccountEntries: Bool?
     }
 
     private struct UnlinkedPDFsFile: Codable {
         var formatVersion: Int
         var pdfs: [String: PDFFile]
+        /// Entry ID to the account it was released for; missing in files written before stamps.
+        var releasedFor: [String: String]?
     }
 
     private struct PDFFile: Codable {

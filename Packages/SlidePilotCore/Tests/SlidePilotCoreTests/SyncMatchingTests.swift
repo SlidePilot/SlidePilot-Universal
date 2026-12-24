@@ -124,7 +124,7 @@ struct SyncMatchingTests {
     @Test func keptFingerprintsAreFullOnes() async {
         let store = SyncStateStore(directory: FileManager.default.temporaryDirectory.appending(path: "SyncMatchingTests-\(UUID().uuidString)"))
         let (full, namesOnly) = (UUID(), UUID())
-        await store.saveUnlinkedPDFs([full: MatchingPDF.pdf(MatchingPDF.original), namesOnly: MatchingPDF.pdf(MatchingPDF.namesOnly)])
+        await store.saveUnlinkedPDFs([full: MatchingPDF.pdf(MatchingPDF.original), namesOnly: MatchingPDF.pdf(MatchingPDF.namesOnly)], releasedFor: [:])
         #expect(await store.loadUnlinkedPDFs() == [full: MatchingPDF.pdf(MatchingPDF.original)])
         // The account folders are not disturbed by the file.
         #expect(await store.loadAccounts().isEmpty)

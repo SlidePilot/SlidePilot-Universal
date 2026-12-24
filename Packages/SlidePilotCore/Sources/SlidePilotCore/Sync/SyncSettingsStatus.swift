@@ -32,17 +32,32 @@ public struct SyncSettingsStatus: Sendable, Equatable {
         /// All of them were synced with another iCloud account (ADR 0025, "Switch to another
         /// account").
         case otherAccount(Int)
-        /// Some wait for an answer (SYNC-04), are held back or belong to another account.
+        /// Some wait for an answer (SYNC-04), are held back or belong to another account. Each has
+        /// a note in Stored Document Data (`SyncEntryNote`).
         case documents(Int)
     }
 
+    /// Documents of another iCloud account that this one can take (SYNC-08): the line "belong to
+    /// another iCloud account" with Sync with This Account next to it. Its count is the count of
+    /// the once-question. Only while the action works: before, the status row gives the reason.
+    public struct TakeOver: Sendable, Equatable {
+        public var count: Int
+
+        public init(count: Int) {
+            self.count = count
+        }
+    }
+
     public var message: Message
+    /// The other documents that do not sync; never those of `takeOver`.
     public var notSynced: NotSynced?
+    public var takeOver: TakeOver?
 
     /// A given state, for previews and snapshots.
-    public init(message: Message, notSynced: NotSynced? = nil) {
+    public init(message: Message, notSynced: NotSynced? = nil, takeOver: TakeOver? = nil) {
         self.message = message
         self.notSynced = notSynced
+        self.takeOver = takeOver
     }
 
     /// `nil` (the engine has not reported yet) reads as syncing: the engine is starting.
@@ -50,16 +65,25 @@ public struct SyncSettingsStatus: Sendable, Equatable {
         guard let status else {
             self.message = .syncing
             self.notSynced = nil
+            self.takeOver = nil
             return
         }
         self.message = Self.message(for: status.state)
-        let total = status.otherAccountEntryCount + status.heldEntryCount + status.waitingEntryCount
-        if total <= 0 {
+        // Counted from the entries' reasons, so every counted entry has a note in Stored Document
+        // Data (`SyncEntryNote`). Empty while sync is off or paused: the status row says why.
+        var counts: [SyncEntryNote.Line: Int] = [:]
+        for exception in status.shownExceptions.values { counts[exception.line, default: 0] += 1 }
+        let takeable = counts[.takeOver] ?? 0
+        let otherAccount = counts[.otherAccountNotSynced] ?? 0
+        let rest = otherAccount + (counts[.notSynced] ?? 0)
+        takeOver = takeable > 0 ? TakeOver(count: takeable) : nil
+        if rest == 0 {
             self.notSynced = nil
-        } else if total == status.otherAccountEntryCount {
-            self.notSynced = .otherAccount(total)
+        } else if rest == otherAccount, takeable == 0 {
+            self.notSynced = .otherAccount(rest)
         } else {
-            self.notSynced = .documents(total)
+            // Next to the line of `takeOver`, documents it cannot take are counted here.
+            self.notSynced = .documents(rest)
         }
     }
 
