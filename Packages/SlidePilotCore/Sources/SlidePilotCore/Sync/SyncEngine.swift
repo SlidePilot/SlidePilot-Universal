@@ -1379,8 +1379,9 @@ public actor SyncEngine: SyncTransportDelegate {
             guard await write(result.content, toEntry: id, expected: current, owner: target.owner) else { return }
         }
         try await pass(.entryWritten)
-        // Without a link again: its fingerprint decides its next record.
-        await endLink(ref, link: link, entry: id, stamp: .none, record: .dropped)
+        // Without a link again: its fingerprint decides its next record, in this account only
+        // (an account change before the fetch ends must not take it along).
+        await endLink(ref, link: link, entry: id, stamp: .ownUnlessStamped(ref.account), record: .dropped)
     }
 
     // MARK: - Entries without a link
@@ -1562,9 +1563,9 @@ public actor SyncEngine: SyncTransportDelegate {
         if case .deletionMark = decoded {
             // As a mark without a base: nothing is removed, the link goes.
             markedNames.insert(ref)
-            await endLink(ref, link: link, entry: id, stamp: .none, record: .dropped)
+            await endLink(ref, link: link, entry: id, stamp: .ownUnlessStamped(ref.account), record: .dropped)
         } else {
-            await endLink(ref, link: link, entry: id, stamp: .none, record: .replaced(by: record))
+            await endLink(ref, link: link, entry: id, stamp: .ownUnlessStamped(ref.account), record: .replaced(by: record))
         }
         return false
     }

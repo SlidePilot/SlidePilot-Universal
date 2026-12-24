@@ -246,6 +246,38 @@ struct SyncEngineAccountSafetyTests {
 
     /// An entry released for B that later holds data a record cannot hold: the status does not
     /// offer it to a third account, as a takeover would not take it.
+    // MARK: - Links that end during a fetch
+
+    /// A deletion mark keeps what the device had not synced, without a link until the fetch ends.
+    /// An account change before that end sends nothing of it to the new account, also after a
+    /// relaunch there.
+    @Test(arguments: [false, true])
+    func anEntryAMarkKeptStaysInItsAccount(relaunches: Bool) async throws {
+        let (first, second) = await twoDevicesInA()
+        await second.setNote("unsynced", page: 1)
+        let id = try #require(await first.entry()?.id)
+        await first.companions.delete(id)
+        await first.settle()
+        await first.sync()
+
+        let records = Array(await cloud.records(account: "A").values)
+        await second.transport.deliver(.fetched(changed: records, deleted: [], accountID: "A"))
+        await second.settle()
+        #expect(await second.entry()?.note(page: 1) == "unsynced")
+        await second.setStatus(.available(accountID: "B"))
+        if relaunches { await second.restart() }
+        for _ in 0..<2 { await second.sync() }
+        #expect(await cloud.records(account: "B").isEmpty)
+        let kept = try #require(await second.entry()?.id)
+        #expect(await second.engine.status.otherAccountEntryIDs == [kept])
+
+        // Back in A: it gets a record of its own there, without a question.
+        await second.setStatus(.available(accountID: "A"))
+        for _ in 0..<2 { await second.sync() }
+        #expect(await second.engine.status.otherAccountEntryIDs.isEmpty)
+        #expect(await second.engine.links().values.compactMap { $0 } == [kept])
+    }
+
     @Test func theStatusOffersOnlyWhatATakeoverTakes() async throws {
         let device = await device()
         let entry = await device.createEntry { $0.setNote("one") }

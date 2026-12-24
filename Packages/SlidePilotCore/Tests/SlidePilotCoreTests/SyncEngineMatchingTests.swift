@@ -662,6 +662,29 @@ struct SyncEngineMatchingTests {
         #expect(await second.engine.links().values.compactMap { $0 }.isEmpty)
     }
 
+    /// The entry that gave the name up waits in its account: an account change takes nothing
+    /// of it along, also after a relaunch there.
+    @Test(arguments: [false, true])
+    func anEntryThatGaveItsNameUpStaysInItsAccount(relaunches: Bool) async throws {
+        let first = await device()
+        let second = await device()
+        await second.fetch()
+        let entry = await first.createEntry { $0.setNote("one") }
+        await first.sync()
+        await first.engine.pdfDidOpen(entry: entry.id, pdf: MatchingPDF.pdf(MatchingPDF.recompiled))
+        await first.engine.documentDidClose(entry: entry.id)
+        await first.sync()
+        await second.createEntry { $0.setNote("two") }
+        await second.send()
+        #expect(await second.engine.links().values.compactMap { $0 }.isEmpty)
+
+        await second.setStatus(.available(accountID: "B"))
+        if relaunches { await second.restart() }
+        for _ in 0..<2 { await second.sync() }
+        #expect(await cloud.records(account: "B").isEmpty)
+        #expect(await notes(second) == ["two"])
+    }
+
     /// The same name is the same file: a version this app cannot read keeps the name and the
     /// link, holds the entry, and merges once it is readable.
     @Test func aRefusedFirstSaveOfAnUnreadableVersionKeepsTheName() async throws {
