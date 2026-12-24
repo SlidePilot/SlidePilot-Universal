@@ -139,11 +139,16 @@ public final class DocumentCompanion {
         }
         if let current = entry {
             await flush()
-            guard let opening = await store.open(pdfAt: url, pageCount: pageCount, owner: owner),
-                  opening.entry.id == current.id
-            else { return nil }
-            entry?.pdf = opening.entry.pdf
-            entry?.lastOpened = opening.entry.lastOpened
+            guard let opening = await store.open(pdfAt: url, pageCount: pageCount, owner: owner) else { return nil }
+            if opening.entry.id == current.id {
+                entry?.pdf = opening.entry.pdf
+                entry?.lastOpened = opening.entry.lastOpened
+            }
+            // Not held by this document when it is another entry, or when the document closed
+            // while the store opened it (the close released the entry before).
+            if opening.entry.id != current.id || isReleased {
+                await store.release(opening.entry.id, owner: self)
+            }
             return nil
         }
         guard let opening = await store.open(pdfAt: url, pageCount: pageCount, owner: owner) else {
@@ -168,6 +173,10 @@ public final class DocumentCompanion {
         }
         if loaded != opening.entry {
             scheduleSave()
+        }
+        // Closed while the store opened it: the close found no entry to release yet.
+        if isReleased {
+            await store.release(loaded.id, owner: self)
         }
         return loaded.settings
     }
