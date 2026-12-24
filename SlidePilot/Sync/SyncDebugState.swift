@@ -1,8 +1,6 @@
 #if DEBUG
 import Foundation
-// The memberwise initializer of SyncStatus is internal to Core: only Debug builds, which are
-// compiled for testing, can make one. Nothing of this file is in a Release build.
-@testable import SlidePilotCore
+import SlidePilotCore
 
 /// Every state of the sync UI without iCloud (SYNC-03, SYNC-08), for checking and screenshots:
 /// chosen in the Debug menu on the Mac (`SyncDebugCommands`) or with

@@ -89,6 +89,59 @@ import Testing
         #expect(await delegate.events.contains(.fetched(changed: [record], deleted: [], accountID: "A")))
     }
 
+    /// A batch built quickly asks CloudKit for the account once: the check before it goes out
+    /// reuses the one before its payloads were built.
+    @Test func aQuickBatchChecksTheAccountOnce() async throws {
+        let backend = FakeBackend()
+        let (transport, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        await delegate.setPayload(Data("p".utf8), for: "a")
+        await transport.schedule([.save("a")], accountID: "A")
+        await settle()
+        let reads = backend.accountReads
+        let batch = await session.nextBatch()
+        #expect(batch?.saves.map(\.name) == ["a"])
+        #expect(backend.accountReads == reads + 1)
+
+        // Slower than the reuse allows: asked again.
+        await delegate.setOnPayload { [clock] in clock.advance(by: .seconds(6)) }
+        await transport.schedule([.save("a")], accountID: "A")
+        await settle()
+        let slow = backend.accountReads
+        #expect(await session.nextBatch() != nil)
+        #expect(backend.accountReads == slow + 2)
+    }
+
+    /// Refused because the account was unknown: the names are asked for again on the retry,
+    /// not only with the next push or activation.
+    @Test(arguments: [false, true])
+    func aFetchByNameRefusedForAnUnknownAccountIsRetried(afterTheRequest: Bool) async throws {
+        let server = FakeServer()
+        let record = await server.put("r", payload: Data("p".utf8))
+        let backend = FakeBackend(server: server)
+        let (transport, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        await transport.refetch(["r"], accountID: "A")
+        await delegate.clear()
+
+        if afterTheRequest {
+            session.setRecordFetchHook { backend.account = .couldNotDetermine }
+        } else {
+            backend.account = .couldNotDetermine
+        }
+        await transport.setActive(true)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        #expect(!(await fetchedUnder("A", delegate)))
+        await eventually("A retry is scheduled") { timer.isWaiting(for: timer.retry) }
+
+        session.setRecordFetchHook(nil)
+        backend.account = .available(accountID: "A")
+        timer.fire(timer.retry)
+        await eventually { await delegate.events.contains(.fetched(changed: [record], deleted: [], accountID: "A")) }
+    }
+
     @Test func aFetchByNameThatThrowsKeepsTheNamesAndTheZoneIsStillFetched() async throws {
         let server = FakeServer()
         let record = await server.put("r", payload: Data("p".utf8))

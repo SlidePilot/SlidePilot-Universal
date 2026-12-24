@@ -49,6 +49,28 @@ import Testing
         await eventually("The backoff goes on, not from the start") { timer.isWaiting(for: .seconds(2)) }
     }
 
+    /// A save CloudKit keeps retrying: the activation retries it and still fetches, after the
+    /// account check, so other devices' changes do not wait for a push.
+    @Test func anActivationWithAThrottledSaveStillFetches() async throws {
+        let backend = FakeBackend()
+        let (_, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        await session.report(.sent(CloudSentChanges(failedSaves: [.init(name: "a", failure: .retriedByCloudKit)])))
+        await settle()
+        let checks = backend.accountReads
+        clock.advance(by: .seconds(30))
+        backend.signal(.appBecameActive)
+        await eventually { session.fetches == 2 }
+        #expect(backend.accountReads > checks)
+
+        // One attempt per 30 s: an activation right after fetches nothing more.
+        await eventually { await delegate.fetchFinishedCount == 2 }
+        backend.signal(.appBecameActive)
+        await settle()
+        #expect(session.fetches == 2)
+    }
+
     @Test func anActivationWhilePausedByTheNetworkPathFetchesNothing() async throws {
         let backend = FakeBackend()
         let (_, delegate) = await started(backend)
@@ -151,5 +173,32 @@ import Testing
         await eventually { session.fetches == 4 }
         await settle()
         #expect(!timer.isWaiting(for: interval))
+    }
+
+    @Test func theFallbackWaitsOnlyWhileItCouldFetch() async throws {
+        let backend = FakeBackend()
+        let transport = CloudSyncTransport(
+            backend: backend, folder: folder, options: CloudSyncTransportTests.options(timer: timer, clock: clock)
+        )
+        keeper.keep(transport)
+        await transport.setActive(true)
+        let delegate = RecordingDelegate()
+        await transport.start(delegate: delegate)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        await transport.pushRegistration(succeeded: false)
+        await eventually { timer.isWaiting(for: interval) }
+
+        // Paused (no network): no timer.
+        backend.signal(.network(isAvailable: false))
+        await eventually { await delegate.statuses.last == .paused(.noNetwork, accountID: "A") }
+        #expect(!timer.isWaiting(for: interval))
+        backend.signal(.network(isAvailable: true))
+        await eventually { timer.isWaiting(for: interval) }
+
+        // Switched off: none either.
+        await transport.setActive(false)
+        await eventually { !timer.isWaiting(for: interval) }
+        await transport.setActive(true)
+        await eventually { timer.isWaiting(for: interval) }
     }
 }

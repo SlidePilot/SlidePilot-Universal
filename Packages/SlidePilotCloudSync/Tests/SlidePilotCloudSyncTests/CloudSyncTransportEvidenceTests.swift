@@ -437,16 +437,20 @@ actor EditsWhileAsked: SyncTransportDelegate {
         let transport = await started(backend, delegate: engine)
         await engine.attach(transport)
         await eventually { await engine.statuses == [.available(accountID: "A")] }
+        await eventually { backend.session != nil }
         let first = try #require(backend.session)
+        await eventually { await engine.fetchesFinished == 1 }
         await engine.edit("a", Data("a".utf8))
         await eventually { first.pending.contains(.save("a")) }
         await first.report(.sent(CloudSentChanges(failedSaves: [.init(name: "a", failure: .other)])))
         await eventually { timer.isWaiting }
         clock.advance(by: .seconds(60))
         await first.report(.willSend)
-        await eventually { timer.isWaiting(for: .seconds(600)) }
-        timer.fire(.seconds(600))
-        await eventually { first.isEnded }
+        // The send's time limit: fired until it ended the session, wherever its timer was set.
+        await eventually {
+            timer.fire(.seconds(600))
+            return first.isEnded
+        }
         await eventually { timer.isWaiting }
         timer.fire()
         await eventually { backend.sessions.count == 2 }

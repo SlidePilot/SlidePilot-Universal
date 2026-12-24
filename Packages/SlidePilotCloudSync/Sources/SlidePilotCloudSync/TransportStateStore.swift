@@ -15,8 +15,10 @@ public enum CloudAccountID {
 /// transport keeps what was not written and tries again.
 struct TransportStateStore: Sendable {
     let folder: URL
+    #if DEBUG
     /// For tests: a write to a file this answers true for fails, as on a full disk.
     var refusesWrite: @Sendable (URL) -> Bool = { _ in false }
+    #endif
 
     init(folder: URL) {
         self.folder = folder
@@ -94,7 +96,9 @@ struct TransportStateStore: Sendable {
     }
 
     private func write(_ data: Data, to url: URL) -> Bool {
+        #if DEBUG
         guard !refusesWrite(url) else { return false }
+        #endif
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: url, options: .atomic)
