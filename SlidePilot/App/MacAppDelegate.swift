@@ -14,7 +14,20 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
     /// The app-wide settings (SET-01), here so iCloud sync can be created with them.
     let settings = AppSettings(store: UserDefaults.standard)
     /// iCloud sync (SYNC-02); one per app, as on iPadOS.
-    private(set) lazy var sync = SyncService(settings: settings, openCompanions: companions)
+    private(set) lazy var sync: SyncService = {
+        #if DEBUG
+        Self.syncServices += 1
+        assert(Self.syncServices == 1, "A second MacAppDelegate made a second SyncService")
+        #endif
+        return SyncService(settings: settings, openCompanions: companions)
+    }()
+
+    #if DEBUG
+    private static var syncServices = 0
+    #endif
+
+    /// How long quitting waits for the upload of the last changes.
+    private static let quitSendLimit = Duration.seconds(3)
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let reply = TerminateReply(sender)
@@ -22,12 +35,13 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
             // Saving is local and never cut short.
             await companions.flushAll()
             // Then the send, limited so a slow network never holds up quitting: what is not
-            // sent yet goes at the next launch.
+            // sent yet goes at the next launch. Whichever ends first replies; the other finds
+            // the reply sent.
             Task {
-                try? await Task.sleep(for: .seconds(5))
+                try? await Task.sleep(for: Self.quitSendLimit)
                 reply.send()
             }
-            await sync.appDidEnterBackground()
+            await sync.sendPendingChanges()
             reply.send()
         }
         return .terminateLater
