@@ -1,9 +1,10 @@
 #if os(macOS)
+import SlidePilotCore
 import SwiftUI
 
 /// The Mac's part of the stored data overview (SET-07): a sheet from the General pane, like
-/// Trusted Devices, the Delete key, the delete buttons in the sheet's button row and the
-/// export hint below the list.
+/// Trusted Devices, the Delete key, the actions in the sheet's button row and the export
+/// hint below the list.
 struct StoredDataLink: View {
     @State private var isShowingStoredData = false
 
@@ -12,56 +13,47 @@ struct StoredDataLink: View {
             isShowingStoredData = true
         }
         .sheet(isPresented: $isShowingStoredData) {
-            NavigationStack {
-                StoredDataList()
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { isShowingStoredData = false }
-                        }
-                    }
-            }
-            .frame(minWidth: 480, minHeight: 360)
-            .onExitCommand { isShowingStoredData = false }
+            StoredDataSheet { isShowingStoredData = false }
         }
+    }
+}
+
+/// The sheet with the overview and Done; on its own so the Mac snapshots show the same sheet.
+struct StoredDataSheet: View {
+    var store: CompanionStore? = .app
+    let done: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            StoredDataList(store: store)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done", action: done)
+                    }
+                }
+        }
+        .frame(minWidth: 480, minHeight: 360)
+        .onExitCommand(perform: done)
     }
 }
 
 extension StoredDataList {
     /// A Mac list cuts its section footers off after one line: the hint goes below it.
     static let showsHintInFooter = false
-    /// In the sheet's button row.
-    static let deletePlacement = ToolbarItemPlacement.destructiveAction
-    /// Sync All with This Account (SYNC-08): in the toolbar.
+    /// Delete… and the More menu, at the leading end of the sheet's button row, Done at the
+    /// trailing end. Not `destructiveAction`: it shows one item only, and `primaryAction` shows
+    /// none in a sheet.
+    static let actionsPlacement = ToolbarItemPlacement.automatic
+    /// Sync All with This Account (SYNC-08): in the More menu.
     static let showsTakeOverSection = false
-    /// Sync with This Account for the selection.
-    static let takeOverPlacement = ToolbarItemPlacement.primaryAction
-}
-
-/// An action on the selection (Delete…, Sync with This Account): always shown on the Mac, where a list selects without an
-/// edit mode.
-struct SelectionButton: View {
-    let title: LocalizedStringKey
-    var role: ButtonRole?
-    let isDisabled: Bool
-    let action: () -> Void
-
-    init(_ title: LocalizedStringKey, role: ButtonRole? = nil, isDisabled: Bool, action: @escaping () -> Void) {
-        self.title = title
-        self.role = role
-        self.isDisabled = isDisabled
-        self.action = action
-    }
-
-    var body: some View {
-        Button(title, role: role, action: action)
-            .disabled(isDisabled)
-    }
 }
 
 /// The Delete key and the export hint below the list.
 struct StoredDataListChrome: ViewModifier {
     let hasItems: Bool
     let hints: [Text]
+    /// Selected without an edit mode on the Mac; unused here.
+    @Binding var selection: Set<UUID>
     /// Asks to delete the selection; `false` when nothing is selected.
     let deleteSelection: () -> Bool
 
