@@ -244,8 +244,61 @@ struct SyncEngineAccountSafetyTests {
         #expect(await cloud.records(account: "C").isEmpty)
     }
 
-    /// An entry released for B that later holds data a record cannot hold: the status does not
-    /// offer it to a third account, as a takeover would not take it.
+    // MARK: - A damaged link file
+
+    /// Breaks the link file of the device's one record.
+    private func damageLinkFile(of device: SyncDevice) async throws {
+        let name = try #require(await cloud.records().keys.first)
+        await device.engine.stop()
+        let file = try accountFolder(of: device).appending(path: "records").appending(path: SyncStateStore.fileName(of: name) + ".json")
+        #expect(FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))
+        try Data("{".utf8).write(to: file)
+    }
+
+    /// The entry of a damaged link file is not known to belong to A, yet it may: it stays out of
+    /// B, where it can be taken over.
+    @Test func anEntryOfADamagedLinkFileStaysOutOfAnotherAccount() async throws {
+        let device = await device()
+        let entry = await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        try await damageLinkFile(of: device)
+        await device.transport.setStatus(.available(accountID: "B"))
+        await device.restart()
+        for _ in 0..<2 { await device.sync() }
+        #expect(await cloud.records(account: "B").isEmpty)
+        #expect(await device.engine.status.otherAccountEntryIDs == [entry.id])
+        #expect(await device.engine.status.takeableEntryIDs == [entry.id])
+
+        // Back in A after a relaunch: it heals, one record.
+        let name = try #require(await cloud.records().keys.first)
+        await device.transport.setStatus(.available(accountID: "A"))
+        await device.restart()
+        for _ in 0..<2 { await device.sync() }
+        #expect(await device.engine.links() == [name: entry.id])
+        #expect(await cloud.records().count == 1)
+        #expect(await cloud.records(account: "B").isEmpty)
+        #expect(await device.engine.status.otherAccountEntryIDs.isEmpty)
+    }
+
+    /// In its own account it heals without a question: the full fetch brings its record back,
+    /// the entry is linked to it again, and the next launch is complete.
+    @Test func anEntryOfADamagedLinkFileHealsInItsAccount() async throws {
+        let device = await device()
+        let entry = await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        let name = try #require(await cloud.records().keys.first)
+        try await damageLinkFile(of: device)
+        await device.restart()
+        for _ in 0..<2 { await device.sync() }
+        #expect(await device.transport.refetchAllRequests == ["A"])
+        #expect(await device.engine.links() == [name: entry.id])
+        #expect(await cloud.records().count == 1)
+        #expect(await device.engine.status.otherAccountEntryIDs.isEmpty)
+        await device.restart()
+        await device.sync()
+        #expect(await device.transport.refetchAllRequests == ["A"], "Healed: no full fetch at the next launch")
+    }
+
     // MARK: - Links that end during a fetch
 
     /// A deletion mark keeps what the device had not synced, without a link until the fetch ends.
@@ -278,6 +331,8 @@ struct SyncEngineAccountSafetyTests {
         #expect(await second.engine.links().values.compactMap { $0 } == [kept])
     }
 
+    /// An entry released for B that later holds data a record cannot hold: the status does not
+    /// offer it to a third account, as a takeover would not take it.
     @Test func theStatusOffersOnlyWhatATakeoverTakes() async throws {
         let device = await device()
         let entry = await device.createEntry { $0.setNote("one") }

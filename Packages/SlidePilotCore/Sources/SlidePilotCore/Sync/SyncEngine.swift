@@ -859,6 +859,16 @@ public actor SyncEngine: SyncTransportDelegate {
             where entryIDs.contains(id) && ref(ofEntry: id) == nil && released[id] == nil {
                 released[id] = Self.unknownAccount
             }
+            // A link file that cannot be read hides which entry it linked: every entry without a
+            // link or stamp may be it, so it stays with that account (or, of several, an unknown
+            // one) until the full fetch links it again (`scheduleAllPending`).
+            let incomplete = loaded.incomplete.filter { accounts[$0]?.isFromLaterVersion == false }
+            if let only = incomplete.first {
+                let stamp = incomplete.count == 1 ? only : Self.unknownAccount
+                for id in entryIDs where ref(ofEntry: id) == nil && released[id] == nil {
+                    released[id] = stamp
+                }
+            }
         }
         keptPDFs = keptPDFs.filter { entryIDs.contains($0.key) && ref(ofEntry: $0.key) == nil }
         // A stamp stays while the old link does: the link wins until the release (`reconcile`).
