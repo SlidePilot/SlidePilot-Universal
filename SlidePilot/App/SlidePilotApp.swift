@@ -93,6 +93,10 @@ struct SlidePilotApp: App {
             RemoteControlCommands()
             HelpCommands()
             DonationCommands()
+            #if DEBUG
+            // Every state of the sync UI for the Mac test build (SYNC-03); not in Release.
+            SyncDebugCommands(sync: sync)
+            #endif
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { sync.appLeftForeground() }

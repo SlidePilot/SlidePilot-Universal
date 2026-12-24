@@ -19,15 +19,15 @@ Open the file on the other device (for example with AirDrop or from Files) to im
 
 ## Stored Document Data
 
-**Settings ▸ General ▸ Stored Document Data…** lists the data of every PDF: what it holds, when the PDF was last opened, and **PDF not found** when SlidePilot cannot find the PDF. From there you can export an entry as a SlidePilot file, or delete entries: **Delete…** next to the list deletes the selected entries (on iPad and iPhone, tap **Edit** first to select them), and the **More** menu (…) holds **Delete Not Found…** and, when they apply, the sync actions below. With iCloud sync on, deleting an entry removes the data on your other devices too, except for an entry of another iCloud account, which is deleted on this device only; see [Deleting data](/icloud-sync/#deleting-data). With iCloud sync on, an entry shows a note only when it doesn't sync like the rest. The note says why and what helps:
+**Settings ▸ General ▸ Stored Document Data…** lists the data of every PDF: what it holds, when the PDF was last opened, and **PDF not found** when SlidePilot cannot find the PDF. From there you can export an entry as a SlidePilot file, or delete entries: **Delete…** next to the list deletes the selected entries (on iPad and iPhone, tap **Edit** first to select them; the same goes for the sync actions for a selection), and the **More** menu (…) holds **Delete Not Found…** and, when they apply, the sync actions below. With iCloud sync on, deleting an entry removes the data on your other devices too, except for an entry of another iCloud account, which is deleted on this device only; see [Deleting data](/icloud-sync/#deleting-data). With iCloud sync on, an entry shows a note only when it doesn't sync like the rest. The note says why and what helps:
 
 - **Belongs to another iCloud account**: choose **Sync with This Account** in its context menu or, for the selection, in the **More** menu, or **Sync All with This Account** (above the list on iPad and iPhone, in the **More** menu on the Mac). If the note adds that it needs a newer version of SlidePilot, update SlidePilot on this device first.
 - **Waits for your answer**: SlidePilot asks when you open the PDF.
 - **A newer version of SlidePilot saved it**: update SlidePilot on this device.
-- **The notes of a page changed here and on another device**: SlidePilot couldn't combine them. The document syncs again once the notes of that page are the same on both devices.
+- **The notes of a page differ on two devices**: SlidePilot couldn't combine them. Make the notes of that page the same on both devices; then the document syncs again.
 - **Its copy in iCloud can't be read**: SlidePilot keeps the data on this device and leaves the copy in iCloud as it is. Choose **Sync as New Copy…** in its context menu or, for the selection, in the **More** menu to upload this device's data as a new copy. Do the same on your other devices that show this note: their data is combined with the new copy, and nothing is deleted.
-- **Holds data that SlidePilot can't sync**: the data stays on this device only, also when it belongs to another iCloud account.
+- **Holds data that SlidePilot can't sync** (or, for another iCloud account, **Can't be synced**): the data stays on this device only.
 - **Couldn't be uploaded to iCloud yet**: nothing to do; SlidePilot keeps trying.
-- **SlidePilot couldn't prepare it for iCloud**: SlidePilot keeps the data on this device. It syncs once the document changes on this or another device, or after an update of SlidePilot.
+- **Can't be synced yet**: SlidePilot keeps the data on this device. It syncs once the document changes on this or another device, or after an update of SlidePilot.
 
 SlidePilot never deletes notes or drawings by itself; settings of PDFs without notes or drawings are removed after 12 months.

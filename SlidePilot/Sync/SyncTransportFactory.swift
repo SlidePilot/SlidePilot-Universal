@@ -30,25 +30,44 @@ enum SyncTransportFactory {
     }
 
     #if DEBUG
+    /// Turns on the debug transport in the app's own container at the next launch: the Debug
+    /// menu's way for the Mac test build, which always launches with the same arguments.
+    static let debugFolderTransportKey = "SlidePilotDebugFolderTransport"
+    /// The account of that transport (`debugAccountID`), set by the Debug menu.
+    static let debugFolderAccountKey = "SlidePilotDebugFolderAccount"
+
     /// The folder of the debug transport, from the launch argument
     /// `-SlidePilotSyncDebugServer <absolute folder>`: several debug builds on one folder sync
-    /// with each other without CloudKit.
-    static func debugServerFolder(arguments: [String] = ProcessInfo.processInfo.arguments) -> URL? {
-        guard let index = arguments.firstIndex(of: "-SlidePilotSyncDebugServer"), arguments.indices.contains(index + 1) else {
-            return nil
+    /// with each other without CloudKit. Else, if the Debug menu turned it on, a folder per
+    /// account in the app's own container.
+    static func debugServerFolder(
+        arguments: [String] = ProcessInfo.processInfo.arguments, defaults: UserDefaults = .standard
+    ) -> URL? {
+        if let index = arguments.firstIndex(of: "-SlidePilotSyncDebugServer"), arguments.indices.contains(index + 1) {
+            let path = arguments[index + 1]
+            guard path.hasPrefix("/") else { return nil }
+            return URL(filePath: path, directoryHint: .isDirectory)
         }
-        let path = arguments[index + 1]
-        guard path.hasPrefix("/") else { return nil }
-        return URL(filePath: path, directoryHint: .isDirectory)
+        guard defaults.bool(forKey: debugFolderTransportKey),
+              let support = try? FileManager.default.url(
+                  for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+              )
+        else { return nil }
+        // One folder per account: the folder transport keeps no accounts apart itself.
+        let account = debugAccountID(arguments: [], defaults: defaults) ?? "default"
+        return support.appending(path: "DebugSyncServer/\(account)", directoryHint: .isDirectory)
     }
 
-    /// Another account for the debug transport, from `-SlidePilotSyncDebugAccount <name>`, to test
-    /// an account change (SYNC-08); give it a server folder of its own.
-    static func debugAccountID(arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
-        guard let index = arguments.firstIndex(of: "-SlidePilotSyncDebugAccount"), arguments.indices.contains(index + 1),
-              !arguments[index + 1].isEmpty
-        else { return nil }
-        return arguments[index + 1]
+    /// Another account for the debug transport, from `-SlidePilotSyncDebugAccount <name>` or the
+    /// Debug menu, to test an account change (SYNC-08); give it a server folder of its own.
+    static func debugAccountID(
+        arguments: [String] = ProcessInfo.processInfo.arguments, defaults: UserDefaults = .standard
+    ) -> String? {
+        if let index = arguments.firstIndex(of: "-SlidePilotSyncDebugAccount"), arguments.indices.contains(index + 1),
+           !arguments[index + 1].isEmpty {
+            return arguments[index + 1]
+        }
+        return defaults.string(forKey: debugFolderAccountKey).flatMap { $0.isEmpty ? nil : $0 }
     }
     #endif
 }

@@ -26,7 +26,7 @@ extension StoredDataList {
 /// Edit mode and the Delete key of a hardware keyboard.
 struct StoredDataListChrome: ViewModifier {
     let hasItems: Bool
-    let hints: [Text]
+    let hint: Text
     /// Leaving edit mode clears the selection, so Delete… and the menu never act on rows
     /// selected while editing that may be out of view now. A row tapped outside edit mode
     /// shows as selected, and the actions work on it.

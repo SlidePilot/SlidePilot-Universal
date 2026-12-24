@@ -33,7 +33,7 @@ extension View {
                 }
             } message: { question in
                 if question.joinsData {
-                    Text("Notes and drawings synced from “\(question.fileName)” on another device seem to belong to this PDF. Use Together joins them with this PDF’s notes and drawings. Nothing is deleted, and notes of the same page are both kept.")
+                    Text("Notes and drawings synced from “\(question.fileName)” seem to belong to this PDF. Use Together keeps both; nothing is deleted.")
                 } else {
                     Text("Notes and drawings synced from “\(question.fileName)” on another device seem to belong to this PDF. You can use them for this PDF.")
                 }

@@ -43,7 +43,7 @@ enum AccountQuestionText {
     static let notNow = LocalizedStringResource("Not Now")
 
     static func message(count: Int) -> LocalizedStringResource {
-        LocalizedStringResource("\(count) documents were synced with another iCloud account. Sync them with the iCloud account you’re signed in to now? Not Now keeps them on this device without syncing, and you won’t be asked again for this iCloud account.")
+        LocalizedStringResource("\(count) documents were synced with another iCloud account. Sync them with this account? You can also do this later in Settings.")
     }
 }
 

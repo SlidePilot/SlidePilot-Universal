@@ -61,7 +61,7 @@ final class SyncService {
         listeners = [
             Task { [weak self] in
                 for await status in statusUpdates {
-                    self?.status = status
+                    self?.engineReported(status)
                 }
             },
             Task { [weak self] in
@@ -83,7 +83,22 @@ final class SyncService {
         self.init(settings: settings, openCompanions: nil, companions: nil)
         status = fixedStatus
     }
+
+    /// A fixed state of the Debug menu or a launch argument (`SyncDebugState`): its status
+    /// replaces the engine's until it is cleared; the engine's latest one shows again then.
+    var debugOverride: SyncDebugOverride? {
+        didSet { status = debugOverride?.status ?? engineStatus }
+    }
+    @ObservationIgnored private var engineStatus: SyncStatus?
     #endif
+
+    private func engineReported(_ status: SyncStatus) {
+        #if DEBUG
+        engineStatus = status
+        guard debugOverride?.status == nil else { return }
+        #endif
+        self.status = status
+    }
 
     isolated deinit {
         listeners.forEach { $0.cancel() }
