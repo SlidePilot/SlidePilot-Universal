@@ -1541,6 +1541,19 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             }
         }
         guard !batch.saves.isEmpty || !batch.deletions.isEmpty else { return nil }
+        // Building the payloads waited for the engine, maybe long: the account may have changed
+        // meanwhile, before its signal ended the session. Confirmed once more before it goes out.
+        let stillConfirmed = await confirmAccount(sessionID: id, accountID: accountID)
+        guard stillConfirmed == .confirmed else {
+            syncLog.notice("Batch refused after its payloads were built")
+            for save in batch.saves { inFlight[save.name] = nil }
+            sendRefused = true
+            if stillConfirmed == .unknown {
+                sendFailing = true
+                await noteFailure(of: .send)
+            }
+            return nil
+        }
         // The upload reports nothing until it ends: its limit allows for its size (`inFlight`).
         armWatchdog()
         return batch

@@ -76,6 +76,23 @@ final class AccountsBackend: CloudSyncBackend {
 
     // MARK: - The transport alone
 
+    /// The account changes while the payloads of a batch are built, before its signal: the
+    /// batch does not go out, and the save stays pending for its account.
+    @Test func aBatchWhoseAccountChangedWhileItWasBuiltStaysHome() async throws {
+        let backend = backend()
+        let (transport, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let first = try #require(backend.session)
+        await delegate.setPayload(Data("of A".utf8), for: "a")
+        await delegate.setOnPayload { backend.account = .available(accountID: "B") }
+        await transport.schedule([.save("a")], accountID: "A")
+        await first.send()
+        #expect(await delegate.payloadRequests == ["a"])
+        #expect(await serverA.allRecords.isEmpty)
+        #expect(await serverB.allRecords.isEmpty)
+        #expect(first.pending == [.save("a")] || first.isEnded)
+    }
+
     @Test func savesPendingForTheOldAccountNeverReachTheNewAccountsDatabase() async throws {
         let backend = backend()
         let (transport, delegate) = await started(backend)

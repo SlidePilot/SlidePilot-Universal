@@ -403,6 +403,13 @@ actor RecordingDelegate: SyncTransportDelegate {
     /// The next event that matches throws `SyncEventNotStored`, once (handled, not on disk).
     private var failsToStoreAt: (@Sendable (SyncTransportEvent) -> Bool)?
 
+    /// Runs while a payload is built, as the engine's queue takes its time.
+    private var onPayload: (@Sendable () -> Void)?
+
+    func setOnPayload(_ action: (@Sendable () -> Void)?) {
+        onPayload = action
+    }
+
     func setPayload(_ payload: Data?, for name: String, changeTag: String? = nil) {
         payloads[name] = payload
         changeTags[name] = changeTag
@@ -444,6 +451,7 @@ actor RecordingDelegate: SyncTransportDelegate {
     func transport(payloadForRecord name: String, accountID: String) async throws -> SyncOutgoingRecord? {
         try checkStop(nil)
         payloadRequests.append(name)
+        onPayload?()
         return payloads[name].map { SyncOutgoingRecord(name: name, payload: $0, changeTag: changeTags[name]) }
     }
 
