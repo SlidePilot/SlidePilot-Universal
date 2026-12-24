@@ -183,6 +183,53 @@ struct SyncEngineRecordStateTests {
         #expect(await y.engine.status.exceptions.isEmpty)
     }
 
+    /// Delivers the record `name` as it is in iCloud now, as the answer to a refetch.
+    private func answerRefetch(_ name: String, on device: SyncDevice) async throws {
+        let record = try #require(await cloud.records()[name])
+        await device.transport.deliver(.fetched(changed: [record], deleted: [], accountID: "A"))
+        await device.transport.deliver(.fetchFinished(accountID: "A"))
+        await device.settle()
+    }
+
+    /// A payload that does not come with three refetches counts as damaged: the note and Sync as
+    /// New Copy, instead of Syncing for good. The count survives a relaunch.
+    @Test func aRecordStillNotDownloadedAfterThreeRefetchesIsDamaged() async throws {
+        let (_, y) = await SyncDevice.pair(cloud: cloud, clock: clock)
+        let name = try #require(await cloud.records().keys.first)
+        let id = try #require(await y.entry()?.id)
+        await cloud.replacePayloadQuietly(name, payload: Data())
+        try await answerRefetch(name, on: y)
+        try await answerRefetch(name, on: y)
+        await y.restart()
+        try await answerRefetch(name, on: y)
+        var status = await y.engine.status
+        #expect(status.exceptions.isEmpty, "Two answers without a payload: still fetched again")
+        #expect(status.state == .syncing)
+
+        try await answerRefetch(name, on: y)
+        status = await y.engine.status
+        #expect(status.exceptions[id] == .damagedRecord)
+        #expect(status.newCopyEntryIDs == [id])
+        let asked = await y.transport.refetchCount
+        try await answerRefetch(name, on: y)
+        #expect(await y.transport.refetchCount == asked, "Not asked for again")
+    }
+
+    /// A payload in between starts the count over.
+    @Test func aPayloadStartsTheRefetchCountOver() async throws {
+        let (_, y) = await SyncDevice.pair(cloud: cloud, clock: clock)
+        let name = try #require(await cloud.records().keys.first)
+        let readable = try #require(await cloud.records()[name]?.payload)
+        await cloud.replacePayloadQuietly(name, payload: Data())
+        for _ in 0..<3 { try await answerRefetch(name, on: y) }
+        await cloud.replacePayloadQuietly(name, payload: readable)
+        try await answerRefetch(name, on: y)
+        await cloud.replacePayloadQuietly(name, payload: Data())
+        for _ in 0..<3 { try await answerRefetch(name, on: y) }
+        #expect(await y.engine.status.exceptions.isEmpty)
+        #expect(await y.engine.status.newCopyEntryIDs.isEmpty)
+    }
+
     /// Bytes that do not decode stay damaged: Sync as New Copy is offered, nothing is refetched.
     @Test func bytesThatDoNotDecodeStayDamaged() async throws {
         let (_, y) = await SyncDevice.pair(cloud: cloud, clock: clock)

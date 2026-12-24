@@ -156,6 +156,8 @@ actor FakeTransport: SyncTransport {
 
     /// Records the engine asked to fetch again, by account; the next `fetch()` delivers them.
     private(set) var refetchRequests: [String: Set<String>] = [:]
+    /// Every name asked for, counted each time.
+    private(set) var refetchCount = 0
     /// Accounts whose records the engine asked to fetch all again.
     private(set) var refetchAllRequests: [String] = []
     private(set) var sendNowCount = 0
@@ -164,6 +166,7 @@ actor FakeTransport: SyncTransport {
 
     func refetch(_ names: Set<String>, accountID: String) async {
         refetchRequests[accountID, default: []].formUnion(names)
+        refetchCount += names.count
     }
 
     func refetchAll(accountID: String) async {

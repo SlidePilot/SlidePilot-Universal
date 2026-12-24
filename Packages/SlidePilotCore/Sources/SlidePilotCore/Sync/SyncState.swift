@@ -92,6 +92,8 @@ struct SyncLink: Sendable, Equatable {
     /// save). A link that uploads again after its record disappeared is not new.
     var isNew = false
     var apply: Apply?
+    /// Fetches in a row that brought the record without its payload (`SyncEngine.isNotDownloaded`).
+    var missingPayloadFetches = 0
 
     init(name: String, entryID: UUID? = nil, fetched: SyncFetchedRecord? = nil) {
         self.name = name
@@ -542,6 +544,7 @@ public actor SyncStateStore {
         var isFingerprintDue: Bool
         var isNew: Bool?
         var apply: ApplyFile?
+        var missingPayloadFetches: Int?
 
         /// Throws if a record of the link cannot be encoded: a file without it would claim
         /// another state (a missing base, say), so the link stays in memory instead.
@@ -563,6 +566,7 @@ public actor SyncStateStore {
             needsExpiryCheck = link.needsExpiryCheck
             isFingerprintDue = link.isFingerprintDue
             isNew = link.isNew ? true : nil
+            missingPayloadFetches = link.missingPayloadFetches == 0 ? nil : link.missingPayloadFetches
             apply = try link.apply.map { apply in
                 let expected = SyncRecord(
                     fingerprint: apply.local.fingerprint, pdfModified: nil, content: apply.expected, dates: SyncChangeDates()
@@ -596,6 +600,7 @@ public actor SyncStateStore {
             link.needsExpiryCheck = needsExpiryCheck
             link.isFingerprintDue = isFingerprintDue
             link.isNew = isNew ?? false
+            link.missingPayloadFetches = missingPayloadFetches ?? 0
             if let apply {
                 link.apply = SyncLink.Apply(
                     base: try apply.base.map(record), local: try record(apply.local), expected: try record(apply.expected).content

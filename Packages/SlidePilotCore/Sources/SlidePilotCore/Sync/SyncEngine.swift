@@ -157,12 +157,13 @@ public actor SyncEngine: SyncTransportDelegate {
         }
     }
 
-    /// Why a fetched record cannot be read here, or `nil` if it can (a record or a mark).
-    private static func unreadableReason(_ fetched: SyncFetchedRecord) -> HoldReason? {
-        switch SyncRecord.decode(fetched.payload) {
+    /// Why the fetched record of `link` cannot be read here, or `nil` if it can (a record or a mark).
+    private static func unreadableReason(of link: SyncLink) -> HoldReason? {
+        guard let fetched = link.fetched else { return nil }
+        return switch SyncRecord.decode(fetched.payload) {
         case .record, .deletionMark: nil
         case .laterVersion: .unreadableRecord(isLaterVersion: true)
-        case .damaged: isNotDownloaded(fetched) ? .notDownloaded : .unreadableRecord(isLaterVersion: false)
+        case .damaged: isNotDownloaded(link) ? .notDownloaded : .unreadableRecord(isLaterVersion: false)
         }
     }
 
@@ -1025,6 +1026,7 @@ public actor SyncEngine: SyncTransportDelegate {
                         guard await matchFirstConflict(ref, link: link, server: record) else { continue }
                     }
                     link.isNew = false
+                    link.missingPayloadFetches = Self.isNotDownloaded(record) ? link.missingPayloadFetches + 1 : 0
                     link.fetched = record
                     adoptSentAncestor(&link)
                     // A pending expiry deletion of a record that got content or was opened stops
@@ -1040,9 +1042,13 @@ public actor SyncEngine: SyncTransportDelegate {
                 // A mark of a record this device never linked deletes nothing here.
                 guard !isMark else { continue }
                 // Entries without a link are decided again once the fetch finished.
-                await save(SyncLink(name: record.name, fetched: record), ref)
+                var free = SyncLink(name: record.name, fetched: record)
+                if Self.isNotDownloaded(record) { free.missingPayloadFetches = (self.link(ref)?.missingPayloadFetches ?? 0) + 1 }
+                await save(free, ref)
             }
-            let notDownloaded = Set(changed.filter(Self.isNotDownloaded).map(\.name))
+            let notDownloaded = Set(changed.map { LinkRef(account: accountID, name: $0.name) }.filter {
+                self.link($0).map(Self.isNotDownloaded) == true
+            }.map(\.name))
             if !notDownloaded.isEmpty, isActive {
                 // Asked for once per arrival: the transport fetches them with its next fetch.
                 await transport.refetch(notDownloaded, accountID: accountID)
@@ -1315,7 +1321,7 @@ public actor SyncEngine: SyncTransportDelegate {
             return nil
         case .laterVersion, .damaged:
             // Never overwritten; waits for a readable version.
-            held[ref] = link.fetched.flatMap(Self.unreadableReason)
+            held[ref] = Self.unreadableReason(of: link)
             return nil
         case .record(let record):
             remote = record
@@ -1501,7 +1507,7 @@ public actor SyncEngine: SyncTransportDelegate {
         guard let link = self.link(ref), link.entryID == nil, !link.needsDeletion, !link.needsExpiryCheck,
               !link.needsDeletionMark, let fetched = link.fetched
         else { return false }
-        if Self.isNotDownloaded(fetched) { return true }
+        if Self.isNotDownloaded(link) { return true }
         if case .laterVersion = SyncRecord.decode(fetched.payload) { return true }
         return false
     }
@@ -1812,7 +1818,7 @@ public actor SyncEngine: SyncTransportDelegate {
         // 2. A record this version cannot read is kept and never overwritten.
         var remote: SyncRecord?
         var isDeletionMark = false
-        let unreadable = link.fetched.flatMap(Self.unreadableReason)
+        let unreadable = Self.unreadableReason(of: link)
         if let fetched = link.fetched {
             switch SyncRecord.decode(fetched.payload) {
             case .record(let record): remote = record
@@ -2002,7 +2008,7 @@ public actor SyncEngine: SyncTransportDelegate {
             // link as records without an entry, and are decided as usual.
             await transport.refetchAll(accountID: accountID)
         }
-        let notDownloaded = refs(inAccount: accountID).filter { self.link($0)?.fetched.map(Self.isNotDownloaded) == true }
+        let notDownloaded = refs(inAccount: accountID).filter { self.link($0).map(Self.isNotDownloaded) == true }
         if !notDownloaded.isEmpty {
             await transport.refetch(Set(notDownloaded.map(\.name)), accountID: accountID)
         }
@@ -2011,6 +2017,16 @@ public actor SyncEngine: SyncTransportDelegate {
     /// A record whose payload did not arrive (its asset was missing): not damaged, only not
     /// downloaded; fetched again (`scheduleAllPending`).
     private static func isNotDownloaded(_ record: SyncFetchedRecord) -> Bool { record.payload.isEmpty }
+
+    /// Refetches a record without its payload is asked for before it counts as damaged (the note
+    /// and Sync as New Copy), so it never shows Syncing for good.
+    static let notDownloadedRefetchLimit = 3
+
+    /// The link's record is not downloaded yet and is fetched again: within the limit.
+    private static func isNotDownloaded(_ link: SyncLink) -> Bool {
+        guard let fetched = link.fetched, isNotDownloaded(fetched) else { return false }
+        return link.missingPayloadFetches <= notDownloadedRefetchLimit
+    }
 
     // MARK: - State access
 
