@@ -42,34 +42,88 @@ struct SyncSettingsStatusTests {
         }
     }
 
+    private func status(_ state: SyncStatus.State, exceptions: [SyncEntryException], canTakeOver: Bool = true) -> SyncStatus {
+        var engine = status(state)
+        engine.exceptions = Dictionary(uniqueKeysWithValues: exceptions.map { (UUID(), $0) })
+        engine.canTakeOver = canTakeOver
+        return engine
+    }
+
     @Test func notSyncedLineOnlyAboveZero() {
         #expect(SyncSettingsStatus(status(.upToDate)).notSynced == nil)
-        #expect(SyncSettingsStatus(status(.upToDate, otherAccount: 3)).notSynced == .otherAccount(3))
-        #expect(SyncSettingsStatus(status(.upToDate, waiting: 1)).notSynced == .documents(1))
-        #expect(SyncSettingsStatus(status(.upToDate, held: 2)).notSynced == .documents(2))
-        #expect(SyncSettingsStatus(status(.syncing, otherAccount: 1, held: 1, waiting: 1)).notSynced == .documents(3))
+        #expect(SyncSettingsStatus(status(.upToDate, exceptions: [.waitingForAnswer])).notSynced == .documents(1))
+        #expect(SyncSettingsStatus(status(.upToDate, exceptions: [.damagedRecord, .notesNotJoined(page: 2)])).notSynced == .documents(2))
+        let otherAccount = [SyncEntryException.otherAccountCannotSync(.laterAppVersion), .otherAccountCannotSync(.unsupportedData)]
+        #expect(SyncSettingsStatus(status(.upToDate, exceptions: otherAccount)).notSynced == .otherAccount(2))
+        #expect(SyncSettingsStatus(status(.syncing, exceptions: otherAccount + [.recordOfLaterVersion])).notSynced == .documents(3))
     }
 
     /// The line with Sync with This Account counts what the once-question counts (SYNC-08); a
     /// document of another account that cannot be taken is among the documents not synced.
     @Test func documentsThatCanBeTakenOverHaveTheirOwnLine() {
-        let ids = (0..<2).map { _ in UUID() }
-        var engine = status(.upToDate, otherAccount: 2)
-        engine.takeableEntryIDs = Set(ids)
+        let takeable = SyncStatus(state: .upToDate, otherAccountEntryCount: 2, heldEntryCount: 0, waitingEntryCount: 0)
+        var engine = takeable
+        engine.exceptions = [UUID(): .otherAccount, UUID(): .otherAccount]
         engine.canTakeOver = true
-        #expect(SyncSettingsStatus(engine).takeOver == .init(count: 2, isEnabled: true))
+        #expect(SyncSettingsStatus(engine).takeOver == .init(count: 2))
         #expect(SyncSettingsStatus(engine).notSynced == nil)
 
-        engine.otherAccountEntryCount = 3
-        engine.waitingEntryCount = 1
-        engine.canTakeOver = false
-        #expect(SyncSettingsStatus(engine).takeOver == .init(count: 2, isEnabled: false))
+        engine.exceptions[UUID()] = .otherAccountCannotSync(.laterAppVersion)
+        engine.exceptions[UUID()] = .waitingForAnswer
+        #expect(SyncSettingsStatus(engine).takeOver == .init(count: 2))
         #expect(SyncSettingsStatus(engine).notSynced == .documents(2))
 
-        engine.takeableEntryIDs = []
-        engine.waitingEntryCount = 0
+        // Before this account can take them: no line, no action, no note; the others still count.
+        engine.canTakeOver = false
         #expect(SyncSettingsStatus(engine).takeOver == nil)
-        #expect(SyncSettingsStatus(engine).notSynced == .otherAccount(3))
+        #expect(SyncSettingsStatus(engine).notSynced == .documents(2))
+        #expect(engine.shownExceptions.count == 2)
+    }
+
+    /// Every reason the engine can report (SYNC-08). A new case fails to compile in
+    /// `SyncEntryNote` and must be added here.
+    static let everyException: [SyncEntryException] = [
+        .otherAccount, .waitingForAnswer, .recordOfLaterVersion, .damagedRecord,
+        .notesNotJoined(page: 0), .notesNotJoined(page: nil),
+    ] + SyncEntryBlock.allCases.flatMap { [SyncEntryException.otherAccountCannotSync($0), .cannotSync($0)] }
+
+    /// The guard of the rule: every entry the iCloud section counts has a note in Stored Document
+    /// Data, wherever its PDF is, and the section counts each exactly once.
+    @Test func everyCountedEntryHasANote() {
+        for exception in Self.everyException {
+            for isPDFFound in [true, false] {
+                let note = SyncEntryNote(exception, isPDFFound: isPDFFound)
+                #expect(note.line == exception.line)
+                // Only the takeover has an action, and only its line offers it.
+                #expect((note.remedy == .takeOver) == (note.line == .takeOver))
+            }
+        }
+        let shown = SyncSettingsStatus(status(.upToDate, exceptions: Self.everyException))
+        let notSynced = switch shown.notSynced {
+        case .otherAccount(let count)?, .documents(let count)?: count
+        case nil: 0
+        }
+        #expect((shown.takeOver?.count ?? 0) + notSynced == Self.everyException.count)
+    }
+
+    /// Where an update or the PDF helps, the note says so; the two waiting notes differ only by
+    /// the PDF.
+    @Test func notesNameWhatHelps() {
+        #expect(SyncEntryNote(.recordOfLaterVersion, isPDFFound: true) == .needsUpdate)
+        #expect(SyncEntryNote(.cannotSync(.laterAppVersion), isPDFFound: true) == .needsUpdate)
+        #expect(SyncEntryNote(.otherAccountCannotSync(.laterAppVersion), isPDFFound: true) == .otherAccountNeedsUpdate)
+        #expect(SyncEntryNote(.waitingForAnswer, isPDFFound: true) == .waitingForAnswer)
+        #expect(SyncEntryNote(.waitingForAnswer, isPDFFound: false) == .waitingForAnswerPDFNotFound)
+        #expect(SyncEntryNote(.otherAccount, isPDFFound: false) == .otherAccount)
+    }
+
+    /// While paused, no entry reports a reason, so no count line shows: the status row says why.
+    @Test func pausedShowsNoCountLine() {
+        var engine = status(.paused(.noNetwork))
+        engine.otherAccountEntryCount = 2
+        engine.heldEntryCount = 1
+        #expect(SyncSettingsStatus(engine).notSynced == nil)
+        #expect(SyncSettingsStatus(engine).takeOver == nil)
     }
 
     @Test func availability() {

@@ -224,13 +224,33 @@ struct SyncEngineAccountTakeoverTests {
         // Counted once, as another account's entry.
         #expect(await device.engine.status.otherAccountEntryCount == 1)
         #expect(await device.engine.status.heldEntryCount == 0)
+        // Its note says that an update helps, not that this account can take it.
+        #expect(await device.engine.status.exceptions == [id: .otherAccountCannotSync(.laterAppVersion)])
 
         #expect(await device.engine.takeOverOtherAccountEntries([id], into: "B"))
         await device.settle()
         await device.sync()
-        #expect(await device.engine.status.exceptions == [id: .otherAccount])
+        #expect(await device.engine.status.exceptions == [id: .otherAccountCannotSync(.laterAppVersion)])
         #expect(await device.engine.links().isEmpty)
         #expect(await cloud.records(account: "B").isEmpty)
+    }
+
+    /// The current account reports why it holds an entry back (SYNC-08): notes of a later format
+    /// need an update, data out of range cannot sync.
+    @Test func anEntryHeldInTheCurrentAccountReportsWhy() async throws {
+        let device = await deviceSyncedInA()
+        let id = try await entryID(device)
+        await device.edit { $0.notes = CompanionNotes(format: .init(rawValue: "later"), pages: [Data("x".utf8)]) }
+        await device.sync()
+        #expect(await device.engine.status.exceptions == [id: .cannotSync(.laterAppVersion)])
+
+        await device.edit { $0.notes = CompanionNotes(format: .rtf, pages: [Data("x".utf8)], separatePages: [200_000]) }
+        await device.sync()
+        #expect(await device.engine.status.exceptions == [id: .cannotSync(.unsupportedData)])
+
+        // Paused as a whole: no entry reports a reason, the status row says why.
+        await device.setStatus(.paused(.noNetwork, accountID: "A"))
+        #expect(await device.engine.status.exceptions.isEmpty)
     }
 
     // MARK: - Switching back and later versions

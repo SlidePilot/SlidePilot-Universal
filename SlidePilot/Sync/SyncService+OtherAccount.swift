@@ -67,9 +67,9 @@ extension SyncService {
         Task { await engine.takeOverOtherAccountEntries(ids ?? takeableEntryIDs, into: accountID) }
     }
 
-    /// Why an entry does not sync like the rest; `nil` for entries that sync, and for every
-    /// entry while sync is off or paused as a whole.
-    func exception(forEntry id: UUID) -> SyncEntryException? {
-        status?.exceptions[id]
+    /// The note on the entry's row in Stored Document Data (SYNC-08), if it does not sync like
+    /// the rest; `nil` for every entry while sync is off or paused as a whole.
+    func note(for item: StoredDataItem) -> SyncEntryNote? {
+        status?.shownExceptions[item.id].map { SyncEntryNote($0, isPDFFound: item.isPDFFound) }
     }
 }

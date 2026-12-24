@@ -358,6 +358,7 @@ struct SyncEngineDeletionTests {
         #expect(await second.entry()?.note() == "one")
         #expect(await cloud.records()[name]?.payload == payload)
         #expect(await second.engine.status.heldEntryCount == 1)
+        #expect(Array(await second.engine.status.exceptions.values) == [.damagedRecord])
     }
 
     @Test func aFailingFetchChangesNothing() async throws {

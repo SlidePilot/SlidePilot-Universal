@@ -33,21 +33,19 @@ public struct SyncSettingsStatus: Sendable, Equatable {
         /// All of them were synced with another iCloud account (ADR 0025, "Switch to another
         /// account").
         case otherAccount(Int)
-        /// Some wait for an answer (SYNC-04), are held back or belong to another account.
+        /// Some wait for an answer (SYNC-04), are held back or belong to another account. Each has
+        /// a note in Stored Document Data (`SyncEntryNote`).
         case documents(Int)
     }
 
     /// Documents of another iCloud account that this one can take (SYNC-08): the line "belong to
     /// another iCloud account" with Sync with This Account next to it. Its count is the count of
-    /// the once-question.
+    /// the once-question. Only while the action works: before, the status row gives the reason.
     public struct TakeOver: Sendable, Equatable {
         public var count: Int
-        /// The action works only once this account may decide documents.
-        public var isEnabled: Bool
 
-        public init(count: Int, isEnabled: Bool) {
+        public init(count: Int) {
             self.count = count
-            self.isEnabled = isEnabled
         }
     }
 
@@ -72,11 +70,15 @@ public struct SyncSettingsStatus: Sendable, Equatable {
             return
         }
         self.message = Self.message(for: status.state)
-        let takeable = status.takeableEntryIDs.count
-        takeOver = takeable > 0 ? TakeOver(count: takeable, isEnabled: status.canTakeOver) : nil
-        let otherAccount = status.otherAccountEntryCount - takeable
-        let rest = otherAccount + status.heldEntryCount + status.waitingEntryCount
-        if rest <= 0 {
+        // Counted from the entries' reasons, so every counted entry has a note in Stored Document
+        // Data (`SyncEntryNote`). Empty while sync is off or paused: the status row says why.
+        var counts: [SyncEntryNote.Line: Int] = [:]
+        for exception in status.shownExceptions.values { counts[exception.line, default: 0] += 1 }
+        let takeable = counts[.takeOver] ?? 0
+        let otherAccount = counts[.otherAccountNotSynced] ?? 0
+        let rest = otherAccount + (counts[.notSynced] ?? 0)
+        takeOver = takeable > 0 ? TakeOver(count: takeable) : nil
+        if rest == 0 {
             self.notSynced = nil
         } else if rest == otherAccount, takeable == 0 {
             self.notSynced = .otherAccount(rest)

@@ -53,7 +53,7 @@ Turn sync off or on with **iCloud sync** in the **iCloud** section of the settin
 | SlidePilot's data was removed from iCloud | Choose **Turn On Again** to upload the data on this device to iCloud again. |
 | Any other problem | Nothing: sync tries again by itself. |
 
-Below the status, a line counts the documents that do not sync right now, for example because they belong to another iCloud account or wait for your answer to the question above.
+Below the status, a line counts the documents that do not sync right now, for example because they belong to another iCloud account or wait for your answer to the question above. [Stored Document Data](/your-data/) shows for each of them why, and what helps.
 
 ## Deleting data
 

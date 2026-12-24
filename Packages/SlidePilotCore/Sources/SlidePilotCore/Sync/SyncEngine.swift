@@ -36,13 +36,6 @@ public struct SyncStatus: Sendable, Equatable {
     public var canTakeOver = false
 }
 
-/// Why an entry does not sync like the rest (SYNC-08).
-public enum SyncEntryException: Sendable, Equatable {
-    /// It is linked to a record of another iCloud account than the current one.
-    case otherAccount
-    /// It waits for the answer to a question (SYNC-04).
-    case waitingForAnswer
-}
 
 /// Keeps the companion entries of this device and their iCloud records in step (SYNC-02,
 /// ADR 0025).
@@ -78,13 +71,23 @@ public actor SyncEngine: SyncTransportDelegate {
         var name: String
     }
 
-    private enum HoldReason: Sendable {
-        /// The record is of a later format version or damaged.
-        case unreadableRecord
-        /// The notes of a page could not be joined.
-        case cannotMerge
-        /// The entry holds data a record cannot hold, or is of a later companion version.
-        case cannotSync
+    private enum HoldReason: Sendable, Equatable {
+        /// The record is of a later format version, or damaged.
+        case unreadableRecord(isLaterVersion: Bool)
+        /// The notes of a page could not be joined; `nil` if the merge did not name one.
+        case cannotMerge(page: Int?)
+        /// The entry is of a later companion version, or holds data a record cannot hold.
+        case cannotSync(SyncEntryBlock)
+
+        var isCannotSync: Bool {
+            if case .cannotSync = self { true } else { false }
+        }
+    }
+
+    /// The page a failed merge names (`SyncMergeError`).
+    private static func page(of error: any Error) -> Int? {
+        if case .notesNotJoined(let page)? = error as? SyncMergeError, page >= 0 { return page }
+        return nil
     }
 
     /// An entry without a link whose decision is to ask about a record (SYNC-04).
@@ -1004,9 +1007,12 @@ public actor SyncEngine: SyncTransportDelegate {
         case .deletionMark:
             await remove(ref)
             return nil
-        case .laterVersion, .damaged:
+        case .laterVersion:
             // Never overwritten; waits for a readable version.
-            held[ref] = .unreadableRecord
+            held[ref] = .unreadableRecord(isLaterVersion: true)
+            return nil
+        case .damaged:
+            held[ref] = .unreadableRecord(isLaterVersion: false)
             return nil
         case .record(let record):
             remote = record
@@ -1032,7 +1038,7 @@ public actor SyncEngine: SyncTransportDelegate {
                 link.local = nil
                 await save(link, ref)
             } else {
-                held[ref] = .cannotMerge
+                held[ref] = .cannotMerge(page: Self.page(of: error))
             }
             return nil
         }
@@ -1068,7 +1074,7 @@ public actor SyncEngine: SyncTransportDelegate {
         do {
             result = try SyncMerge.merge(base: link.base, local: local, remote: empty, joiningNotes: join).local
         } catch {
-            held[ref] = .cannotMerge
+            held[ref] = .cannotMerge(page: Self.page(of: error))
             return
         }
         held[ref] = nil
@@ -1424,18 +1430,21 @@ public actor SyncEngine: SyncTransportDelegate {
             return nil
         }
         guard !target.isReadOnly, let current = SyncedDeck(target.entry, includingDrawings: carriesDrawings) else {
-            held[ref] = .cannotSync
+            // A later version wrote the entry, or its notes in a format this one does not sync.
+            let isLater = target.isReadOnly || target.entry.notes.map { $0.format != .rtf } == true
+            held[ref] = .cannotSync(isLater ? .laterAppVersion : .unsupportedData)
             return nil
         }
 
         // 1. A record this version cannot read is kept and never overwritten.
         var remote: SyncRecord?
-        var (isUnreadable, isDeletionMark) = (false, false)
+        var (isUnreadable, isDeletionMark, isLaterVersion) = (false, false, false)
         if let fetched = link.fetched {
             switch SyncRecord.decode(fetched.payload) {
             case .record(let record): remote = record
             case .deletionMark: isDeletionMark = true
-            case .laterVersion, .damaged: isUnreadable = true
+            case .laterVersion: (isUnreadable, isLaterVersion) = (true, true)
+            case .damaged: isUnreadable = true
             }
         }
 
@@ -1448,7 +1457,7 @@ public actor SyncEngine: SyncTransportDelegate {
         if link.local != local { link.local = local }
 
         guard !isUnreadable, ref.account == currentAccountID, accounts[ref.account]?.isFromLaterVersion == false else {
-            held[ref] = isUnreadable ? .unreadableRecord : nil
+            held[ref] = isUnreadable ? .unreadableRecord(isLaterVersion: isLaterVersion) : nil
             if link != previous { await save(link, ref) }
             return nil
         }
@@ -1469,7 +1478,7 @@ public actor SyncEngine: SyncTransportDelegate {
         do {
             result = try SyncMerge.merge(base: link.base, local: local, remote: remote, joiningNotes: join)
         } catch {
-            held[ref] = .cannotMerge
+            held[ref] = .cannotMerge(page: Self.page(of: error))
             if link != previous { await save(link, ref) }
             return nil
         }
@@ -1682,15 +1691,33 @@ public actor SyncEngine: SyncTransportDelegate {
             for ref in otherAccountRefs(than: current) {
                 guard let id = link(ref)?.entryID else { continue }
                 otherAccountEntries.append(id)
-                if held[ref] != .cannotSync { takeableEntries.insert(id) }
+                if held[ref]?.isCannotSync != true { takeableEntries.insert(id) }
             }
         }
         let heldEntries = held.keys.count { currentAccountID == nil || $0.account == currentAccountID }
         let waitingEntries = waiting.filter { id, waits in waits.hasSyncedContent && ref(ofEntry: id) == nil }.keys
+        // Every entry that does not sync like the rest, with its reason (SYNC-08): the iCloud
+        // section counts these, Stored Document Data shows a note for each (`SyncEntryNote`).
         var exceptions: [UUID: SyncEntryException] = [:]
-        if isActive {
+        if isActive, let current = currentAccountID {
             for id in waitingEntries { exceptions[id] = .waitingForAnswer }
-            for id in otherAccountEntries { exceptions[id] = .otherAccount }
+            for (ref, reason) in held {
+                guard let id = link(ref)?.entryID else { continue }
+                exceptions[id] = if ref.account == current {
+                    switch reason {
+                    case .unreadableRecord(let isLaterVersion): isLaterVersion ? .recordOfLaterVersion : .damagedRecord
+                    case .cannotMerge(let page): .notesNotJoined(page: page)
+                    case .cannotSync(let block): .cannotSync(block)
+                    }
+                } else {
+                    switch reason {
+                    case .cannotSync(let block): .otherAccountCannotSync(block)
+                    // Taking it over decides it anew in the current account.
+                    case .unreadableRecord, .cannotMerge: .otherAccount
+                    }
+                }
+            }
+            for id in otherAccountEntries where exceptions[id] == nil { exceptions[id] = .otherAccount }
         }
         let deciding = decidingAccount()
         var questionCount = 0
