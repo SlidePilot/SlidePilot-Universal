@@ -15,6 +15,12 @@ public enum CloudAccountID {
 /// transport keeps what was not written and tries again.
 struct TransportStateStore: Sendable {
     let folder: URL
+    /// For tests: a write to a file this answers true for fails, as on a full disk.
+    var refusesWrite: @Sendable (URL) -> Bool = { _ in false }
+
+    init(folder: URL) {
+        self.folder = folder
+    }
 
     private var accountFile: URL { folder.appending(path: "transport.json") }
 
@@ -42,6 +48,18 @@ struct TransportStateStore: Sendable {
     @discardableResult
     func saveEngineState(_ data: Data, accountID: String) -> Bool {
         write(data, to: engineStateFile(accountID))
+    }
+
+    /// Removes the account's engine state; `true` when none is left. Removing works also where a
+    /// write fails (a full disk).
+    @discardableResult
+    func removeEngineState(accountID: String) -> Bool {
+        do {
+            try FileManager.default.removeItem(at: engineStateFile(accountID))
+            return true
+        } catch {
+            return engineState(accountID: accountID) == nil
+        }
     }
 
     /// The account's next session starts from no state, until a fetch of it finished
@@ -76,6 +94,7 @@ struct TransportStateStore: Sendable {
     }
 
     private func write(_ data: Data, to url: URL) -> Bool {
+        guard !refusesWrite(url) else { return false }
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: url, options: .atomic)

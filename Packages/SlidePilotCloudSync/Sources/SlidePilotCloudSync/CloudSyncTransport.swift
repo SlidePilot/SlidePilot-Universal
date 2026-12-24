@@ -281,8 +281,12 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     /// after `start(delegate:)`.
     /// - Parameter folder: Where the transport keeps its state; one subfolder per account.
     public init(backend: any CloudSyncBackend, folder: URL, options: Options = Options()) {
+        self.init(backend: backend, store: TransportStateStore(folder: folder), options: options)
+    }
+
+    init(backend: any CloudSyncBackend, store: TransportStateStore, options: Options) {
         self.backend = backend
-        store = TransportStateStore(folder: folder)
+        self.store = store
         self.options = options
         (commands, commandSink) = AsyncStream.makeStream()
     }
@@ -403,6 +407,9 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         guard accountID == self.accountID else { return }
         fullRefetchAccounts.insert(accountID)
         store.setNeedsFullRefetch(true, accountID: accountID)
+        // Also without the flag on disk (it may not be written), a relaunch must not resume from
+        // the old change token: the state goes too. The fresh session writes its own.
+        store.removeEngineState(accountID: accountID)
         unwrittenStates[accountID] = nil
         refetchNames = []
         guard let running, running.accountID == accountID else { return }

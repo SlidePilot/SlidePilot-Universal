@@ -94,6 +94,53 @@ import Testing
         #expect(later.session?.initialState == Data("new".utf8))
     }
 
+    @Test func refetchAllWithAFlagThatCannotBeWrittenStillStartsFromNoStateAfterARelaunch() async throws {
+        var store = TransportStateStore(folder: folder)
+        store.refusesWrite = { $0.lastPathComponent == "refetch-all" }
+        let backend = FakeBackend()
+        let transport = CloudSyncTransport(
+            backend: backend, store: store, options: CloudSyncTransportTests.options(timer: timer, clock: clock)
+        )
+        keeper.keep(transport)
+        await transport.setActive(true)
+        let delegate = RecordingDelegate()
+        await transport.start(delegate: delegate)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        await backend.session?.report(.stateUpdate(Data("old".utf8)))
+        #expect(TransportStateStore(folder: folder).engineState(accountID: "A") == Data("old".utf8))
+
+        await transport.refetchAll(accountID: "A")
+        #expect(!TransportStateStore(folder: folder).needsFullRefetch(accountID: "A"))
+        await eventually { backend.sessions.count == 2 }
+        #expect(backend.session?.initialState == nil)
+
+        // A relaunch before the fresh session wrote a state cannot resume from the old token.
+        let relaunched = FakeBackend()
+        relaunched.setNextSessionHoldsFetches(true)
+        keeper.keep(await started(relaunched).1)
+        await eventually { relaunched.session != nil }
+        #expect(relaunched.session?.initialState == nil)
+    }
+
+    @Test func aPendingSaveArrivesInTheFreshSessionAfterRefetchAll() async throws {
+        let backend = FakeBackend()
+        let transport = CloudSyncTransport(
+            backend: backend, folder: folder, options: CloudSyncTransportTests.options(timer: timer, clock: clock)
+        )
+        keeper.keep(transport)
+        await transport.setActive(true)
+        // Schedules its save each time it learns the account is available, as the engine does.
+        let engine = ReportingScheduler(transport: transport)
+        await transport.start(delegate: engine)
+        await eventually { backend.session?.pending == [.save("r")] }
+        let first = try #require(backend.session)
+
+        await transport.refetchAll(accountID: "A")
+        await eventually { backend.sessions.count == 2 }
+        #expect(first.isEnded)
+        await eventually { backend.session?.pending == [.save("r")] }
+    }
+
     // MARK: - Send now
 
     @Test func sendNowWaitsForOneSendOfWhatIsPending() async throws {
