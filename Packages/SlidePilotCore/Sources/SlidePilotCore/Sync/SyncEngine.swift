@@ -248,7 +248,6 @@ public actor SyncEngine: SyncTransportDelegate {
     /// Accounts whose state could not be read in full: every record is fetched again once the
     /// account can sync (`scheduleAllPending`).
     private var needsFullFetch: Set<String> = []
-    /// Accounts whose full fetch (`refetchAll`) is under way.
     /// Links `endLink` kept because the stamp of their entry could not be written.
     private var deferredEndLinks: [LinkRef: (stamp: StampAfterLink, record: RecordAfterLink, isEntryGone: Bool)] = [:]
     /// Accounts with a fetch finished since sync last became able to run in this process: only
@@ -1049,7 +1048,7 @@ public actor SyncEngine: SyncTransportDelegate {
                 guard !isMark else { continue }
                 // Entries without a link are decided again once the fetch finished.
                 var free = SyncLink(name: record.name, fetched: record)
-                if Self.isNotDownloaded(record) { free.missingPayloadFetches = (self.link(ref)?.missingPayloadFetches ?? 0) + 1 }
+                if Self.isNotDownloaded(record) { free.missingPayloadFetches = 1 }
                 await save(free, ref)
             }
             let notDownloaded = Set(changed.map { LinkRef(account: accountID, name: $0.name) }.filter {
@@ -2031,8 +2030,8 @@ public actor SyncEngine: SyncTransportDelegate {
     /// downloaded; fetched again (`scheduleAllPending`).
     private static func isNotDownloaded(_ record: SyncFetchedRecord) -> Bool { record.payload.isEmpty }
 
-    /// Refetches a record without its payload is asked for before it counts as damaged (the note
-    /// and Sync as New Copy), so it never shows Syncing for good.
+    /// How many refetches of a record without its payload are asked for before it counts as
+    /// damaged (the note and Sync as New Copy), so it never shows Syncing for good.
     static let notDownloadedRefetchLimit = 3
 
     /// The link's record is not downloaded yet and is fetched again: within the limit.
