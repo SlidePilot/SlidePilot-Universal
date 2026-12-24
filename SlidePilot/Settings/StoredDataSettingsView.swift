@@ -415,7 +415,37 @@ struct StoredDataRow: View {
                     .foregroundStyle(Color.secondary)
             }
         }
+        .labeledContentStyle(TrailingValueStyle())
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The automatic style puts the size below the label whenever a line of the label wraps (on
+/// iOS), so rows with a long note looked unlike the others. This keeps the size at the trailing
+/// edge in every row, and below the label in every row at accessibility text sizes.
+private struct TrailingValueStyle: LabeledContentStyle {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    func makeBody(configuration: Configuration) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading) {
+                LabeledContent { EmptyView() } label: { configuration.label }
+                    // The automatic style formats the label lines as before.
+                    .labeledContentStyle(.automatic)
+                configuration.content
+                    .foregroundStyle(.secondary)
+            }
+        } else {
+            HStack {
+                LabeledContent { EmptyView() } label: { configuration.label }
+                    // The automatic style formats the label lines as before.
+                    .labeledContentStyle(.automatic)
+                Spacer(minLength: 8)
+                configuration.content
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+            }
+        }
     }
 }
 
