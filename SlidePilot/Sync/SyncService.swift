@@ -25,6 +25,7 @@ final class SyncService {
     @ObservationIgnored let usesCloudKit: Bool
     /// The CloudKit transport, told whether pushes reach it.
     @ObservationIgnored private let cloudTransport: CloudSyncTransport?
+    @ObservationIgnored private var pushReport: Task<Void, Never>?
     /// The build has a transport that syncs: not the unavailable one (ADR 0025).
     @ObservationIgnored let canSync: Bool
     @ObservationIgnored private let settings: AppSettings
@@ -169,7 +170,12 @@ final class SyncService {
     /// few minutes while the app is active (SYNC-02).
     func pushRegistration(succeeded: Bool) {
         guard let cloudTransport else { return }
-        Task { await cloudTransport.pushRegistration(succeeded: succeeded) }
+        // One after another, so the transport learns the last result last.
+        let previous = pushReport
+        pushReport = Task {
+            await previous?.value
+            await cloudTransport.pushRegistration(succeeded: succeeded)
+        }
     }
 
     /// The document of `entry` closed and released its entry.
