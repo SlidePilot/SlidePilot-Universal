@@ -96,7 +96,11 @@ enum DeckRecordMapping {
     }
 
     static func failure(_ error: any Error) -> CloudFailure {
-        guard let error = error as? CKError else { return .other }
+        guard let error = error as? CKError else {
+            syncLog.notice("Failure without a CloudKit error")
+            return .other
+        }
+        syncLog.notice("CloudKit error code \(error.code.rawValue, privacy: .public)")
         switch error.code {
         case .serverRecordChanged:
             guard let server = error.serverRecord, payload(of: server) != nil else { return .other }

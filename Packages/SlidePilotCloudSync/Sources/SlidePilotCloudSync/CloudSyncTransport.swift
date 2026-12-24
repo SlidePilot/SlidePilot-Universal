@@ -1,6 +1,11 @@
 import Foundation
+import OSLog
 import SlidePilotCore
 import Synchronization
+
+/// Sync's log (D7): kinds and counts only. Never record names (they derive from file hashes),
+/// file names, text, payload sizes or account identifiers.
+let syncLog = Logger(subsystem: "SlidePilot", category: "Sync")
 
 /// The CloudKit transport of iCloud sync (ADR 0025): translates between `CKSyncEngine`, behind
 /// `CloudSyncBackend`, and `SyncEngine`. It decides what to report and what to keep pending; the
@@ -410,8 +415,9 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
 
     public func refetchAll(accountID: String) async {
         guard accountID == self.accountID else { return }
+        syncLog.notice("Full refetch requested")
         fullRefetchAccounts.insert(accountID)
-        store.setNeedsFullRefetch(true, accountID: accountID)
+        if !store.setNeedsFullRefetch(true, accountID: accountID) { syncLog.error("Full refetch flag not written") }
         // Also without the flag on disk (it may not be written), a relaunch must not resume from
         // the old change token: the state goes too. The fresh session writes its own.
         store.removeEngineState(accountID: accountID)
@@ -698,6 +704,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             try await delegate.transport(didReport: event)
             return true
         } catch is SyncEventNotStored {
+            syncLog.error("Event not stored by the engine: \(event.kind, privacy: .public)")
             // The engine runs, but the event is not on its disk: a new session from the last
             // persisted state brings it again, on the backoff and without a hint.
             endSession()
@@ -755,6 +762,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         let sessionID = UUID()
         let isFullRefetch = fullRefetchAccounts.contains(id) || store.needsFullRefetch(accountID: id)
         let state = isFullRefetch ? nil : unwrittenStates[id] ?? store.engineState(accountID: id)
+        syncLog.info("Session started, full refetch: \(isFullRefetch, privacy: .public)")
         let session = backend.makeSession(id: sessionID, accountID: id, state: state, handler: self)
         running = Running(id: sessionID, session: session, accountID: id, isFullRefetch: isFullRefetch)
         candidateState = nil
@@ -774,6 +782,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     /// is reported again, so the engine schedules them anew (`needsReschedule`).
     private func endSession() {
         guard let ended = running else { return }
+        syncLog.info("Session ended")
         running = nil
         needsReschedule = true
         candidateState = nil
@@ -812,7 +821,9 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         }
         candidateState = nil
         // Newer than an unwritten one of the account, which it replaces.
-        unwrittenStates[running.accountID] = store.saveEngineState(state, accountID: running.accountID) ? nil : state
+        let isWritten = store.saveEngineState(state, accountID: running.accountID)
+        if !isWritten { syncLog.error("Engine state not written") }
+        unwrittenStates[running.accountID] = isWritten ? nil : state
         writeUnwrittenStates()
     }
 
@@ -820,6 +831,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         for (accountID, state) in unwrittenStates where store.saveEngineState(state, accountID: accountID) {
             unwrittenStates[accountID] = nil
         }
+        if !unwrittenStates.isEmpty { syncLog.error("Engine states still not written: \(self.unwrittenStates.count, privacy: .public)") }
     }
 
     // MARK: - Sending
@@ -1328,6 +1340,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
 
     public func session(_ id: UUID, didReport event: CloudSessionEvent) async {
         guard let current = running, current.id == id else { return }
+        syncLog.debug("Session event: \(event.kind, privacy: .public)")
         let accountID = current.accountID
         if !unwrittenStates.isEmpty { writeUnwrittenStates() }
         // The session answered: the running fetch or send is not silent. A state update can come
@@ -1457,7 +1470,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     public func session(_ id: UUID, batchFor pending: [SyncPendingChange]) async -> CloudBatch? {
         guard let current = running, current.id == id else { return nil }
         let accountID = current.accountID
-        switch await confirmAccount(sessionID: id, accountID: accountID) {
+        let confirmation = await confirmAccount(sessionID: id, accountID: accountID)
+        switch confirmation {
         case .confirmed:
             break
         case .sessionEnded:
@@ -1465,9 +1479,11 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         case .paused, .differs:
             // Nothing goes out while paused; the changes stay pending and are scheduled again.
             // Another account or none: the refresh reports it, and the saves wait for it.
+            syncLog.notice("Batch refused: \(confirmation == .paused ? "paused" : "other account", privacy: .public)")
             sendRefused = true
             return nil
         case .unknown:
+            syncLog.notice("Batch refused: account unknown")
             // Nothing is known: the refresh may report the same status and start no send, so
             // the send is retried as a failure (on the backoff, or on activation).
             sendRefused = true
@@ -1743,6 +1759,44 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             await noteFailure(of: .send)
         } else {
             await updateHints()
+        }
+    }
+}
+
+extension CloudSessionEvent {
+    /// The case name only, for the log: never what the event carries.
+    var kind: String {
+        switch self {
+        case .stateUpdate: "stateUpdate"
+        case .accountChange: "accountChange"
+        case .willFetch: "willFetch"
+        case .fetched: "fetched"
+        case .zoneFetchEnded: "zoneFetchEnded"
+        case .didFetch: "didFetch"
+        case .zoneDeleted: "zoneDeleted"
+        case .willSend: "willSend"
+        case .sent: "sent"
+        case .zoneSaveFailed: "zoneSaveFailed"
+        case .didSend: "didSend"
+        }
+    }
+}
+
+extension SyncTransportEvent {
+    /// The case name only, for the log: never what the event carries.
+    var kind: String {
+        switch self {
+        case .status: "status"
+        case .health: "health"
+        case .fetched: "fetched"
+        case .fetchFinished: "fetchFinished"
+        case .saved: "saved"
+        case .saveConflicts: "saveConflicts"
+        case .savedRecordsMissing: "savedRecordsMissing"
+        case .deleted: "deleted"
+        case .recordsFailing: "recordsFailing"
+        case .removedFromICloud: "removedFromICloud"
+        case .encryptedDataReset: "encryptedDataReset"
         }
     }
 }

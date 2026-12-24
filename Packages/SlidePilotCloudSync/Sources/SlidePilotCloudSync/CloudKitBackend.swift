@@ -34,6 +34,11 @@ public final class CloudKitBackend: CloudSyncBackend {
             @unknown default: return .couldNotDetermine
             }
         } catch {
+            if let error = error as? CKError {
+                syncLog.notice("Account check failed, CloudKit error code \(error.code.rawValue, privacy: .public)")
+            } else {
+                syncLog.notice("Account check failed")
+            }
             return .checkFailed(isNetwork: Self.isNetworkError(error))
         }
     }
