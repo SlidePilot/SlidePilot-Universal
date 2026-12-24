@@ -180,6 +180,15 @@ public actor CompanionStore {
         write(entry)
     }
 
+    /// Writes `entry` only if the stored entry is still `expected` (nil: none is stored), so a
+    /// closed document never writes over what sync changed meanwhile. Returns whether it was written.
+    public func save(_ entry: CompanionEntry, ifStoredIs expected: CompanionEntry?) -> Bool {
+        _ = storedEntries()
+        guard cache?[entry.id]?.entry == expected else { return false }
+        write(entry)
+        return true
+    }
+
     public func entries() -> [CompanionEntry] {
         storedEntries().map(\.entry)
     }

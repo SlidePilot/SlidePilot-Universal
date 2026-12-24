@@ -60,6 +60,10 @@ public final class DocumentCompanion {
     /// `open` calls that wait for `closing`, and whether a `close()` came after the last of them.
     @ObservationIgnored private var reopenings = 0
     @ObservationIgnored private var closesAgain = false
+    /// What this document last wrote to or read from the store.
+    @ObservationIgnored private var written: CompanionEntry?
+    /// `close()` handed the entry back: a later save may meet a change sync made meanwhile.
+    @ObservationIgnored private var hasLeftStore = false
     /// An `open` waits for a `close()` that still writes.
     var isReopening: Bool { reopenings > 0 }
     /// Settings changes made before the entry was loaded; applied to it when it arrives.
@@ -95,12 +99,18 @@ public final class DocumentCompanion {
             reopenings += 1
             closesAgain = false
             await closing?.value
+            // A change made while closed is written only over what this document wrote.
+            await flush()
             reopenings -= 1
             if closesAgain {
                 if reopenings == 0 { closesAgain = false }
                 return nil
             }
             isReleased = false
+            hasLeftStore = false
+            if let current = entry {
+                return await reopen(current, pdfAt: url, pageCount: pageCount, store: store)
+            }
         }
         if let current = entry {
             await flush()
@@ -122,6 +132,7 @@ public final class DocumentCompanion {
             change(&loaded.settings)
         }
         entry = loaded
+        written = opening.entry
         isStored = opening.isStored
         // Assigned only on a real change: every assignment of an observed property redraws
         // the views that read it, here the whole document window right after it appeared.
@@ -134,6 +145,23 @@ public final class DocumentCompanion {
             scheduleSave()
         }
         return loaded.settings
+    }
+
+    /// Opens the entry again after `close()`. The close saved it, and sync may have changed the
+    /// stored entry since: the stored one is taken as a whole and never written over.
+    private func reopen(_ current: CompanionEntry, pdfAt url: URL, pageCount: Int, store: CompanionStore) async -> DocumentSettings? {
+        guard let opening = await store.open(pdfAt: url, pageCount: pageCount, owner: owner),
+              opening.entry.id == current.id
+        else { return nil }
+        written = opening.entry
+        isStored = opening.isStored
+        if opening.entry != entry {
+            let changed = SyncedDeck(opening.entry, includingDrawings: true) != entry.flatMap { SyncedDeck($0, includingDrawings: true) }
+            entry = opening.entry
+            if changed { onSyncedChange?() }
+        }
+        isEdited = false
+        return nil
     }
 
     /// Changes the per-document settings and saves them (SET-02). Changes made before the
@@ -342,6 +370,7 @@ public final class DocumentCompanion {
         isReleased = true
         let closing = Task { [self] in
             await flush()
+            hasLeftStore = true
             guard let store, let id = entry?.id else { return }
             await store.release(id, owner: self)
         }
@@ -400,7 +429,16 @@ public final class DocumentCompanion {
         let savedEdits = editCount
         // A PDF without any stored data gets no file, e.g. when its window just closes.
         if entry.hasStoredData || isStored {
-            await store.save(entry, owner: owner)
+            if hasLeftStore {
+                // Closed: sync may have changed the stored entry since this document wrote it.
+                guard await store.save(entry, ifStoredIs: isStored ? written : nil) else {
+                    companionLog.info("A change of a closed document was not saved: sync changed its entry meanwhile")
+                    return
+                }
+            } else {
+                await store.save(entry, owner: owner)
+            }
+            written = entry
             // Not when the stored data was deleted during the write (SET-07).
             if self.entry?.id == entry.id {
                 isStored = true
