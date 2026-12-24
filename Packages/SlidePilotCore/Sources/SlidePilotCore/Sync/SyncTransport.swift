@@ -31,6 +31,18 @@ public protocol SyncTransport: AnyObject, Sendable {
     /// deletion whether it still holds, both when the transport is ready to send them. Adding one
     /// twice is harmless.
     func schedule(_ changes: [SyncPendingChange], accountID: String) async
+    /// Fetches these records of the account again, as the server holds them now, and reports
+    /// them as `.fetched` (those that are gone as deleted), when it fetches next. Asked for
+    /// records whose payload did not arrive (`SyncRecord.decode` of an empty payload).
+    func refetch(_ names: Set<String>, accountID: String) async
+    /// Fetches every record of the account again, as if this device had never fetched it, and
+    /// ends with `.fetchFinished`. Asked when the engine's state of the account is incomplete.
+    func refetchAll(accountID: String) async
+    /// Sends what is pending now and returns once that send ended, failed or could not start
+    /// (sync off, paused, nothing pending). Unlike every other method it waits, and it asks the
+    /// delegate for payloads meanwhile: never call it from the engine's queue. The app calls it
+    /// before it quits or goes to the background (`SyncService`).
+    func sendNow() async
 }
 
 /// Called by the transport, also from other tasks. Every call returns when the engine has stored
@@ -51,6 +63,13 @@ public protocol SyncTransportDelegate: AnyObject, Sendable {
 
 /// The engine stopped before it handled a transport call; the call counts as not made.
 public struct SyncEngineStopped: Error, Sendable {
+    public init() {}
+}
+
+/// The engine handled the event, but could not write all of its state to disk: the event counts
+/// as not stored. The transport keeps it (does not persist its own state past it) and delivers
+/// it again later, on its usual retry, without telling the user. The engine is still running.
+public struct SyncEventNotStored: Error, Sendable {
     public init() {}
 }
 

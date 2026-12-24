@@ -147,6 +147,26 @@ actor FakeTransport: SyncTransport {
         }
     }
 
+    /// Records the engine asked to fetch again, by account; the next `fetch()` delivers them.
+    private(set) var refetchRequests: [String: Set<String>] = [:]
+    /// Accounts whose records the engine asked to fetch all again.
+    private(set) var refetchAllRequests: [String] = []
+    private(set) var sendNowCount = 0
+
+    func refetch(_ names: Set<String>, accountID: String) async {
+        refetchRequests[accountID, default: []].formUnion(names)
+    }
+
+    func refetchAll(accountID: String) async {
+        refetchAllRequests.append(accountID)
+        positions[accountID] = 0
+    }
+
+    func sendNow() async {
+        sendNowCount += 1
+        await send()
+    }
+
     // MARK: - Driven by the test
 
     func setFailsSends(_ fails: Bool) {
@@ -190,7 +210,13 @@ actor FakeTransport: SyncTransport {
     /// Delivers what changed in the cloud since the last fetch, then that the fetch finished.
     func fetch() async {
         guard let account, let delegate, !failsFetches else { return }
-        let changes = await cloud.changes(account: account, since: positions[account] ?? 0)
+        var changes = await cloud.changes(account: account, since: positions[account] ?? 0)
+        // Records asked for again come as the server holds them now.
+        let records = await cloud.records(account: account)
+        for name in (refetchRequests.removeValue(forKey: account) ?? []).sorted()
+        where !changes.changed.contains(where: { $0.name == name }) && !changes.deleted.contains(name) {
+            if let record = records[name] { changes.changed.append(record) } else { changes.deleted.append(name) }
+        }
         do {
             if !changes.changed.isEmpty || !changes.deleted.isEmpty {
                 try await delegate.transport(didReport: .fetched(changed: changes.changed, deleted: changes.deleted, accountID: account))
@@ -276,6 +302,31 @@ final class SyncTestClock: Sendable {
 
     func advance(by interval: TimeInterval) {
         seconds.withLock { $0 += interval }
+    }
+}
+
+/// Counts the tests read from the status's sets (the app reads the sets alone).
+extension SyncStatus {
+    var otherAccountEntryCount: Int { otherAccountEntryIDs.count }
+    /// Entries of the current account held back, with a note.
+    var heldEntryCount: Int {
+        exceptions.values.count {
+            switch $0 {
+            case .waitingForAnswer, .otherAccount, .otherAccountCannotSync: false
+            default: true
+            }
+        }
+    }
+    var waitingEntryCount: Int { exceptions.values.count { $0 == .waitingForAnswer } }
+}
+
+/// Makes the sync state's writes fail while on.
+final class SyncWriteFailures: Sendable {
+    private let state = Mutex(false)
+
+    var isOn: Bool {
+        get { state.withLock { $0 } }
+        set { state.withLock { $0 = newValue } }
     }
 }
 
@@ -371,6 +422,8 @@ final class SyncDevice: @unchecked Sendable {
     let transport: FakeTransport
     let clock: SyncTestClock
     let crashes = SyncCrashSwitch()
+    /// While on, every write and removal of the sync state fails, as on a full disk.
+    let writeFailures = SyncWriteFailures()
     private(set) var companions: CompanionStore
     private(set) var engine: SyncEngine!
     var isEnabled = true
@@ -397,7 +450,9 @@ final class SyncDevice: @unchecked Sendable {
         let crashes = crashes
         let pdfs = pdfs
         engine = SyncEngine(
-            companions: companions, state: SyncStateStore(directory: root.appending(path: "Sync")), transport: transport,
+            companions: companions,
+            state: SyncStateStore(directory: root.appending(path: "Sync"), writeFails: { [writeFailures] _ in writeFailures.isOn }),
+            transport: transport,
             isEnabled: isEnabled, carriesDrawings: carriesDrawings, joiningNotes: join,
             fingerprints: { SyncPDF(fingerprint: pdfs[$0.pdf.fileName], modified: nil as Date?) },
             now: { [clock] in clock.now() }, checkpoint: { await crashes.check($0) }

@@ -98,6 +98,24 @@ public actor FolderSyncTransport: SyncTransport {
         }
     }
 
+    public func refetch(_ names: Set<String>, accountID: String) async {
+        guard accountID == self.accountID else { return }
+        for name in names { known[name] = nil }
+    }
+
+    public func refetchAll(accountID: String) async {
+        guard accountID == self.accountID else { return }
+        known = [:]
+        needsFullFetch = true
+        activations += 1
+    }
+
+    public func sendNow() async {
+        // A send of the poll task runs: it sends everything pending.
+        guard isActive, reportedActive == true, !isSending, let delegate else { return }
+        try? await send(to: delegate)
+    }
+
     // MARK: - Polling
 
     private func startPolling() {

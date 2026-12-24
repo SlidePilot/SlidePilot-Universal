@@ -1,0 +1,278 @@
+import Foundation
+import Testing
+@testable import SlidePilotCore
+
+/// An entry that loses its link stays with the account it belonged to (SYNC-08, ADR 0025,
+/// "Account changes"): nothing of it goes up into another account without a takeover.
+@Suite
+struct SyncEngineAccountSafetyTests {
+    let cloud = FakeCloud()
+    let clock = SyncTestClock()
+
+    private func device(account: String? = "A") async -> SyncDevice {
+        let device = await SyncDevice(cloud: cloud, clock: clock, account: account)
+        device.pdfs[SyncDevice.pdfName] = MatchingPDF.original
+        return device
+    }
+
+    /// Two devices of account A that share the talk with the note "one".
+    private func twoDevicesInA() async -> (SyncDevice, SyncDevice) {
+        let first = await device()
+        await first.createEntry { $0.setNote("one") }
+        await first.sync()
+        let second = await device()
+        await second.createEntry()
+        await second.sync()
+        return (first, second)
+    }
+
+    private func notes(inAccount account: String) async -> [String] {
+        await cloud.decodedRecords(account: account).map { String(decoding: $0.content.notes[0]?.text ?? Data(), as: UTF8.self) }
+    }
+
+    // MARK: - A1: the data removed from iCloud, the encrypted data reset
+
+    @Test func afterARemovalFromICloudNothingGoesIntoAnotherAccount() async throws {
+        let (first, second) = await twoDevicesInA()
+        let id = try #require(await first.entry()?.id)
+        await cloud.removeAll(account: "A")
+        for device in [first, second] {
+            await device.transport.deliver(.removedFromICloud(accountID: "A"))
+            await device.settle()
+        }
+
+        await first.setStatus(.available(accountID: "B"))
+        for _ in 0..<2 { await first.sync() }
+        #expect(await cloud.records(account: "B").isEmpty)
+        #expect(await first.engine.status.otherAccountEntryIDs == [id])
+        #expect(await first.engine.status.takeableEntryIDs == [id])
+        #expect(await first.entry()?.note() == "one")
+
+        // Back in A after the other device turned sync on again: one record, matched.
+        await second.setEnabled(true)
+        await second.sync()
+        #expect(await cloud.records(account: "A").count == 1)
+        await first.setStatus(.available(accountID: "A"))
+        await first.setEnabled(true)
+        for _ in 0..<2 { await first.sync() }
+        #expect(await cloud.records(account: "A").count == 1)
+        #expect(await cloud.records(account: "B").isEmpty)
+        #expect(await first.engine.links().values.compactMap { $0 } == [id])
+        #expect(await first.engine.status.otherAccountEntryIDs.isEmpty)
+        #expect(await notes(inAccount: "A") == ["one"])
+    }
+
+    @Test func afterARemovalTheEntryUploadsAgainInItsOwnAccountAlone() async throws {
+        let first = await device()
+        await first.createEntry { $0.setNote("one") }
+        await first.sync()
+        let name = try #require(await cloud.records().keys.first)
+        await cloud.removeAll(account: "A")
+        await first.transport.deliver(.removedFromICloud(accountID: "A"))
+        await first.settle()
+        await first.restart()
+        await first.setEnabled(true)
+        for _ in 0..<2 { await first.sync() }
+        // The derived name again: the file's hash, kept as the entry's fingerprint.
+        #expect(Array(await cloud.records().keys) == [name])
+        #expect(await notes(inAccount: "A") == ["one"])
+    }
+
+    @Test func afterARemovalATakeoverStillSyncsWithTheOtherAccount() async throws {
+        let first = await device()
+        let entry = await first.createEntry { $0.setNote("one") }
+        await first.sync()
+        await cloud.removeAll(account: "A")
+        await first.transport.deliver(.removedFromICloud(accountID: "A"))
+        await first.settle()
+        await first.setStatus(.available(accountID: "B"))
+        await first.sync()
+        #expect(await first.engine.takeOverOtherAccountEntries(into: "B"))
+        await first.settle()
+        for _ in 0..<2 { await first.sync() }
+        #expect(await notes(inAccount: "B") == ["one"])
+        #expect(await first.engine.links().values.compactMap { $0 } == [entry.id])
+    }
+
+    @Test func afterAnEncryptedDataResetNothingGoesIntoAnotherAccount() async throws {
+        let (first, second) = await twoDevicesInA()
+        let id = try #require(await first.entry()?.id)
+        await cloud.removeAll(account: "A")
+        await first.transport.deliver(.encryptedDataReset(accountID: "A"))
+        await first.settle()
+
+        await first.setStatus(.available(accountID: "B"))
+        for _ in 0..<2 { await first.sync() }
+        #expect(await cloud.records(account: "B").isEmpty)
+        #expect(await first.engine.status.otherAccountEntryIDs == [id])
+
+        await second.transport.deliver(.encryptedDataReset(accountID: "A"))
+        await second.settle()
+        await second.sync()
+        #expect(await cloud.records(account: "A").count == 1)
+        await first.setStatus(.available(accountID: "A"))
+        for _ in 0..<2 { await first.sync() }
+        #expect(await cloud.records(account: "A").count == 1)
+        #expect(await cloud.records(account: "B").isEmpty)
+        #expect(await first.engine.links().values.compactMap { $0 } == [id])
+        #expect(await notes(inAccount: "A") == ["one"])
+    }
+
+    @Test func afterAnEncryptedDataResetAndARestartNothingGoesIntoAnotherAccount() async throws {
+        let first = await device()
+        await first.createEntry { $0.setNote("one") }
+        await first.sync()
+        await cloud.removeAll(account: "A")
+        await first.transport.deliver(.encryptedDataReset(accountID: "A"))
+        await first.settle()
+        await first.transport.setStatus(.available(accountID: "B"))
+        await first.restart()
+        for _ in 0..<2 { await first.sync() }
+        #expect(await cloud.records(account: "B").isEmpty)
+        await first.setStatus(.available(accountID: "A"))
+        for _ in 0..<2 { await first.sync() }
+        #expect(await notes(inAccount: "A") == ["one"])
+    }
+
+    // MARK: - A3: an account file that cannot be read
+
+    private func accountFolder(of device: SyncDevice) throws -> URL {
+        let folder = device.root.appending(path: "Sync").appending(path: SyncStateStore.folderName(of: "A"))
+        #expect(FileManager.default.fileExists(atPath: folder.appending(path: "account.json").path(percentEncoded: false)))
+        return folder
+    }
+
+    /// Its links are not lost: their entries stay out of other accounts, and once the account
+    /// signs in again its links are loaded before a new account file is written.
+    @Test func anUnreadableAccountFileKeepsItsEntriesOutOfOtherAccounts() async throws {
+        let device = await device()
+        let entry = await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        let name = try #require(await cloud.records().keys.first)
+        let folder = try accountFolder(of: device)
+        await device.engine.stop()
+        try Data("{".utf8).write(to: folder.appending(path: "account.json"))
+        await device.transport.setStatus(.available(accountID: "B"))
+        await device.restart()
+        for _ in 0..<2 { await device.sync() }
+        #expect(await cloud.records(account: "B").isEmpty)
+        #expect(await device.engine.status.otherAccountEntryIDs == [entry.id])
+
+        await device.setStatus(.available(accountID: "A"))
+        for _ in 0..<2 { await device.sync() }
+        #expect(await device.engine.links() == [name: entry.id])
+        #expect(await cloud.records().count == 1)
+        #expect(await cloud.records(account: "B").isEmpty)
+        #expect(await device.engine.status.otherAccountEntryIDs.isEmpty)
+        let accounts = await SyncStateStore(directory: device.root.appending(path: "Sync")).loadAccounts()
+        #expect(accounts.first { $0.accountID == "A" }?.links[name]?.entryID == entry.id)
+    }
+
+    /// The same account signs in again: its links are loaded, and every record is fetched again.
+    @Test func anUnreadableAccountFileIsRebuiltFromItsLinks() async throws {
+        let device = await device()
+        let entry = await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        let name = try #require(await cloud.records().keys.first)
+        let folder = try accountFolder(of: device)
+        await device.engine.stop()
+        try Data("{".utf8).write(to: folder.appending(path: "account.json"))
+        await device.restart()
+        for _ in 0..<2 { await device.sync() }
+        await device.setNote("two")
+        await device.sync()
+        #expect(await device.engine.links() == [name: entry.id])
+        #expect(await cloud.records().count == 1)
+        #expect(await notes(inAccount: "A") == ["two"])
+        #expect(await device.transport.refetchAllRequests == ["A"])
+        await device.restart()
+        await device.sync()
+        #expect(await device.transport.refetchAllRequests == ["A"], "Rebuilt: no full fetch at the next launch")
+    }
+
+    /// Two links of one entry (left by such a file): one stays, the other keeps its record.
+    @Test func twoLinksOfOneEntryBecomeOne() async throws {
+        let device = await device()
+        let entry = await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        let name = try #require(await cloud.records().keys.first)
+        await device.engine.stop()
+        let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
+        await store.saveAccount(SyncAccountState(accountID: "B", hasFetched: true))
+        let fetched = SyncFetchedRecord(name: "other", payload: try #require(await cloud.records()[name]?.payload), changeTag: "x")
+        await store.save(SyncLink(name: "other", entryID: entry.id, fetched: fetched), accountID: "B")
+        await device.restart()
+        await device.sync()
+        let links = await store.loadAccounts().flatMap { $0.links.values }.filter { $0.entryID == entry.id }
+        #expect(links.count == 1)
+        #expect(await store.loadAccounts().first { $0.accountID == "B" }?.links["other"] != nil)
+        #expect(await device.engine.links() == [name: entry.id])
+        #expect(await cloud.records(account: "B").isEmpty)
+    }
+
+    // MARK: - A5: the takeover stamp, one rule for what can be taken
+
+    /// A takeover into B stopped after its stamp, before the release: a save of the old link
+    /// while a third account is signed in does not end the takeover.
+    @Test func aTakeoverStampSurvivesASaveOfTheOldLinkInAThirdAccount() async throws {
+        let device = await device()
+        let entry = await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        await device.engine.stop()
+        let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
+        var kept: [UUID: SyncPDF] = [:]
+        for state in await store.loadAccounts() {
+            for link in state.links.values where link.entryID == entry.id {
+                kept[entry.id] = link.ownPDF
+            }
+        }
+        await store.saveUnlinkedPDFs(kept, releasedFor: [entry.id: "B"])
+        await device.transport.setStatus(.available(accountID: "C"))
+        await device.restart()
+        await device.sync()
+        // A changed fingerprint saves the old link of A.
+        _ = await device.engine.pdfDidOpen(entry: entry.id, pdf: MatchingPDF.pdf(MatchingPDF.copy))
+        await device.settle()
+        await device.setNote("two")
+        await device.sync()
+        #expect(await cloud.records(account: "C").isEmpty)
+
+        await device.setStatus(.available(accountID: "B"))
+        for _ in 0..<2 { await device.sync() }
+        #expect(await notes(inAccount: "B") == ["two"])
+        #expect(await notes(inAccount: "A") == ["one"])
+        #expect(await cloud.records(account: "C").isEmpty)
+    }
+
+    /// An entry released for B that later holds data a record cannot hold: the status does not
+    /// offer it to a third account, as a takeover would not take it.
+    @Test func theStatusOffersOnlyWhatATakeoverTakes() async throws {
+        let device = await device()
+        let entry = await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        // Released for B and not decided there yet, as a takeover stopped by a crash leaves it.
+        await device.engine.stop()
+        let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
+        for state in await store.loadAccounts() {
+            for var link in state.links.values where link.entryID == entry.id {
+                await store.saveUnlinkedPDFs([entry.id: try #require(link.ownPDF)], releasedFor: [entry.id: "B"])
+                link.unlink()
+                await store.save(link, accountID: state.accountID)
+            }
+        }
+        await device.transport.setStatus(.available(accountID: "C"))
+        await device.restart()
+        await device.sync()
+        #expect(await device.engine.status.takeableEntryIDs == [entry.id])
+        await device.edit { $0.notes = CompanionNotes(format: .rtf, pages: [Data("x".utf8)], separatePages: [200_000]) }
+        await device.sync()
+        let status = await device.engine.status
+        #expect(status.otherAccountEntryIDs.contains(entry.id))
+        #expect(!status.takeableEntryIDs.contains(entry.id))
+        #expect(status.otherAccountQuestionCount == 0)
+        #expect(await device.engine.takeOverOtherAccountEntries(into: "C"))
+        await device.settle()
+        await device.sync()
+        #expect(await cloud.records(account: "C").isEmpty)
+    }
+}

@@ -348,7 +348,7 @@ struct SyncEngineDeletionTests {
     // MARK: - Rule 7: what cannot be read is never empty
 
     @Test(arguments: [
-        Data(), Data("not a record".utf8), Data(#"{"formatVersion":1}"#.utf8), Data(#"{"deleted":5,"formatVersion":1,"x":1}"#.utf8),
+        Data("not a record".utf8), Data(#"{"formatVersion":1}"#.utf8), Data(#"{"deleted":5,"formatVersion":1,"x":1}"#.utf8),
     ])
     func unreadableRecordsNeverDelete(payload: Data) async throws {
         let (_, second) = await twoDevices()

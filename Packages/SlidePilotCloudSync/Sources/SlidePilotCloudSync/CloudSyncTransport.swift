@@ -338,6 +338,12 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         if hasDeletion { requestFetch() }
     }
 
+    public func refetch(_ names: Set<String>, accountID: String) async {}
+
+    public func refetchAll(accountID: String) async {}
+
+    public func sendNow() async {}
+
     // MARK: - Commands and signals
 
     private func process(_ command: Command) async {
