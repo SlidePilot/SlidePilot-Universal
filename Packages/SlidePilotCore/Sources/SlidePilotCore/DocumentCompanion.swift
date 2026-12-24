@@ -181,14 +181,27 @@ public final class DocumentCompanion {
 
     /// Takes the entry the store opened again after `close()`. While the document was closed,
     /// the store owned the entry: what it holds beyond what this document wrote is a change by
-    /// sync or a deletion, and wins. Opening the PDF itself only sets the PDF reference and the
+    /// sync or a deletion (then the store opened a new entry), and wins. Opening the PDF itself only sets the PDF reference and the
     /// open date, so edits made meanwhile are kept then.
     private func take(_ opening: CompanionStore.Opening) {
         guard let local = entry else { return }
         let stored = opening.entry
         let lastWritten = written
+        let wasStored = isStored
         written = stored
         isStored = opening.isStored
+        if stored.id != local.id {
+            // Deleted while closed (SET-07, or by sync): as in `clearStoredData`, the document
+            // continues with the PDF's new entry. One that was never stored had nothing to delete.
+            entry = stored
+            editCount += 1
+            isEdited = false
+            if wasStored {
+                hasDeletedStoredData = true
+                onStoredDataDeleted?()
+            }
+            return
+        }
         if let lastWritten, stored.isOpened(lastWritten) {
             entry?.pdf = stored.pdf
             entry?.lastOpened = stored.lastOpened
