@@ -47,6 +47,8 @@ public actor CompanionStore {
     private var unstored: [UUID: CompanionEntry] = [:]
     private var observer: (@Sendable (CompanionChange) -> Void)?
     private var observerOwner: ObjectIdentifier?
+    /// For tests only (`setOpenHook`): never set in the app, where `open` has no suspension point.
+    private var openHook: (@Sendable (OpenStep) async -> Void)?
 
     public init(directory: URL, locator: any PDFLocator = FileBookmarkLocator(), now: @escaping @Sendable () -> Date = { Date() }) {
         self.directory = directory
@@ -70,7 +72,31 @@ public actor CompanionStore {
     /// for the PDF; the document then opens without stored data.
     ///
     /// `owner` is the open document that holds the entry from now on, until it calls `release`.
-    public func open(pdfAt url: URL, pageCount: Int, owner: (any CompanionEntryOwner)? = nil) -> Opening? {
+    public func open(pdfAt url: URL, pageCount: Int, owner: (any CompanionEntryOwner)? = nil) async -> Opening? {
+        guard let openHook else { return openNow(pdfAt: url, pageCount: pageCount, owner: owner) }
+        await openHook(.started)
+        let opening = openNow(pdfAt: url, pageCount: pageCount, owner: owner)
+        await openHook(.opened)
+        return opening
+    }
+
+    /// Where `open` awaits the test hook (`setOpenHook`).
+    enum OpenStep: Sendable {
+        /// Before the store looks at its entries.
+        case started
+        /// After the entry was opened and held, before it is returned.
+        case opened
+    }
+
+    /// For tests: `hook` is awaited inside every `open`, before and after the store opens the entry,
+    /// so a test can act at a fixed point while an open is under way. Other calls of the store
+    /// run meanwhile. Without a hook (the app), `open` never suspends and stays atomic with
+    /// `applySynced`.
+    func setOpenHook(_ hook: (@Sendable (OpenStep) async -> Void)?) {
+        openHook = hook
+    }
+
+    private func openNow(pdfAt url: URL, pageCount: Int, owner: (any CompanionEntryOwner)?) -> Opening? {
         let entries = storedEntries()
         let documentIdentifier = locator.documentIdentifier(of: url)
         // Filled while scanning the bookmarks; `nil` after a document-identifier match.
