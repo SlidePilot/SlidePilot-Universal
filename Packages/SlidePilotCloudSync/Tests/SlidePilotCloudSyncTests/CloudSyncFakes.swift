@@ -132,6 +132,8 @@ final class FakeSession: CloudSession {
         var sendFailure: CloudFailure?
         var lateFetchFailure: CloudFailure?
         var recordFetches: [Set<String>] = []
+        var recordFetchFailure: CloudFailure?
+        var recordFetchHook: (@Sendable () async -> Void)?
     }
 
     let id: UUID
@@ -235,13 +237,30 @@ final class FakeSession: CloudSession {
 
     /// The server's records of these names; without a server none is known, so none is answered.
     func fetchRecords(named names: Set<String>) async throws -> CloudFetchedRecords {
-        state.withLock { $0.recordFetches.append(names) }
-        guard let server else { return CloudFetchedRecords() }
-        var result = CloudFetchedRecords()
-        for name in names.sorted() {
-            if let record = await server.record(name) { result.changed.append(record) } else { result.missing.append(name) }
+        let (failure, hook) = state.withLock { state in
+            state.recordFetches.append(names)
+            return (state.recordFetchFailure, state.recordFetchHook)
         }
+        if let failure { throw CloudOperationError(failure) }
+        var result = CloudFetchedRecords()
+        if let server {
+            for name in names.sorted() {
+                if let record = await server.record(name) { result.changed.append(record) } else { result.missing.append(name) }
+            }
+        }
+        // Runs after the server answered, before the answer reaches the transport.
+        await hook?()
         return result
+    }
+
+    /// The next fetches by name throw `CloudOperationError(failure)`; nil: they work.
+    func setRecordFetchFailure(_ failure: CloudFailure?) {
+        state.withLock { $0.recordFetchFailure = failure }
+    }
+
+    /// Runs in every fetch by name between the server's answer and its return.
+    func setRecordFetchHook(_ hook: (@Sendable () async -> Void)?) {
+        state.withLock { $0.recordFetchHook = hook }
     }
 
     /// As `CKSyncEngine.sendChanges()`: sends one batch to the server.

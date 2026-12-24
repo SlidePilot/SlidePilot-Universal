@@ -90,6 +90,22 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         case retry
         /// Shows failures that are now old enough.
         case checkHints
+        /// The fetch when the app becomes active: queued after that activation's refresh or
+        /// retry, so it never runs before an account change is noticed.
+        case activationFetch
+    }
+
+    /// What `confirmAccount` found for a session's account.
+    private enum AccountConfirmation {
+        /// The cached status and CloudKit both report the session's account.
+        case confirmed
+        case sessionEnded
+        /// The cached status is not available for the session's account (a pause).
+        case paused
+        /// The account check told nothing.
+        case unknown
+        /// CloudKit reports another account or none; a refresh is queued.
+        case differs
     }
 
     private struct Running {
@@ -400,6 +416,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         case .refresh(let force): await refresh(force: force)
         case .retry: await retryNow()
         case .checkHints: await updateHints()
+        case .activationFetch: fetchOnActivation()
         }
     }
 
@@ -418,7 +435,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             } else {
                 commandSink.yield(.refresh(force: false))
             }
-            fetchOnActivation()
+            commandSink.yield(.activationFetch)
         }
     }
 
@@ -810,8 +827,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         refetchNames = []
         fetchTask = Task { [weak self] in
             if !names.isEmpty {
-                let fetched = try? await session.fetchRecords(named: names)
-                guard await self?.refetched(fetched, asked: names, accountID: accountID, sessionID: sessionID) == true else { return }
+                guard await self?.fetchByName(names, from: session, accountID: accountID, sessionID: sessionID) == true else { return }
             }
             var failure: FetchFailure?
             do {
@@ -828,16 +844,37 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         armWatchdog()
     }
 
-    /// Reports the records fetched by name, before the fetch of the zone; `false` when the session
-    /// ended. What was not answered is asked for with the next fetch.
+    /// Fetches records by name, before the fetch of the zone; `false` when the session ended.
+    /// A fetch by name is a plain database request, not one of `CKSyncEngine`, so nothing ties it
+    /// to the session's account: CloudKit must report that account before and after it, as for a
+    /// batch. Otherwise the names wait for the next fetch.
+    private func fetchByName(_ names: Set<String>, from session: any CloudSession, accountID: String, sessionID: UUID) async -> Bool {
+        guard await confirmAccount(sessionID: sessionID, accountID: accountID) == .confirmed else {
+            keepRefetch(names, accountID: accountID)
+            return running?.id == sessionID
+        }
+        let fetched = try? await session.fetchRecords(named: names)
+        return await refetched(fetched, asked: names, accountID: accountID, sessionID: sessionID)
+    }
+
+    /// Reports the records fetched by name; `false` when the session ended. What was not answered
+    /// is asked for with the next fetch.
     private func refetched(_ fetched: CloudFetchedRecords?, asked names: Set<String>, accountID: String, sessionID: UUID) async -> Bool {
         let answered = Set((fetched?.changed.map(\.name) ?? []) + (fetched?.missing ?? []))
         guard running?.id == sessionID else {
             keepRefetch(names, accountID: accountID)
             return false
         }
+        guard let fetched, !fetched.changed.isEmpty || !fetched.missing.isEmpty else {
+            keepRefetch(names, accountID: accountID)
+            return true
+        }
+        // The account may have changed while the request ran: its answer could be another one's.
+        guard await confirmAccount(sessionID: sessionID, accountID: accountID) == .confirmed else {
+            keepRefetch(names, accountID: accountID)
+            return running?.id == sessionID
+        }
         keepRefetch(names.subtracting(answered), accountID: accountID)
-        guard let fetched, !fetched.changed.isEmpty || !fetched.missing.isEmpty else { return true }
         guard await deliver(.fetched(changed: fetched.changed, deleted: fetched.missing, accountID: accountID)) else {
             keepRefetch(answered, accountID: accountID)
             return false
@@ -1311,27 +1348,23 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
 
     public func session(_ id: UUID, batchFor pending: [SyncPendingChange]) async -> CloudBatch? {
         guard let current = running, current.id == id else { return nil }
-        guard case .available(let accountID)? = reported, accountID == current.accountID else {
+        let accountID = current.accountID
+        switch await confirmAccount(sessionID: id, accountID: accountID) {
+        case .confirmed:
+            break
+        case .sessionEnded:
+            return nil
+        case .paused, .differs:
             // Nothing goes out while paused; the changes stay pending and are scheduled again.
+            // Another account or none: the refresh reports it, and the saves wait for it.
             sendRefused = true
             return nil
-        }
-        // The account CloudKit reports now, not the one checked last: the account can change
-        // before its signal arrives, and a payload must never go to another account's zone.
-        let now = await checkAccount()
-        guard running?.id == id else { return nil }
-        guard case .available(let nowID)? = now, nowID == accountID else {
+        case .unknown:
+            // Nothing is known: the refresh may report the same status and start no send, so
+            // the send is retried as a failure (on the backoff, or on activation).
             sendRefused = true
-            switch now {
-            case nil, .couldNotDetermine?, .checkFailed?:
-                // Nothing is known: the refresh may report the same status and start no send,
-                // so the send is retried as a failure (on the backoff, at once on activation).
-                sendFailing = true
-                await noteFailure(of: .send)
-            default:
-                // Another account or none: the refresh reports it, and the saves wait for it.
-                commandSink.yield(.refresh(force: false))
-            }
+            sendFailing = true
+            await noteFailure(of: .send)
             return nil
         }
         var batch = CloudBatch()
@@ -1388,6 +1421,30 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         // The upload reports nothing until it ends: its limit allows for its size (`inFlight`).
         armWatchdog()
         return batch
+    }
+
+    // MARK: - Account of a request
+
+    /// Whether a request of the session may go out, or its answer be delivered: the cached status
+    /// is available for the session's account, and CloudKit reports that same account now, not
+    /// the one checked last. The account can change before its signal arrives, and nothing may go
+    /// to, or come from, another account's zone. The one rule for batches and fetches by name.
+    private func confirmAccount(sessionID: UUID, accountID: String) async -> AccountConfirmation {
+        guard running?.id == sessionID else { return .sessionEnded }
+        guard case .available(let id)? = reported, id == accountID else { return .paused }
+        let now = await checkAccount()
+        guard running?.id == sessionID else { return .sessionEnded }
+        switch now {
+        case .available(let nowID)? where nowID == accountID:
+            // Read again: a status reported during the check may have paused the account.
+            guard case .available(let id)? = reported, id == accountID else { return .paused }
+            return .confirmed
+        case nil, .couldNotDetermine?, .checkFailed?:
+            return .unknown
+        case .available?, .noAccount?, .restricted?, .temporarilyUnavailable?:
+            commandSink.yield(.refresh(force: false))
+            return .differs
+        }
     }
 
     // MARK: - Results
