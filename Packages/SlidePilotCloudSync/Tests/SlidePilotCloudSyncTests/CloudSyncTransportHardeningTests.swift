@@ -147,6 +147,26 @@ import Testing
         #expect(session.pending == [.save("a")])
     }
 
+    /// An account check that tells nothing refuses the batch and tries the send again, so the
+    /// save does not wait for the next edit.
+    @Test func aBatchRefusedByAnInconclusiveCheckIsSentAgain() async throws {
+        let server = FakeServer()
+        let backend = FakeBackend(server: server)
+        let (transport, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        await delegate.setPayload(Data("a".utf8), for: "a")
+        backend.account = .couldNotDetermine
+        await transport.schedule([.save("a")], accountID: "A")
+        #expect(await session.nextBatch() == nil)
+        #expect(await server.record("a") == nil)
+
+        backend.account = .available(accountID: "A")
+        await eventually("Tried again on the backoff") { timer.isWaiting }
+        timer.fire()
+        await eventually { await server.record("a") != nil }
+    }
+
     // MARK: - Events the engine could not store
 
     @Test func anEventNotStoredIsDeliveredAgainAndNoStatePastItIsPersisted() async throws {

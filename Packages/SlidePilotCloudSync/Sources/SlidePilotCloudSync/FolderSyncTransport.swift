@@ -111,8 +111,7 @@ public actor FolderSyncTransport: SyncTransport {
     }
 
     public func sendNow() async {
-        // A send of the poll task runs: it sends everything pending.
-        guard isActive, reportedActive == true, !isSending, let delegate else { return }
+        guard isActive, reportedActive == true, let delegate else { return }
         try? await send(to: delegate)
     }
 
@@ -150,7 +149,20 @@ public actor FolderSyncTransport: SyncTransport {
         }
     }
 
+    /// The one send: a call while a send runs waits for it, since it sends everything pending,
+    /// also what was added meanwhile. Two loops would both send the first change and then
+    /// remove two.
     private func send(to delegate: any SyncTransportDelegate) async throws {
+        if let sending { return try await sending.value }
+        let task = Task { try await self.sendPending(to: delegate) }
+        sending = task
+        defer { sending = nil }
+        try await task.value
+    }
+
+    private var sending: Task<Void, any Error>?
+
+    private func sendPending(to delegate: any SyncTransportDelegate) async throws {
         isSending = true
         defer { isSending = false }
         while let change = pending.first {

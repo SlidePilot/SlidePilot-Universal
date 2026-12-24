@@ -1322,7 +1322,16 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         guard running?.id == id else { return nil }
         guard case .available(let nowID)? = now, nowID == accountID else {
             sendRefused = true
-            commandSink.yield(.refresh(force: false))
+            switch now {
+            case nil, .couldNotDetermine?, .checkFailed?:
+                // Nothing is known: the refresh may report the same status and start no send,
+                // so the send is retried as a failure (on the backoff, at once on activation).
+                sendFailing = true
+                await noteFailure(of: .send)
+            default:
+                // Another account or none: the refresh reports it, and the saves wait for it.
+                commandSink.yield(.refresh(force: false))
+            }
             return nil
         }
         var batch = CloudBatch()

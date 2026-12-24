@@ -180,7 +180,7 @@ public actor SyncStateStore {
 
     /// What a write or removal that failed is to do when it is tried again.
     private enum Pending {
-        case write(@Sendable () throws -> Data)
+        case write(Data)
         case remove
     }
 
@@ -408,8 +408,18 @@ public actor SyncStateStore {
         return try encoder.encode(value)
     }
 
-    private func write(to url: URL, _ data: @escaping @Sendable () throws -> Data) -> Bool {
-        perform(.write(data), at: url)
+    /// Content that cannot be encoded is no failed write: kept for a retry it would never be
+    /// written, and every event would count as not stored for good. The file keeps its last
+    /// version; the engine holds content that cannot be encoded on its own (`notEncodable`).
+    private func write(to url: URL, _ encode: () throws -> Data) -> Bool {
+        let data: Data
+        do {
+            data = try encode()
+        } catch {
+            syncLog.error("Encoding the sync state failed: \(error.localizedDescription, privacy: .private)")
+            return false
+        }
+        return perform(.write(data), at: url)
     }
 
     /// Writes or removes the file; on failure it is kept in `failedWrites` and tried again, so
@@ -421,7 +431,6 @@ public actor SyncStateStore {
             if writeFails(url) { throw CocoaError(.fileWriteUnknown) }
             switch pending {
             case .write(let data):
-                let data = try data()
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try data.write(to: url, options: .atomic)
             case .remove:

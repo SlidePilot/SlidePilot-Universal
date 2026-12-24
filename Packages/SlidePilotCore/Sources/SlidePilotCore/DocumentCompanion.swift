@@ -55,6 +55,8 @@ public final class DocumentCompanion {
     /// it through this document any more.
     /// After `close()`: the entry is the store's again, and nothing of sync applies here any more.
     @ObservationIgnored public private(set) var isReleased = false
+    /// The `close()` that is writing and releasing, until it ended.
+    @ObservationIgnored private var closing: Task<Void, Never>?
     /// Settings changes made before the entry was loaded; applied to it when it arrives.
     @ObservationIgnored private var changesBeforeLoad: [(inout DocumentSettings) -> Void] = []
     /// With iCloud sync on, the app sets this before `open`: the store's NOTES-12 candidate is
@@ -82,7 +84,11 @@ public final class DocumentCompanion {
         // Shown again after `close()` (iPadOS keeps a closed document's state): the document
         // holds its entry again, or its changes would not be saved and sync would change the
         // entry behind it. iPadOS never shows one PDF in two windows at once.
-        if isReleased { isReleased = false }
+        if isReleased {
+            // A close that still writes ends first, so its release never follows this open.
+            await closing?.value
+            isReleased = false
+        }
         if let current = entry {
             await flush()
             guard let opening = await store.open(pdfAt: url, pageCount: pageCount, owner: owner),
@@ -314,13 +320,18 @@ public final class DocumentCompanion {
     }
 
     /// The document closes: writes pending changes and hands the entry back to the store, so
-    /// iCloud sync changes it there from now on (SYNC-02).
+    /// iCloud sync changes it there from now on (SYNC-02). An `open` meanwhile waits for it.
     public func close() async {
         guard !isReleased else { return }
         isReleased = true
-        await flush()
-        guard let store, let id = entry?.id else { return }
-        await store.release(id, owner: self)
+        let closing = Task { [self] in
+            await flush()
+            guard let store, let id = entry?.id else { return }
+            await store.release(id, owner: self)
+        }
+        self.closing = closing
+        await closing.value
+        if self.closing == closing { self.closing = nil }
     }
 
     /// Writes pending changes now, e.g. when the window closes or the app quits or goes to

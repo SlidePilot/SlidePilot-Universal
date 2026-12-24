@@ -99,6 +99,18 @@ struct SyncEngineRecordStateTests {
         #expect(await y.entry()?.note() == "two")
     }
 
+    /// Content that cannot be encoded is not kept as a failed write: it would never be written,
+    /// and every event of the account would count as not stored for good.
+    @Test func contentThatCannotBeEncodedBlocksNothing() async throws {
+        let store = SyncStateStore(directory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
+        await store.saveAccount(SyncAccountState(accountID: "A", hasFetched: true))
+        var link = SyncLink(name: "bad", entryID: UUID())
+        link.local = SyncSample.record(SyncedDeck(settings: ["notesMode": .number(.nan)], lastOpened: SyncSample.time(0)))
+        #expect(await store.save(link, accountID: "A") == false)
+        #expect(await store.hasFailedWrites == false)
+        #expect(await store.save(SyncLink(name: "good", entryID: UUID()), accountID: "A"))
+    }
+
     // MARK: - D2: leaving the foreground
 
     /// The change of the last save goes up with the one send the app waits for.

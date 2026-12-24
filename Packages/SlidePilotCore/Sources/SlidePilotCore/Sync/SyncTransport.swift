@@ -41,7 +41,8 @@ public protocol SyncTransport: AnyObject, Sendable {
     /// Sends what is pending now and returns once that send ended, failed or could not start
     /// (sync off, paused, nothing pending). Unlike every other method it waits, and it asks the
     /// delegate for payloads meanwhile: never call it from the engine's queue. The app calls it
-    /// before it quits or goes to the background (`SyncService`).
+    /// before it quits or goes to the background (`SyncService`). A save that waits for a retry
+    /// after a failure is not sent early; it goes with that retry or at the next launch.
     func sendNow() async
 }
 
