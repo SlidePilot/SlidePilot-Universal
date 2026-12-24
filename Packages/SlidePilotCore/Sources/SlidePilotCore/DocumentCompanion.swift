@@ -64,8 +64,8 @@ public final class DocumentCompanion {
     @ObservationIgnored private var written: CompanionEntry?
     /// `close()` handed the entry back: a later save may meet a change sync made meanwhile.
     @ObservationIgnored private var hasLeftStore = false
-    /// An `open` waits for a `close()` that still writes.
-    var isReopening: Bool { reopenings > 0 }
+    /// The `open` calls of a closed document that have not ended yet, for tests.
+    var reopeningCount: Int { reopenings }
     /// Settings changes made before the entry was loaded; applied to it when it arrives.
     @ObservationIgnored private var changesBeforeLoad: [(inout DocumentSettings) -> Void] = []
     /// With iCloud sync on, the app sets this before `open`: the store's NOTES-12 candidate is
@@ -387,10 +387,10 @@ public final class DocumentCompanion {
     /// The document closes: writes pending changes and hands the entry back to the store, so
     /// iCloud sync changes it there from now on (SYNC-02). An `open` meanwhile waits for it.
     public func close() async {
-        guard !isReleased else {
-            if reopenings > 0 { closesAgain = true }
-            return
-        }
+        // The newest call wins: an `open` that has not ended yet stays closed, also when an
+        // earlier `open` already opened the document again.
+        if reopenings > 0 { closesAgain = true }
+        guard !isReleased else { return }
         isReleased = true
         let closing = Task { [self] in
             await flush()
