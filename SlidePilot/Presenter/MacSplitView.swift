@@ -23,23 +23,35 @@ struct MacSplitView<Leading: View, Trailing: View>: NSViewRepresentable {
         splitView.delegate = context.coordinator
         // Frame-based: with arranged subviews, Auto Layout would move the
         // separator by holding priority and undo the stored position.
-        splitView.addSubview(column(leading))
-        splitView.addSubview(column(trailing))
+        splitView.addSubview(column(leading, context.environment))
+        splitView.addSubview(column(trailing, context.environment))
         return splitView
     }
 
     func updateNSView(_ splitView: FractionSplitView, context: Context) {
         context.coordinator.onDrag = onDrag
-        (splitView.subviews[0] as? NSHostingView<Leading>)?.rootView = leading
-        (splitView.subviews[1] as? NSHostingView<Trailing>)?.rootView = trailing
+        (splitView.subviews[0] as? NSHostingView<Column<Leading>>)?.rootView = Column(content: leading, environment: context.environment)
+        (splitView.subviews[1] as? NSHostingView<Column<Trailing>>)?.rootView = Column(content: trailing, environment: context.environment)
         splitView.fraction = fraction
     }
 
     /// The split view sizes the columns; their content does not push back.
-    private func column<Content: View>(_ content: Content) -> NSHostingView<Content> {
-        let view = NSHostingView(rootView: content)
+    private func column<Content: View>(_ content: Content, _ environment: EnvironmentValues) -> NSHostingView<Column<Content>> {
+        let view = NSHostingView(rootView: Column(content: content, environment: environment))
         view.sizingOptions = []
         return view
+    }
+
+    /// A column with the split view's environment. A hosting view made here starts a view
+    /// tree of its own and is not guaranteed to inherit it; the slots read the app's objects
+    /// (settings, linked files) as optional values, so a gap would go unnoticed.
+    struct Column<Content: View>: View {
+        let content: Content
+        let environment: EnvironmentValues
+
+        var body: some View {
+            content.environment(\.self, environment)
+        }
     }
 
     func makeCoordinator() -> Coordinator {
