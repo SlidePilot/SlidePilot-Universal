@@ -354,6 +354,70 @@ struct SyncEngineAccountSafetyTests {
         #expect(await device.transport.refetchAllRequests == ["A"], "Healed: no full fetch at the next launch")
     }
 
+    /// A file in the records folder that is no link at all: once the full fetch finished, it is
+    /// removed, so the next launch is complete.
+    @Test func aDamagedLinkFileGoesAfterTheFullFetch() async throws {
+        let device = await device()
+        await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        let records = try accountFolder(of: device).appending(path: "records")
+        await device.engine.stop()
+        let damaged = records.appending(path: "damaged.json")
+        try Data("{".utf8).write(to: damaged)
+        await device.restart()
+        for _ in 0..<2 { await device.sync() }
+        #expect(await device.transport.refetchAllRequests == ["A"])
+        #expect(!FileManager.default.fileExists(atPath: damaged.path(percentEncoded: false)))
+        await device.restart()
+        await device.sync()
+        #expect(await device.transport.refetchAllRequests == ["A"])
+    }
+
+    /// Only files that still cannot be read go: never a later version's, nor one written again.
+    @Test func onlyStillDamagedLinkFilesAreRemoved() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let store = SyncStateStore(directory: directory)
+        await store.saveAccount(SyncAccountState(accountID: "A", hasFetched: true))
+        await store.save(SyncLink(name: "good", entryID: UUID()), accountID: "A")
+        let records = directory.appending(path: SyncStateStore.folderName(of: "A")).appending(path: "records")
+        try Data("{".utf8).write(to: records.appending(path: "damaged.json"))
+        try Data(#"{ "formatVersion": 99 }"#.utf8).write(to: records.appending(path: "later.json"))
+        let good = SyncStateStore.fileName(of: "good")
+        await store.removeDamagedLinkFiles(["damaged", "later", good], accountID: "A")
+        let left = try FileManager.default.contentsOfDirectory(atPath: records.path(percentEncoded: false)).sorted()
+        #expect(left == ["\(good).json", "later.json"].sorted())
+    }
+
+    /// Turning sync on again ends the removal from iCloud of the current account only.
+    @Test func turningSyncOnEndsOnlyTheCurrentAccountsRemoval() async throws {
+        let device = await device()
+        await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        await cloud.removeAll(account: "A")
+        await device.transport.deliver(.removedFromICloud(accountID: "A"))
+        await device.settle()
+        await device.setStatus(.available(accountID: "B"))
+        await device.setEnabled(true)
+        let accounts = await SyncStateStore(directory: device.root.appending(path: "Sync")).loadAccounts()
+        #expect(accounts.first { $0.accountID == "A" }?.isRemovedFromICloud == true)
+        await device.setStatus(.available(accountID: "A"))
+        #expect(await device.engine.status.state == .paused(.removedFromICloud))
+    }
+
+    /// A deleted entry keeps no fingerprint apart: nothing is written for it.
+    @Test func aDeletedEntryKeepsNoFingerprint() async throws {
+        let device = await device()
+        let entry = await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        await device.setEnabled(false)
+        let writes = device.writeFailures.writes(of: "unlinked-pdfs.json")
+        await device.companions.delete(entry.id)
+        await device.settle()
+        #expect(device.writeFailures.writes(of: "unlinked-pdfs.json") == writes)
+        let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
+        #expect(await store.loadUnlinkedPDFs()[entry.id] == nil)
+    }
+
     // MARK: - Links that end during a fetch
 
     /// A deletion mark keeps what the device had not synced, without a link until the fetch ends.

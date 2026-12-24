@@ -83,7 +83,7 @@ struct SyncSettingsStatusTests {
     /// `SyncEntryNote` and must be added here.
     static let everyException: [SyncEntryException] = [
         .otherAccount, .waitingForAnswer, .recordOfLaterVersion, .damagedRecord,
-        .notesNotJoined(page: 0), .notesNotJoined(page: nil), .notEncodable, .notUploadedYet,
+        .notesNotJoined(page: 0), .notesNotJoined(page: nil), .notEncodable,
     ] + SyncEntryBlock.allCases.flatMap { [SyncEntryException.otherAccountCannotSync($0), .cannotSync($0)] }
 
     /// The guard of the rule: every entry the iCloud section counts has a note in Stored Document
@@ -97,7 +97,7 @@ struct SyncSettingsStatusTests {
                 #expect((note.remedy == .takeOver) == (note.line == .takeOver))
                 #expect((note.remedy == .syncAsNewCopy) == (note == .damagedRecord))
                 // The two that heal by themselves (#445) offer no action: their text says what happens.
-                if note == .notEncodable || note == .notUploadedYet { #expect(note.remedy == nil) }
+                if note == .notEncodable { #expect(note.remedy == nil) }
             }
         }
         let shown = SyncSettingsStatus(status(.upToDate, exceptions: Self.everyException))

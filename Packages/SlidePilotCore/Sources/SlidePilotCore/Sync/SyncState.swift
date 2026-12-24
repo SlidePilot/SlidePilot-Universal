@@ -156,6 +156,8 @@ struct SyncAccountState: Sendable {
     var links: [String: SyncLink] = [:]
     /// Record files of a later app version: left untouched, their names are not used.
     var laterVersionFiles: Set<String> = []
+    /// Record files that could not be read at launch; removed after the full fetch they cause.
+    var damagedFiles: Set<String> = []
     /// Pairs the user kept apart (SYNC-04): the entry is never matched with the record again.
     var declined: Set<SyncDeclinedPair> = []
     /// The user answered Not Now when asked whether entries of another iCloud account should sync
@@ -282,6 +284,7 @@ public actor SyncStateStore {
             guard let data = try? Data(contentsOf: url),
                   let version = try? JSONDecoder().decode(VersionOnly.self, from: data).formatVersion
             else {
+                account.damagedFiles.insert(url.deletingPathExtension().lastPathComponent)
                 isComplete = false
                 continue
             }
@@ -293,6 +296,7 @@ public actor SyncStateStore {
                   url.deletingPathExtension().lastPathComponent == Self.fileName(of: link.name)
             else {
                 syncLog.error("A record of the sync state cannot be read; it is skipped")
+                account.damagedFiles.insert(url.deletingPathExtension().lastPathComponent)
                 isComplete = false
                 continue
             }
@@ -302,6 +306,23 @@ public actor SyncStateStore {
     }
 
     // MARK: - Writing
+
+    /// Removes the record files `names` of the account that still cannot be read, once the full
+    /// fetch brought back every record they may have held. Never a later version's file, nor
+    /// one that was written again meanwhile.
+    func removeDamagedLinkFiles(_ names: Set<String>, accountID: String) {
+        let records = folder(of: accountID).appending(path: Self.recordsFolderName, directoryHint: .isDirectory)
+        for name in names.sorted() {
+            let url = records.appending(path: name + ".json")
+            guard let data = try? Data(contentsOf: url) else { continue }
+            if let version = try? JSONDecoder().decode(VersionOnly.self, from: data).formatVersion {
+                guard version <= Self.formatVersion,
+                      (try? JSONDecoder().decode(LinkFile.self, from: data).link()) == nil
+                else { continue }
+            }
+            _ = perform(.remove, at: url)
+        }
+    }
 
     /// Creates the account's folder or updates its flags. Never touches a later version.
     @discardableResult

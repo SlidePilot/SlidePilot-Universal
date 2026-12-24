@@ -248,6 +248,8 @@ public actor SyncEngine: SyncTransportDelegate {
     /// Accounts whose state could not be read in full: every record is fetched again once the
     /// account can sync (`scheduleAllPending`).
     private var needsFullFetch: Set<String> = []
+    /// Accounts whose full fetch (`refetchAll`) is under way.
+    private var fullFetches: Set<String> = []
     /// Links `endLink` kept because the stamp of their entry could not be written.
     private var deferredEndLinks: [LinkRef: (StampAfterLink, RecordAfterLink)] = [:]
     /// Accounts with a fetch finished since sync last became able to run in this process: only
@@ -345,7 +347,9 @@ public actor SyncEngine: SyncTransportDelegate {
     /// from iCloud (`SyncPauseReason.removedFromICloud`): the entries then upload as new records.
     public func setEnabled(_ isEnabled: Bool) async {
         await perform {
-            let removed = self.accounts.values.filter(\.isRemovedFromICloud)
+            // Turning sync on answers the removal of the current account only; another account
+            // waits until the user turns sync on while it is signed in.
+            let removed = self.currentAccountID.flatMap { self.accounts[$0] }.map { [$0] }?.filter(\.isRemovedFromICloud) ?? []
             guard self.isEnabled != isEnabled || (isEnabled && !removed.isEmpty) else { return }
             if isEnabled {
                 for var account in removed {
@@ -550,7 +554,10 @@ public actor SyncEngine: SyncTransportDelegate {
     /// match); an entry that is gone forgets it when it is decided next. Stamp and fingerprint are
     /// written before the link changes, so a crash at any point leaves the old link or the stamp:
     /// an entry never ends up free for whichever account comes next.
-    private func endLink(_ ref: LinkRef, link: SyncLink, entry id: UUID, stamp: StampAfterLink, record: RecordAfterLink) async {
+    /// `isEntryGone`: the entry was deleted; it keeps no fingerprint.
+    private func endLink(
+        _ ref: LinkRef, link: SyncLink, entry id: UUID, stamp: StampAfterLink, record: RecordAfterLink, isEntryGone: Bool = false
+    ) async {
         let stampBefore = released[id]
         var isChanged = false
         switch stamp {
@@ -568,7 +575,7 @@ public actor SyncEngine: SyncTransportDelegate {
         let isLinkedElsewhere = accounts.contains { accountID, account in
             !account.isFromLaterVersion && account.links.values.contains { $0.entryID == id && LinkRef(account: accountID, name: $0.name) != ref }
         }
-        if let own = link.ownPDF, !isLinkedElsewhere {
+        if !isEntryGone, let own = link.ownPDF, !isLinkedElsewhere {
             ownPDFs[id] = own
             if own.fingerprint.isContentRead, keptPDFs[id] != own {
                 keptPDFs[id] = own
@@ -1063,6 +1070,12 @@ public actor SyncEngine: SyncTransportDelegate {
 
         case .fetchFinished(let accountID):
             guard accountID == currentAccountID, var account = accounts[accountID] else { return }
+            if fullFetches.remove(accountID) != nil, !account.damagedFiles.isEmpty {
+                // Every record they may have held came back: the next launch is complete.
+                await stateStore.removeDamagedLinkFiles(account.damagedFiles, accountID: accountID)
+                account.damagedFiles = []
+                accounts[accountID] = account
+            }
             let before = (account.hasFetched, account.isFetching)
             account.isFetching = false
             if !account.isRemovedFromICloud { account.hasFetched = true }
@@ -1215,7 +1228,7 @@ public actor SyncEngine: SyncTransportDelegate {
             // An entry of another account (SET-07): deleted on this device only, released as a
             // takeover would. A mark would wait until that account signs in here, maybe months
             // later, and then delete on its devices by surprise.
-            await endLink(ref, link: link, entry: id, stamp: .none, record: .keptIfSent)
+            await endLink(ref, link: link, entry: id, stamp: .none, record: .keptIfSent, isEntryGone: true)
         case .user where isEnabled:
             guard link.mayBeInICloud else {
                 // Never sent: iCloud holds nothing of it.
@@ -1234,7 +1247,7 @@ public actor SyncEngine: SyncTransportDelegate {
         case .user, .replaced, .sync:
             // With the switch off, after a take-over or for any other reason the entry is gone:
             // the record stays in iCloud and only loses its link.
-            await endLink(ref, link: link, entry: id, stamp: .none, record: .kept)
+            await endLink(ref, link: link, entry: id, stamp: .none, record: .kept, isEntryGone: true)
         }
     }
 
@@ -2006,6 +2019,7 @@ public actor SyncEngine: SyncTransportDelegate {
         if needsFullFetch.remove(accountID) != nil {
             // The state of the account is incomplete: its records come back, those without a
             // link as records without an entry, and are decided as usual.
+            fullFetches.insert(accountID)
             await transport.refetchAll(accountID: accountID)
         }
         let notDownloaded = refs(inAccount: accountID).filter { self.link($0).map(Self.isNotDownloaded) == true }

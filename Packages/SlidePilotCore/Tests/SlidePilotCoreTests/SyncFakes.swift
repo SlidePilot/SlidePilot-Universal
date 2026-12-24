@@ -337,6 +337,10 @@ extension SyncStatus {
 /// Makes the sync state's writes fail while on.
 final class SyncWriteFailures: Sendable {
     private let state = Mutex<(isOn: Bool, file: String?)>((false, nil))
+    private let counts = Mutex<[String: Int]>([:])
+
+    /// Writes and removals of the file with this name so far.
+    func writes(of file: String) -> Int { counts.withLock { $0[file] ?? 0 } }
 
     /// Every write fails, or with `file` set only the writes of the file with that name.
     var isOn: Bool {
@@ -350,7 +354,8 @@ final class SyncWriteFailures: Sendable {
     }
 
     func fails(_ url: URL) -> Bool {
-        state.withLock { $0.isOn && ($0.file == nil || $0.file == url.lastPathComponent) }
+        counts.withLock { $0[url.lastPathComponent, default: 0] += 1 }
+        return state.withLock { $0.isOn && ($0.file == nil || $0.file == url.lastPathComponent) }
     }
 }
 
