@@ -66,10 +66,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         return true
     }
 
-    /// Without pushes, changes of other devices arrive when the app becomes active (SYNC-02).
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        sync.pushRegistration(succeeded: true)
+    }
+
+    /// Without pushes, changes of other devices arrive when the app becomes active and every few
+    /// minutes while it is (SYNC-02).
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: any Error) {
         Logger(subsystem: "SlidePilot", category: "Sync")
             .error("Registering for pushes failed: \(error.localizedDescription, privacy: .private)")
+        sync.pushRegistration(succeeded: false)
     }
 
     func application(

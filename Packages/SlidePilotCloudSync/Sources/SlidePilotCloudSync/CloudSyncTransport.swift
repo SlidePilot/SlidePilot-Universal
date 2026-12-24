@@ -54,6 +54,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         /// The app becoming active fetches, or retries what failed, unless a fetch or retry started
         /// less than this long ago.
         public var activationFetchInterval: Duration
+        /// Without pushes (their registration failed), the app fetches this often while active.
+        public var pushFallbackInterval: Duration
         public var sleep: @Sendable (Duration) async throws -> Void
         public var now: @Sendable () -> ContinuousClock.Instant
 
@@ -67,6 +69,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             minimumBytesPerSecond: Int = 8_000,
             batchLimit: Int = 100, batchBytes: Int = 4 << 20,
             activationFetchInterval: Duration = .seconds(30),
+            pushFallbackInterval: Duration = .seconds(300),
             sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
             now: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
         ) {
@@ -80,6 +83,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             self.batchLimit = batchLimit
             self.batchBytes = batchBytes
             self.activationFetchInterval = activationFetchInterval
+        self.pushFallbackInterval = pushFallbackInterval
             self.sleep = sleep
             self.now = now
         }
@@ -254,6 +258,13 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     /// The user removed the app's data from iCloud: nothing is fetched on activation until the
     /// engine turns sync on again (`setActive(true)`), which is the user's answer.
     private var isRemovedFromICloud = false
+    /// The app is in front. From the launch on: its first activation can come before the
+    /// transport listens.
+    private var isAppActive = true
+    /// The registration for pushes failed: CKSyncEngine hears of no change of another device.
+    private var lacksPushes = false
+    /// Fetches every `pushFallbackInterval` while the app is active and pushes are missing.
+    private var pushFallback: Task<Void, Never>?
 
     private var fetchGeneration = 0
     private var fetchTask: Task<Void, Never>?
@@ -284,6 +295,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         retryTask?.cancel()
         hintTask?.cancel()
         watchdog?.cancel()
+        pushFallback?.cancel()
         commandSink.finish()
         running?.session.end()
     }
@@ -417,6 +429,42 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         }
     }
 
+    /// Whether the app's registration for pushes worked. Without pushes CKSyncEngine hears of
+    /// no change of another device: the app then fetches every `pushFallbackInterval` while it is
+    /// active, until a later registration works.
+    public func pushRegistration(succeeded: Bool) {
+        lacksPushes = !succeeded
+        updatePushFallback()
+    }
+
+    private func updatePushFallback() {
+        guard lacksPushes, isAppActive else {
+            pushFallback?.cancel()
+            pushFallback = nil
+            return
+        }
+        guard pushFallback == nil else { return }
+        let sleep = options.sleep
+        let interval = options.pushFallbackInterval
+        pushFallback = Task { [weak self] in
+            while true {
+                do {
+                    try await sleep(interval)
+                } catch {
+                    return
+                }
+                guard await self?.pushFallbackFired() == true else { return }
+            }
+        }
+    }
+
+    /// The same fetch as on activation, with its rules; `false` once the fallback was stopped.
+    private func pushFallbackFired() -> Bool {
+        guard !Task.isCancelled else { return false }
+        commandSink.yield(.activationFetch)
+        return true
+    }
+
     // MARK: - Commands and signals
 
     private func process(_ command: Command) async {
@@ -439,7 +487,12 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             networkFailed = false
             commandSink.yield(.refresh(force: false))
         case .appBecameActive:
+            isAppActive = true
+            updatePushFallback()
             commandSink.yield(.activation)
+        case .appResignedActive:
+            isAppActive = false
+            updatePushFallback()
         }
     }
 

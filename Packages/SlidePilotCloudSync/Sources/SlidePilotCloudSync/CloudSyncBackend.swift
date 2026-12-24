@@ -10,7 +10,8 @@ public protocol CloudSyncBackend: Sendable {
     /// Starts a `CKSyncEngine` for `accountID` from its persisted state (`nil`: a fresh one) that
     /// reports to `handler` with `id`. The session runs until `end()`.
     func makeSession(id: UUID, accountID: String, state: Data?, handler: any CloudSessionHandler) -> any CloudSession
-    /// Account changes, network changes and app activations, as long as the stream is consumed.
+    /// Account changes, network changes and the app becoming active or leaving the front, as
+    /// long as the stream is consumed.
     func signals() -> AsyncStream<CloudSignal>
 }
 
@@ -35,6 +36,8 @@ public enum CloudSignal: Sendable, Equatable {
     case accountChanged
     case network(isAvailable: Bool)
     case appBecameActive
+    /// The app left the front (resigned active, or went to the background).
+    case appResignedActive
 }
 
 /// One `CKSyncEngine` for one account. Methods never wait for the handler.

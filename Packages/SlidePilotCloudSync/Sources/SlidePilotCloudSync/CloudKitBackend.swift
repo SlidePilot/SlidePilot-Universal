@@ -69,6 +69,13 @@ public final class CloudKitBackend: CloudSyncBackend {
                     continuation.yield(.appBecameActive)
                 }
             }
+            let resigned = Self.didResign.map { name in
+                Task {
+                    for await _ in NotificationCenter.default.notifications(named: name) {
+                        continuation.yield(.appResignedActive)
+                    }
+                }
+            }
             let network = Task {
                 var wasAvailable: Bool?
                 for await path in NWPathMonitor() {
@@ -81,6 +88,7 @@ public final class CloudKitBackend: CloudSyncBackend {
             continuation.onTermination = { _ in
                 account.cancel()
                 active.cancel()
+                resigned.forEach { $0.cancel() }
                 network.cancel()
             }
         }
@@ -88,8 +96,10 @@ public final class CloudKitBackend: CloudSyncBackend {
 
     #if os(macOS)
     private static let didBecomeActive = NSApplication.didBecomeActiveNotification
+    private static let didResign = [NSApplication.willResignActiveNotification]
     #else
     private static let didBecomeActive = UIApplication.didBecomeActiveNotification
+    private static let didResign = [UIApplication.willResignActiveNotification, UIApplication.didEnterBackgroundNotification]
     #endif
 }
 

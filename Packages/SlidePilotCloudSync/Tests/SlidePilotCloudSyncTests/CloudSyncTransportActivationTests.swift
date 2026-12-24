@@ -102,3 +102,54 @@ import Testing
         await eventually { session.fetches == 3 }
     }
 }
+
+/// Without pushes, the app fetches every 5 minutes while it is active (ADR 0025).
+@Suite struct CloudSyncTransportPushFallbackTests {
+    let folder = temporaryFolder()
+    let keeper = Keeper()
+    let timer = ManualTimer()
+    let clock = FakeClock()
+    let interval = Duration.seconds(300)
+
+    @Test func aFailedPushRegistrationFetchesEveryFiveMinutesWhileActive() async throws {
+        let backend = FakeBackend()
+        let transport = CloudSyncTransport(
+            backend: backend, folder: folder, options: CloudSyncTransportTests.options(timer: timer, clock: clock)
+        )
+        keeper.keep(transport)
+        await transport.setActive(true)
+        let delegate = RecordingDelegate()
+        await transport.start(delegate: delegate)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+
+        await transport.pushRegistration(succeeded: false)
+        await eventually { timer.isWaiting(for: interval) }
+        clock.advance(by: interval)
+        timer.fire(interval)
+        await eventually { session.fetches == 2 }
+        await eventually("And again") { timer.isWaiting(for: interval) }
+
+        // Not while the app is in the background.
+        backend.signal(.appResignedActive)
+        await eventually { !timer.isWaiting(for: interval) }
+        clock.advance(by: interval)
+        await settle()
+        #expect(session.fetches == 2)
+
+        // Back: the activation fetches, and the fallback starts again.
+        backend.signal(.appBecameActive)
+        await eventually { session.fetches == 3 }
+        await eventually { timer.isWaiting(for: interval) }
+
+        // Pushes work now: no fallback.
+        await transport.pushRegistration(succeeded: true)
+        await eventually { !timer.isWaiting(for: interval) }
+        clock.advance(by: interval)
+        backend.signal(.appResignedActive)
+        backend.signal(.appBecameActive)
+        await eventually { session.fetches == 4 }
+        await settle()
+        #expect(!timer.isWaiting(for: interval))
+    }
+}

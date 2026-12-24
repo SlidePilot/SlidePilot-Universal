@@ -23,6 +23,8 @@ final class SyncService {
     @ObservationIgnored let engine: SyncEngine?
     /// The factory made the CloudKit transport: only then does the app register for pushes.
     @ObservationIgnored let usesCloudKit: Bool
+    /// The CloudKit transport, told whether pushes reach it.
+    @ObservationIgnored private let cloudTransport: CloudSyncTransport?
     /// The build has a transport that syncs: not the unavailable one (ADR 0025).
     @ObservationIgnored let canSync: Bool
     @ObservationIgnored private let settings: AppSettings
@@ -39,11 +41,13 @@ final class SyncService {
         guard let companions, let state = try? SyncStateStore.appContainer(), let transportFolder = Self.transportFolder() else {
             engine = nil
             usesCloudKit = false
+            cloudTransport = nil
             canSync = false
             return
         }
         let transport = SyncTransportFactory.makeTransport(stateFolder: transportFolder)
-        usesCloudKit = transport is CloudSyncTransport
+        cloudTransport = transport as? CloudSyncTransport
+        usesCloudKit = cloudTransport != nil
         canSync = !(transport is UnavailableSyncTransport)
         let engine = SyncEngine(
             companions: companions, state: state, transport: transport,
@@ -144,6 +148,13 @@ final class SyncService {
         await engine.waitUntilIdle()
         await engine.appDidEnterBackground()
         await engine.sendNow()
+    }
+
+    /// The registration for pushes worked or failed: without pushes the transport fetches every
+    /// few minutes while the app is active (SYNC-02).
+    func pushRegistration(succeeded: Bool) {
+        guard let cloudTransport else { return }
+        Task { await cloudTransport.pushRegistration(succeeded: succeeded) }
     }
 
     /// The document of `entry` closed and released its entry.
