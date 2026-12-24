@@ -11,6 +11,8 @@ import Synchronization
 /// - A delegate call that throws (`SyncEngineStopped`) counts as not delivered: the session ends
 ///   and no engine state from that event on is persisted, so the next `start` creates the
 ///   session from the last persisted state, fetches the change again and keeps the save pending.
+///   An event the engine could not store (`SyncEventNotStored`) is handled the same way, except
+///   that the transport starts that new session itself, on the backoff.
 /// - The engine state is persisted only where it cannot run ahead of what the delegate stored:
 ///   at once outside a fetch or send, else after the next delivered event or when the fetch or
 ///   send ends.
@@ -48,6 +50,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         /// needs about 0.06 Mbit/s). A larger record goes alone.
         public var batchLimit: Int
         public var batchBytes: Int
+        /// The app becoming active fetches, unless a fetch started less than this long ago.
+        public var activationFetchInterval: Duration
         public var sleep: @Sendable (Duration) async throws -> Void
         public var now: @Sendable () -> ContinuousClock.Instant
 
@@ -60,6 +64,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             sendLimit: Duration = .seconds(600),
             minimumBytesPerSecond: Int = 8_000,
             batchLimit: Int = 100, batchBytes: Int = 4 << 20,
+            activationFetchInterval: Duration = .seconds(30),
             sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
             now: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
         ) {
@@ -72,6 +77,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             self.minimumBytesPerSecond = max(1, minimumBytesPerSecond)
             self.batchLimit = batchLimit
             self.batchBytes = batchBytes
+            self.activationFetchInterval = activationFetchInterval
             self.sleep = sleep
             self.now = now
         }
@@ -92,6 +98,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         let accountID: String
         var hasZone = false
         var didRecreateZone = false
+        /// Started from no state (`refetchAll`): its first finished fetch ends the request.
+        let isFullRefetch: Bool
     }
 
     private enum FetchFailure {
@@ -172,6 +180,11 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
 
     private var running: Running?
     private var candidateState: Data?
+    /// Engine states the delegate stored but the disk refused, by account: written with the next
+    /// write or session event, and a new session of the account starts from them.
+    private var unwrittenStates: [String: Data] = [:]
+    /// Accounts whose next session starts from no state; also on disk, in case it cannot be written.
+    private var fullRefetchAccounts: Set<String> = []
     /// A session ended before its state was persisted: what was added to it since may be lost,
     /// so the next available status is reported also when it did not change, which makes the
     /// engine schedule everything that waits again.
@@ -213,6 +226,11 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     private var sendAfterFetch: Int?
     /// Names the engine scheduled while an available status was delivered; nil outside one.
     private var scheduledDuringReport: Set<String>?
+
+    /// Records the engine asked for again by name (`refetch`): fetched with the next fetch.
+    private var refetchNames: Set<String> = []
+    /// When the last fetch of this transport started, for the rate of fetches on activation.
+    private var lastFetchStart: ContinuousClock.Instant?
 
     private var fetchGeneration = 0
     private var fetchTask: Task<Void, Never>?
@@ -338,11 +356,42 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         if hasDeletion { requestFetch() }
     }
 
-    public func refetch(_ names: Set<String>, accountID: String) async {}
+    public func refetch(_ names: Set<String>, accountID: String) async {
+        guard accountID == self.accountID, !names.isEmpty else { return }
+        // No fetch of its own: a record that comes without its payload again is asked for again
+        // on its next arrival, so one fetch by name per fetch bounds it.
+        refetchNames.formUnion(names)
+    }
 
-    public func refetchAll(accountID: String) async {}
+    public func refetchAll(accountID: String) async {
+        guard accountID == self.accountID else { return }
+        fullRefetchAccounts.insert(accountID)
+        store.setNeedsFullRefetch(true, accountID: accountID)
+        unwrittenStates[accountID] = nil
+        refetchNames = []
+        guard let running, running.accountID == accountID else { return }
+        // The change token goes with the session's state: a new session starts from none and
+        // fetches everything. Ending it reports the status again, so the engine schedules what
+        // waits into the new one.
+        endSession()
+        commandSink.yield(.refresh(force: false))
+    }
 
-    public func sendNow() async {}
+    public func sendNow() async {
+        guard isActive, delegate != nil, let current = running, case .available(let id)? = reported, id == current.accountID else { return }
+        // A send that runs may have started before the latest changes: one more after it.
+        let wasSending = sendTask != nil
+        if wasSending {
+            sendAgain = true
+        } else {
+            guard current.session.hasPendingChanges else { return }
+            requestSend()
+        }
+        for _ in 0..<(wasSending ? 2 : 1) {
+            guard let task = sendTask, running?.id == current.id else { return }
+            await task.value
+        }
+    }
 
     // MARK: - Commands and signals
 
@@ -369,7 +418,16 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             } else {
                 commandSink.yield(.refresh(force: false))
             }
+            fetchOnActivation()
         }
+    }
+
+    /// CKSyncEngine fetches on push notifications, which can be late or missing: the app becoming
+    /// active catches up, at most once per `activationFetchInterval`.
+    private func fetchOnActivation() {
+        guard isActive, running != nil, fetchTask == nil else { return }
+        if let lastFetchStart, lastFetchStart.duration(to: options.now()) < options.activationFetchInterval { return }
+        requestFetch()
     }
 
     private var hasSomethingToRetry: Bool {
@@ -522,6 +580,12 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         do {
             try await delegate.transport(didReport: event)
             return true
+        } catch is SyncEventNotStored {
+            // The engine runs, but the event is not on its disk: a new session from the last
+            // persisted state brings it again, on the backoff and without a hint.
+            endSession()
+            scheduleRetry(after: .fetch)
+            return false
         } catch {
             endSession()
             return false
@@ -566,12 +630,15 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         awaitingFetch = [:]
         retryLater = []
         needsFetchRetry = false
+        refetchNames = []
     }
 
     private func startSession(accountID id: String) {
         let sessionID = UUID()
-        let session = backend.makeSession(id: sessionID, accountID: id, state: store.engineState(accountID: id), handler: self)
-        running = Running(id: sessionID, session: session, accountID: id)
+        let isFullRefetch = fullRefetchAccounts.contains(id) || store.needsFullRefetch(accountID: id)
+        let state = isFullRefetch ? nil : unwrittenStates[id] ?? store.engineState(accountID: id)
+        let session = backend.makeSession(id: sessionID, accountID: id, state: state, handler: self)
+        running = Running(id: sessionID, session: session, accountID: id, isFullRefetch: isFullRefetch)
         candidateState = nil
         fetchOperations = 0
         sendOperations = 0
@@ -619,9 +686,20 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     }
 
     private func persistCandidate() {
-        guard let running, let state = candidateState else { return }
+        guard let running, let state = candidateState else {
+            writeUnwrittenStates()
+            return
+        }
         candidateState = nil
-        store.saveEngineState(state, accountID: running.accountID)
+        // Newer than an unwritten one of the account, which it replaces.
+        unwrittenStates[running.accountID] = store.saveEngineState(state, accountID: running.accountID) ? nil : state
+        writeUnwrittenStates()
+    }
+
+    private func writeUnwrittenStates() {
+        for (accountID, state) in unwrittenStates where store.saveEngineState(state, accountID: accountID) {
+            unwrittenStates[accountID] = nil
+        }
     }
 
     // MARK: - Sending
@@ -723,10 +801,18 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         }
         fetchGeneration += 1
         ownFetchFailure = nil
+        lastFetchStart = options.now()
         let generation = fetchGeneration
         let sessionID = running.id
         let session = running.session
+        let accountID = running.accountID
+        let names = refetchNames
+        refetchNames = []
         fetchTask = Task { [weak self] in
+            if !names.isEmpty {
+                let fetched = try? await session.fetchRecords(named: names)
+                guard await self?.refetched(fetched, asked: names, accountID: accountID, sessionID: sessionID) == true else { return }
+            }
             var failure: FetchFailure?
             do {
                 try await session.fetch()
@@ -742,6 +828,30 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         armWatchdog()
     }
 
+    /// Reports the records fetched by name, before the fetch of the zone; `false` when the session
+    /// ended. What was not answered is asked for with the next fetch.
+    private func refetched(_ fetched: CloudFetchedRecords?, asked names: Set<String>, accountID: String, sessionID: UUID) async -> Bool {
+        let answered = Set((fetched?.changed.map(\.name) ?? []) + (fetched?.missing ?? []))
+        guard running?.id == sessionID else {
+            keepRefetch(names, accountID: accountID)
+            return false
+        }
+        keepRefetch(names.subtracting(answered), accountID: accountID)
+        guard let fetched, !fetched.changed.isEmpty || !fetched.missing.isEmpty else { return true }
+        guard await deliver(.fetched(changed: fetched.changed, deleted: fetched.missing, accountID: accountID)) else {
+            keepRefetch(answered, accountID: accountID)
+            return false
+        }
+        guard running?.id == sessionID else { return false }
+        armWatchdog()
+        return true
+    }
+
+    private func keepRefetch(_ names: Set<String>, accountID: String) {
+        // Never into another account's intents.
+        if self.accountID == accountID { refetchNames.formUnion(names) }
+    }
+
     private func ownFetchEnded(generation: Int, sessionID: UUID, failure thrown: FetchFailure?) async {
         guard running?.id == sessionID else { return }
         fetchTask = nil
@@ -754,7 +864,12 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             // Finished only once `fetch()` returned without throwing: a failure before the zone
             // stage reports no zone event.
             guard await deliver(.fetchFinished(accountID: running?.accountID ?? "")) else { return }
-            guard running?.id == sessionID else { return }
+            guard let finished = running, finished.id == sessionID else { return }
+            if finished.isFullRefetch {
+                // Every record arrived again. A flag that cannot be removed only refetches once more.
+                fullRefetchAccounts.remove(finished.accountID)
+                store.setNeedsFullRefetch(false, accountID: finished.accountID)
+            }
             await fetchWorked()
             guard running?.id == sessionID else { return }
             let due = awaitingFetch.filter { $0.value <= generation }.keys.sorted()
@@ -1069,6 +1184,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     public func session(_ id: UUID, didReport event: CloudSessionEvent) async {
         guard let current = running, current.id == id else { return }
         let accountID = current.accountID
+        if !unwrittenStates.isEmpty { writeUnwrittenStates() }
         // The session answered: the running fetch or send is not silent. A state update can come
         // from this transport's own adds, so it proves nothing.
         let isProgress = if case .stateUpdate = event { false } else { true }
@@ -1198,6 +1314,15 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         guard case .available(let accountID)? = reported, accountID == current.accountID else {
             // Nothing goes out while paused; the changes stay pending and are scheduled again.
             sendRefused = true
+            return nil
+        }
+        // The account CloudKit reports now, not the one checked last: the account can change
+        // before its signal arrives, and a payload must never go to another account's zone.
+        let now = await checkAccount()
+        guard running?.id == id else { return nil }
+        guard case .available(let nowID)? = now, nowID == accountID else {
+            sendRefused = true
+            commandSink.yield(.refresh(force: false))
             return nil
         }
         var batch = CloudBatch()

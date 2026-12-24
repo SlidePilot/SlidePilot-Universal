@@ -165,6 +165,23 @@ final class CloudKitSession: CloudSession, CKSyncEngineDelegate {
         }
     }
 
+    var hasPendingChanges: Bool {
+        guard let engine else { return false }
+        return !engine.state.pendingRecordZoneChanges.isEmpty || !engine.state.pendingDatabaseChanges.isEmpty
+    }
+
+    func fetchRecords(named names: Set<String>) async throws -> CloudFetchedRecords {
+        guard engine != nil else { throw CancellationError() }
+        guard !names.isEmpty else { return CloudFetchedRecords() }
+        do {
+            return DeckRecordMapping.fetchedRecords(try await database.records(for: names.sorted().map(DeckRecordMapping.recordID)))
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw CloudOperationError(DeckRecordMapping.failure(error))
+        }
+    }
+
     func end() {
         let ended = state.withLock { state in
             defer {
@@ -260,9 +277,9 @@ final class CloudKitSession: CloudSession, CKSyncEngineDelegate {
             guard let deletion = changes.deletions.last(where: { $0.zoneID == zoneID }) else { return nil }
             return .zoneDeleted(DeckRecordMapping.zoneDeletion(deletion.reason))
         case .fetchedRecordZoneChanges(let changes):
-            let changed = changes.modifications.map(\.record)
+            let records = changes.modifications.map(\.record)
                 .filter { $0.recordID.zoneID == zoneID && $0.recordType == DeckRecordMapping.recordType }
-                .map(DeckRecordMapping.fetchedRecord)
+            let changed = await withPayloads(records)
             let deleted = changes.deletions
                 .filter { $0.recordID.zoneID == zoneID && $0.recordType == DeckRecordMapping.recordType }
                 .map(\.recordID.recordName)
@@ -320,6 +337,17 @@ final class CloudKitSession: CloudSession, CKSyncEngineDelegate {
             case .conflictWithoutPayload(let id): DeckRecordMapping.conflict(afterFetching: fetched[id])
             }
         }
+    }
+
+    /// A fetched record can arrive without its asset (observed; Apple does not document when):
+    /// those are fetched once more by ID, in one request, as for conflicts (`saveFailures`).
+    private func withPayloads(_ records: [CKRecord]) async -> [SyncFetchedRecord] {
+        let missing = DeckRecordMapping.recordsNeedingPayload(records)
+        var fetched: [CKRecord.ID: Result<CKRecord, any Error>] = [:]
+        if !missing.isEmpty {
+            fetched = (try? await database.records(for: missing)) ?? [:]
+        }
+        return DeckRecordMapping.completing(records, with: fetched)
     }
 
     private func removeAssets(_ names: [String]) {

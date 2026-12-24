@@ -85,6 +85,34 @@ import Testing
         #expect(DeckRecordMapping.conflict(afterFetching: nil) == .other)
     }
 
+    @Test func fetchedRecordsWithoutPayloadTakeTheirFetchedAgainVersion() throws {
+        let full = try DeckRecordMapping.record(for: SyncOutgoingRecord(name: "A", payload: Data("a".utf8), changeTag: nil), assetURL: assetURL())
+        let bareA = CKRecord(recordType: DeckRecordMapping.recordType, recordID: DeckRecordMapping.recordID("A"))
+        let bareB = CKRecord(recordType: DeckRecordMapping.recordType, recordID: DeckRecordMapping.recordID("B"))
+        let bareC = CKRecord(recordType: DeckRecordMapping.recordType, recordID: DeckRecordMapping.recordID("C"))
+        let withPayload = try DeckRecordMapping.record(for: SyncOutgoingRecord(name: "D", payload: Data("d".utf8), changeTag: nil), assetURL: assetURL())
+
+        #expect(DeckRecordMapping.recordsNeedingPayload([bareA, withPayload, bareB]) == [bareA.recordID, bareB.recordID])
+        let completed = DeckRecordMapping.completing([bareA, bareB, bareC, withPayload], with: [
+            bareA.recordID: .success(full),
+            // Still without its asset, or not fetched: delivered as it came, with an empty payload.
+            bareB.recordID: .success(bareB),
+            bareC.recordID: .failure(CKError(.networkFailure)),
+        ])
+        #expect(completed.map(\.name) == ["A", "B", "C", "D"])
+        #expect(completed.map(\.payload) == [Data("a".utf8), Data(), Data(), Data("d".utf8)])
+    }
+
+    @Test func recordsFetchedByNameAreChangedOrMissing() throws {
+        let full = try DeckRecordMapping.record(for: SyncOutgoingRecord(name: "A", payload: Data("a".utf8), changeTag: nil), assetURL: assetURL())
+        let fetched = DeckRecordMapping.fetchedRecords([
+            full.recordID: .success(full),
+            DeckRecordMapping.recordID("gone"): .failure(CKError(.unknownItem)),
+            DeckRecordMapping.recordID("later"): .failure(CKError(.networkFailure)),
+        ])
+        #expect(fetched == CloudFetchedRecords(changed: [DeckRecordMapping.fetchedRecord(full)], missing: ["gone"]))
+    }
+
     @Test func errorsMapToFailures() throws {
         let server = try DeckRecordMapping.record(for: SyncOutgoingRecord(name: "S", payload: Data("server".utf8), changeTag: nil), assetURL: assetURL())
         let conflict = CKError(.serverRecordChanged, userInfo: [CKRecordChangedErrorServerRecordKey: server])
