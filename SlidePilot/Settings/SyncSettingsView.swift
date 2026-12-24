@@ -14,16 +14,29 @@ struct SyncSettingsSection: View {
         if let sync, availability == .available {
             SyncSettingsContent(sync: sync, isOn: settings.syncsWithICloud)
         } else {
-            Section("iCloud") {
-                Group {
-                    if availability == .notInFreeDownload {
-                        Text("iCloud sync is available in the App Store version of SlidePilot.")
-                    } else {
-                        Text("This build does not sync with iCloud.")
-                    }
+            SyncUnavailableSection(availability: availability)
+        }
+    }
+}
+
+/// The one line of a build that does not sync, or could not start syncing.
+struct SyncUnavailableSection: View {
+    let availability: SyncSettingsAvailability
+
+    var body: some View {
+        Section("iCloud") {
+            Group {
+                switch availability {
+                case .notInFreeDownload:
+                    Text("iCloud sync is available in the App Store version of SlidePilot.")
+                case .couldNotStart:
+                    // Opening the data happens only at launch: a new launch is the one retry.
+                    Text("iCloud sync couldn’t start because SlidePilot couldn’t open its sync data. Restart SlidePilot to try again.")
+                case .available, .notInThisBuild:
+                    Text("This build does not sync with iCloud.")
                 }
-                .foregroundStyle(.secondary)
             }
+            .foregroundStyle(.secondary)
         }
     }
 }
@@ -97,12 +110,21 @@ private struct SyncStatusRow: View {
 
     private var details: [LocalizedStringResource] {
         var lines: [LocalizedStringResource] = []
-        if case .paused(let pause) = status.message { lines.append(pause.reason) }
+        switch status.message {
+        case .paused(let pause): lines.append(pause.reason)
+        case .retrying:
+            lines.append(LocalizedStringResource(
+                "SyncStatus.Retrying.Reason",
+                defaultValue: "iCloud doesn’t respond right now. SlidePilot keeps trying; nothing needs doing. The data on this device is safe and keeps working."
+            ))
+        case .upToDate, .syncing: break
+        }
         if let takeOver = status.takeOver {
             // Sync with This Account is right below, so this line needs no pointer to the list.
             lines.append(LocalizedStringResource("\(takeOver.count) documents belong to another iCloud account and are not synced."))
         }
         if let notSynced = status.notSynced { lines.append(notSynced.text) }
+        lines += status.heldDeletions.map(\.text)
         return lines
     }
 }
@@ -112,6 +134,7 @@ private extension SyncSettingsStatus.Message {
         switch self {
         case .upToDate: LocalizedStringResource("SyncStatus.UpToDate", defaultValue: "Up to date")
         case .syncing: LocalizedStringResource("SyncStatus.Syncing", defaultValue: "Syncing…")
+        case .retrying: LocalizedStringResource("SyncStatus.Retrying", defaultValue: "Retrying…")
         case .paused: LocalizedStringResource("SyncStatus.Paused", defaultValue: "Paused")
         }
     }
@@ -159,8 +182,8 @@ private extension SyncSettingsStatus.Pause {
             )
         case .storageFull:
             LocalizedStringResource(
-                "SyncStatus.StorageFull",
-                defaultValue: "Your iCloud storage is full. The data on this device is safe and keeps working."
+                "SyncStatus.StorageFull.Remedy",
+                defaultValue: "Your iCloud storage is full. Free up iCloud storage or get more; sync then continues by itself. The data on this device is safe and keeps working."
             )
         case .removedFromICloud:
             LocalizedStringResource(
@@ -172,11 +195,9 @@ private extension SyncSettingsStatus.Pause {
                 "SyncStatus.NeedsNewerVersion",
                 defaultValue: "A newer version of SlidePilot synced with this iCloud account. Update SlidePilot to sync. The data on this device is safe and keeps working."
             )
-        case .other:
-            LocalizedStringResource(
-                "SyncStatus.Other",
-                defaultValue: "Sync will try again. The data on this device is safe and keeps working."
-            )
+        case .unavailable:
+            // Never in a build that syncs; the line such a build shows instead.
+            LocalizedStringResource("This build does not sync with iCloud.")
         }
     }
 }
@@ -188,6 +209,22 @@ private extension SyncSettingsStatus.NotSynced {
             LocalizedStringResource("\(count) documents belong to another iCloud account and are not synced. Stored Document Data shows why.")
         case .documents(let count):
             LocalizedStringResource("\(count) documents are not synced right now. Stored Document Data shows why.")
+        }
+    }
+}
+
+private extension SyncSettingsStatus.HeldDeletions {
+    /// That the deletions have not reached the other devices, and what ends it.
+    var text: LocalizedStringResource {
+        switch hold {
+        case .recordOfLaterVersion:
+            LocalizedStringResource("\(count) deletions haven’t reached your other devices yet. A newer version of SlidePilot saved these documents in iCloud: update SlidePilot on this device.")
+        case .damagedRecord:
+            LocalizedStringResource("\(count) deletions haven’t reached your other devices yet. Their copy in iCloud can’t be read, so SlidePilot leaves it as it is.")
+        case .notesNotJoined:
+            LocalizedStringResource("\(count) deletions haven’t reached your other devices yet. Another device changed their notes meanwhile: delete the data on that device too.")
+        case .notEncodable:
+            LocalizedStringResource("\(count) deletions haven’t reached your other devices yet. SlidePilot couldn’t prepare them for iCloud. They continue once these documents change on another device, or after an update of SlidePilot.")
         }
     }
 }

@@ -127,6 +127,9 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     /// since their last success.
     private var failingRecords: [String: ContinuousClock.Instant] = [:]
     private var reportedFailingRecords: Set<String> = []
+    /// Deletions refused for another reason than the account's: they have no document to show
+    /// them on, so they count for the account as a whole.
+    private var failingDeletions: Set<String> = []
     private var failingRecordsAccount: String?
     private var hintTask: Task<Void, Never>?
     private var hintDue: ContinuousClock.Instant?
@@ -412,6 +415,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         fetchFailing = false
         sendFailing = false
         failingRecords = [:]
+        failingDeletions = []
     }
 
     private func leaveAccount() {
@@ -421,6 +425,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         fetchFailing = false
         sendFailing = false
         failingRecords = [:]
+        failingDeletions = []
     }
 
     private func clearIntents() {
@@ -677,7 +682,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
 
     // MARK: - Failures and hints
 
-    private var isFailing: Bool { accountCheckFailing || fetchFailing || sendFailing }
+    private var isFailing: Bool { accountCheckFailing || fetchFailing || sendFailing || !failingDeletions.isEmpty }
 
     /// After a failure of the account as a whole: tries again, and shows it once it is old enough.
     private func noteFailure() async {
@@ -695,6 +700,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         fetchFailing = false
         sendFailing = false
         failingRecords = [:]
+        failingDeletions = []
         retryAttempt = 0
     }
 
@@ -931,7 +937,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
                     batch.deletions.append(name)
                 } else {
                     current.session.remove([change])
-                    failingRecords[name] = nil
+                    failingDeletions.remove(name)
                 }
             }
         }
@@ -968,6 +974,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         inFlight = [:]
         clearIntents()
         failingRecords = [:]
+        failingDeletions = []
         let event: SyncTransportEvent = switch reason {
         case .purged: .removedFromICloud(accountID: current.accountID)
         case .encryptedDataReset, .deleted: .encryptedDataReset(accountID: current.accountID)
@@ -1043,14 +1050,17 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             case .account:
                 needsAccountCheck = true
             case .retriedByCloudKit:
-                noteRecordFailure(failed.name)
+                failingDeletions.insert(failed.name)
             case .quotaExceeded, .conflict, .other:
                 retryLater.insert(.delete(failed.name))
                 needsRetry = true
-                noteRecordFailure(failed.name)
+                failingDeletions.insert(failed.name)
             }
         }
-        for name in deleted { failingRecords[name] = nil }
+        for name in deleted {
+            failingRecords[name] = nil
+            failingDeletions.remove(name)
+        }
         var zoneStillMissing = false
 
         if !resend.isEmpty {
@@ -1090,6 +1100,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         if zoneStillMissing {
             sendFailing = true
             sendRoundFailed = true
+            await noteFailure()
+        } else if !failingDeletions.isEmpty {
             await noteFailure()
         } else {
             await updateHints()

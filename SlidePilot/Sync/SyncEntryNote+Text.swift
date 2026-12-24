@@ -26,6 +26,10 @@ extension SyncEntryNote {
             "The notes of a page changed here and on another device and can’t be combined. It syncs again once they’re the same on both."
         case .unsupportedData:
             "Holds data that SlidePilot can’t sync."
+        case .notEncodable:
+            "SlidePilot couldn’t prepare it for iCloud. It syncs once it changes here or on another device, or after an update of SlidePilot."
+        case .notUploadedYet:
+            "Couldn’t be uploaded to iCloud yet. SlidePilot keeps trying."
         }
     }
 }

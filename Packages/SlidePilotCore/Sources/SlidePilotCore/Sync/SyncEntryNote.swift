@@ -18,6 +18,12 @@ public enum SyncEntryException: Sendable, Hashable {
     case notesNotJoined(page: Int?)
     /// The current account holds the entry back.
     case cannotSync(SyncEntryBlock)
+    /// Its record could not be encoded for iCloud. Encoding gives the same result every time, so
+    /// only a change of the entry (here or synced from another device) or an update of the app
+    /// ends it.
+    case notEncodable
+    /// Its save keeps failing while others succeed (SYNC-03); the transport keeps trying.
+    case notUploadedYet
 }
 
 /// Why an entry cannot sync from this device.
@@ -55,6 +61,10 @@ public enum SyncEntryNote: Sendable, Hashable {
     case notesNotJoined(page: Int?)
     /// The entry holds data that cannot sync.
     case unsupportedData
+    /// It could not be prepared for iCloud; a change of it or an update of the app ends it.
+    case notEncodable
+    /// Its upload keeps failing; SlidePilot keeps trying.
+    case notUploadedYet
 
     /// What the list offers for the entry, where an action helps.
     public enum Remedy: Sendable, Hashable {
@@ -83,6 +93,8 @@ public enum SyncEntryNote: Sendable, Hashable {
         case .damagedRecord: .damagedRecord
         case .notesNotJoined(let page): .notesNotJoined(page: page)
         case .cannotSync(.unsupportedData): .unsupportedData
+        case .notEncodable: .notEncodable
+        case .notUploadedYet: .notUploadedYet
         }
     }
 
@@ -90,7 +102,8 @@ public enum SyncEntryNote: Sendable, Hashable {
         switch self {
         case .otherAccount: .takeOver
         case .otherAccountNeedsUpdate, .otherAccountUnsupportedData, .waitingForAnswer,
-             .waitingForAnswerPDFNotFound, .needsUpdate, .damagedRecord, .notesNotJoined, .unsupportedData: nil
+             .waitingForAnswerPDFNotFound, .needsUpdate, .damagedRecord, .notesNotJoined, .unsupportedData, .notEncodable,
+             .notUploadedYet: nil
         }
     }
 
@@ -99,7 +112,7 @@ public enum SyncEntryNote: Sendable, Hashable {
         case .otherAccount: .takeOver
         case .otherAccountNeedsUpdate, .otherAccountUnsupportedData: .otherAccountNotSynced
         case .waitingForAnswer, .waitingForAnswerPDFNotFound, .needsUpdate, .damagedRecord, .notesNotJoined,
-             .unsupportedData: .notSynced
+             .unsupportedData, .notEncodable, .notUploadedYet: .notSynced
         }
     }
 }

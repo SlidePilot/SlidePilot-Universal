@@ -4,8 +4,10 @@ import SlidePilotCore
 extension SyncService {
     /// Whether Settings offers the switch: an engine with a transport that syncs.
     var settingsAvailability: SyncSettingsAvailability {
-        SyncSettingsAvailability(
-            hasEngine: engine != nil, transportSyncs: usesCloudKit || usesDebugFolder,
+        // Without an engine, whether the build would sync: then it could not start.
+        let wouldSync = engine == nil ? SyncTransportFactory.containerIdentifier() != nil : usesCloudKit
+        return SyncSettingsAvailability(
+            hasEngine: engine != nil, transportSyncs: wouldSync || usesDebugFolder,
             isFreeDownload: ProductEdition.isFreeDownload
         )
     }

@@ -35,6 +35,15 @@ import Testing
         await delegate.events.compactMap { if case .health(let health) = $0 { health } else { nil } }
     }
 
+    /// Drops the network and brings it back, which asks for a fetch and a send. Waits for the
+    /// drop to be seen: two signals in a row can be read as one unchanged path.
+    func reconnect(_ backend: FakeBackend, _ delegate: RecordingDelegate) async {
+        backend.signal(.network(isAvailable: false))
+        await eventually { await delegate.statuses.last == .paused(.noNetwork, accountID: "A") }
+        backend.signal(.network(isAvailable: true))
+        await eventually { await delegate.statuses.last == .available(accountID: "A") }
+    }
+
     // MARK: - Launch and account check
 
     @Test func launchReportsNoStatusUntilTheAccountAnswers() async {
@@ -46,7 +55,8 @@ import Testing
         #expect(await delegate.events.isEmpty, "The engine shows Syncing… until the first status")
         backend.setHoldsAccountChecks(false)
         backend.releaseAccountChecks()
-        await eventually { await delegate.events == [.status(.available(accountID: "A"))] }
+        await eventually { await delegate.statuses == [.available(accountID: "A")] }
+        #expect(await delegate.events.first == .status(.available(accountID: "A")), "The status is the first event")
     }
 
     @Test func accountCheckWithoutAnswerBecomesNotRespondingAndEndsWithTheFirstAnswer() async {
@@ -115,19 +125,17 @@ import Testing
         let session = try #require(backend.session)
         session.setFetchFailure(.other)
         backend.signal(.appBecameActive)
-        backend.signal(.network(isAvailable: false))
-        backend.signal(.network(isAvailable: true))
-        for delay in [1, 2, 3, 3] {
+        await reconnect(backend, delegate)
+        for delay in [1, 2, 3] {
             await eventually("Waits \(delay) s") { timer.isWaiting(for: .seconds(delay)) }
             timer.fire(.seconds(delay))
         }
+        await eventually("The last wait repeats") { timer.isWaiting(for: .seconds(3)) }
         session.setFetchFailure(nil)
-        await eventually { timer.isWaiting(for: .seconds(3)) }
         timer.fire(.seconds(3))
         await eventually { await healths(delegate).last == .fine }
         session.setFetchFailure(.other)
-        backend.signal(.network(isAvailable: false))
-        backend.signal(.network(isAvailable: true))
+        await reconnect(backend, delegate)
         await eventually("A success starts with the first wait again") { timer.isWaiting(for: .seconds(1)) }
     }
 
@@ -142,8 +150,7 @@ import Testing
         await session.report(.zoneFetchEnded(.other))
         await session.report(.didFetch)
         session.setFetchFailure(.other)
-        backend.signal(.network(isAvailable: false))
-        backend.signal(.network(isAvailable: true))
+        await reconnect(backend, delegate)
         await eventually { await healths(delegate) == [.retrying] }
         await passHintDelay()
         await eventually { await healths(delegate) == [.retrying, .notResponding] }
@@ -208,8 +215,7 @@ import Testing
         await eventually { await delegate.fetchFinishedCount == 1 }
         let session = try #require(backend.session)
         session.setHoldsSends(true)
-        backend.signal(.network(isAvailable: false))
-        backend.signal(.network(isAvailable: true))
+        await reconnect(backend, delegate)
         await eventually { session.isSendHeld }
         await eventually { timer.isWaiting(for: .seconds(600)) }
         timer.fire(.seconds(600))
@@ -353,5 +359,74 @@ import Testing
         await eventually { timer.isWaiting }
         timer.fire()
         await eventually { await delegate.statuses.last == .available(accountID: "A") }
+    }
+
+    // MARK: - Deletions
+
+    @Test func aDeletionThatKeepsFailingCountsForTheAccount() async throws {
+        let backend = FakeBackend()
+        let (transport, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        await delegate.setDeletes("d", true)
+        await transport.schedule([.delete("d")], accountID: "A")
+        await eventually { session.pending == [.delete("d")] }
+        _ = await session.nextBatch()
+        await session.report(.sent(CloudSentChanges(failedDeletes: [.init(name: "d", failure: .other)])))
+        await eventually { await healths(delegate) == [.retrying] }
+        await passHintDelay()
+        await eventually { await healths(delegate) == [.retrying, .notResponding] }
+        await session.report(.sent(CloudSentChanges(deleted: ["d"])))
+        await eventually { await healths(delegate) == [.retrying, .notResponding, .fine] }
+    }
+
+    // MARK: - What survives a time limit
+
+    /// A send that does not answer ends its session. The persisted engine state stays as it was,
+    /// intents of the transport stay, the status is reported again so the engine schedules its
+    /// saves anew, and a save that had in fact arrived comes back as a conflict, which the engine
+    /// merges: nothing that waited to be sent is dropped.
+    @Test func aTimeLimitKeepsStateAndIntentsAndASaveThatArrivedIsAConflict() async throws {
+        let server = FakeServer()
+        let backend = FakeBackend(server: server)
+        let (transport, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let first = try #require(backend.session)
+        await first.report(.stateUpdate(Data("persisted".utf8)))
+        let store = TransportStateStore(folder: folder)
+        #expect(store.engineState(accountID: "A") == Data("persisted".utf8))
+
+        // A save is on its way and its answer never comes.
+        await delegate.setPayload(Data("a".utf8), for: "a")
+        await transport.schedule([.save("a")], accountID: "A")
+        first.setHoldsSends(true)
+        await reconnect(backend, delegate)
+        await eventually { first.isSendHeld }
+        // The save reached the server, as if only its answer were lost.
+        let arrived = await server.put("a", payload: Data("a".utf8))
+        await first.report(.willSend)
+        await first.report(.stateUpdate(Data("during the send".utf8)))
+
+        await eventually { timer.isWaiting(for: .seconds(600)) }
+        timer.fire(.seconds(600))
+        await eventually { first.isEnded }
+        #expect(store.engineState(accountID: "A") == Data("persisted".utf8), "Nothing past the silent send is persisted")
+        first.releaseSend()
+
+        let statusesBefore = await delegate.statuses.count
+        await eventually { timer.isWaiting }
+        timer.fire()
+        await eventually { backend.sessions.count == 2 }
+        let second = try #require(backend.session)
+        #expect(second.initialState == Data("persisted".utf8), "The new session starts from the persisted state")
+        await eventually("Reported again, so the engine schedules its saves") { await delegate.statuses.count > statusesBefore }
+
+        // The engine schedules the save again; it never saw a confirmation, so no change tag.
+        await transport.schedule([.save("a")], accountID: "A")
+        await eventually { second.pending.contains(.save("a")) }
+        await second.send()
+        await eventually {
+            await delegate.events.contains(.saveConflicts([arrived], accountID: "A"))
+        }
     }
 }

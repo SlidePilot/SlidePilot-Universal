@@ -75,6 +75,314 @@
         }
       }
     },
+    "%lld deletions haven’t reached your other devices yet. A newer version of SlidePilot saved these documents in iCloud: update SlidePilot on this device." : {
+      "comment" : "iCloud sync section: deletions made on this device that have not reached the other devices yet, because a newer app version saved the documents.",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Löschung ist noch nicht auf deinen anderen Geräten angekommen. Eine neuere Version von SlidePilot hat dieses Dokument in iCloud gesichert: Aktualisiere SlidePilot auf diesem Gerät."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Löschungen sind noch nicht auf deinen anderen Geräten angekommen. Eine neuere Version von SlidePilot hat diese Dokumente in iCloud gesichert: Aktualisiere SlidePilot auf diesem Gerät."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld deletion hasn’t reached your other devices yet. A newer version of SlidePilot saved this document in iCloud: update SlidePilot on this device."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld deletions haven’t reached your other devices yet. A newer version of SlidePilot saved these documents in iCloud: update SlidePilot on this device."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld suppression n’a pas encore atteint vos autres appareils. Une version plus récente de SlidePilot a enregistré ce document dans iCloud : mettez à jour SlidePilot sur cet appareil."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld suppressions n’ont pas encore atteint vos autres appareils. Une version plus récente de SlidePilot a enregistré ces documents dans iCloud : mettez à jour SlidePilot sur cet appareil."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 项删除尚未同步到你的其他设备。较新版本的 SlidePilot 已将此文稿存储在 iCloud 中：请在此设备上更新 SlidePilot。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 项删除尚未同步到你的其他设备。较新版本的 SlidePilot 已将这些文稿存储在 iCloud 中：请在此设备上更新 SlidePilot。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld deletions haven’t reached your other devices yet. Another device changed their notes meanwhile: delete the data on that device too." : {
+      "comment" : "iCloud sync section: deletions made on this device that have not reached the other devices yet, because another device changed the notes meanwhile.",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Löschung ist noch nicht auf deinen anderen Geräten angekommen. Ein anderes Gerät hat die Notizen inzwischen geändert: Lösche die Daten auch auf diesem Gerät."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Löschungen sind noch nicht auf deinen anderen Geräten angekommen. Ein anderes Gerät hat ihre Notizen inzwischen geändert: Lösche die Daten auch auf diesem Gerät."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld deletion hasn’t reached your other devices yet. Another device changed its notes meanwhile: delete the data on that device too."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld deletions haven’t reached your other devices yet. Another device changed their notes meanwhile: delete the data on that device too."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld suppression n’a pas encore atteint vos autres appareils. Un autre appareil a modifié ses notes entre-temps : supprimez aussi les données sur cet appareil."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld suppressions n’ont pas encore atteint vos autres appareils. Un autre appareil a modifié leurs notes entre-temps : supprimez aussi les données sur cet appareil."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 项删除尚未同步到你的其他设备。另一台设备在此期间更改了其备注：请也在那台设备上删除这些数据。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 项删除尚未同步到你的其他设备。另一台设备在此期间更改了它们的备注：请也在那台设备上删除这些数据。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld deletions haven’t reached your other devices yet. SlidePilot couldn’t prepare them for iCloud. They continue once these documents change on another device, or after an update of SlidePilot." : {
+      "comment" : "iCloud sync section: deletions made on this device that have not reached the other devices yet, because SlidePilot couldn't encode them.",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Löschung ist noch nicht auf deinen anderen Geräten angekommen. SlidePilot konnte sie nicht für iCloud vorbereiten. Sie geht weiter, sobald sich dieses Dokument auf einem anderen Gerät ändert, oder nach einem Update von SlidePilot."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Löschungen sind noch nicht auf deinen anderen Geräten angekommen. SlidePilot konnte sie nicht für iCloud vorbereiten. Sie gehen weiter, sobald sich diese Dokumente auf einem anderen Gerät ändern, oder nach einem Update von SlidePilot."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld deletion hasn’t reached your other devices yet. SlidePilot couldn’t prepare it for iCloud. It continues once this document changes on another device, or after an update of SlidePilot."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld deletions haven’t reached your other devices yet. SlidePilot couldn’t prepare them for iCloud. They continue once these documents change on another device, or after an update of SlidePilot."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld suppression n’a pas encore atteint vos autres appareils. SlidePilot n’a pas pu la préparer pour iCloud. Elle reprendra dès que ce document changera sur un autre appareil, ou après une mise à jour de SlidePilot."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld suppressions n’ont pas encore atteint vos autres appareils. SlidePilot n’a pas pu les préparer pour iCloud. Elles reprendront dès que ces documents changeront sur un autre appareil, ou après une mise à jour de SlidePilot."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 项删除尚未同步到你的其他设备。SlidePilot 无法为 iCloud 准备此项。此文稿在其他设备上发生更改后，或在 SlidePilot 更新后会继续。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 项删除尚未同步到你的其他设备。SlidePilot 无法为 iCloud 准备这些项。这些文稿在其他设备上发生更改后，或在 SlidePilot 更新后会继续。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld deletions haven’t reached your other devices yet. Their copy in iCloud can’t be read, so SlidePilot leaves it as it is." : {
+      "comment" : "iCloud sync section: deletions made on this device that have not reached the other devices yet, because the copy in iCloud can't be read.",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Löschung ist noch nicht auf deinen anderen Geräten angekommen. Die Kopie in iCloud kann nicht gelesen werden, daher lässt SlidePilot sie unverändert."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Löschungen sind noch nicht auf deinen anderen Geräten angekommen. Ihre Kopie in iCloud kann nicht gelesen werden, daher lässt SlidePilot sie unverändert."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld deletion hasn’t reached your other devices yet. Its copy in iCloud can’t be read, so SlidePilot leaves it as it is."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld deletions haven’t reached your other devices yet. Their copy in iCloud can’t be read, so SlidePilot leaves it as it is."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld suppression n’a pas encore atteint vos autres appareils. Sa copie dans iCloud est illisible, SlidePilot la laisse donc telle quelle."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld suppressions n’ont pas encore atteint vos autres appareils. Leur copie dans iCloud est illisible, SlidePilot la laisse donc telle quelle."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 项删除尚未同步到你的其他设备。其在 iCloud 中的副本无法读取，因此 SlidePilot 会保持原样。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 项删除尚未同步到你的其他设备。它们在 iCloud 中的副本无法读取，因此 SlidePilot 会保持原样。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld documents are not synced right now. Stored Document Data shows why." : {
       "comment" : "iCloud sync section: documents that wait for an answer, are held back or belong to another account; each has a note in Stored Document Data.",
       "localizations" : {
@@ -2003,6 +2311,29 @@
         }
       }
     },
+    "Couldn’t be uploaded to iCloud yet. SlidePilot keeps trying." : {
+      "comment" : "Stored Document Data note (SYNC-08): iCloud keeps refusing this document's record; SlidePilot retries by itself.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konnte noch nicht in iCloud hochgeladen werden. SlidePilot versucht es weiter."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "N’a pas encore pu être envoyé vers iCloud. SlidePilot continue d’essayer."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未能上传到 iCloud。SlidePilot 会继续尝试。"
+          }
+        }
+      }
+    },
     "Cross" : {
       "localizations" : {
         "de" : {
@@ -3792,6 +4123,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iCloud 同步"
+          }
+        }
+      }
+    },
+    "iCloud sync couldn’t start because SlidePilot couldn’t open its sync data. Restart SlidePilot to try again." : {
+      "comment" : "iCloud sync section: the sync data could not be opened at launch; only a new launch tries again.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die iCloud-Synchronisierung konnte nicht starten, weil SlidePilot seine Sync-Daten nicht öffnen konnte. Starte SlidePilot neu, um es erneut zu versuchen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La synchronisation iCloud n’a pas pu démarrer, car SlidePilot n’a pas pu ouvrir ses données de synchronisation. Redémarrez SlidePilot pour réessayer."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud 同步无法启动，因为 SlidePilot 无法打开其同步数据。请重新启动 SlidePilot 以重试。"
           }
         }
       }
@@ -7489,6 +7843,29 @@
         }
       }
     },
+    "SlidePilot couldn’t prepare it for iCloud. It syncs once it changes here or on another device, or after an update of SlidePilot." : {
+      "comment" : "Stored Document Data note (SYNC-08): SlidePilot couldn't encode this document's data for iCloud; the data on this device is kept.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot konnte es nicht für iCloud vorbereiten. Es wird synchronisiert, sobald es sich hier oder auf einem anderen Gerät ändert, oder nach einem Update von SlidePilot."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot n’a pas pu le préparer pour iCloud. Il se synchronisera dès qu’il changera ici ou sur un autre appareil, ou après une mise à jour de SlidePilot."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot 无法为 iCloud 准备此项。它在此设备或其他设备上发生更改后，或在 SlidePilot 更新后会同步。"
+          }
+        }
+      }
+    },
     "SlidePilot couldn’t convert the notes to RTF." : {
       "localizations" : {
         "de" : {
@@ -8180,60 +8557,60 @@
         }
       }
     },
-    "SyncStatus.ICloudOff.iOS" : {
-      "comment" : "Why iCloud sync is paused (iPad, iPhone): iCloud is off for this app in the system's Settings app.",
+    "SyncStatus.AccountNeedsConfirmation.iOS" : {
+      "comment" : "Why iCloud sync is paused (iPad, iPhone): the Apple Account needs to be confirmed in the Settings app.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud ist für SlidePilot ausgeschaltet. Schalte es in den Einstellungen unter iCloud ein, um zu synchronisieren. Die Daten auf diesem Gerät sind sicher und funktionieren weiter."
+            "value" : "Dein Apple Account muss bestätigt werden. Öffne iCloud in den Einstellungen und folge den Schritten dort; danach synchronisiert SlidePilot von selbst weiter. Die Daten auf diesem Gerät sind sicher und funktionieren weiter."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud is turned off for SlidePilot. Turn it on under iCloud in Settings to sync. The data on this device is safe and keeps working."
+            "value" : "Your Apple Account needs to be confirmed. Open iCloud in Settings and follow the steps there; sync then continues by itself. The data on this device is safe and keeps working."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud est désactivé pour SlidePilot. Activez-le sous iCloud dans Réglages pour synchroniser. Les données de cet appareil sont en sécurité et restent utilisables."
+            "value" : "Votre compte Apple doit être confirmé. Ouvrez iCloud dans Réglages et suivez les étapes indiquées ; la synchronisation reprend ensuite d’elle-même. Les données de cet appareil sont en sécurité et restent utilisables."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已为 SlidePilot 关闭 iCloud。请在“设置”的 iCloud 中将其打开以进行同步。此设备上的数据是安全的，可以继续使用。"
+            "value" : "你的 Apple 账户需要确认。请在“设置”中打开 iCloud 并按照其中的步骤操作；之后同步会自动继续。此设备上的数据是安全的，可以继续使用。"
           }
         }
       }
     },
-    "SyncStatus.ICloudOff.macOS" : {
-      "comment" : "Why iCloud sync is paused (Mac): iCloud is off for this app in System Settings.",
+    "SyncStatus.AccountNeedsConfirmation.macOS" : {
+      "comment" : "Why iCloud sync is paused (Mac): the Apple Account needs to be confirmed in System Settings.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud ist für SlidePilot ausgeschaltet. Schalte es in den Systemeinstellungen unter iCloud ein, um zu synchronisieren. Die Daten auf diesem Gerät sind sicher und funktionieren weiter."
+            "value" : "Dein Apple Account muss bestätigt werden. Öffne iCloud in den Systemeinstellungen und folge den Schritten dort; danach synchronisiert SlidePilot von selbst weiter. Die Daten auf diesem Gerät sind sicher und funktionieren weiter."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud is turned off for SlidePilot. Turn it on under iCloud in System Settings to sync. The data on this device is safe and keeps working."
+            "value" : "Your Apple Account needs to be confirmed. Open iCloud in System Settings and follow the steps there; sync then continues by itself. The data on this device is safe and keeps working."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud est désactivé pour SlidePilot. Activez-le sous iCloud dans Réglages Système pour synchroniser. Les données de cet appareil sont en sécurité et restent utilisables."
+            "value" : "Votre compte Apple doit être confirmé. Ouvrez iCloud dans Réglages Système et suivez les étapes indiquées ; la synchronisation reprend ensuite d’elle-même. Les données de cet appareil sont en sécurité et restent utilisables."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已为 SlidePilot 关闭 iCloud。请在“系统设置”的 iCloud 中将其打开以进行同步。此设备上的数据是安全的，可以继续使用。"
+            "value" : "你的 Apple 账户需要确认。请在“系统设置”中打开 iCloud 并按照其中的步骤操作；之后同步会自动继续。此设备上的数据是安全的，可以继续使用。"
           }
         }
       }
@@ -8296,35 +8673,6 @@
         }
       }
     },
-    "SyncStatus.Other" : {
-      "comment" : "Why iCloud sync is paused: any other error; sync retries on its own.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Synchronisierung wird erneut versucht. Die Daten auf diesem Gerät sind sicher und funktionieren weiter."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sync will try again. The data on this device is safe and keeps working."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La synchronisation réessaiera. Les données de cet appareil sont en sécurité et restent utilisables."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "同步将稍后重试。此设备上的数据是安全的，可以继续使用。"
-          }
-        }
-      }
-    },
     "SyncStatus.Paused" : {
       "comment" : "iCloud sync status: paused; the reason is shown below.",
       "localizations" : {
@@ -8379,6 +8727,93 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "SlidePilot 的数据已从 iCloud 中移除。此设备上的数据是安全的，可以继续使用。"
+          }
+        }
+      }
+    },
+    "SyncStatus.Restricted" : {
+      "comment" : "Why iCloud sync is paused: iCloud is restricted on this device, for example by Screen Time or device management.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud ist auf diesem Gerät eingeschränkt, zum Beispiel durch Bildschirmzeit oder eine Geräteverwaltung. Wer dieses Gerät verwaltet, kann es erlauben. Die Daten auf diesem Gerät sind sicher und funktionieren weiter."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud is restricted on this device, for example by Screen Time or device management. Whoever manages this device can allow it. The data on this device is safe and keeps working."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud est restreint sur cet appareil, par exemple par Temps d’écran ou par une gestion des appareils. La personne qui gère cet appareil peut l’autoriser. Les données de cet appareil sont en sécurité et restent utilisables."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此设备上的 iCloud 受到限制，例如受“屏幕使用时间”或设备管理限制。管理此设备的人可以允许使用。此设备上的数据是安全的，可以继续使用。"
+          }
+        }
+      }
+    },
+    "SyncStatus.Retrying" : {
+      "comment" : "iCloud sync status: iCloud does not answer and SlidePilot keeps trying; sync is not paused.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuer Versuch …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retrying…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouvelle tentative…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在重试…"
+          }
+        }
+      }
+    },
+    "SyncStatus.Retrying.Reason" : {
+      "comment" : "Why iCloud sync shows Retrying…: iCloud does not answer; nothing is paused and nothing needs doing.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud antwortet gerade nicht. SlidePilot versucht es weiter; du musst nichts tun. Die Daten auf diesem Gerät sind sicher und funktionieren weiter."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud doesn’t respond right now. SlidePilot keeps trying; nothing needs doing. The data on this device is safe and keeps working."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud ne répond pas pour le moment. SlidePilot continue d’essayer ; vous n’avez rien à faire. Les données de cet appareil sont en sécurité et restent utilisables."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud 目前没有响应。SlidePilot 会继续尝试，你无需执行任何操作。此设备上的数据是安全的，可以继续使用。"
           }
         }
       }
@@ -8441,31 +8876,31 @@
         }
       }
     },
-    "SyncStatus.StorageFull" : {
-      "comment" : "Why iCloud sync is paused.",
+    "SyncStatus.StorageFull.Remedy" : {
+      "comment" : "Why iCloud sync is paused: the iCloud storage is full.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dein iCloud-Speicher ist voll. Die Daten auf diesem Gerät sind sicher und funktionieren weiter."
+            "value" : "Dein iCloud-Speicher ist voll. Gib iCloud-Speicher frei oder hol dir mehr; danach synchronisiert SlidePilot von selbst weiter. Die Daten auf diesem Gerät sind sicher und funktionieren weiter."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your iCloud storage is full. The data on this device is safe and keeps working."
+            "value" : "Your iCloud storage is full. Free up iCloud storage or get more; sync then continues by itself. The data on this device is safe and keeps working."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Votre stockage iCloud est plein. Les données de cet appareil sont en sécurité et restent utilisables."
+            "value" : "Votre stockage iCloud est plein. Libérez de l’espace iCloud ou obtenez-en davantage ; la synchronisation reprend ensuite d’elle-même. Les données de cet appareil sont en sécurité et restent utilisables."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的 iCloud 储存空间已满。此设备上的数据是安全的，可以继续使用。"
+            "value" : "你的 iCloud 储存空间已满。请释放 iCloud 储存空间或获取更多空间；之后同步会自动继续。此设备上的数据是安全的，可以继续使用。"
           }
         }
       }

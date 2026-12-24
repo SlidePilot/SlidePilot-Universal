@@ -26,5 +26,7 @@ Open the file on the other device (for example with AirDrop or from Files) to im
 - **A newer version of SlidePilot saved it**: update SlidePilot on this device.
 - **The notes of a page changed here and on another device**: SlidePilot couldn't combine them. The document syncs again once the notes of that page are the same on both devices.
 - **Its copy in iCloud can't be read** or **Holds data that SlidePilot can't sync**: SlidePilot keeps the data on this device and leaves the copy in iCloud as it is.
+- **Couldn't be uploaded to iCloud yet**: nothing to do; SlidePilot keeps trying.
+- **SlidePilot couldn't prepare it for iCloud**: SlidePilot keeps the data on this device. It syncs once the document changes on this or another device, or after an update of SlidePilot.
 
 SlidePilot never deletes notes or drawings by itself; settings of PDFs without notes or drawings are removed after 12 months.
