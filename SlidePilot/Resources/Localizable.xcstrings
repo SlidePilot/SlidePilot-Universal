@@ -383,7 +383,7 @@
         }
       }
     },
-    "%lld documents were synced with another iCloud account. Sync them with the iCloud account you’re signed in to now? Not Now keeps them on this device without syncing, and you won’t be asked again." : {
+    "%lld documents were synced with another iCloud account. Sync them with the iCloud account you’re signed in to now? Not Now keeps them on this device without syncing, and you won’t be asked again for this iCloud account." : {
       "comment" : "Alert message (SYNC-08): asked once after the iCloud account changed.",
       "localizations" : {
         "de" : {
@@ -392,13 +392,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld Dokument wurde mit einem anderen iCloud-Account synchronisiert. Mit dem iCloud-Account synchronisieren, bei dem du jetzt angemeldet bist? Mit „Nicht jetzt“ bleibt es ohne Synchronisierung auf diesem Gerät, und du wirst nicht wieder gefragt."
+                  "value" : "%lld Dokument wurde mit einem anderen iCloud-Account synchronisiert. Mit dem iCloud-Account synchronisieren, bei dem du jetzt angemeldet bist? Mit „Nicht jetzt“ bleibt es ohne Synchronisierung auf diesem Gerät, und du wirst für diesen iCloud-Account nicht wieder gefragt."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld Dokumente wurden mit einem anderen iCloud-Account synchronisiert. Mit dem iCloud-Account synchronisieren, bei dem du jetzt angemeldet bist? Mit „Nicht jetzt“ bleiben sie ohne Synchronisierung auf diesem Gerät, und du wirst nicht wieder gefragt."
+                  "value" : "%lld Dokumente wurden mit einem anderen iCloud-Account synchronisiert. Mit dem iCloud-Account synchronisieren, bei dem du jetzt angemeldet bist? Mit „Nicht jetzt“ bleiben sie ohne Synchronisierung auf diesem Gerät, und du wirst für diesen iCloud-Account nicht wieder gefragt."
                 }
               }
             }
@@ -410,13 +410,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld document was synced with another iCloud account. Sync it with the iCloud account you’re signed in to now? Not Now keeps it on this device without syncing, and you won’t be asked again."
+                  "value" : "%lld document was synced with another iCloud account. Sync it with the iCloud account you’re signed in to now? Not Now keeps it on this device without syncing, and you won’t be asked again for this iCloud account."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld documents were synced with another iCloud account. Sync them with the iCloud account you’re signed in to now? Not Now keeps them on this device without syncing, and you won’t be asked again."
+                  "value" : "%lld documents were synced with another iCloud account. Sync them with the iCloud account you’re signed in to now? Not Now keeps them on this device without syncing, and you won’t be asked again for this iCloud account."
                 }
               }
             }
@@ -428,13 +428,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld document a été synchronisé avec un autre compte iCloud. Le synchroniser avec le compte iCloud auquel vous êtes connecté maintenant ? Avec « Plus tard », il reste sur cet appareil sans être synchronisé, et la question ne sera plus posée."
+                  "value" : "%lld document a été synchronisé avec un autre compte iCloud. Le synchroniser avec le compte iCloud auquel vous êtes connecté maintenant ? Avec « Plus tard », il reste sur cet appareil sans être synchronisé, et la question ne sera plus posée pour ce compte iCloud."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld documents ont été synchronisés avec un autre compte iCloud. Les synchroniser avec le compte iCloud auquel vous êtes connecté maintenant ? Avec « Plus tard », ils restent sur cet appareil sans être synchronisés, et la question ne sera plus posée."
+                  "value" : "%lld documents ont été synchronisés avec un autre compte iCloud. Les synchroniser avec le compte iCloud auquel vous êtes connecté maintenant ? Avec « Plus tard », ils restent sur cet appareil sans être synchronisés, et la question ne sera plus posée pour ce compte iCloud."
                 }
               }
             }
@@ -446,13 +446,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld 个文稿曾与另一个 iCloud 账户同步。要将其与你当前登录的 iCloud 账户同步吗？选择“稍后”会将其保留在此设备上而不同步，且不会再次询问。"
+                  "value" : "%lld 个文稿曾与另一个 iCloud 账户同步。要将其与你当前登录的 iCloud 账户同步吗？选择“稍后”会将其保留在此设备上而不同步，且对于此 iCloud 账户不会再次询问。"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld 个文稿曾与另一个 iCloud 账户同步。要将其与你当前登录的 iCloud 账户同步吗？选择“稍后”会将其保留在此设备上而不同步，且不会再次询问。"
+                  "value" : "%lld 个文稿曾与另一个 iCloud 账户同步。要将其与你当前登录的 iCloud 账户同步吗？选择“稍后”会将其保留在此设备上而不同步，且对于此 iCloud 账户不会再次询问。"
                 }
               }
             }
