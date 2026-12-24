@@ -41,23 +41,23 @@ You can work on a deck on several devices, also offline. When the devices sync:
 
 Turn sync off or on with **iCloud sync** in the **iCloud** section of the settings: on the Mac in **Settings ▸ General**, on iPad and iPhone below Stored Document Data. Turning it off deletes nothing, neither on the device nor in iCloud; your data keeps working on the device. Turning it on again syncs your changes from the time it was off.
 
-**Status** below the switch shows **Up to date**, **Syncing…**, **Retrying…** or **Paused** with the reason. **Retrying…** means iCloud hasn't answered for a minute: SlidePilot keeps trying by itself, and you don't need to do anything. While sync is paused, everything keeps working on the device and nothing is lost; sync continues by itself once the reason is gone.
+**Status** below the switch shows **Up to date**, **Syncing…**, **Retrying…** or **Paused** with the reason. **Retrying…** means iCloud hasn't answered for a minute: SlidePilot keeps trying by itself, and you don't need to do anything. While sync is paused, everything keeps working on the device and nothing is lost. Most reasons end by themselves once fixed; after **Turn On Again** or an update you take the step yourself.
 
 | Paused because | What you can do |
 |---|---|
-| You are not signed in to iCloud, or iCloud is off for SlidePilot | Sign in to iCloud, or turn on iCloud for SlidePilot, in the iCloud settings of your device. |
-| Your Apple Account needs to be confirmed | Open iCloud in System Settings (Mac) or Settings (iPad, iPhone) and follow the steps there. Sync then continues by itself. |
+| You are not signed in to iCloud, or iCloud is off for SlidePilot | Sign in to iCloud, or turn on iCloud for SlidePilot, in System Settings (Mac) or Settings (iPad, iPhone). |
+| Your Apple Account needs to be confirmed | Confirm your Apple Account under iCloud in System Settings (Mac) or Settings (iPad, iPhone). |
 | iCloud is restricted on this device, for example by Screen Time or device management | Whoever manages this device can allow it. |
 | There is no network connection | Nothing: sync continues once the device is online again. |
-| Your iCloud storage is full | Free up iCloud storage or get more. Sync then continues by itself. |
+| Your iCloud storage is full | Free up iCloud storage or get more. |
 | A newer version of SlidePilot synced with this iCloud account | Update SlidePilot on this device. |
 | SlidePilot's data was removed from iCloud | Choose **Turn On Again** to upload the data on this device to iCloud again. |
 
-If the iCloud section says that **iCloud sync couldn't start**, SlidePilot couldn't open its sync data when it launched. Restart SlidePilot to try again.
+If the iCloud section says that **iCloud sync couldn't start**, SlidePilot couldn't open its sync data when it launched. Restart SlidePilot.
 
 Below the status, a line counts the documents that do not sync right now, for example because they belong to another iCloud account, wait for your answer to the question above, or couldn't be uploaded yet. [Stored Document Data](/your-data/) shows for each of them why, and what helps.
 
-Another line appears when deletions made on this device haven't reached your other devices yet, with what helps. For example, if a newer version of SlidePilot saved those documents in iCloud, update SlidePilot on this device.
+Another line appears when deletions made on this device haven't reached your other devices yet. Where you can help, it says how: update SlidePilot, or delete the data on your other devices too.
 
 ## Deleting data
 
@@ -72,5 +72,5 @@ To remove all of SlidePilot's data from iCloud, use the iCloud storage managemen
 - iCloud sync needs the **App Store version** of SlidePilot. The Mac app downloaded outside the App Store does not sync for now.
 - All devices must be signed in to the **same iCloud account** and need an **internet connection** to sync.
 - Data you stored **before the update** syncs once each device has the update.
-- If you sign in to **another iCloud account**, data that synced with the previous account stays on the device but does not sync with the new one until you decide. SlidePilot asks once whether to sync these documents with the account you're signed in to now. **Not Now** keeps them on this device and doesn't ask again for this account; you can still choose **Sync with This Account** later in the iCloud section of Settings or for single documents in **Stored Document Data**. Syncing them with the new account doesn't change or delete anything in the previous account. If you never take them over, they sync again when you sign back in to the previous account. If you take them over and later switch back, text or drawings that you replaced or deleted in the previous account can come back once; SlidePilot keeps rather than loses data.
+- If you sign in to **another iCloud account**, data that synced with the previous account stays on the device but does not sync with the new one until you decide. SlidePilot asks once whether to sync these documents with the account you're signed in to now. **Not Now** (or Esc) keeps them on this device and doesn't ask again for this account; you can still choose **Sync with This Account** later in the iCloud section of Settings or for single documents in **Stored Document Data**. Syncing them with the new account doesn't change or delete anything in the previous account. If you never take them over, they sync again when you sign back in to the previous account. If you take them over and later switch back, text or drawings that you replaced or deleted in the previous account can come back once; SlidePilot keeps rather than loses data.
 - If a newer version of SlidePilot stored sync information on this device, iCloud sync pauses until you update SlidePilot here, so nothing goes into an account you didn't choose.

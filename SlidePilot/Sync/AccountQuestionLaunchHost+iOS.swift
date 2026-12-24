@@ -37,6 +37,9 @@ struct AccountQuestionLaunchHost: View {
             .task(id: question) {
                 await present(question)
             }
+            #if DEBUG
+            .onAppear { sync?.applyDebugLaunchArgument() }
+            #endif
     }
 
     private func present(_ question: SyncAccountQuestion?) async {
@@ -47,17 +50,27 @@ struct AccountQuestionLaunchHost: View {
             shownQuestion = nil
             return
         }
-        if let alert = shown {
-            guard shownQuestion != question else { return }
+        if let alert = shown, shownQuestion != question {
             // Another count or account: the old answer would do nothing, so ask again.
             alert.dismiss(animated: false)
             shown = nil
             shownQuestion = nil
         }
-        // The browser may still be animating in at launch; ask again until it can present.
-        while !Task.isCancelled {
+        // Until answered: the browser may still be animating in at launch, remote mode or the
+        // Pro offer may be up, and the system may take the alert away with what it was presented
+        // over (no handler runs then). Each time, ask again once it can be presented.
+        while !Task.isCancelled, self.question == question {
+            if let alert = shown {
+                if alert.presentingViewController == nil, !alert.isBeingPresented {
+                    shown = nil
+                    shownQuestion = nil
+                } else {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    continue
+                }
+            }
             if let presenter = LaunchScreenPresenter.topViewController(), presenter.presentedViewController == nil,
-               !presenter.isBeingPresented, !(presenter is UIAlertController) {
+               !presenter.isBeingPresented, Self.canAsk(over: presenter) {
                 let alert = Self.alert(for: question) { takesOver in
                     shown = nil
                     shownQuestion = nil
@@ -66,10 +79,17 @@ struct AccountQuestionLaunchHost: View {
                 shown = alert
                 shownQuestion = question
                 presenter.present(alert, animated: true)
-                return
             }
             try? await Task.sleep(for: .milliseconds(200))
         }
+    }
+
+    /// Never over another alert, and not over remote mode, which is full screen while a
+    /// presentation is controlled, or over the Pro offer: the question waits until they close.
+    private static func canAsk(over presenter: UIViewController) -> Bool {
+        !(presenter is UIAlertController)
+            && !(presenter is UIHostingController<HostedRoot<RemoteControlView>?>)
+            && !(presenter is UIHostingController<HostedRoot<ProOfferView>?>)
     }
 
     private static func alert(for question: SyncAccountQuestion, answer: @escaping (Bool) -> Void) -> UIAlertController {
