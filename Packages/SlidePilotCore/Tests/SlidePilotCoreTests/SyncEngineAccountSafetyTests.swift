@@ -244,6 +244,34 @@ struct SyncEngineAccountSafetyTests {
         #expect(await cloud.records(account: "C").isEmpty)
     }
 
+    /// A takeover into B while A's account file could not be read: when A signs in again, its
+    /// old link of the entry goes, and the takeover stays.
+    @Test func aRecoveredAccountDoesNotUndoATakeover() async throws {
+        let device = await device()
+        let entry = await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        let folder = try accountFolder(of: device)
+        await device.engine.stop()
+        try Data("{".utf8).write(to: folder.appending(path: "account.json"))
+        await device.transport.setStatus(.available(accountID: "B"))
+        await device.restart()
+        await device.sync()
+        #expect(await device.engine.takeOverOtherAccountEntries(into: "B"))
+        await device.settle()
+        for _ in 0..<2 { await device.sync() }
+        #expect(await notes(inAccount: "B") == ["one"])
+
+        await device.setStatus(.available(accountID: "A"))
+        for _ in 0..<2 { await device.sync() }
+        #expect(await device.engine.links().values.compactMap { $0 }.isEmpty)
+        await device.setNote("two")
+        await device.setStatus(.available(accountID: "B"))
+        for _ in 0..<2 { await device.sync() }
+        #expect(await device.engine.links().values.compactMap { $0 } == [entry.id])
+        #expect(await notes(inAccount: "B") == ["two"])
+        #expect(await notes(inAccount: "A") == ["one"])
+    }
+
     // MARK: - A damaged link file
 
     /// Breaks the link file of the device's one record.

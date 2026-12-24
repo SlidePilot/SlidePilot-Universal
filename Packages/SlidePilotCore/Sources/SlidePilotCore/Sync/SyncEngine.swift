@@ -894,9 +894,12 @@ public actor SyncEngine: SyncTransportDelegate {
     /// An entry has at most one link. Two can come from state that could not be read once (an
     /// account file, `SyncStateStore.recoverAccount`): the first by account and record name
     /// stays, the others lose the entry and keep their record (`endLink`).
-    private func unlinkDuplicates() async {
+    /// With `recovered`, the links loaded before stay (a takeover made meanwhile is the user's
+    /// choice), and only that account's duplicates go.
+    private func unlinkDuplicates(recovered: String? = nil) async {
         var linked: Set<UUID> = []
-        for accountID in accounts.keys.sorted() {
+        let order = accounts.keys.sorted().filter { $0 != recovered } + (recovered.map { [$0] } ?? [])
+        for accountID in order {
             for ref in refs(inAccount: accountID) {
                 guard let link = self.link(ref), let id = link.entryID, !linked.insert(id).inserted else { continue }
                 await endLink(ref, link: link, entry: id, stamp: .none, record: .kept)
@@ -968,7 +971,7 @@ public actor SyncEngine: SyncTransportDelegate {
                     accounts[id] = recovered
                     if !recovered.isFromLaterVersion { needsFullFetch.insert(id) }
                     await stateStore.saveAccount(recovered)
-                    await unlinkDuplicates()
+                    await unlinkDuplicates(recovered: id)
                 } else {
                     let account = SyncAccountState(accountID: id)
                     accounts[id] = account
