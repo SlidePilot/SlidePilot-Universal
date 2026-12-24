@@ -353,9 +353,17 @@ final class SyncWriteFailures: Sendable {
         set { state.withLock { $0.file = newValue } }
     }
 
+    /// `file` "records" stands for every link file.
     func fails(_ url: URL) -> Bool {
         counts.withLock { $0[url.lastPathComponent, default: 0] += 1 }
-        return state.withLock { $0.isOn && ($0.file == nil || $0.file == url.lastPathComponent) }
+        return state.withLock { state in
+            guard state.isOn else { return false }
+            switch state.file {
+            case nil: return true
+            case "records": return url.deletingLastPathComponent().lastPathComponent == "records"
+            case let file?: return file == url.lastPathComponent
+            }
+        }
     }
 }
 
@@ -539,7 +547,11 @@ final class SyncDevice: @unchecked Sendable {
     }
 
     func edit(_ change: @Sendable (inout CompanionEntry) -> Void) async {
-        guard var entry = await entry() else { return }
+        await edit(named: Self.pdfName, change)
+    }
+
+    func edit(named name: String, _ change: @Sendable (inout CompanionEntry) -> Void) async {
+        guard var entry = await entry(named: name) else { return }
         change(&entry)
         await companions.save(entry)
         await settle()

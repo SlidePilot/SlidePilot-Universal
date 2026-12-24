@@ -87,4 +87,164 @@ struct SyncEngineAccountPropertyTests {
         // The entry's data on the device is never lost.
         #expect(await device.entry()?.note() == "e\(edits)")
     }
+
+    // MARK: - Two devices, two entries, damaged files and crashes
+
+    private enum Event: CaseIterable {
+        case edit, editOnSecond, sync, syncSecond, signOut, switchAccount, removeFromICloud, resetEncryptedData,
+             switchOff, switchOn, takeOver, deleteSecondEntry, deleteOnSecond, damageLinkFile, damageAccountFile,
+             crashDuringWrites, restart
+    }
+
+    private static let other = "Other.pdf"
+
+    /// The rule of `nothingReachesAnAccountUnasked` with more of what can happen: a second device
+    /// in A, a second entry, sync switched off and on, deletions, damaged link and account files,
+    /// and writes that fail right before a crash (between a stamp and its link, among others).
+    /// After every step each entry has at most one link on disk, on both devices.
+    @Test(arguments: 0..<24)
+    func nothingReachesAnAccountUnaskedOnTwoDevices(seed: Int) async throws {
+        var random = SyncGenerator(state: UInt64(seed) &* 104_729 &+ 17)
+        let cloud = FakeCloud()
+        let clock = SyncTestClock()
+        let first = await SyncDevice(cloud: cloud, clock: clock)
+        first.pdfs[SyncDevice.pdfName] = MatchingPDF.original
+        first.pdfs[Self.other] = MatchingPDF.budget
+        let talk = await first.createEntry { $0.setNote("t0") }.id
+        await first.createEntry(named: Self.other) { $0.setNote("o0") }
+        await first.sync()
+        let second = await SyncDevice(cloud: cloud, clock: clock)
+        second.pdfs[SyncDevice.pdfName] = MatchingPDF.original
+        second.pdfs[Self.other] = MatchingPDF.budget
+        await second.createEntry(named: Self.other)
+        await second.sync()
+
+        // Where each note may go: the account its entry belonged to when it was written, and
+        // every account the first device took entries over into since.
+        var owner: [String: String] = [SyncDevice.pdfName: "A", Self.other: "A"]
+        var allowed: [String: Set<String>] = ["t0": ["A"], "o0": ["A"]]
+        var edits = 0
+        var lastTalkNote = "t0"
+        var current: String? = "A"
+        var history: [String] = []
+
+        func edit(_ device: SyncDevice, _ name: String, prefix: String) async {
+            guard await device.entry(named: name) != nil else { return }
+            edits += 1
+            let text = "\(prefix)\(edits)"
+            allowed[text] = [device === first ? owner[name]! : "A"]
+            await device.edit(named: name) { $0.setNote(text) }
+            if device === first, name == SyncDevice.pdfName { lastTalkNote = text }
+        }
+
+        func perform(_ event: Event) async throws {
+            switch event {
+            case .edit:
+                await edit(first, Bool.random(using: &random) ? SyncDevice.pdfName : Self.other, prefix: "f")
+            case .editOnSecond:
+                if await second.entry(named: Self.other) == nil { await second.createEntry(named: Self.other) }
+                await edit(second, Self.other, prefix: "s")
+            case .sync:
+                await first.sync()
+            case .syncSecond:
+                await second.sync()
+            case .signOut:
+                current = nil
+                await first.setStatus(.paused(.signedOut, accountID: nil))
+            case .switchAccount:
+                let account = Self.accounts.randomElement(using: &random)!
+                current = account
+                history.append(account)
+                await first.setStatus(.available(accountID: account))
+                await first.sync()
+            case .removeFromICloud, .resetEncryptedData:
+                guard let current else { return }
+                await cloud.removeAll(account: current)
+                let notice: SyncTransportEvent = event == .removeFromICloud
+                    ? .removedFromICloud(accountID: current) : .encryptedDataReset(accountID: current)
+                for device in [first, second] where current == "A" || device === first {
+                    await device.transport.deliver(notice)
+                    await device.settle()
+                }
+            case .switchOff:
+                await first.setEnabled(false)
+            case .switchOn:
+                await first.setEnabled(true)
+                if current == "A" { await second.setEnabled(true) }
+            case .takeOver:
+                guard let current else { return }
+                let status = await first.engine.status
+                guard status.canTakeOver, !status.takeableEntryIDs.isEmpty else { return }
+                let ids = status.takeableEntryIDs
+                for text in allowed.keys { allowed[text]?.insert(current) }
+                if await first.engine.takeOverOtherAccountEntries(Set(ids), into: current) {
+                    for name in [SyncDevice.pdfName, Self.other] {
+                        if let id = await first.entry(named: name)?.id, ids.contains(id) { owner[name] = current }
+                    }
+                }
+                await first.settle()
+            case .deleteSecondEntry:
+                guard let id = await first.entry(named: Self.other)?.id else { return }
+                await first.companions.delete(id)
+                await first.settle()
+            case .deleteOnSecond:
+                guard let id = await second.entry(named: Self.other)?.id else { return }
+                await second.companions.delete(id)
+                await second.settle()
+            case .damageLinkFile:
+                guard let current else { return }
+                await first.engine.stop()
+                let records = first.root.appending(path: "Sync").appending(path: SyncStateStore.folderName(of: current))
+                    .appending(path: "records")
+                let files = ((try? FileManager.default.contentsOfDirectory(atPath: records.path(percentEncoded: false))) ?? []).sorted()
+                if let file = files.randomElement(using: &random) {
+                    try Data("{".utf8).write(to: records.appending(path: file))
+                }
+                await first.restart()
+            case .damageAccountFile:
+                guard let current else { return }
+                await first.engine.stop()
+                let file = first.root.appending(path: "Sync").appending(path: SyncStateStore.folderName(of: current))
+                    .appending(path: "account.json")
+                if FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) {
+                    try Data("{".utf8).write(to: file)
+                }
+                await first.restart()
+            case .crashDuringWrites:
+                first.writeFailures.file = [nil, "records", "unlinked-pdfs.json", "account.json"].randomElement(using: &random)!
+                first.writeFailures.isOn = true
+                let inner: [Event] = [.edit, .sync, .switchAccount, .removeFromICloud, .resetEncryptedData, .takeOver, .deleteSecondEntry]
+                let step = inner.randomElement(using: &random)!
+                history.append("\(step)")
+                try await perform(step)
+                first.writeFailures.isOn = false
+                await first.restart()
+            case .restart:
+                await first.restart()
+            }
+        }
+
+        for _ in 0..<40 {
+            let event = Event.allCases.randomElement(using: &random)!
+            history.append("\(event)")
+            try await perform(event)
+            for (device, label) in [(first, "first"), (second, "second")] {
+                let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
+                let ids = await store.loadAccounts().flatMap { $0.links.values }.compactMap(\.entryID)
+                #expect(ids.count == Set(ids).count, "seed \(seed), \(label): two links of one entry after \(history)")
+            }
+            for account in Self.accounts {
+                for record in await cloud.decodedRecords(account: account) {
+                    let text = String(decoding: record.content.notes[0]?.text ?? Data(), as: UTF8.self)
+                    for part in text.split(separator: "|").map(String.init) {
+                        #expect(allowed[part, default: []].contains(account), "seed \(seed), \(account) holds \(part): \(history)")
+                    }
+                }
+            }
+        }
+        // The talk's newest note on the first device is never lost.
+        let note = await first.entry()?.note() ?? ""
+        #expect(note.split(separator: "|").map(String.init).contains(lastTalkNote), "seed \(seed): \(note) \(history)")
+        _ = talk
+    }
 }
