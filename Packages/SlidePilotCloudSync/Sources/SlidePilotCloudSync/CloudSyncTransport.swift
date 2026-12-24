@@ -95,7 +95,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     private weak var delegate: (any SyncTransportDelegate)?
     /// Starts inactive: no CloudKit call until `setActive(true)`, and none without a delegate.
     private var isActive = false
-    /// Commands run one after another, so status reports keep their order.
+    /// Commands run one after another, so status reports keep their order. Hints (health and
+    /// failing records) are also updated from session callbacks; `updateHints` keeps their order.
     private let commands: AsyncStream<Command>
     private let commandSink: AsyncStream<Command>.Continuation
     private var worker: Task<Void, Never>?
@@ -127,6 +128,10 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     /// since their last success.
     private var failingRecords: [String: ContinuousClock.Instant] = [:]
     private var reportedFailingRecords: Set<String> = []
+    /// One call delivers hints at a time: session callbacks, the send task and the command worker
+    /// all update them, and two deliveries in flight could reach the engine out of order.
+    private var isUpdatingHints = false
+    private var hintsNeedUpdate = false
     /// Deletions refused for another reason than the account's: they have no document to show
     /// them on, so they count for the account as a whole.
     private var failingDeletions: Set<String> = []
@@ -214,6 +219,9 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         guard let delegate, delegate === stopped else { return }
         self.delegate = nil
         endSession()
+        // A delegate that starts later knows none of these: they are delivered to it again.
+        health = .fine
+        reportedFailingRecords = []
     }
 
     public func setActive(_ isActive: Bool) async {
@@ -712,8 +720,23 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     }
 
     /// Reports `health` and the failing records as they are now, and checks again when the next
-    /// failure becomes old enough to show.
+    /// failure becomes old enough to show. A call during a delivery makes that one run again, so
+    /// the last value delivered is always the current one.
     private func updateHints() async {
+        guard !isUpdatingHints else {
+            hintsNeedUpdate = true
+            return
+        }
+        isUpdatingHints = true
+        defer { isUpdatingHints = false }
+        repeat {
+            hintsNeedUpdate = false
+            guard await updateHintsOnce() else { return }
+        } while hintsNeedUpdate
+    }
+
+    /// One round of `updateHints`; `false` when the delegate stopped taking events.
+    private func updateHintsOnce() async -> Bool {
         let now = options.now()
         var next: Duration?
         let target: SyncTransportHealth
@@ -736,7 +759,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         }
         if target != health {
             health = target
-            guard await deliver(.health(target)) else { return }
+            guard await deliver(.health(target)) else { return false }
         }
         var due: Set<String> = []
         for (name, since) in failingRecords {
@@ -750,14 +773,15 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         // Reported for the account they belong to; another account starts with none.
         if failingRecordsAccount != accountID, !reportedFailingRecords.isEmpty, let previous = failingRecordsAccount {
             reportedFailingRecords = []
-            guard await deliver(.recordsFailing([], accountID: previous)) else { return }
+            guard await deliver(.recordsFailing([], accountID: previous)) else { return false }
         }
         if due != reportedFailingRecords, let accountID {
             reportedFailingRecords = due
             failingRecordsAccount = accountID
-            guard await deliver(.recordsFailing(due, accountID: accountID)) else { return }
+            guard await deliver(.recordsFailing(due, accountID: accountID)) else { return false }
         }
         if let next { scheduleHintCheck(after: next) }
+        return true
     }
 
     private func scheduleHintCheck(after delay: Duration) {

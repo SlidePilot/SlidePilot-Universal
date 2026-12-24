@@ -53,7 +53,7 @@ Turn sync off or on with **iCloud sync** in the **iCloud** section of the settin
 | A newer version of SlidePilot synced with this iCloud account | Update SlidePilot on this device. |
 | SlidePilot's data was removed from iCloud | Choose **Turn On Again** to upload the data on this device to iCloud again. |
 
-If the iCloud section says that **iCloud sync couldn't start**, SlidePilot couldn't open its sync data when it launched. Quit SlidePilot and open it again.
+If the iCloud section says that **iCloud sync couldn't start**, SlidePilot couldn't open its sync data when it launched. Restart SlidePilot to try again.
 
 Below the status, a line counts the documents that do not sync right now, for example because they belong to another iCloud account, wait for your answer to the question above, or couldn't be uploaded yet. [Stored Document Data](/your-data/) shows for each of them why, and what helps.
 

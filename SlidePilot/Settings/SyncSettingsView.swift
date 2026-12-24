@@ -99,7 +99,10 @@ private struct SyncStatusRow: View {
         } label: {
             Text("Status")
             ForEach(details.indices, id: \.self) { index in
+                // Every line is a cause with its remedy: one style for all, not tertiary from the
+                // third line on, as LabeledContent would make them.
                 Text(details[index])
+                    .foregroundStyle(.secondary)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -220,11 +223,11 @@ private extension SyncSettingsStatus.HeldDeletions {
         case .recordOfLaterVersion:
             LocalizedStringResource("\(count) deletions haven’t reached your other devices yet. A newer version of SlidePilot saved these documents in iCloud: update SlidePilot on this device.")
         case .damagedRecord:
-            LocalizedStringResource("\(count) deletions haven’t reached your other devices yet. Their copy in iCloud can’t be read, so SlidePilot leaves it as it is.")
+            LocalizedStringResource("\(count) deletions haven’t reached your other devices yet. Their copy in iCloud can’t be read, so SlidePilot leaves it as it is. They reach your other devices once another device saves a readable copy.")
         case .notesNotJoined:
-            LocalizedStringResource("\(count) deletions haven’t reached your other devices yet. Another device changed their notes meanwhile: delete the data on that device too.")
+            LocalizedStringResource("\(count) deletions haven’t reached your other devices yet. Another device changed their notes meanwhile: delete the data on your other devices too.")
         case .notEncodable:
-            LocalizedStringResource("\(count) deletions haven’t reached your other devices yet. SlidePilot couldn’t prepare them for iCloud. They continue once these documents change on another device, or after an update of SlidePilot.")
+            LocalizedStringResource("\(count) deletions haven’t reached your other devices yet. SlidePilot couldn’t prepare them for iCloud. They reach your other devices once these documents change on another device, or after an update of SlidePilot.")
         }
     }
 }
