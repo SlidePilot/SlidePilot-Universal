@@ -15,7 +15,8 @@ public struct SyncSettingsStatus: Sendable, Equatable {
     /// this device is safe.
     public enum Pause: Sendable, Equatable, CaseIterable {
         case signedOut
-        case iCloudOff
+        case accountNeedsConfirmation
+        case restricted
         case noNetwork
         case storageFull
         /// The user removed the app's data from iCloud; sync waits until they turn it on again
@@ -98,7 +99,8 @@ public struct SyncSettingsStatus: Sendable, Equatable {
             // took the new value.
             case .switchedOff: .syncing
             case .signedOut: .paused(.signedOut)
-            case .iCloudOff: .paused(.iCloudOff)
+            case .accountNeedsConfirmation: .paused(.accountNeedsConfirmation)
+            case .restricted: .paused(.restricted)
             case .noNetwork: .paused(.noNetwork)
             case .storageFull: .paused(.storageFull)
             case .removedFromICloud: .paused(.removedFromICloud)

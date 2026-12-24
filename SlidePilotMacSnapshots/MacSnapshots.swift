@@ -333,7 +333,8 @@ extension MacSnapshots {
         let states: [(String, Bool, SyncSettingsStatus)] = [
             ("settings-sync-up-to-date", true, SyncSettingsStatus(message: .upToDate)),
             ("settings-sync-paused", true, SyncSettingsStatus(message: .paused(.removedFromICloud), notSynced: .otherAccount(2))),
-            ("settings-sync-paused-icloud-off", true, SyncSettingsStatus(message: .paused(.iCloudOff))),
+            ("settings-sync-paused-restricted", true, SyncSettingsStatus(message: .paused(.restricted))),
+            ("settings-sync-paused-confirm-account", true, SyncSettingsStatus(message: .paused(.accountNeedsConfirmation))),
             ("settings-sync-off", false, SyncSettingsStatus(message: .upToDate)),
             // SYNC-08: documents of another account that this one can take, and one it cannot.
             ("settings-sync-other-account", true, SyncSettingsStatus(

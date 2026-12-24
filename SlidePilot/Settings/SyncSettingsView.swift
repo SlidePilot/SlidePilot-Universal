@@ -132,18 +132,23 @@ private extension SyncSettingsStatus.Pause {
                 defaultValue: "Not signed in to iCloud, or iCloud is turned off for SlidePilot under iCloud in Settings. The data on this device is safe and keeps working."
             )
             #endif
-        case .iCloudOff:
+        case .accountNeedsConfirmation:
             #if os(macOS)
             LocalizedStringResource(
-                "SyncStatus.ICloudOff.macOS",
-                defaultValue: "iCloud is turned off for SlidePilot. Turn it on under iCloud in System Settings to sync. The data on this device is safe and keeps working."
+                "SyncStatus.AccountNeedsConfirmation.macOS",
+                defaultValue: "Your Apple Account needs to be confirmed. Open iCloud in System Settings and follow the steps there; sync then continues by itself. The data on this device is safe and keeps working."
             )
             #else
             LocalizedStringResource(
-                "SyncStatus.ICloudOff.iOS",
-                defaultValue: "iCloud is turned off for SlidePilot. Turn it on under iCloud in Settings to sync. The data on this device is safe and keeps working."
+                "SyncStatus.AccountNeedsConfirmation.iOS",
+                defaultValue: "Your Apple Account needs to be confirmed. Open iCloud in Settings and follow the steps there; sync then continues by itself. The data on this device is safe and keeps working."
             )
             #endif
+        case .restricted:
+            LocalizedStringResource(
+                "SyncStatus.Restricted",
+                defaultValue: "iCloud is restricted on this device, for example by Screen Time or device management. Whoever manages this device can allow it. The data on this device is safe and keeps working."
+            )
         case .noNetwork:
             LocalizedStringResource(
                 "SyncStatus.NoNetwork",

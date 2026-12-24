@@ -24,8 +24,11 @@ public enum CloudAccountStatus: Sendable, Equatable {
     case restricted
     /// Signed in, but not ready for CloudKit (for example, the password must be entered again).
     case temporarilyUnavailable
-    /// CloudKit could not tell, usually without network.
+    /// CloudKit could not tell.
     case couldNotDetermine
+    /// Reading the status or the account's user record threw; `isNetwork` when the error says the
+    /// network is missing.
+    case checkFailed(isNetwork: Bool)
 }
 
 public enum CloudSignal: Sendable, Equatable {
@@ -41,7 +44,8 @@ public protocol CloudSession: AnyObject, Sendable {
     func removeAllPending()
     /// Adds a pending save of the zone `Decks`; saving a zone that exists changes nothing.
     func saveZone()
-    /// Fetches now; returns once the handler handled every event of the fetch.
+    /// Fetches now; returns once the handler handled every event of the fetch. A failure throws
+    /// `CloudOperationError` where the backend can tell its kind.
     func fetch() async throws
     /// Sends the pending changes now. Failures arrive as events, so callers ignore its error.
     func sendPending() async throws
@@ -130,6 +134,15 @@ public struct CloudSentChanges: Sendable, Equatable {
     }
 }
 
+/// A failed fetch of a session, by kind.
+public struct CloudOperationError: Error, Sendable, Equatable {
+    public var failure: CloudFailure
+
+    public init(_ failure: CloudFailure) {
+        self.failure = failure
+    }
+}
+
 /// Why CloudKit refused a save, a deletion, a zone or a fetch.
 public enum CloudFailure: Sendable, Equatable {
     /// The server holds another version of the record: that one (`serverRecordChanged`).
@@ -146,6 +159,9 @@ public enum CloudFailure: Sendable, Equatable {
     case network
     /// An error that `CKSyncEngine` handles on its own, keeping the change.
     case retriedByCloudKit
+    /// The account cannot be used right now (`notAuthenticated`, `accountTemporarilyUnavailable`);
+    /// `CKSyncEngine` keeps the change, and the account check tells the user why.
+    case account
     /// Anything else; the transport keeps the change and tries again later.
     case other
 }

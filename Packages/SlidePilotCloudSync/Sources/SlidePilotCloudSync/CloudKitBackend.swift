@@ -34,8 +34,13 @@ public final class CloudKitBackend: CloudSyncBackend {
             @unknown default: return .couldNotDetermine
             }
         } catch {
-            return .couldNotDetermine
+            return .checkFailed(isNetwork: Self.isNetworkError(error))
         }
+    }
+
+    private static func isNetworkError(_ error: any Error) -> Bool {
+        guard let error = error as? CKError else { return false }
+        return error.code == .networkUnavailable || error.code == .networkFailure
     }
 
     public func makeSession(id: UUID, accountID: String, state: Data?, handler: any CloudSessionHandler) -> any CloudSession {
@@ -137,7 +142,13 @@ final class CloudKitSession: CloudSession, CKSyncEngineDelegate {
 
     func fetch() async throws {
         guard let engine else { throw CancellationError() }
-        try await engine.fetchChanges()
+        do {
+            try await engine.fetchChanges()
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw CloudOperationError(DeckRecordMapping.failure(error))
+        }
     }
 
     func sendPending() async throws {
@@ -201,13 +212,22 @@ final class CloudKitSession: CloudSession, CKSyncEngineDelegate {
         guard !pending.isEmpty, let batch = await handler.session(id, batchFor: pending) else { return nil }
         try? FileManager.default.createDirectory(at: assetFolder, withIntermediateDirectories: true)
         var records: [CKRecord] = []
+        var unwritten: [CloudSentChanges.Failed] = []
         for outgoing in batch.saves {
             let url = assetFolder.appending(path: UUID().uuidString)
-            // A payload that cannot be written stays pending and goes with a later batch.
-            guard let record = try? DeckRecordMapping.record(for: outgoing, assetURL: url) else { continue }
+            guard let record = try? DeckRecordMapping.record(for: outgoing, assetURL: url) else {
+                // Stays pending; reported as a failed save, so the transport retries it and, if it
+                // keeps failing, names it (SYNC-03) instead of waiting silently.
+                unwritten.append(.init(name: outgoing.name, failure: .other))
+                continue
+            }
             let replaced = state.withLock { $0.assets.updateValue(url, forKey: outgoing.name) }
             if let replaced { try? FileManager.default.removeItem(at: replaced) }
             records.append(record)
+        }
+        if !unwritten.isEmpty {
+            // The transport's batch request has returned, so this call cannot wait for it.
+            await handler.session(id, didReport: .sent(CloudSentChanges(failedSaves: unwritten)))
         }
         guard !records.isEmpty || !batch.deletions.isEmpty else { return nil }
         return CKSyncEngine.RecordZoneChangeBatch(recordsToSave: records, recordIDsToDelete: batch.deletions.map(DeckRecordMapping.recordID))

@@ -863,6 +863,9 @@ public actor SyncEngine: SyncTransportDelegate {
             accounts[accountID] = account
             await stateStore.saveAccount(account)
 
+        case .health, .recordsFailing:
+            break
+
         case .encryptedDataReset(let accountID):
             guard var account = accounts[accountID], !account.isFromLaterVersion else { return }
             for ref in refs(inAccount: accountID) { await remove(ref) }
