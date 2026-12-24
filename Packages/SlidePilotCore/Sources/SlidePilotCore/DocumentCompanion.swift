@@ -57,6 +57,11 @@ public final class DocumentCompanion {
     @ObservationIgnored public private(set) var isReleased = false
     /// The `close()` that is writing and releasing, until it ended.
     @ObservationIgnored private var closing: Task<Void, Never>?
+    /// `open` calls that wait for `closing`, and whether a `close()` came after the last of them.
+    @ObservationIgnored private var reopenings = 0
+    @ObservationIgnored private var closesAgain = false
+    /// An `open` waits for a `close()` that still writes.
+    var isReopening: Bool { reopenings > 0 }
     /// Settings changes made before the entry was loaded; applied to it when it arrives.
     @ObservationIgnored private var changesBeforeLoad: [(inout DocumentSettings) -> Void] = []
     /// With iCloud sync on, the app sets this before `open`: the store's NOTES-12 candidate is
@@ -86,7 +91,15 @@ public final class DocumentCompanion {
         // entry behind it. iPadOS never shows one PDF in two windows at once.
         if isReleased {
             // A close that still writes ends first, so its release never follows this open.
+            // The newest of the two wins: a close while this open waits keeps it closed.
+            reopenings += 1
+            closesAgain = false
             await closing?.value
+            reopenings -= 1
+            if closesAgain {
+                if reopenings == 0 { closesAgain = false }
+                return nil
+            }
             isReleased = false
         }
         if let current = entry {
@@ -322,7 +335,10 @@ public final class DocumentCompanion {
     /// The document closes: writes pending changes and hands the entry back to the store, so
     /// iCloud sync changes it there from now on (SYNC-02). An `open` meanwhile waits for it.
     public func close() async {
-        guard !isReleased else { return }
+        guard !isReleased else {
+            if reopenings > 0 { closesAgain = true }
+            return
+        }
         isReleased = true
         let closing = Task { [self] in
             await flush()
