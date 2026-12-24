@@ -98,7 +98,10 @@ private struct SyncStatusRow: View {
     private var details: [LocalizedStringResource] {
         var lines: [LocalizedStringResource] = []
         if case .paused(let pause) = status.message { lines.append(pause.reason) }
-        if let takeOver = status.takeOver { lines.append(SyncSettingsStatus.NotSynced.otherAccount(takeOver.count).text) }
+        if let takeOver = status.takeOver {
+            // Sync with This Account is right below, so this line needs no pointer to the list.
+            lines.append(LocalizedStringResource("\(takeOver.count) documents belong to another iCloud account and are not synced."))
+        }
         if let notSynced = status.notSynced { lines.append(notSynced.text) }
         return lines
     }
@@ -177,9 +180,9 @@ private extension SyncSettingsStatus.NotSynced {
     var text: LocalizedStringResource {
         switch self {
         case .otherAccount(let count):
-            LocalizedStringResource("\(count) documents belong to another iCloud account and are not synced.")
+            LocalizedStringResource("\(count) documents belong to another iCloud account and are not synced. Stored Document Data shows why.")
         case .documents(let count):
-            LocalizedStringResource("\(count) documents are not synced right now.")
+            LocalizedStringResource("\(count) documents are not synced right now. Stored Document Data shows why.")
         }
     }
 }

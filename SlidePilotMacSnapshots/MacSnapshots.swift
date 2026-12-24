@@ -332,7 +332,8 @@ extension MacSnapshots {
         let settings = AppSettings(store: InMemorySettingsStore())
         let states: [(String, Bool, SyncSettingsStatus)] = [
             ("settings-sync-up-to-date", true, SyncSettingsStatus(message: .upToDate)),
-            ("settings-sync-paused", true, SyncSettingsStatus(message: .paused(.removedFromICloud), notSynced: .otherAccount(2))),
+            // While paused no document counts: the status row says why.
+            ("settings-sync-paused", true, SyncSettingsStatus(message: .paused(.removedFromICloud))),
             ("settings-sync-paused-icloud-off", true, SyncSettingsStatus(message: .paused(.iCloudOff))),
             ("settings-sync-off", false, SyncSettingsStatus(message: .upToDate)),
             // SYNC-08: documents of another account that this one can take, and one it cannot.
@@ -346,6 +347,15 @@ extension MacSnapshots {
         }
         let unavailable = SettingsPane { SyncSettingsSection() }.environment(settings)
         try await WindowSnapshot.record(unavailable, name: "settings-sync-unavailable", size: CGSize(width: 500, height: 120), appearance: appearance)
+    }
+
+    // SYNC-08: every note a row of Stored Document Data can show, one row each.
+    @Test(arguments: WindowSnapshot.Appearance.allCases)
+    func storedDataNotes(appearance: WindowSnapshot.Appearance) async throws {
+        let view = List(StoredDataNoteSamples.rows, id: \.item.id) { row in
+            StoredDataRow(item: row.item, note: row.note)
+        }
+        try await WindowSnapshot.record(view, name: "stored-data-notes", size: CGSize(width: 560, height: 1060), appearance: appearance)
     }
 
     // LAY-04, TIME-08: the Presenter pane with the timer warnings in their Timer section.

@@ -70,7 +70,7 @@ struct StoredDataList: View {
                 }
                 Section {
                     ForEach(items) { item in
-                        StoredDataRow(item: item, exception: sync?.exception(forEntry: item.id))
+                        StoredDataRow(item: item, note: sync?.note(for: item))
                             .contextMenu {
                                 if takeableIDs.contains(item.id) {
                                     // Like Delete…: the selection when the row is part of it.
@@ -93,6 +93,17 @@ struct StoredDataList: View {
                     }
                 }
             }
+            #if DEBUG
+            if StoredDataNoteSamples.isShown {
+                Section {
+                    ForEach(StoredDataNoteSamples.rows, id: \.item.id) { row in
+                        StoredDataRow(item: row.item, note: row.note)
+                    }
+                } header: {
+                    Text(verbatim: "Note samples (Debug)")
+                }
+            }
+            #endif
         }
         // The Delete key, edit mode, and the hint below the list where footers are cut off.
         .modifier(StoredDataListChrome(hasItems: hasItems, hints: bottomHints) {
@@ -233,10 +244,11 @@ struct StoredDataList: View {
 }
 
 /// One entry: PDF name, what it holds, last opened, size and whether the PDF is found.
-private struct StoredDataRow: View {
+struct StoredDataRow: View {
     let item: StoredDataItem
-    /// Only where the entry deviates from the rest (SYNC-08); `nil` while sync is off or paused.
-    var exception: SyncEntryException?
+    /// Only where the entry does not sync like the rest (SYNC-08); `nil` while sync is off or
+    /// paused.
+    var note: SyncEntryNote?
 
     var body: some View {
         LabeledContent {
@@ -256,13 +268,8 @@ private struct StoredDataRow: View {
                     Text("PDF not found")
                 }
             }
-            switch exception {
-            case .otherAccount?:
-                Text("Belongs to another iCloud account")
-            case .waitingForAnswer?:
-                Text("Waits for your answer")
-            case nil:
-                EmptyView()
+            if let note {
+                Text(note.text)
             }
         }
         .accessibilityElement(children: .combine)
