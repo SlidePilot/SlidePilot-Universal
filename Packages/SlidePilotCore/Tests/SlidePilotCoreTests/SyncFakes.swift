@@ -333,11 +333,21 @@ extension SyncStatus {
 
 /// Makes the sync state's writes fail while on.
 final class SyncWriteFailures: Sendable {
-    private let state = Mutex(false)
+    private let state = Mutex<(isOn: Bool, file: String?)>((false, nil))
 
+    /// Every write fails, or with `file` set only the writes of the file with that name.
     var isOn: Bool {
-        get { state.withLock { $0 } }
-        set { state.withLock { $0 = newValue } }
+        get { state.withLock { $0.isOn } }
+        set { state.withLock { $0.isOn = newValue } }
+    }
+
+    var file: String? {
+        get { state.withLock { $0.file } }
+        set { state.withLock { $0.file = newValue } }
+    }
+
+    func fails(_ url: URL) -> Bool {
+        state.withLock { $0.isOn && ($0.file == nil || $0.file == url.lastPathComponent) }
     }
 }
 
@@ -462,7 +472,7 @@ final class SyncDevice: @unchecked Sendable {
         let pdfs = pdfs
         engine = SyncEngine(
             companions: companions,
-            state: SyncStateStore(directory: root.appending(path: "Sync"), writeFails: { [writeFailures] _ in writeFailures.isOn }),
+            state: SyncStateStore(directory: root.appending(path: "Sync"), writeFails: { [writeFailures] in writeFailures.fails($0) }),
             transport: transport,
             isEnabled: isEnabled, carriesDrawings: carriesDrawings, joiningNotes: join,
             fingerprints: { SyncPDF(fingerprint: pdfs[$0.pdf.fileName], modified: nil as Date?) },

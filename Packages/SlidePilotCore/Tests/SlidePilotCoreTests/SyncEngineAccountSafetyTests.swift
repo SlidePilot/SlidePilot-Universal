@@ -272,6 +272,33 @@ struct SyncEngineAccountSafetyTests {
         #expect(await notes(inAccount: "A") == ["one"])
     }
 
+    /// A link file is never removed while the stamp that protects its entry is not on disk: a
+    /// restart before the stamp is written leaves the link, and nothing goes into B. Without the
+    /// restart the link ends once the stamp is written.
+    @Test(arguments: [false, true])
+    func aLinkStaysUntilTheStampOfItsEntryIsWritten(restarts: Bool) async throws {
+        let (first, _) = await twoDevicesInA()
+        let id = try #require(await first.entry()?.id)
+        await cloud.removeAll(account: "A")
+        first.writeFailures.file = "unlinked-pdfs.json"
+        first.writeFailures.isOn = true
+        await first.transport.deliver(.removedFromICloud(accountID: "A"))
+        await first.settle()
+        let store = SyncStateStore(directory: first.root.appending(path: "Sync"))
+        #expect(await store.loadAccounts().first { $0.accountID == "A" }?.links.values.contains { $0.entryID == id } == true)
+        if restarts { await first.restart() }
+        first.writeFailures.isOn = false
+
+        await first.setStatus(.available(accountID: "B"))
+        for _ in 0..<2 { await first.sync() }
+        #expect(await cloud.records(account: "B").isEmpty)
+        #expect(await first.engine.status.otherAccountEntryIDs == [id])
+        #expect(await first.entry()?.note() == "one")
+        if !restarts {
+            #expect(await store.loadAccounts().first { $0.accountID == "A" }?.links.values.contains { $0.entryID == id } == false)
+        }
+    }
+
     // MARK: - A damaged link file
 
     /// Breaks the link file of the device's one record.

@@ -247,6 +247,8 @@ public actor SyncEngine: SyncTransportDelegate {
     /// Accounts whose state could not be read in full: every record is fetched again once the
     /// account can sync (`scheduleAllPending`).
     private var needsFullFetch: Set<String> = []
+    /// Links `endLink` kept because the stamp of their entry could not be written.
+    private var deferredEndLinks: [LinkRef: (StampAfterLink, RecordAfterLink)] = [:]
     /// Accounts with a fetch finished since sync last became able to run in this process: only
     /// they decide entries without a link. Not stored, so the record list of an earlier run, or
     /// of the time before a pause, never decides one; records other devices created meanwhile
@@ -548,6 +550,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// written before the link changes, so a crash at any point leaves the old link or the stamp:
     /// an entry never ends up free for whichever account comes next.
     private func endLink(_ ref: LinkRef, link: SyncLink, entry id: UUID, stamp: StampAfterLink, record: RecordAfterLink) async {
+        let stampBefore = released[id]
         var isChanged = false
         switch stamp {
         case .none:
@@ -571,7 +574,15 @@ public actor SyncEngine: SyncTransportDelegate {
                 isChanged = true
             }
         }
-        if isChanged { await saveUnlinked() }
+        let isOnDisk = isChanged ? await saveUnlinked() : !isUnlinkedStateOfLaterVersion
+        if released[id] != nil, !isOnDisk {
+            // The link goes on disk only after the stamp that keeps its entry in its account:
+            // until the stamp can be written, the link stays and this is tried again (`perform`).
+            released[id] = stampBefore
+            deferredEndLinks[ref] = (stamp, record)
+            return
+        }
+        deferredEndLinks[ref] = nil
         held[ref] = nil
         var link = link
         switch record {
@@ -735,6 +746,7 @@ public actor SyncEngine: SyncTransportDelegate {
         guard !isStopped else { return false }
         // State that could not be written before goes to disk first, with its latest content.
         await stateStore.retryFailedWrites()
+        await endDeferredLinks()
         do {
             try await body()
         } catch {
@@ -1676,10 +1688,22 @@ public actor SyncEngine: SyncTransportDelegate {
         await saveUnlinked()
     }
 
-    private func saveUnlinked() async {
+    /// Whether the stamps and fingerprints are on disk now.
+    @discardableResult
+    private func saveUnlinked() async -> Bool {
         // A later version's file keeps its stamps: overwriting it would free its entries.
-        guard !isUnlinkedStateOfLaterVersion else { return }
-        await stateStore.saveUnlinkedPDFs(keptPDFs, releasedFor: released)
+        guard !isUnlinkedStateOfLaterVersion else { return false }
+        return await stateStore.saveUnlinkedPDFs(keptPDFs, releasedFor: released)
+    }
+
+    /// Ends the links whose stamp could not be written before, once nothing waits for a write.
+    private func endDeferredLinks() async {
+        guard !deferredEndLinks.isEmpty, !(await stateStore.hasFailedWrites) else { return }
+        for (ref, (stamp, record)) in deferredEndLinks.sorted(by: { $0.key.name < $1.key.name }) {
+            deferredEndLinks[ref] = nil
+            guard let link = self.link(ref), let id = link.entryID else { continue }
+            await endLink(ref, link: link, entry: id, stamp: stamp, record: record)
+        }
     }
 
     /// Entries without a link that a takeover released for an account other than `accountID`.
