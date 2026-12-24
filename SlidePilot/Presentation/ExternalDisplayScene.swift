@@ -1,4 +1,5 @@
 #if os(iOS)
+import OSLog
 import SlidePilotCore
 import SwiftUI
 import TipKit
@@ -31,7 +32,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// Applies the Appearance setting to all app windows (SET-05).
     private lazy var appearanceKeeper = AppearanceKeeper(settings: settings, applier: AppearanceApplier())
     /// iCloud sync (SYNC-02); one per app.
-    private(set) lazy var sync = SyncService(settings: settings)
+    private(set) lazy var sync = SyncService(settings: settings, openCompanions: companions)
 
     /// The only global path to the app-owned registry: UIKit creates scene delegates by
     /// class, so there is no other way to hand it to the external-display scene.
@@ -63,6 +64,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // Copies of embedded videos that a crash or force quit left behind (#142).
         EmbeddedFileStore.removeLeftovers()
         return true
+    }
+
+    /// Without pushes, changes of other devices arrive when the app becomes active (SYNC-02).
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: any Error) {
+        Logger(subsystem: "SlidePilot", category: "Sync")
+            .error("Registering for pushes failed: \(error.localizedDescription, privacy: .private)")
     }
 
     func application(

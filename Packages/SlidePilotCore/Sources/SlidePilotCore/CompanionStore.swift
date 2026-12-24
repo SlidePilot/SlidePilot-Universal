@@ -112,7 +112,7 @@ public actor CompanionStore {
         do {
             bookmark = try locator.bookmark(for: url)
         } catch {
-            companionLog.error("No bookmark for the opened PDF, its data is not stored: \(error.localizedDescription, privacy: .public)")
+            companionLog.error("No bookmark for the opened PDF, its data is not stored: \(error.localizedDescription, privacy: .private)")
             return nil
         }
         let entry = CompanionEntry(
@@ -386,7 +386,7 @@ public actor CompanionStore {
             try CompanionFileFormat.encode(entry).write(to: fileURL(of: entry.id), options: .atomic)
         } catch {
             // The entry stays in memory for this run; the next save tries again.
-            companionLog.error("Writing a companion entry failed: \(error.localizedDescription, privacy: .public)")
+            companionLog.error("Writing a companion entry failed: \(error.localizedDescription, privacy: .private)")
         }
         observer?(.written(entry.id))
     }

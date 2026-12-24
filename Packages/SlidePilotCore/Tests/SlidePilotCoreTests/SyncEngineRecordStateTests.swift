@@ -89,7 +89,7 @@ struct SyncEngineRecordStateTests {
         await y.fetch()
         await y.settle()
         y.writeFailures.isOn = false
-        await y.engine.retryStateWrites()
+        await y.engine.appDidEnterBackground()
         let name = try #require(await cloud.records().keys.first)
         let accounts = await SyncStateStore(directory: y.root.appending(path: "Sync")).loadAccounts()
         let fetched = try #require(accounts.first { $0.accountID == "A" }?.links[name]?.fetched)
@@ -97,6 +97,21 @@ struct SyncEngineRecordStateTests {
         await y.sync()
         #expect(await y.transport.notStoredCount == 1)
         #expect(await y.entry()?.note() == "two")
+    }
+
+    // MARK: - D2: leaving the foreground
+
+    /// The change of the last save goes up with the one send the app waits for.
+    @Test func leavingTheForegroundSendsWhatTheLastSaveChanged() async throws {
+        let device = await device()
+        await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        await device.edit { $0.setNote("two") }
+        await device.engine.waitUntilIdle()
+        await device.engine.appDidEnterBackground()
+        await device.engine.sendNow()
+        #expect(await device.transport.sendNowCount == 1)
+        #expect(await cloud.decodedRecords().first?.content.notes[0]?.text == SyncSample.text("two"))
     }
 
     // MARK: - B6: clocks that differ

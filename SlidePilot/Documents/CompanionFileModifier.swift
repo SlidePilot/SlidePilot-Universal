@@ -76,6 +76,7 @@ private struct CompanionFileModifier: ViewModifier {
             // separator position, which would save the last-used layout over the stored one.
             .task(id: fileURL) {
                 guard let fileURL else { return }
+                if sync == nil { MissingService.report(SyncService.self, in: CompanionFileModifier.self) }
                 // The engine observes the store before the entry opens. With sync on, the
                 // NOTES-12 offer waits for what sync finds for the PDF.
                 await sync?.ready()
@@ -187,6 +188,9 @@ private struct CompanionFileModifier: ViewModifier {
     /// entry to the engine (SYNC-02).
     private func connectToSync() {
         guard let sync else { return }
+        if settings == nil { MissingService.report(AppSettings.self, in: CompanionFileModifier.self) }
+        // Without the settings the drawings on screen stay as they are; nothing stores them
+        // then either (`savedDrawings(_:)`), so the synced ones are not overwritten.
         companion.onSyncedChange = { [weak session, settings] in
             session?.applySyncedChange(savesDrawings: settings?.savesDrawings ?? false)
         }

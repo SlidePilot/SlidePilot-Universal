@@ -80,7 +80,8 @@ public enum SyncPendingChange: Sendable, Hashable {
 
 /// A record as iCloud holds it.
 public struct SyncFetchedRecord: Sendable, Equatable {
-    /// A UUID string made by the device that created the record.
+    /// Made by the device that created the record: derived from the PDF's file hash
+    /// (`SyncRecordName.derived`), or a UUID string for a PDF without one or a taken name.
     public let name: String
     /// `SyncRecord.encoded()`, also of a version this app cannot read.
     public let payload: Data

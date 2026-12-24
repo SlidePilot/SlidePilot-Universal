@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import OSLog
 import SlidePilotCore
 
 /// Saves the documents' companion entries before the app quits (SET-02, NOTES-07): a
@@ -10,16 +11,18 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
     let donationHint: DonationHint? = ProductEdition.showsDonationHint
         ? DonationHint(store: UserDefaults.standard) : nil
 
-    /// Set by the app at launch (SYNC-02).
-    var sync: SyncService?
+    /// The app-wide settings (SET-01), here so iCloud sync can be created with them.
+    let settings = AppSettings(store: UserDefaults.standard)
+    /// iCloud sync (SYNC-02); one per app, as on iPadOS.
+    private(set) lazy var sync = SyncService(settings: settings, openCompanions: companions)
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let reply = TerminateReply(sender)
-        Task { [sync] in
+        Task { [sync, companions] in
+            // Saving is local and never cut short.
             await companions.flushAll()
-            guard let sync else { return reply.send() }
-            // After the flush, so the engine sends what the last saves changed. Limited, so a
-            // slow network never holds up quitting: what is not sent yet goes at the next launch.
+            // Then the send, limited so a slow network never holds up quitting: what is not
+            // sent yet goes at the next launch.
             Task {
                 try? await Task.sleep(for: .seconds(5))
                 reply.send()
@@ -40,11 +43,18 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         donationHint?.recordLaunch()
         // Pushes tell CKSyncEngine about changes on other devices; only its transport needs them.
-        if sync?.usesCloudKit == true {
+        if sync.usesCloudKit {
             NSApplication.shared.registerForRemoteNotifications()
         }
     }
+
+    /// Without pushes, changes of other devices arrive when the app becomes active (SYNC-02).
+    func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: any Error) {
+        pushLog.error("Registering for pushes failed: \(error.localizedDescription, privacy: .private)")
+    }
 }
+
+private let pushLog = Logger(subsystem: "SlidePilot", category: "Sync")
 
 /// Answers `applicationShouldTerminate` once, whichever comes first.
 private final class TerminateReply {

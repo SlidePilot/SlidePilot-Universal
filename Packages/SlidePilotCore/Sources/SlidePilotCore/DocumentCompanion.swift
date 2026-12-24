@@ -79,6 +79,10 @@ public final class DocumentCompanion {
     @discardableResult
     public func open(pdfAt url: URL, pageCount: Int) async -> DocumentSettings? {
         guard let store else { return nil }
+        // Shown again after `close()` (iPadOS keeps a closed document's state): the document
+        // holds its entry again, or its changes would not be saved and sync would change the
+        // entry behind it. iPadOS never shows one PDF in two windows at once.
+        if isReleased { isReleased = false }
         if let current = entry {
             await flush()
             guard let opening = await store.open(pdfAt: url, pageCount: pageCount, owner: owner),

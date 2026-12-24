@@ -575,7 +575,7 @@ public actor SyncEngine: SyncTransportDelegate {
         held[ref] = nil
         var link = link
         switch record {
-        case .keptIfSent where link.fetched == nil && link.unconfirmed.isEmpty, .dropped:
+        case .keptIfSent where !link.mayBeInICloud, .dropped:
             await remove(ref)
         case .keptIfSent, .kept:
             link.unlink()
@@ -609,6 +609,7 @@ public actor SyncEngine: SyncTransportDelegate {
         }
     }
 
+    /// Also writes the sync state that could not be written before (each step does).
     public func appDidEnterBackground() async {
         await perform {
             for ref in self.refs(inAccount: self.currentAccountID) {
@@ -641,10 +642,11 @@ public actor SyncEngine: SyncTransportDelegate {
         }
     }
 
-    /// Writes the sync state that could not be written before, as the app leaves the foreground.
-    /// Each step of the queue does this first as well.
-    public func retryStateWrites() async {
-        await perform {}
+    /// Asks the transport for one send now and waits for it: as the app leaves the foreground,
+    /// after `appDidEnterBackground()`. Outside the queue, since the transport calls back into it.
+    public func sendNow() async {
+        guard !isStopped else { return }
+        await transport.sendNow()
     }
 
     // MARK: - Calls of the transport
@@ -1066,9 +1068,7 @@ public actor SyncEngine: SyncTransportDelegate {
                         continue
                     }
                     // What iCloud held beyond what this device deleted stays, without an entry here.
-                    link.needsDeletionMark = false
-                    link.base = nil
-                    link.local = nil
+                    Self.endDeletionMark(&link)
                 }
                 link.fetched = record
                 link.isNew = false
@@ -1186,7 +1186,7 @@ public actor SyncEngine: SyncTransportDelegate {
             // later, and then delete on its devices by surprise.
             await endLink(ref, link: link, entry: id, stamp: .none, record: .keptIfSent)
         case .user where isEnabled:
-            guard link.fetched != nil || !link.unconfirmed.isEmpty else {
+            guard link.mayBeInICloud else {
                 // Never sent: iCloud holds nothing of it.
                 await remove(ref)
                 return
@@ -1299,9 +1299,7 @@ public actor SyncEngine: SyncTransportDelegate {
         let changeTag = link.fetched?.changeTag
         if remote.withoutPassThrough() == link.local {
             // What this device sent for the deletion is in iCloud (its confirmation was lost).
-            link.needsDeletionMark = false
-            link.base = nil
-            link.local = nil
+            Self.endDeletionMark(&link)
             await save(link, ref)
             return nil
         }
@@ -1312,8 +1310,7 @@ public actor SyncEngine: SyncTransportDelegate {
         } catch {
             if link.base == nil {
                 // Without a base this device cannot tell what it saw: nothing is removed.
-                link.needsDeletionMark = false
-                link.local = nil
+                Self.endDeletionMark(&link)
                 await save(link, ref)
             } else {
                 held[ref] = .cannotMerge(page: Self.page(of: error))
@@ -1322,9 +1319,7 @@ public actor SyncEngine: SyncTransportDelegate {
         }
         if result.record == remote {
             // iCloud holds only what this device never saw (also: what it sent for this deletion).
-            link.needsDeletionMark = false
-            link.base = nil
-            link.local = nil
+            Self.endDeletionMark(&link)
             link.unconfirmed = []
             await save(link, ref)
             return nil
@@ -1485,6 +1480,14 @@ public actor SyncEngine: SyncTransportDelegate {
         return false
     }
 
+    /// A deletion mark that is not needed any more: nothing this device saw is left in iCloud,
+    /// or it cannot tell what it saw. The link keeps the record without a base or local side.
+    private static func endDeletionMark(_ link: inout SyncLink) {
+        link.needsDeletionMark = false
+        link.base = nil
+        link.local = nil
+    }
+
     /// Links the entry and the record; the reconcile step then does the first merge.
     private func attach(entry id: UUID, toRecord ref: LinkRef) async {
         guard var link = self.link(ref), link.entryID == nil else { return }
@@ -1522,7 +1525,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// not keep the name from a new record. Should that send have arrived after all, the save
     /// of the new record is refused and merged as a first conflict (`matchFirstConflict`).
     private static func holdsNothing(_ link: SyncLink) -> Bool {
-        link.entryID == nil && link.fetched == nil && link.unconfirmed.isEmpty && !link.needsSend
+        link.entryID == nil && !link.mayBeInICloud && !link.needsSend
             && !link.needsDeletionMark && !link.needsDeletion && !link.needsExpiryCheck
     }
 
@@ -2144,7 +2147,7 @@ public actor SyncEngine: SyncTransportDelegate {
         var markedOnDeletion: Set<UUID> = []
         for accountID in currentAccountID.map({ [$0] }) ?? accounts.keys.sorted() {
             for ref in refs(inAccount: accountID) {
-                guard let link = link(ref), let id = link.entryID, link.fetched != nil || !link.unconfirmed.isEmpty else { continue }
+                guard let link = link(ref), let id = link.entryID, link.mayBeInICloud else { continue }
                 markedOnDeletion.insert(id)
             }
         }
@@ -2173,6 +2176,12 @@ public actor SyncEngine: SyncTransportDelegate {
         publishedStatus = status
         statusContinuation.yield(status)
     }
+}
+
+extension SyncLink {
+    /// The account may hold something of it: a version was fetched, or a send may have arrived.
+    /// Otherwise it was never sent.
+    var mayBeInICloud: Bool { fetched != nil || !unconfirmed.isEmpty }
 }
 
 extension SyncedDeck {

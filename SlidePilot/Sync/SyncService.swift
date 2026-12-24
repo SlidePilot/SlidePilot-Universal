@@ -23,21 +23,28 @@ final class SyncService {
     @ObservationIgnored let engine: SyncEngine?
     /// The factory made the CloudKit transport: only then does the app register for pushes.
     @ObservationIgnored let usesCloudKit: Bool
+    /// The build has a transport that syncs: not the unavailable one (ADR 0025).
+    @ObservationIgnored let canSync: Bool
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private let companions: CompanionStore?
+    /// The open documents, saved before the engine sends as the app leaves the foreground.
+    @ObservationIgnored private let openCompanions: OpenCompanions?
     @ObservationIgnored private var start: Task<Void, Never>?
     @ObservationIgnored private var listeners: [Task<Void, Never>] = []
 
-    init(settings: AppSettings, companions: CompanionStore? = .app) {
+    init(settings: AppSettings, openCompanions: OpenCompanions?, companions: CompanionStore? = .app) {
         self.settings = settings
         self.companions = companions
+        self.openCompanions = openCompanions
         guard let companions, let state = try? SyncStateStore.appContainer(), let transportFolder = Self.transportFolder() else {
             engine = nil
             usesCloudKit = false
+            canSync = false
             return
         }
         let transport = SyncTransportFactory.makeTransport(stateFolder: transportFolder)
         usesCloudKit = transport is CloudSyncTransport
+        canSync = !(transport is UnavailableSyncTransport)
         let engine = SyncEngine(
             companions: companions, state: state, transport: transport,
             isEnabled: settings.syncsWithICloud, carriesDrawings: settings.savesDrawings,
@@ -69,7 +76,7 @@ final class SyncService {
     /// A service without an engine that shows a fixed status, for the Mac snapshots: its actions
     /// do nothing.
     convenience init(fixedStatus: SyncStatus, settings: AppSettings) {
-        self.init(settings: settings, companions: nil)
+        self.init(settings: settings, openCompanions: nil, companions: nil)
         status = fixedStatus
     }
     #endif
@@ -78,8 +85,9 @@ final class SyncService {
         listeners.forEach { $0.cancel() }
     }
 
-    /// Whether open documents take part in sync now: there is an engine and the switch is on.
-    var isActive: Bool { engine != nil && settings.syncsWithICloud }
+    /// Whether open documents take part in sync now: there is an engine, the build can sync and
+    /// the switch is on.
+    var isActive: Bool { engine != nil && canSync && settings.syncsWithICloud }
 
     /// Returns once the engine loaded its state; documents wait for it before they open their
     /// entry, so the store knows its observer first.
@@ -114,10 +122,16 @@ final class SyncService {
         }
     }
 
-    /// The app leaves the foreground or quits: a changed fingerprint is sent now.
+    /// The app leaves the foreground or quits: the open documents save first, the engine hears
+    /// of those saves (its queue is idle after them) and makes a changed fingerprint due, then
+    /// one send goes out and is awaited, outside the engine's queue. The callers limit the time.
     func appDidEnterBackground() async {
+        await openCompanions?.flushAll()
         await ready()
-        await engine?.appDidEnterBackground()
+        guard let engine else { return }
+        await engine.waitUntilIdle()
+        await engine.appDidEnterBackground()
+        await engine.sendNow()
     }
 
     /// The document of `entry` closed and released its entry.
