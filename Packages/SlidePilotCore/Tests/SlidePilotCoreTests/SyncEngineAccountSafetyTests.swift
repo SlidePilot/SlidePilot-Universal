@@ -372,6 +372,35 @@ struct SyncEngineAccountSafetyTests {
         #expect(await first.entry()?.note() == "one")
     }
 
+    /// A link end that waits for its stamp belongs to its entry: when that entry is deleted and
+    /// another entry gets a link under the same record name meanwhile, the late end leaves the
+    /// new link alone.
+    @Test func aWaitingLinkEndLeavesALaterEntryOfTheSameNameAlone() async throws {
+        let device = await device()
+        let first = await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        let name = try #require(await cloud.records().keys.first)
+        await cloud.removeAll(account: "A")
+        device.writeFailures.file = "unlinked-pdfs.json"
+        device.writeFailures.isOn = true
+        await device.transport.deliver(.encryptedDataReset(accountID: "A"))
+        await device.settle()
+        #expect(await device.engine.links() == [name: first.id], "The end waits for the stamp")
+        await device.companions.delete(first.id)
+        await device.settle()
+        await device.send()
+        let second = await device.createEntry { $0.setNote("two") }
+        await device.sync()
+        #expect(await device.engine.links() == [name: second.id])
+
+        device.writeFailures.isOn = false
+        await device.settle()
+        #expect(await device.engine.links() == [name: second.id])
+        let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
+        #expect(await store.loadAccounts().first { $0.accountID == "A" }?.links[name]?.entryID == second.id)
+        #expect(await store.loadReleasedAccounts()?[second.id] == nil)
+    }
+
     // MARK: - A damaged link file
 
     /// Breaks the link file of the device's one record.
