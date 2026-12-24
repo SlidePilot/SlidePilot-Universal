@@ -338,7 +338,7 @@ extension MacSnapshots {
             ("settings-sync-off", false, SyncSettingsStatus(message: .upToDate)),
             // SYNC-08: documents of another account that this one can take, and one it cannot.
             ("settings-sync-other-account", true, SyncSettingsStatus(
-                message: .upToDate, notSynced: .documents(1), takeOver: .init(count: 2, isEnabled: true)
+                message: .upToDate, notSynced: .documents(1), takeOver: .init(count: 2)
             )),
         ]
         for (name, isOn, status) in states {

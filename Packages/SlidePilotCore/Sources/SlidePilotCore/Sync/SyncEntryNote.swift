@@ -104,6 +104,15 @@ public enum SyncEntryNote: Sendable, Hashable {
     }
 }
 
+extension SyncStatus {
+    /// The reasons Settings shows (SYNC-08): `exceptions`, without the takeable entries while
+    /// this account cannot take them yet (before its first finished fetch). Their note and
+    /// action would promise what does not work; the status row says that sync is still busy.
+    public var shownExceptions: [UUID: SyncEntryException] {
+        canTakeOver ? exceptions : exceptions.filter { $0.value != .otherAccount }
+    }
+}
+
 extension SyncEntryException {
     /// The line of the iCloud section that counts the entry; independent of where its PDF is.
     public var line: SyncEntryNote.Line { SyncEntryNote(self, isPDFFound: true).line }

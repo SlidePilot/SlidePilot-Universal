@@ -64,14 +64,19 @@ struct SyncSettingsStatusTests {
         var engine = takeable
         engine.exceptions = [UUID(): .otherAccount, UUID(): .otherAccount]
         engine.canTakeOver = true
-        #expect(SyncSettingsStatus(engine).takeOver == .init(count: 2, isEnabled: true))
+        #expect(SyncSettingsStatus(engine).takeOver == .init(count: 2))
         #expect(SyncSettingsStatus(engine).notSynced == nil)
 
         engine.exceptions[UUID()] = .otherAccountCannotSync(.laterAppVersion)
         engine.exceptions[UUID()] = .waitingForAnswer
-        engine.canTakeOver = false
-        #expect(SyncSettingsStatus(engine).takeOver == .init(count: 2, isEnabled: false))
+        #expect(SyncSettingsStatus(engine).takeOver == .init(count: 2))
         #expect(SyncSettingsStatus(engine).notSynced == .documents(2))
+
+        // Before this account can take them: no line, no action, no note; the others still count.
+        engine.canTakeOver = false
+        #expect(SyncSettingsStatus(engine).takeOver == nil)
+        #expect(SyncSettingsStatus(engine).notSynced == .documents(2))
+        #expect(engine.shownExceptions.count == 2)
     }
 
     /// Every reason the engine can report (SYNC-08). A new case fails to compile in

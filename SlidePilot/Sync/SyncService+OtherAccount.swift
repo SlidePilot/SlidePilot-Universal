@@ -70,6 +70,6 @@ extension SyncService {
     /// The note on the entry's row in Stored Document Data (SYNC-08), if it does not sync like
     /// the rest; `nil` for every entry while sync is off or paused as a whole.
     func note(for item: StoredDataItem) -> SyncEntryNote? {
-        status?.exceptions[item.id].map { SyncEntryNote($0, isPDFFound: item.isPDFFound) }
+        status?.shownExceptions[item.id].map { SyncEntryNote($0, isPDFFound: item.isPDFFound) }
     }
 }

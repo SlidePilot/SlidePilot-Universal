@@ -47,12 +47,12 @@ struct SyncSettingsContent: View {
             if isOn {
                 let shown = shownStatus
                 SyncStatusRow(status: shown)
-                if let takeOver = shown.takeOver {
+                if shown.takeOver != nil {
                     // Documents of another iCloud account (SYNC-08); the line above counts them.
+                    // Shown only while the action works.
                     Button("Sync with This Account") {
                         sync?.takeOverEntries()
                     }
-                    .disabled(!takeOver.isEnabled)
                 }
                 if shown.offersTurnOnAgain {
                     Button("Turn On Again") {
