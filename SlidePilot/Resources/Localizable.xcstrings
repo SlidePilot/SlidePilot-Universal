@@ -1007,25 +1007,25 @@
         }
       }
     },
-    "Belongs to another iCloud account and holds data that SlidePilot can’t sync." : {
+    "Belongs to another iCloud account and holds data that SlidePilot can’t sync. It stays on this device only." : {
       "comment" : "Stored Document Data row (SYNC-08): why the document does not sync and what helps.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gehört zu einem anderen iCloud-Account und enthält Daten, die SlidePilot nicht synchronisieren kann."
+            "value" : "Gehört zu einem anderen iCloud-Account und enthält Daten, die SlidePilot nicht synchronisieren kann. Es bleibt nur auf diesem Gerät."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Appartient à un autre compte iCloud et contient des données que SlidePilot ne peut pas synchroniser."
+            "value" : "Appartient à un autre compte iCloud et contient des données que SlidePilot ne peut pas synchroniser. Il reste uniquement sur cet appareil."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "属于另一个 iCloud 账户，且包含 SlidePilot 无法同步的数据。"
+            "value" : "属于另一个 iCloud 账户，且包含 SlidePilot 无法同步的数据。它仅保留在此设备上。"
           }
         }
       }
@@ -3590,25 +3590,25 @@
         }
       }
     },
-    "Holds data that SlidePilot can’t sync." : {
+    "Holds data that SlidePilot can’t sync. It stays on this device only." : {
       "comment" : "Stored Document Data row (SYNC-08): why the document does not sync and what helps.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enthält Daten, die SlidePilot nicht synchronisieren kann."
+            "value" : "Enthält Daten, die SlidePilot nicht synchronisieren kann. Es bleibt nur auf diesem Gerät."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Contient des données que SlidePilot ne peut pas synchroniser."
+            "value" : "Contient des données que SlidePilot ne peut pas synchroniser. Il reste uniquement sur cet appareil."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "包含 SlidePilot 无法同步的数据。"
+            "value" : "包含 SlidePilot 无法同步的数据。它仅保留在此设备上。"
           }
         }
       }
