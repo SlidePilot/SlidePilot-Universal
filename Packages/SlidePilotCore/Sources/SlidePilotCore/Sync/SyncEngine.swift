@@ -233,6 +233,9 @@ public actor SyncEngine: SyncTransportDelegate {
     /// only in that account and counts as an entry of another account everywhere else, exactly
     /// as a linked one. While the entry still has its old link, the link wins.
     private var released: [UUID: String] = [:]
+    /// The damaged link files whose hidden entries were stamped at a launch (`load`), stored with
+    /// `released`: each stamps once, so an entry created later is not taken for one it hid.
+    private var stampedDamagedFiles: Set<String> = []
     /// The file of `keptPDFs` and `released` is of a later version: never written, sync paused.
     private var isUnlinkedStateOfLaterVersion = false
     /// Entries without a link that wait for an answer (SYNC-04).
@@ -846,6 +849,7 @@ public actor SyncEngine: SyncTransportDelegate {
         keptPDFs = await stateStore.loadUnlinkedPDFs()
         if let stamps = await stateStore.loadReleasedAccounts() {
             released = stamps
+            stampedDamagedFiles = await stateStore.loadStampedDamagedFiles()
         } else {
             isUnlinkedStateOfLaterVersion = true
         }
@@ -869,7 +873,7 @@ public actor SyncEngine: SyncTransportDelegate {
             }
         }
         await unlinkDuplicates()
-        let (keptBefore, releasedBefore) = (keptPDFs, released)
+        let (keptBefore, releasedBefore, stampedBefore) = (keptPDFs, released, stampedDamagedFiles)
         // Linked in an account whose file cannot be read: they belong to that account, which is
         // not known until it signs in again; until then they count as another account's.
         if !isUnlinkedStateOfLaterVersion {
@@ -877,21 +881,12 @@ public actor SyncEngine: SyncTransportDelegate {
             where entryIDs.contains(id) && ref(ofEntry: id) == nil && released[id] == nil {
                 released[id] = Self.unknownAccount
             }
-            // A link file that cannot be read hides which entry it linked: every entry without a
-            // link or stamp may be it, so it stays with that account (or, of several, an unknown
-            // one) until the full fetch links it again (`scheduleAllPending`).
-            let incomplete = loaded.incomplete.filter { accounts[$0]?.isFromLaterVersion == false }
-            if let only = incomplete.first {
-                let stamp = incomplete.count == 1 ? only : Self.unknownAccount
-                for id in entryIDs where ref(ofEntry: id) == nil && released[id] == nil {
-                    released[id] = stamp
-                }
-            }
+            stampDamagedFiles(loaded.damagedFiles, entries: entryIDs)
         }
         keptPDFs = keptPDFs.filter { entryIDs.contains($0.key) && ref(ofEntry: $0.key) == nil }
         // A stamp stays while the old link does: the link wins until the release (`reconcile`).
         released = released.filter { entryIDs.contains($0.key) }
-        if keptPDFs != keptBefore || released != releasedBefore { await saveUnlinked() }
+        if keptPDFs != keptBefore || released != releasedBefore || stampedDamagedFiles != stampedBefore { await saveUnlinked() }
         // A no whose entry was never stored (a crash between the two writes) answers nothing.
         for (accountID, var account) in accounts where !account.isFromLaterVersion {
             let declined = account.declined.filter { entryIDs.contains($0.entryID) }
@@ -908,6 +903,23 @@ public actor SyncEngine: SyncTransportDelegate {
     /// account is ever this one (account IDs are hashes), so it is decided nowhere until that
     /// account's links are loaded again or the user takes it over.
     static let unknownAccount = ""
+
+    /// A link file that cannot be read hides which entry it linked: every entry without a link or
+    /// stamp may be it, so it stays with that file's account (with an unknown one if the files are
+    /// of several accounts, or of a folder whose account file cannot be read either) until the
+    /// full fetch links it again (`scheduleAllPending`). Once per damaged file, written with the
+    /// stamps: an entry created after that launch was not linked in it.
+    private func stampDamagedFiles(_ damaged: [SyncDamagedFile], entries entryIDs: Set<UUID>) {
+        // A file that heals or goes and is damaged again later stamps again.
+        stampedDamagedFiles.formIntersection(damaged.map(\.id))
+        let new = damaged.filter { !stampedDamagedFiles.contains($0.id) }
+        guard let first = new.first else { return }
+        let stamp = new.allSatisfy({ $0.accountID == first.accountID }) ? first.accountID ?? Self.unknownAccount : Self.unknownAccount
+        for id in entryIDs where ref(ofEntry: id) == nil && released[id] == nil {
+            released[id] = stamp
+        }
+        stampedDamagedFiles.formUnion(new.map(\.id))
+    }
 
     /// An entry has at most one link. Two can come from state that could not be read once (an
     /// account file, `SyncStateStore.recoverAccount`): the first by account and record name
@@ -1716,7 +1728,7 @@ public actor SyncEngine: SyncTransportDelegate {
     private func saveUnlinked() async -> Bool {
         // A later version's file keeps its stamps: overwriting it would free its entries.
         guard !isUnlinkedStateOfLaterVersion else { return false }
-        return await stateStore.saveUnlinkedPDFs(keptPDFs, releasedFor: released)
+        return await stateStore.saveUnlinkedPDFs(keptPDFs, releasedFor: released, stampedFor: stampedDamagedFiles)
     }
 
     /// Ends the links whose stamp could not be written before, once nothing waits for a write.

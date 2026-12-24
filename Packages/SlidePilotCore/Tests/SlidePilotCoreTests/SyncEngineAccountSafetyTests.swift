@@ -408,6 +408,49 @@ struct SyncEngineAccountSafetyTests {
         #expect(await device.engine.status.otherAccountEntryIDs.isEmpty)
     }
 
+    /// The account file and the link file of A both damaged in one downtime: the entry of the
+    /// link is not known, yet it may be A's, so it stays out of B.
+    @Test func anEntryOfADamagedLinkFileInAFolderWithoutAccountFileStaysOutOfAnotherAccount() async throws {
+        let device = await device()
+        let entry = await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        let folder = try accountFolder(of: device)
+        try await damageLinkFile(of: device)
+        try Data("{".utf8).write(to: folder.appending(path: "account.json"))
+        await device.transport.setStatus(.available(accountID: "B"))
+        await device.restart()
+        for _ in 0..<2 { await device.sync() }
+        #expect(await cloud.records(account: "B").isEmpty)
+        #expect(await device.engine.status.otherAccountEntryIDs == [entry.id])
+        #expect(await device.engine.status.takeableEntryIDs == [entry.id])
+        #expect(await device.entry()?.note() == "one")
+    }
+
+    /// A damaged link file stamps the entries without link or stamp once: an entry created
+    /// later, while sync is off, was not linked in it and stays free at the next launch.
+    @Test(arguments: [false, true])
+    func aDamagedLinkFileStampsOnlyOnce(damagesAccountFile: Bool) async throws {
+        let device = await device()
+        let entry = await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        let folder = try accountFolder(of: device)
+        try await damageLinkFile(of: device)
+        if damagesAccountFile { try Data("{".utf8).write(to: folder.appending(path: "account.json")) }
+        await device.transport.setStatus(.available(accountID: "B"))
+        await device.restart()
+        await device.setEnabled(false)
+        let other = await device.createEntry(named: "Other.pdf") { $0.setNote("two") }
+        await device.restart()
+        let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
+        #expect(await store.loadReleasedAccounts()?[other.id] == nil)
+        #expect(await store.loadReleasedAccounts()?[entry.id] != nil)
+
+        await device.setEnabled(true)
+        for _ in 0..<2 { await device.sync() }
+        #expect(await notes(inAccount: "B") == ["two"])
+        #expect(await device.engine.status.otherAccountEntryIDs == [entry.id])
+    }
+
     /// In its own account it heals without a question: the full fetch brings its record back,
     /// the entry is linked to it again, and the next launch is complete.
     @Test func anEntryOfADamagedLinkFileHealsInItsAccount() async throws {

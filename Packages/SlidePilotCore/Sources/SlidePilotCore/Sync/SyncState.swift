@@ -165,6 +165,15 @@ struct SyncAccountState: Sendable {
     var declinesOtherAccountEntries = false
 }
 
+/// A link file that could not be read at launch (`SyncStateStore.loadState()`).
+struct SyncDamagedFile: Sendable, Hashable {
+    /// The account whose folder holds it; `nil` if that folder's account file cannot be read.
+    let accountID: String?
+    /// Tells this damage from any other, also of the same file later: the folder, the file name
+    /// and a hash of the bytes. Stored once the entries it hides are stamped (`SyncEngine.load`).
+    let id: String
+}
+
 /// An entry of this device and a record the user did not want to join (SYNC-04).
 struct SyncDeclinedPair: Sendable, Hashable, Codable {
     var entryID: UUID
@@ -216,23 +225,29 @@ public actor SyncStateStore {
     /// Every account whose account file can be read; those of them in which a record file could
     /// not be read, whose state is incomplete (`SyncEngine` fetches all their records again); and
     /// the entries linked in a folder whose account file cannot be read, so its account is not
-    /// known until it signs in again (`recoverAccount`).
-    func loadState() -> (accounts: [SyncAccountState], incomplete: Set<String>, entriesOfUnknownAccounts: Set<UUID>) {
+    /// known until it signs in again (`recoverAccount`); and every link file that could not be
+    /// read, also in such a folder.
+    func loadState() -> (
+        accounts: [SyncAccountState], incomplete: Set<String>, entriesOfUnknownAccounts: Set<UUID>, damagedFiles: [SyncDamagedFile]
+    ) {
         let folders = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         var accounts: [SyncAccountState] = []
         var incomplete: Set<String> = []
         var unknown: Set<UUID> = []
+        var damaged: [SyncDamagedFile] = []
         for folder in folders {
-            guard let (account, isComplete) = loadAccount(in: folder) else {
+            guard let (account, damage) = loadAccount(in: folder) else {
                 var orphan = SyncAccountState(accountID: folder.lastPathComponent)
-                _ = loadLinks(into: &orphan, from: folder)
+                let damage = loadLinks(into: &orphan, from: folder)
                 unknown.formUnion(orphan.links.values.compactMap(\.entryID))
+                damaged += damage.map { SyncDamagedFile(accountID: nil, id: $0) }
                 continue
             }
             accounts.append(account)
-            if !isComplete { incomplete.insert(account.accountID) }
+            if !damage.isEmpty { incomplete.insert(account.accountID) }
+            damaged += damage.map { SyncDamagedFile(accountID: account.accountID, id: $0) }
         }
-        return (accounts, incomplete, unknown)
+        return (accounts, incomplete, unknown, damaged.sorted { $0.id < $1.id })
     }
 
     /// The state of an account that `loadState()` could not read, though its folder exists: its
@@ -253,15 +268,15 @@ public actor SyncStateStore {
         return account
     }
 
-    /// The account and whether every record file of it could be read.
-    private func loadAccount(in folder: URL) -> (SyncAccountState, Bool)? {
+    /// The account and the record files of it that could not be read (`loadLinks`).
+    private func loadAccount(in folder: URL) -> (SyncAccountState, [String])? {
         guard let data = try? Data(contentsOf: folder.appending(path: Self.accountFileName)),
               let version = try? JSONDecoder().decode(VersionOnly.self, from: data).formatVersion
         else { return nil }
         if version > Self.formatVersion {
             // Only the ID is needed; a later version keeps it, or the folder is not found again.
             guard let id = try? JSONDecoder().decode(AccountIDOnly.self, from: data).accountID else { return nil }
-            return (SyncAccountState(accountID: id, isFromLaterVersion: true), true)
+            return (SyncAccountState(accountID: id, isFromLaterVersion: true), [])
         }
         guard let file = try? JSONDecoder().decode(AccountFile.self, from: data),
               folder.lastPathComponent == Self.folderName(of: file.accountID)
@@ -271,38 +286,39 @@ public actor SyncStateStore {
             isFetching: file.isFetching ?? false, declined: Set(file.declined ?? []),
             declinesOtherAccountEntries: file.declinesOtherAccountEntries ?? false
         )
-        let isComplete = loadLinks(into: &account, from: folder)
-        return (account, isComplete)
+        let damage = loadLinks(into: &account, from: folder)
+        return (account, damage)
     }
 
-    /// Reads the record files of an account folder; `false` if one could not be read.
-    private func loadLinks(into account: inout SyncAccountState, from folder: URL) -> Bool {
-        var isComplete = true
+    /// Reads the record files of an account folder. Returns the `SyncDamagedFile.id` of each one
+    /// that could not be read; empty if the state is complete.
+    private func loadLinks(into account: inout SyncAccountState, from folder: URL) -> [String] {
+        var damage: [String] = []
         let records = folder.appending(path: Self.recordsFolderName, directoryHint: .isDirectory)
         for url in (try? FileManager.default.contentsOfDirectory(at: records, includingPropertiesForKeys: nil)) ?? []
         where url.pathExtension == "json" {
-            guard let data = try? Data(contentsOf: url),
-                  let version = try? JSONDecoder().decode(VersionOnly.self, from: data).formatVersion
-            else {
-                account.damagedFiles.insert(url.deletingPathExtension().lastPathComponent)
-                isComplete = false
+            let name = url.deletingPathExtension().lastPathComponent
+            let data = try? Data(contentsOf: url)
+            func noteDamage() {
+                account.damagedFiles.insert(name)
+                damage.append("\(folder.lastPathComponent)/\(name)/\(data.map { Self.hash($0) } ?? "unreadable")")
+            }
+            guard let data, let version = try? JSONDecoder().decode(VersionOnly.self, from: data).formatVersion else {
+                noteDamage()
                 continue
             }
             if version > Self.formatVersion {
-                account.laterVersionFiles.insert(url.deletingPathExtension().lastPathComponent)
+                account.laterVersionFiles.insert(name)
                 continue
             }
-            guard let link = try? JSONDecoder().decode(LinkFile.self, from: data).link(),
-                  url.deletingPathExtension().lastPathComponent == Self.fileName(of: link.name)
-            else {
+            guard let link = try? JSONDecoder().decode(LinkFile.self, from: data).link(), name == Self.fileName(of: link.name) else {
                 syncLog.error("A record of the sync state cannot be read; it is skipped")
-                account.damagedFiles.insert(url.deletingPathExtension().lastPathComponent)
-                isComplete = false
+                noteDamage()
                 continue
             }
             account.links[link.name] = link
         }
-        return isComplete
+        return damage
     }
 
     // MARK: - Writing
@@ -400,18 +416,25 @@ public actor SyncStateStore {
         return released
     }
 
+    /// The damaged link files (`SyncDamagedFile.id`) whose hidden entries were stamped already.
+    func loadStampedDamagedFiles() -> Set<String> {
+        Set(loadUnlinkedFile()?.stampedForDamagedFiles ?? [])
+    }
+
     /// Names-only fingerprints are never kept: the PDF may be found or downloaded later. One
-    /// write for both, so a takeover stores the stamp together with the fingerprint.
+    /// write for all, so a takeover stores the stamp together with the fingerprint, and a damaged
+    /// link file counts as stamped for exactly when the stamps it caused are written.
     @discardableResult
-    func saveUnlinkedPDFs(_ pdfs: [UUID: SyncPDF], releasedFor released: [UUID: String]) -> Bool {
+    func saveUnlinkedPDFs(_ pdfs: [UUID: SyncPDF], releasedFor released: [UUID: String], stampedFor damaged: Set<String> = []) -> Bool {
         let kept = pdfs.filter(\.value.fingerprint.isContentRead)
-        guard !kept.isEmpty || !released.isEmpty else {
+        guard !kept.isEmpty || !released.isEmpty || !damaged.isEmpty else {
             return perform(.remove, at: unlinkedPDFsURL)
         }
         let file = UnlinkedPDFsFile(
             formatVersion: Self.formatVersion,
             pdfs: Dictionary(uniqueKeysWithValues: kept.map { ($0.key.uuidString, PDFFile($0.value)) }),
-            releasedFor: released.isEmpty ? nil : Dictionary(uniqueKeysWithValues: released.map { ($0.key.uuidString, $0.value) })
+            releasedFor: released.isEmpty ? nil : Dictionary(uniqueKeysWithValues: released.map { ($0.key.uuidString, $0.value) }),
+            stampedForDamagedFiles: damaged.isEmpty ? nil : damaged.sorted()
         )
         return write(to: unlinkedPDFsURL) { try Self.encode(file) }
     }
@@ -490,7 +513,11 @@ public actor SyncStateStore {
     static func fileName(of recordName: String) -> String { hash(recordName) }
 
     private static func hash(_ string: String) -> String {
-        SHA256.hash(data: Data(string.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
+        hash(Data(string.utf8))
+    }
+
+    private static func hash(_ data: Data) -> String {
+        SHA256.hash(data: data).prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 
     private func folder(of accountID: String) -> URL {
@@ -527,6 +554,8 @@ public actor SyncStateStore {
         var pdfs: [String: PDFFile]
         /// Entry ID to the account it was released for; missing in files written before stamps.
         var releasedFor: [String: String]?
+        /// The damaged link files whose hidden entries were stamped (`SyncDamagedFile.id`).
+        var stampedForDamagedFiles: [String]?
     }
 
     private struct PDFFile: Codable {
