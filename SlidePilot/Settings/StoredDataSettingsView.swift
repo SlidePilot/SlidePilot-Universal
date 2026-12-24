@@ -156,7 +156,7 @@ struct StoredDataList: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { deletion in
-                switch (deletion, deletionReach) {
+                switch (deletion, deletionReach(of: deletion)) {
                 case (.items, .thisDevice):
                     Text("The notes, drawings and settings that SlidePilot stores are deleted. This can’t be undone.")
                 case (.items, .allDevices):
@@ -165,6 +165,14 @@ struct StoredDataList: View {
                     Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted. This can’t be undone.")
                 case (.notFound, .allDevices):
                     Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device and on your other devices that sync with iCloud. Changes on those devices that haven’t synced yet are kept. This can’t be undone.")
+                case (.items, .otherAccount):
+                    Text("The notes, drawings and settings that SlidePilot stores are deleted on this device. They belong to another iCloud account, which keeps its copy. This can’t be undone.")
+                case (.notFound, .otherAccount):
+                    Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device. They belong to another iCloud account, which keeps its copy. This can’t be undone.")
+                case (.items, .partlyOtherAccount):
+                    Text("The notes, drawings and settings that SlidePilot stores are deleted on this device. Those that sync with this iCloud account are also deleted on your other devices that sync with it; changes there that haven’t synced yet are kept. Another iCloud account keeps its copy of the rest. This can’t be undone.")
+                case (.notFound, .partlyOtherAccount):
+                    Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device. Those that sync with this iCloud account are also deleted on your other devices that sync with it; changes there that haven’t synced yet are kept. Another iCloud account keeps its copy of the rest. This can’t be undone.")
                 }
             }
         }
@@ -212,9 +220,17 @@ struct StoredDataList: View {
         }
     }
 
-    /// With sync on, a deletion removes what was synced on the other devices too (SET-07).
-    private var deletionReach: StoredDataDeletionReach {
-        sync?.deletionReach ?? .thisDevice
+    /// With sync on, a deletion removes what was synced on the other devices too (SET-07); an
+    /// entry of another account is deleted on this device only.
+    private func deletionReach(of deletion: Deletion) -> StoredDataDeletionReach {
+        sync?.deletionReach(for: ids(of: deletion)) ?? .thisDevice
+    }
+
+    private func ids(of deletion: Deletion) -> Set<UUID> {
+        switch deletion {
+        case .items(let ids): ids
+        case .notFound: Set(overview?.notFoundItems.map(\.id) ?? [])
+        }
     }
 
     private var dialogTitle: Text {

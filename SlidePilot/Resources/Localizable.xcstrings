@@ -3704,6 +3704,98 @@
         }
       }
     },
+    "The notes, drawings and settings that SlidePilot stores are deleted on this device. They belong to another iCloud account, which keeps its copy. This can’t be undone." : {
+      "comment" : "Confirmation message (SET-07): deleting stored data of entries that belong to another iCloud account (all or some).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Notizen, Zeichnungen und Einstellungen, die SlidePilot speichert, werden auf diesem Gerät gelöscht. Sie gehören zu einem anderen iCloud-Account, der seine Kopie behält. Das kann nicht widerrufen werden."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les notes, dessins et réglages que SlidePilot conserve sont supprimés sur cet appareil. Ils appartiennent à un autre compte iCloud, qui conserve sa copie. Cette action est irréversible."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot 存储的备注、绘图和设置将在此设备上被删除。它们属于另一个 iCloud 账户，该账户会保留其副本。此操作无法撤销。"
+          }
+        }
+      }
+    },
+    "The notes, drawings and settings that SlidePilot stores are deleted on this device. Those that sync with this iCloud account are also deleted on your other devices that sync with it; changes there that haven’t synced yet are kept. Another iCloud account keeps its copy of the rest. This can’t be undone." : {
+      "comment" : "Confirmation message (SET-07): deleting stored data of entries that belong to another iCloud account (all or some).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Notizen, Zeichnungen und Einstellungen, die SlidePilot speichert, werden auf diesem Gerät gelöscht. Was mit diesem iCloud-Account synchronisiert, wird auch auf deinen anderen Geräten gelöscht, die mit ihm synchronisieren; dort noch nicht synchronisierte Änderungen bleiben erhalten. Vom Rest behält ein anderer iCloud-Account seine Kopie. Das kann nicht widerrufen werden."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les notes, dessins et réglages que SlidePilot conserve sont supprimés sur cet appareil. Ceux qui sont synchronisés avec ce compte iCloud sont aussi supprimés sur vos autres appareils synchronisés avec lui ; les modifications qui n’y sont pas encore synchronisées sont conservées. Un autre compte iCloud conserve sa copie du reste. Cette action est irréversible."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot 存储的备注、绘图和设置将在此设备上被删除。与此 iCloud 账户同步的内容也会在与其同步的其他设备上被删除；那些设备上尚未同步的更改会保留。其余内容的副本由另一个 iCloud 账户保留。此操作无法撤销。"
+          }
+        }
+      }
+    },
+    "These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device. They belong to another iCloud account, which keeps its copy. This can’t be undone." : {
+      "comment" : "Confirmation message (SET-07): deleting stored data of entries that belong to another iCloud account (all or some).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese PDFs wurden vielleicht gelöscht oder liegen auf einem nicht verbundenen Laufwerk oder nicht geladen in iCloud. Ihre Notizen, Zeichnungen und Einstellungen werden auf diesem Gerät gelöscht. Sie gehören zu einem anderen iCloud-Account, der seine Kopie behält. Das kann nicht widerrufen werden."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces PDF ont peut-être été supprimés, ou se trouvent sur un disque non connecté ou dans iCloud sans être téléchargés. Leurs notes, dessins et réglages sont supprimés sur cet appareil. Ils appartiennent à un autre compte iCloud, qui conserve sa copie. Cette action est irréversible."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这些 PDF 可能已被删除，或位于未连接的磁盘、未下载的 iCloud 中。其备注、绘图和设置将在此设备上被删除。它们属于另一个 iCloud 账户，该账户会保留其副本。此操作无法撤销。"
+          }
+        }
+      }
+    },
+    "These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device. Those that sync with this iCloud account are also deleted on your other devices that sync with it; changes there that haven’t synced yet are kept. Another iCloud account keeps its copy of the rest. This can’t be undone." : {
+      "comment" : "Confirmation message (SET-07): deleting stored data of entries that belong to another iCloud account (all or some).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese PDFs wurden vielleicht gelöscht oder liegen auf einem nicht verbundenen Laufwerk oder nicht geladen in iCloud. Ihre Notizen, Zeichnungen und Einstellungen werden auf diesem Gerät gelöscht. Was mit diesem iCloud-Account synchronisiert, wird auch auf deinen anderen Geräten gelöscht, die mit ihm synchronisieren; dort noch nicht synchronisierte Änderungen bleiben erhalten. Vom Rest behält ein anderer iCloud-Account seine Kopie. Das kann nicht widerrufen werden."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces PDF ont peut-être été supprimés, ou se trouvent sur un disque non connecté ou dans iCloud sans être téléchargés. Leurs notes, dessins et réglages sont supprimés sur cet appareil. Ceux qui sont synchronisés avec ce compte iCloud sont aussi supprimés sur vos autres appareils synchronisés avec lui ; les modifications qui n’y sont pas encore synchronisées sont conservées. Un autre compte iCloud conserve sa copie du reste. Cette action est irréversible."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这些 PDF 可能已被删除，或位于未连接的磁盘、未下载的 iCloud 中。其备注、绘图和设置将在此设备上被删除。与此 iCloud 账户同步的内容也会在与其同步的其他设备上被删除；那些设备上尚未同步的更改会保留。其余内容的副本由另一个 iCloud 账户保留。此操作无法撤销。"
+          }
+        }
+      }
+    },
     "Waits for your answer. SlidePilot asks once you open the PDF again." : {
       "comment" : "Stored Document Data row (SYNC-08): why the document does not sync and what helps.",
       "localizations" : {
