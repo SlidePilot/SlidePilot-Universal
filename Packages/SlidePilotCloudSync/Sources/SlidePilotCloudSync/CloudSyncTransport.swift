@@ -205,6 +205,14 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     /// asked for is not withdrawn by the answer to the earlier one.
     private var saveSchedules: [String: Int] = [:]
     private var needsFetchRetry = false
+    /// A whole send failed for a missing zone: the retry saves it again, also with no save.
+    private var zoneNeedsSave = false
+    /// A failure the server's record explains: the retry fetches, and sends after that fetch.
+    private var fetchBeforeSend = false
+    /// The fetch generation the retry's send waits for.
+    private var sendAfterFetch: Int?
+    /// Names the engine scheduled while an available status was delivered; nil outside one.
+    private var scheduledDuringReport: Set<String>?
 
     private var fetchGeneration = 0
     private var fetchTask: Task<Void, Never>?
@@ -301,6 +309,9 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         var hasDeletion = false
         for change in changes {
             retryLater.remove(change)
+            switch change {
+            case .save(let name), .delete(let name): scheduledDuringReport?.insert(name)
+            }
             switch change {
             case .save(let name):
                 saveSchedules[name, default: 0] += 1
@@ -481,9 +492,18 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         reported = status
         // The engine schedules everything that waits while it handles an available status.
         // Cleared before, so a session that ends during the delivery sets it again and wins.
-        if isAvailable { needsReschedule = false }
+        if isAvailable {
+            needsReschedule = false
+            scheduledDuringReport = []
+        }
         let isDelivered = await deliver(.status(status))
         if !isDelivered, isAvailable { needsReschedule = true }
+        if isAvailable, let scheduled = scheduledDuringReport {
+            scheduledDuringReport = nil
+            // The engine scheduled all it still needs: a hint of a name it did not is over
+            // (withdrawn, or a record CloudKit was retrying itself). Kept otherwise, with its clock.
+            if isDelivered { dropHints(notIn: scheduled) }
+        }
         return isDelivered
     }
 
@@ -522,6 +542,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     private func leaveAccount() {
         endSession()
         accountDisagrees = false
+        fetchTimeouts = 0
         clearIntents()
         accountID = nil
         fetchFailing = false
@@ -532,6 +553,9 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
 
     private func clearIntents() {
         saveSchedules = [:]
+        zoneNeedsSave = false
+        fetchBeforeSend = false
+        sendAfterFetch = nil
         buffered = []
         awaitingFetch = [:]
         retryLater = []
@@ -548,15 +572,6 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         zoneFetchFailed = false
         zoneFetchWorked = false
         inFlight = [:]
-        // What CloudKit was retrying itself ended with the old engine: the engine schedules
-        // again what it still needs, and a failure shows again if it happens again.
-        let keptRecords = failingRecords.filter { retryLater.contains(.save($0.key)) }
-        let keptDeletions = failingDeletions.filter { retryLater.contains(.delete($0)) }
-        if keptRecords.count != failingRecords.count || keptDeletions.count != failingDeletions.count {
-            failingRecords = keptRecords
-            failingDeletions = keptDeletions
-            commandSink.yield(.checkHints)
-        }
         let saves = buffered
         buffered = []
         addSaves(saves)
@@ -659,12 +674,17 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         case .failed(.quotaExceeded):
             await storageBecameFull()
         case .failed(.conflict), .failed(.recordMissing), .failed(.zoneMissing), .failed(.zonePurged):
-            // Failures of single records: they arrive as events, each with its own cause and
-            // hint. Tried again in case none came, so nothing waits with no retry behind it.
-            if case .failed(.zoneMissing) = outcome { running?.hasZone = false }
-            if case .failed(.zonePurged) = outcome { needsFetchRetry = true }
-            scheduleRetry(after: .send)
-            await updateHints()
+            // Thrown for the send as a whole: no record event names the cause. The retry repairs
+            // it (saves the zone, or fetches the server's records before it sends) and is shown.
+            if case .failed(.zoneMissing) = outcome {
+                running?.hasZone = false
+                zoneNeedsSave = true
+            } else {
+                needsFetchRetry = true
+                fetchBeforeSend = true
+            }
+            sendFailing = true
+            await noteFailure(of: .send)
         case .failed(.account):
             // The account check tells the user why; if the account is fine, it is retried.
             commandSink.yield(.refresh(force: false))
@@ -734,6 +754,13 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             let due = awaitingFetch.filter { $0.value <= generation }.keys.sorted()
             for name in due { awaitingFetch[name] = nil }
             if !due.isEmpty { running?.session.add(due.map { .delete($0) }) }
+            if let target = sendAfterFetch, generation >= target {
+                sendAfterFetch = nil
+                let saves = retryLater.filter { if case .save = $0 { true } else { false } }
+                retryLater.subtract(saves)
+                addSaves(saves.sorted { "\($0)" < "\($1)" })
+                requestSend()
+            }
         case .network?:
             needsFetchRetry = true
             await networkFailedNow(after: .fetch)
@@ -792,12 +819,14 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         guard generation == watchdogGeneration, running != nil else { return }
         let wasFetching = isFetching
         let wasSending = isSending
+        let fetchStarted = fetchOperations > 0
         guard wasFetching || wasSending else { return }
         endSession()
         if wasFetching {
             fetchFailing = true
             needsFetchRetry = true
-            fetchTimeouts += 1
+            // Only a fetch CloudKit had started: one queued behind a hanging send was not slow.
+            if fetchStarted || !wasSending { fetchTimeouts += 1 }
             failedKinds.insert(.fetch)
         }
         if wasSending {
@@ -853,15 +882,29 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             await refresh(force: true)
         }
         guard isActive, running != nil else { return }
+        if zoneNeedsSave {
+            zoneNeedsSave = false
+            ensureZone()
+        }
+        // After a failure the server's record explains, saves wait for the fetch: sent before
+        // it, they would be refused again with the same change tag.
+        // Also when the last such fetch failed: its send still waits.
+        let fetchFirst = fetchBeforeSend || sendAfterFetch != nil
+        fetchBeforeSend = false
         let changes = retryLater.sorted { "\($0)" < "\($1)" }
-        retryLater = []
-        addSaves(changes.filter { if case .save = $0 { true } else { false } })
+        retryLater = fetchFirst ? Set(changes.filter { if case .save = $0 { true } else { false } }) : []
+        if !fetchFirst { addSaves(changes.filter { if case .save = $0 { true } else { false } }) }
         var hasDeletions = false
         for case .delete(let name) in changes {
             awaitingFetch[name] = fetchGeneration + 1
             hasDeletions = true
         }
         // A running fetch is the retry of a failed one; deletions wait for the fetch after it.
+        if fetchFirst {
+            sendAfterFetch = fetchGeneration + 1
+            requestFetch()
+            return
+        }
         if hasDeletions || (fetchTask == nil && (needsFetchRetry || networkFailed)) { requestFetch() }
         requestSend()
     }
@@ -875,6 +918,16 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         if failingSince == nil { failingSince = options.now() }
         scheduleRetry(after: kind)
         await updateHints()
+    }
+
+    /// Ends the hints of names the engine no longer schedules.
+    private func dropHints(notIn scheduled: Set<String>) {
+        let records = failingRecords.filter { scheduled.contains($0.key) || retryLater.contains(.save($0.key)) }
+        let deletions = failingDeletions.filter { scheduled.contains($0) || retryLater.contains(.delete($0)) }
+        guard records.count != failingRecords.count || deletions.count != failingDeletions.count else { return }
+        failingRecords = records
+        failingDeletions = deletions
+        commandSink.yield(.checkHints)
     }
 
     private func noteRecordFailure(_ name: String) {
@@ -1235,6 +1288,9 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         guard await deliver(event), running?.id == sessionID else { return }
         persistCandidate()
         await updateHints()
+        // The engine fetches anew before it uploads; a fetch CloudKit started itself reports no
+        // zone stage here, so it never finishes it. The user's purge waits for the user.
+        if reason != .purged, running?.id == sessionID, fetchTask == nil { requestFetch() }
     }
 
     private func handleSent(_ sent: CloudSentChanges, sessionID: UUID) async {
@@ -1297,7 +1353,10 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
                 if failed.failure == .zonePurged { needsFetch = true }
                 // On the backoff, not at once: the fetch makes the engine schedule the save again,
                 // and a save that keeps being refused would otherwise loop every few seconds.
-                if failed.failure == .other { needsFetchRetry = true }
+                if failed.failure == .other {
+                    needsFetchRetry = true
+                    fetchBeforeSend = true
+                }
                 if failed.failure == .account { needsAccountCheck = true }
             }
         }

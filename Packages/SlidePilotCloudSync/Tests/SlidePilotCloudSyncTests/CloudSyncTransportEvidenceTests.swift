@@ -314,4 +314,145 @@ actor EditsWhileAsked: SyncTransportDelegate {
         await eventually { timer.isWaiting(for: .seconds(240)) }
         backend.session?.releaseFetch()
     }
+
+    // MARK: - Third review: stuck or silent states
+
+    /// 1: a zone deletion reported by a fetch CloudKit started itself has no zone stage; the
+    /// transport fetches itself, so the engine gets its fetchFinished and uploads again.
+    @Test func aZoneDeletedDuringAnAutomaticFetchIsFetchedAgain() async throws {
+        let backend = FakeBackend()
+        let delegate = RecordingDelegate()
+        _ = await started(backend, delegate: delegate)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        await session.report(.willFetch)
+        await session.report(.zoneDeleted(.encryptedDataReset))
+        await session.report(.didFetch)
+        await eventually { await delegate.fetchFinishedCount == 2 }
+    }
+
+    @Test func aPurgedZoneWaitsForTheUser() async throws {
+        let backend = FakeBackend()
+        let delegate = RecordingDelegate()
+        _ = await started(backend, delegate: delegate)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        let fetches = session.fetches
+        await session.report(.zoneDeleted(.purged))
+        await settle()
+        #expect(session.fetches == fetches)
+    }
+
+    /// 2: a whole send that throws zoneMissing: the retry saves the zone, also with no save
+    /// waiting, and the failure is shown.
+    @Test func aWholeSendThrowingZoneMissingSavesTheZoneOnTheRetry() async throws {
+        let backend = FakeBackend(server: FakeServer())
+        let delegate = RecordingDelegate()
+        let transport = await started(backend, delegate: delegate)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        await transport.schedule([.save("a")], accountID: "A")
+        let zoneSaves = session.zoneSaves
+        session.setSendFailure(.zoneMissing)
+        backend.signal(.network(isAvailable: false))
+        await eventually { await delegate.statuses.last == .paused(.noNetwork, accountID: "A") }
+        backend.signal(.network(isAvailable: true))
+        await eventually { await healths(delegate).last == .retrying }
+        await eventually { timer.isWaiting }
+        session.setSendFailure(nil)
+        timer.fire()
+        await eventually { session.zoneSaves == zoneSaves + 1 }
+    }
+
+    /// 2: a whole send that throws a conflict: the retry fetches first, and the failure is shown.
+    @Test func aWholeSendThrowingAConflictFetchesOnTheRetry() async throws {
+        let backend = FakeBackend(server: FakeServer())
+        let delegate = RecordingDelegate()
+        _ = await started(backend, delegate: delegate)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        session.setSendFailure(.recordMissing)
+        backend.signal(.network(isAvailable: false))
+        await eventually { await delegate.statuses.last == .paused(.noNetwork, accountID: "A") }
+        backend.signal(.network(isAvailable: true))
+        await eventually { await healths(delegate).last == .retrying }
+        await eventually { timer.isWaiting }
+        session.setSendFailure(nil)
+        let fetches = session.fetches
+        timer.fire()
+        await eventually { session.fetches == fetches + 1 }
+    }
+
+    /// The retry of a save refused for another reason sends only after its fetch finished.
+    @Test func theRetryOfARefusedSaveSendsAfterItsFetch() async throws {
+        let backend = FakeBackend()
+        let delegate = RecordingDelegate()
+        let transport = await started(backend, delegate: delegate)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        await transport.schedule([.save("a")], accountID: "A")
+        await session.report(.sent(CloudSentChanges(failedSaves: [.init(name: "a", failure: .other)])))
+        // As CKSyncEngine: a refused save is no longer pending.
+        session.remove([.save("a")])
+        await eventually { timer.isWaiting }
+        session.setHoldsFetches(true)
+        timer.fire()
+        await eventually { session.isFetchHeld }
+        await settle()
+        #expect(!session.pending.contains(.save("a")), "Not sent before the fetch")
+        session.releaseFetch()
+        await eventually { session.pending.contains(.save("a")) }
+    }
+
+    /// 3: a send that hangs while an own fetch only waits behind it does not lengthen the next
+    /// fetch's limit.
+    @Test func aSendTimeoutDoesNotLengthenAQueuedFetch() async throws {
+        let backend = FakeBackend()
+        let delegate = RecordingDelegate()
+        let transport = await started(backend, delegate: delegate)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let first = try #require(backend.session)
+        first.setHoldsFetches(true)
+        await first.report(.willSend)
+        await transport.schedule([.delete("d")], accountID: "A")
+        await eventually { first.isFetchHeld }
+        await eventually { timer.isWaiting(for: .seconds(600)) }
+        timer.fire(.seconds(600))
+        await eventually { first.isEnded }
+        first.releaseFetch()
+        backend.setNextSessionHoldsFetches(true)
+        await eventually { timer.isWaiting }
+        timer.fire()
+        await eventually { backend.sessions.count == 2 }
+        await eventually { timer.isWaiting(for: .seconds(120)) }
+        #expect(!timer.isWaiting(for: .seconds(240)))
+        backend.session?.releaseFetch()
+    }
+
+    /// 4: a refused save keeps its hint and its clock across a new session, as long as the
+    /// engine still schedules it.
+    @Test func aRefusedSaveKeepsItsHintAcrossSessions() async throws {
+        let backend = FakeBackend()
+        let engine = ModelEngine()
+        let transport = await started(backend, delegate: engine)
+        await engine.attach(transport)
+        await eventually { await engine.statuses == [.available(accountID: "A")] }
+        let first = try #require(backend.session)
+        await engine.edit("a", Data("a".utf8))
+        await eventually { first.pending.contains(.save("a")) }
+        await first.report(.sent(CloudSentChanges(failedSaves: [.init(name: "a", failure: .other)])))
+        await eventually { timer.isWaiting }
+        clock.advance(by: .seconds(60))
+        await first.report(.willSend)
+        await eventually { timer.isWaiting(for: .seconds(600)) }
+        timer.fire(.seconds(600))
+        await eventually { first.isEnded }
+        await eventually { timer.isWaiting }
+        timer.fire()
+        await eventually { backend.sessions.count == 2 }
+        let second = try #require(backend.session)
+        await second.report(.sent(CloudSentChanges(failedSaves: [.init(name: "a", failure: .other)])))
+        await settle()
+        #expect(await engine.failingRecords == ["a"], "Shown: refused for 60 s already")
+    }
 }
