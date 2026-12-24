@@ -46,6 +46,9 @@ extension StoredDataList {
     static let actionsPlacement = ToolbarItemPlacement.automatic
     /// Sync All with This Account (SYNC-08): in the More menu.
     static let showsTakeOverSection = false
+    /// Confirmations are sheets of the window wherever they are attached; they stay on the
+    /// list, as before.
+    static let confirmsAtControls = false
 }
 
 /// The Delete key and the export hint below the list.

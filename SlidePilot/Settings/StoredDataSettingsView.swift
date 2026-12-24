@@ -24,6 +24,15 @@ struct StoredDataList: View {
         case notFound
     }
 
+    /// The control a confirmation came from, so on iPad and iPhone it opens from that control
+    /// and not from the middle of the list: the trash button for Delete…, the More button for
+    /// its items, the list for the context menu, swipe and the Delete key.
+    private enum Origin {
+        case list
+        case deleteButton
+        case moreMenu
+    }
+
     /// An entry being exported as a `.slidepilot` file (NOTES-11).
     private struct ExportRequest: Hashable {
         let id: UUID
@@ -40,8 +49,10 @@ struct StoredDataList: View {
     @State private var overview: StoredDataOverview?
     @State private var selection = Set<UUID>()
     @State private var deletion: Deletion?
+    @State private var deletionOrigin = Origin.list
     /// The entries the Sync as New Copy confirmation asks about (SYNC-08).
     @State private var newCopy: Set<UUID>?
+    @State private var newCopyOrigin = Origin.list
     /// The running export (`fileExport`).
     @State private var exportRequest: ExportRequest?
 
@@ -72,6 +83,20 @@ struct StoredDataList: View {
     private var newCopySelection: Set<UUID> { selection.intersection(newCopyIDs) }
 
     var body: some View {
+        confirmations(from: .list, on: list)
+            .fileExport($exportRequest, failureTitle: "The SlidePilot File Couldn’t Be Exported") { request in
+                guard let file = await overview?.exportFile(for: request.id) else { return nil }
+                return try await .slidePilotFile(file, named: ExportFileName.slidePilotFile(forPDFNamed: request.pdfFileName))
+            }
+            .task {
+                if overview == nil {
+                    overview = StoredDataOverview(store: store) { [openCompanions] in openCompanions?.all ?? [] }
+                }
+                await overview?.reload()
+            }
+    }
+
+    private var list: some View {
         List(selection: $selection) {
             if let items = overview?.items, !items.isEmpty {
                 if Self.showsTakeOverSection, takeableCount > 0 {
@@ -94,17 +119,17 @@ struct StoredDataList: View {
                                 }
                                 if newCopyIDs.contains(item.id) {
                                     Button("Sync as New Copy…", systemImage: "doc.on.doc") {
-                                        newCopy = selection.contains(item.id) ? newCopySelection : [item.id]
+                                        confirmNewCopy(selection.contains(item.id) ? newCopySelection : [item.id], from: .list)
                                     }
                                 }
                                 exportButton(for: item)
                                 Button("Delete…", systemImage: "trash", role: .destructive) {
-                                    deletion = .items(selection.contains(item.id) ? selection : [item.id])
+                                    confirm(.items(selection.contains(item.id) ? selection : [item.id]), from: .list)
                                 }
                             }
                     }
                     .onDelete { offsets in
-                        deletion = .items(Set(offsets.map { items[$0].id }))
+                        confirm(.items(Set(offsets.map { items[$0].id })), from: .list)
                     }
                 } footer: {
                     if Self.showsHintInFooter {
@@ -127,7 +152,7 @@ struct StoredDataList: View {
         // The Delete key, edit mode, and the hint below the list where footers are cut off.
         .modifier(StoredDataListChrome(hasItems: hasItems, hints: bottomHints, selection: $selection) {
             guard !selection.isEmpty else { return false }
-            deletion = .items(selection)
+            confirm(.items(selection), from: .list)
             return true
         })
         .overlay {
@@ -145,70 +170,93 @@ struct StoredDataList: View {
             // overflow and the bar never jumps: Delete… for the selection, and one menu with
             // every other action, those that do not apply today left out.
             ToolbarItemGroup(placement: Self.actionsPlacement) {
-                Button("Delete…", systemImage: "trash", role: .destructive) {
-                    deletion = .items(selection)
-                }
-                .disabled(selection.isEmpty)
-                moreMenu
-            }
-        }
-        .queuedPresentation($deletion.isPresented) { view, isPresented in
-            view.confirmationDialog(
-                dialogTitle,
-                isPresented: isPresented,
-                titleVisibility: .visible,
-                presenting: deletion
-            ) { deletion in
-                Button("Delete", role: .destructive) {
-                    delete(deletion)
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: { deletion in
-                switch (deletion, deletionReach(of: deletion)) {
-                case (.items, .thisDevice):
-                    Text("The notes, drawings and settings that SlidePilot stores are deleted. This can’t be undone.")
-                case (.items, .allDevices):
-                    Text("The notes, drawings and settings that SlidePilot stores are deleted on this device and on your other devices that sync with iCloud. Changes on those devices that haven’t synced yet are kept. This can’t be undone.")
-                case (.notFound, .thisDevice):
-                    Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted. This can’t be undone.")
-                case (.notFound, .allDevices):
-                    Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device and on your other devices that sync with iCloud. Changes on those devices that haven’t synced yet are kept. This can’t be undone.")
-                case (.items, .otherAccount):
-                    Text("The notes, drawings and settings that SlidePilot stores are deleted on this device. They belong to another iCloud account, which keeps its copy. This can’t be undone.")
-                case (.notFound, .otherAccount):
-                    Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device. They belong to another iCloud account, which keeps its copy. This can’t be undone.")
-                case (.items, .partlyOtherAccount):
-                    Text("The notes, drawings and settings that SlidePilot stores are deleted on this device. Those that sync with this iCloud account are also deleted on your other devices that sync with it; changes there that haven’t synced yet are kept. Another iCloud account keeps its copy of the rest. This can’t be undone.")
-                case (.notFound, .partlyOtherAccount):
-                    Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device. Those that sync with this iCloud account are also deleted on your other devices that sync with it; changes there that haven’t synced yet are kept. Another iCloud account keeps its copy of the rest. This can’t be undone.")
+                if Self.confirmsAtControls {
+                    confirmations(from: .deleteButton, on: deleteButton)
+                    confirmations(from: .moreMenu, on: moreMenu)
+                } else {
+                    deleteButton
+                    moreMenu
                 }
             }
         }
-        .queuedPresentation($newCopy.isPresented) { view, isPresented in
-            view.confirmationDialog(
-                newCopyTitle,
-                isPresented: isPresented,
-                titleVisibility: .visible,
-                presenting: newCopy
-            ) { ids in
-                Button("Sync as New Copy") {
-                    sync?.syncAsNewCopy(ids)
+    }
+
+    private var deleteButton: some View {
+        Button("Delete…", systemImage: "trash", role: .destructive) {
+            confirm(.items(selection), from: .deleteButton)
+        }
+        .disabled(selection.isEmpty)
+    }
+
+    private func confirm(_ deletion: Deletion, from origin: Origin) {
+        deletionOrigin = Self.confirmsAtControls ? origin : .list
+        self.deletion = deletion
+    }
+
+    private func confirmNewCopy(_ ids: Set<UUID>, from origin: Origin) {
+        newCopyOrigin = Self.confirmsAtControls ? origin : .list
+        newCopy = ids
+    }
+
+    private func isConfirmingDeletion(from origin: Origin) -> Binding<Bool> {
+        Binding { deletion != nil && deletionOrigin == origin } set: { if !$0 { deletion = nil } }
+    }
+
+    private func isConfirmingNewCopy(from origin: Origin) -> Binding<Bool> {
+        Binding { newCopy != nil && newCopyOrigin == origin } set: { if !$0 { newCopy = nil } }
+    }
+
+    /// Attaches the confirmations to the control `origin` names; each shows there only for a
+    /// request from it.
+    private func confirmations(from origin: Origin, on view: some View) -> some View {
+        view
+            .queuedPresentation(isConfirmingDeletion(from: origin)) { view, isPresented in
+                view.confirmationDialog(
+                    dialogTitle,
+                    isPresented: isPresented,
+                    titleVisibility: .visible,
+                    presenting: deletion
+                ) { deletion in
+                    Button("Delete", role: .destructive) {
+                        delete(deletion)
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: { deletion in
+                    switch (deletion, deletionReach(of: deletion)) {
+                    case (.items, .thisDevice):
+                        Text("The notes, drawings and settings that SlidePilot stores are deleted. This can’t be undone.")
+                    case (.items, .allDevices):
+                        Text("The notes, drawings and settings that SlidePilot stores are deleted on this device and on your other devices that sync with iCloud. Changes on those devices that haven’t synced yet are kept. This can’t be undone.")
+                    case (.notFound, .thisDevice):
+                        Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted. This can’t be undone.")
+                    case (.notFound, .allDevices):
+                        Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device and on your other devices that sync with iCloud. Changes on those devices that haven’t synced yet are kept. This can’t be undone.")
+                    case (.items, .otherAccount):
+                        Text("The notes, drawings and settings that SlidePilot stores are deleted on this device. They belong to another iCloud account, which keeps its copy. This can’t be undone.")
+                    case (.notFound, .otherAccount):
+                        Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device. They belong to another iCloud account, which keeps its copy. This can’t be undone.")
+                    case (.items, .partlyOtherAccount):
+                        Text("The notes, drawings and settings that SlidePilot stores are deleted on this device. Those that sync with this iCloud account are also deleted on your other devices that sync with it; changes there that haven’t synced yet are kept. Another iCloud account keeps its copy of the rest. This can’t be undone.")
+                    case (.notFound, .partlyOtherAccount):
+                        Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device. Those that sync with this iCloud account are also deleted on your other devices that sync with it; changes there that haven’t synced yet are kept. Another iCloud account keeps its copy of the rest. This can’t be undone.")
+                    }
                 }
-                Button("Cancel", role: .cancel) {}
-            } message: { _ in
-                Text("The copy in iCloud can’t be read and is left as it is. The notes, drawings and settings on this device are uploaded as a new copy. On your other devices that show this message for the PDF, choose Sync as New Copy there to combine their data with it.")
             }
-        }
-        .fileExport($exportRequest, failureTitle: "The SlidePilot File Couldn’t Be Exported") { request in
-            guard let file = await overview?.exportFile(for: request.id) else { return nil }
-            return try await .slidePilotFile(file, named: ExportFileName.slidePilotFile(forPDFNamed: request.pdfFileName))
-        }
-        .task {
-            if overview == nil {
-                overview = StoredDataOverview(store: store) { [openCompanions] in openCompanions?.all ?? [] }
+            .queuedPresentation(isConfirmingNewCopy(from: origin)) { view, isPresented in
+                view.confirmationDialog(
+                    newCopyTitle,
+                    isPresented: isPresented,
+                    titleVisibility: .visible,
+                    presenting: newCopy
+                ) { ids in
+                    Button("Sync as New Copy") {
+                        sync?.syncAsNewCopy(ids)
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: { _ in
+                    Text("The copy in iCloud can’t be read and is left as it is. The notes, drawings and settings on this device are uploaded as a new copy. On your other devices that show this message for the PDF, choose Sync as New Copy there to combine their data with it.")
+                }
             }
-            await overview?.reload()
-        }
     }
 
     private var exportHint: Text {
@@ -241,7 +289,7 @@ struct StoredDataList: View {
             }
             if !newCopyIDs.isEmpty {
                 Button("Sync as New Copy…", systemImage: "doc.on.doc") {
-                    newCopy = newCopySelection
+                    confirmNewCopy(newCopySelection, from: .moreMenu)
                 }
                 .disabled(newCopySelection.isEmpty)
             }
@@ -249,7 +297,7 @@ struct StoredDataList: View {
                 Divider()
             }
             Button("Delete Not Found…", systemImage: "trash", role: .destructive) {
-                deletion = .notFound
+                confirm(.notFound, from: .moreMenu)
             }
             .disabled(overview?.notFoundItems.isEmpty ?? true)
         }
