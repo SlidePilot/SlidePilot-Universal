@@ -93,15 +93,17 @@ struct SyncEngineAccountPropertyTests {
     private enum Event: CaseIterable {
         case edit, editOnSecond, sync, syncSecond, signOut, switchAccount, removeFromICloud, resetEncryptedData,
              switchOff, switchOn, takeOver, deleteSecondEntry, deleteOnSecond, damageLinkFile, damageAccountFile,
-             crashDuringWrites, restart
+             damageAccountAndLinkFile, crashDuringWrites, restart
     }
 
     private static let other = "Other.pdf"
 
     /// The rule of `nothingReachesAnAccountUnasked` with more of what can happen: a second device
-    /// in A, a second entry, sync switched off and on, deletions, damaged link and account files,
-    /// and writes that fail right before a crash (between a stamp and its link, among others).
-    /// After every step each entry has at most one link on disk, on both devices.
+    /// in A, a second entry, sync switched off and on, deletions, damaged link and account files
+    /// (also both in one downtime), and writes that fail, followed by a kill before they are
+    /// written, a restart after the disk works again, or no restart at all. A takeover lets only
+    /// the notes of the entries it took into the account. After every step each entry has at
+    /// most one link on disk, on both devices.
     @Test(arguments: 0..<24)
     func nothingReachesAnAccountUnaskedOnTwoDevices(seed: Int) async throws {
         var random = SyncGenerator(state: UInt64(seed) &* 104_729 &+ 17)
@@ -123,6 +125,8 @@ struct SyncEngineAccountPropertyTests {
         // every account the first device took entries over into since.
         var owner: [String: String] = [SyncDevice.pdfName: "A", Self.other: "A"]
         var allowed: [String: Set<String>] = ["t0": ["A"], "o0": ["A"]]
+        // The PDF whose entry each note was written into: a takeover lets only its own in.
+        var pdfOf: [String: String] = ["t0": SyncDevice.pdfName, "o0": Self.other]
         var edits = 0
         var lastTalkNote = "t0"
         var current: String? = "A"
@@ -133,8 +137,14 @@ struct SyncEngineAccountPropertyTests {
             edits += 1
             let text = "\(prefix)\(edits)"
             allowed[text] = [device === first ? owner[name]! : "A"]
+            pdfOf[text] = name
             await device.edit(named: name) { $0.setNote(text) }
             if device === first, name == SyncDevice.pdfName { lastTalkNote = text }
+        }
+
+        func damage(_ file: URL) throws {
+            guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return }
+            try Data("{".utf8).write(to: file)
         }
 
         func perform(_ event: Event) async throws {
@@ -176,10 +186,11 @@ struct SyncEngineAccountPropertyTests {
                 let status = await first.engine.status
                 guard status.canTakeOver, !status.takeableEntryIDs.isEmpty else { return }
                 let ids = status.takeableEntryIDs
-                for text in allowed.keys { allowed[text]?.insert(current) }
                 if await first.engine.takeOverOtherAccountEntries(Set(ids), into: current) {
                     for name in [SyncDevice.pdfName, Self.other] {
-                        if let id = await first.entry(named: name)?.id, ids.contains(id) { owner[name] = current }
+                        guard let id = await first.entry(named: name)?.id, ids.contains(id) else { continue }
+                        owner[name] = current
+                        for (text, pdf) in pdfOf where pdf == name { allowed[text]?.insert(current) }
                     }
                 }
                 await first.settle()
@@ -191,24 +202,16 @@ struct SyncEngineAccountPropertyTests {
                 guard let id = await second.entry(named: Self.other)?.id else { return }
                 await second.companions.delete(id)
                 await second.settle()
-            case .damageLinkFile:
+            case .damageLinkFile, .damageAccountFile, .damageAccountAndLinkFile:
                 guard let current else { return }
                 await first.engine.stop()
-                let records = first.root.appending(path: "Sync").appending(path: SyncStateStore.folderName(of: current))
-                    .appending(path: "records")
-                let files = ((try? FileManager.default.contentsOfDirectory(atPath: records.path(percentEncoded: false))) ?? []).sorted()
-                if let file = files.randomElement(using: &random) {
-                    try Data("{".utf8).write(to: records.appending(path: file))
+                let folder = first.root.appending(path: "Sync").appending(path: SyncStateStore.folderName(of: current))
+                if event != .damageAccountFile {
+                    let records = folder.appending(path: "records")
+                    let files = ((try? FileManager.default.contentsOfDirectory(atPath: records.path(percentEncoded: false))) ?? []).sorted()
+                    if let file = files.randomElement(using: &random) { try damage(records.appending(path: file)) }
                 }
-                await first.restart()
-            case .damageAccountFile:
-                guard let current else { return }
-                await first.engine.stop()
-                let file = first.root.appending(path: "Sync").appending(path: SyncStateStore.folderName(of: current))
-                    .appending(path: "account.json")
-                if FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) {
-                    try Data("{".utf8).write(to: file)
-                }
+                if event != .damageLinkFile { try damage(folder.appending(path: "account.json")) }
                 await first.restart()
             case .crashDuringWrites:
                 first.writeFailures.file = [nil, "records", "unlinked-pdfs.json", "account.json"].randomElement(using: &random)!
@@ -217,8 +220,22 @@ struct SyncEngineAccountPropertyTests {
                 let step = inner.randomElement(using: &random)!
                 history.append("\(step)")
                 try await perform(step)
-                first.writeFailures.isOn = false
-                await first.restart()
+                switch Int.random(in: 0..<3, using: &random) {
+                case 0:
+                    // Killed: what failed is never written.
+                    history.append("kill")
+                    await first.engine.stop()
+                    first.writeFailures.isOn = false
+                    await first.restart()
+                case 1:
+                    history.append("restart")
+                    first.writeFailures.isOn = false
+                    await first.restart()
+                default:
+                    // The disk works again; the next step writes what failed.
+                    history.append("continue")
+                    first.writeFailures.isOn = false
+                }
             case .restart:
                 await first.restart()
             }
