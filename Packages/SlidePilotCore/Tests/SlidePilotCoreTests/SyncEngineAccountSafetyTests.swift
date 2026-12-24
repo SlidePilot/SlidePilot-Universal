@@ -388,6 +388,29 @@ struct SyncEngineAccountSafetyTests {
         #expect(left == ["\(good).json", "later.json"].sorted())
     }
 
+    /// A damaged file whose link came back but could not be written yet stays: removing it would
+    /// drop the pending write, and the link would live in memory only.
+    @Test func aDamagedLinkFileWithAPendingWriteStays() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let good = SyncStateStore.fileName(of: "good")
+        let failures = SyncWriteFailures()
+        failures.file = good + ".json"
+        failures.isOn = true
+        let store = SyncStateStore(directory: directory, writeFails: { failures.fails($0) })
+        await store.saveAccount(SyncAccountState(accountID: "A", hasFetched: true))
+        let records = directory.appending(path: SyncStateStore.folderName(of: "A")).appending(path: "records")
+        try FileManager.default.createDirectory(at: records, withIntermediateDirectories: true)
+        let file = records.appending(path: good + ".json")
+        try Data("{".utf8).write(to: file)
+        await store.save(SyncLink(name: "good", entryID: UUID()), accountID: "A")
+        #expect(await store.hasFailedWrites)
+        // The disk works again, but the write was not retried yet.
+        failures.isOn = false
+        await store.removeDamagedLinkFiles([good], accountID: "A")
+        #expect(FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))
+        #expect(await store.hasFailedWrites, "The link is still written later")
+    }
+
     /// Turning sync on again ends the removal from iCloud of the current account only.
     @Test func turningSyncOnEndsOnlyTheCurrentAccountsRemoval() async throws {
         let device = await device()
