@@ -19,7 +19,7 @@ Open the file on the other device (for example with AirDrop or from Files) to im
 
 ## Stored Document Data
 
-**Settings ▸ General ▸ Stored Document Data…** lists the data of every PDF: what it holds, when the PDF was last opened, and **PDF not found** when SlidePilot cannot find the PDF. From there you can export an entry as a SlidePilot file, or delete entries. With iCloud sync on, deleting an entry removes the data on your other devices too; see [Deleting data](/icloud-sync/#deleting-data). With iCloud sync on, an entry shows a note only when it doesn't sync like the rest. The note says why and what helps:
+**Settings ▸ General ▸ Stored Document Data…** lists the data of every PDF: what it holds, when the PDF was last opened, and **PDF not found** when SlidePilot cannot find the PDF. From there you can export an entry as a SlidePilot file, or delete entries. With iCloud sync on, deleting an entry removes the data on your other devices too, except for an entry of another iCloud account, which is deleted on this device only; see [Deleting data](/icloud-sync/#deleting-data). With iCloud sync on, an entry shows a note only when it doesn't sync like the rest. The note says why and what helps:
 
 - **Belongs to another iCloud account**: choose **Sync with This Account** in its context menu or for the selection, or **Sync All with This Account** (above the list on iPad and iPhone, in the toolbar on the Mac). If the note adds that it needs a newer version of SlidePilot, update SlidePilot on this device first.
 - **Waits for your answer**: SlidePilot asks when you open the PDF.
