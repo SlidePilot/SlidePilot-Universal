@@ -44,6 +44,7 @@ struct StoredDataList: View {
     /// iCloud sync, for the reach of a deletion (ADR 0025, Deleting); missing in snapshots and
     /// previews, which then delete on this device only.
     @Environment(SyncService.self) private var sync: SyncService?
+    @Environment(\.scenePhase) private var scenePhase
     /// The store to list; another one only in snapshots.
     var store: CompanionStore? = .app
     @State private var overview: StoredDataOverview?
@@ -57,6 +58,15 @@ struct StoredDataList: View {
     @State private var exportRequest: ExportRequest?
 
     private var hasItems: Bool { overview?.items?.isEmpty == false }
+
+    /// The debug rows of every note (`StoredDataNoteSamples`); never in Release builds.
+    private var showsNoteSamples: Bool {
+        #if DEBUG
+        StoredDataNoteSamples.isShown || sync?.debugOverride?.showsNoteSamples == true
+        #else
+        false
+        #endif
+    }
 
     /// Listed entries of another iCloud account that this account can take now (SYNC-08):
     /// none while the account can't take entries, so no action shows that does nothing.
@@ -94,6 +104,22 @@ struct StoredDataList: View {
                 }
                 await overview?.reload()
             }
+            // Sync writes the store without telling this list (the store has one observer,
+            // the sync engine), but a fetch or send that changes entries also changes the
+            // status (Syncing… and back). Returning to the app catches edits made meanwhile.
+            // No polling: a read resolves every bookmark inside the store actor.
+            .task(id: sync?.status) {
+                await overview?.reload()
+            }
+            .onChange(of: scenePhase) { _, phase in
+                guard phase == .active else { return }
+                Task { await overview?.reload() }
+            }
+            .onChange(of: overview?.items) { _, items in
+                // Rows that sync removed leave the selection, so no action works on them.
+                let listed = Set(items?.map(\.id) ?? [])
+                if !selection.isSubset(of: listed) { selection.formIntersection(listed) }
+            }
     }
 
     private var list: some View {
@@ -103,8 +129,6 @@ struct StoredDataList: View {
                     // One action for all documents of another iCloud account (SYNC-08).
                     Section {
                         syncAllButton
-                    } footer: {
-                        takeOverHint
                     }
                 }
                 Section {
@@ -138,7 +162,7 @@ struct StoredDataList: View {
                 }
             }
             #if DEBUG
-            if StoredDataNoteSamples.isShown {
+            if showsNoteSamples {
                 Section {
                     ForEach(StoredDataNoteSamples.rows, id: \.item.id) { row in
                         StoredDataRow(item: row.item, note: row.note)
@@ -150,13 +174,13 @@ struct StoredDataList: View {
             #endif
         }
         // The Delete key, edit mode, and the hint below the list where footers are cut off.
-        .modifier(StoredDataListChrome(hasItems: hasItems, hints: bottomHints, selection: $selection) {
+        .modifier(StoredDataListChrome(hasItems: hasItems, hint: exportHint, selection: $selection) {
             guard !selection.isEmpty else { return false }
             confirm(.items(selection), from: .list)
             return true
         })
         .overlay {
-            if overview?.items?.isEmpty == true {
+            if overview?.items?.isEmpty == true, !showsNoteSamples {
                 ContentUnavailableView(
                     "No Stored Data",
                     systemImage: "doc.text",
@@ -226,19 +250,19 @@ struct StoredDataList: View {
                     case (.items, .thisDevice):
                         Text("The notes, drawings and settings that SlidePilot stores are deleted. This can’t be undone.")
                     case (.items, .allDevices):
-                        Text("The notes, drawings and settings that SlidePilot stores are deleted on this device and on your other devices that sync with iCloud. Changes on those devices that haven’t synced yet are kept. This can’t be undone.")
+                        Text("The notes, drawings and settings are deleted on this device and on your other devices that sync with iCloud. This can’t be undone.")
                     case (.notFound, .thisDevice):
                         Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted. This can’t be undone.")
                     case (.notFound, .allDevices):
-                        Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device and on your other devices that sync with iCloud. Changes on those devices that haven’t synced yet are kept. This can’t be undone.")
+                        Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device and on your other devices that sync with iCloud. This can’t be undone.")
                     case (.items, .otherAccount):
-                        Text("The notes, drawings and settings that SlidePilot stores are deleted on this device. They belong to another iCloud account, which keeps its copy. This can’t be undone.")
+                        Text("The notes, drawings and settings are deleted on this device. Another iCloud account keeps its copy. This can’t be undone.")
                     case (.notFound, .otherAccount):
-                        Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device. They belong to another iCloud account, which keeps its copy. This can’t be undone.")
+                        Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device. Another iCloud account keeps its copy. This can’t be undone.")
                     case (.items, .partlyOtherAccount):
-                        Text("The notes, drawings and settings that SlidePilot stores are deleted on this device. Those that sync with this iCloud account are also deleted on your other devices that sync with it; changes there that haven’t synced yet are kept. Another iCloud account keeps its copy of the rest. This can’t be undone.")
+                        Text("The notes, drawings and settings are deleted on this device, and on your other devices where they sync with this iCloud account. This can’t be undone.")
                     case (.notFound, .partlyOtherAccount):
-                        Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device. Those that sync with this iCloud account are also deleted on your other devices that sync with it; changes there that haven’t synced yet are kept. Another iCloud account keeps its copy of the rest. This can’t be undone.")
+                        Text("These PDFs may have been deleted, or they are on a drive that isn’t connected or in iCloud and not downloaded. Their notes, drawings and settings are deleted on this device, and on your other devices where they sync with this iCloud account. This can’t be undone.")
                     }
                 }
             }
@@ -254,7 +278,7 @@ struct StoredDataList: View {
                     }
                     Button("Cancel", role: .cancel) {}
                 } message: { _ in
-                    Text("The copy in iCloud can’t be read and is left as it is. The notes, drawings and settings on this device are uploaded as a new copy. On your other devices that show this message for the PDF, choose Sync as New Copy there to combine their data with it.")
+                    Text("The unreadable copy in iCloud is kept, and this device’s data is uploaded as a new copy. Do the same on your other devices that show this note.")
                 }
             }
     }
@@ -263,16 +287,6 @@ struct StoredDataList: View {
         Text("To keep the notes, drawings and settings of a PDF, choose Export… in its context menu before deleting its data.")
     }
 
-    private var takeOverHint: Text {
-        Text("\(takeableCount) documents belong to another iCloud account. Sync them with the iCloud account you’re signed in to now.")
-    }
-
-    /// The hint below the list where footers are cut off: on the Mac it also carries the
-    /// count of documents of another iCloud account, whose action is in the toolbar.
-    private var bottomHints: [Text] {
-        guard !Self.showsTakeOverSection, takeableCount > 0 else { return [exportHint] }
-        return [takeOverHint, exportHint]
-    }
 
     /// Every action besides Delete…, in a fixed order; also reachable from the keyboard, unlike
     /// the context menu. Shown with only Delete Not Found…, too, so the bar keeps its two items.
@@ -393,10 +407,45 @@ struct StoredDataRow: View {
                 }
             }
             if let note {
+                // Secondary like the iCloud section's lines, not tertiary as the fourth line of
+                // a label would be: it is the one line that may ask for something. The color,
+                // not the hierarchical style, which on iOS would step down from the label's
+                // already secondary lines.
                 Text(note.text)
+                    .foregroundStyle(Color.secondary)
             }
         }
+        .labeledContentStyle(TrailingValueStyle())
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The automatic style puts the size below the label whenever a line of the label wraps (on
+/// iOS), so rows with a long note looked unlike the others. This keeps the size at the trailing
+/// edge in every row, and below the label in every row at accessibility text sizes.
+private struct TrailingValueStyle: LabeledContentStyle {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    func makeBody(configuration: Configuration) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading) {
+                LabeledContent { EmptyView() } label: { configuration.label }
+                    // The automatic style formats the label lines as before.
+                    .labeledContentStyle(.automatic)
+                configuration.content
+                    .foregroundStyle(.secondary)
+            }
+        } else {
+            HStack {
+                LabeledContent { EmptyView() } label: { configuration.label }
+                    // The automatic style formats the label lines as before.
+                    .labeledContentStyle(.automatic)
+                Spacer(minLength: 8)
+                configuration.content
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+            }
+        }
     }
 }
 

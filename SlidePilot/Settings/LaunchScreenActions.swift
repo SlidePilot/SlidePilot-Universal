@@ -25,7 +25,7 @@ struct LaunchScreenActions: View {
             showSettings: { [services] in
                 // The launch scene cannot present a SwiftUI sheet, so the settings sheet is
                 // presented from UIKit, like remote mode and the Pro offer.
-                LaunchScreenPresenter.present(.formSheet, services: services) { _ in SettingsView() }
+                LaunchScreenPresenter.present(.formSheet, holdsQuestions: false, services: services) { _ in SettingsView() }
             }
         )
     }

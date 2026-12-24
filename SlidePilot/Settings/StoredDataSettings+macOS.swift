@@ -54,7 +54,7 @@ extension StoredDataList {
 /// The Delete key and the export hint below the list.
 struct StoredDataListChrome: ViewModifier {
     let hasItems: Bool
-    let hints: [Text]
+    let hint: Text
     /// Selected without an edit mode on the Mac; unused here.
     @Binding var selection: Set<UUID>
     /// Asks to delete the selection; `false` when nothing is selected.
@@ -64,9 +64,7 @@ struct StoredDataListChrome: ViewModifier {
         content
             .safeAreaInset(edge: .bottom) {
                 if hasItems {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(hints.indices, id: \.self) { hints[$0] }
-                    }
+                    hint
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
