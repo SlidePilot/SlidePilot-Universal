@@ -15,6 +15,10 @@ struct SyncSettingsSection: View {
             SyncSettingsContent(sync: sync, isOn: settings.syncsWithICloud)
         } else {
             SyncUnavailableSection(availability: availability)
+                .onAppear {
+                    // The app always has a service; without it this line would be wrong.
+                    if sync == nil { MissingService.report(SyncService.self, in: Self.self) }
+                }
         }
     }
 }

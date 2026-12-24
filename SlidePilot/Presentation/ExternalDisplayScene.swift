@@ -93,7 +93,6 @@ final class ExternalDisplaySceneDelegate: NSObject, UIWindowSceneDelegate {
             assertionFailure("The app delegate creates the registry before any scene connects.")
             return
         }
-        let registry = app.registry
         app.externalDisplays.connect(session.persistentIdentifier)
         // A new trial per connection; scene swaps continue the running one (PRO-03).
         app.audienceTrial.connect(session.persistentIdentifier, status: app.pro.status)
@@ -110,7 +109,7 @@ final class ExternalDisplaySceneDelegate: NSObject, UIWindowSceneDelegate {
         // The audience sees a dark window whatever the Appearance setting (SET-05), like
         // the Mac presentation window.
         window.overrideUserInterfaceStyle = .dark
-        let host = UIHostingController(rootView: ExternalDisplayView(appWindow: appWindow).environment(registry).environment(app.settings).environment(app.pro).environment(app.audienceTrial))
+        let host = UIHostingController(rootView: HostedRoot(content: ExternalDisplayView(appWindow: appWindow), services: app.services))
         host.view.backgroundColor = .black
         window.rootViewController = host
         window.isHidden = false

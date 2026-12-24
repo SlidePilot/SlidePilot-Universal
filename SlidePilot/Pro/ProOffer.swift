@@ -347,6 +347,8 @@ private struct TrialHintModifier: ViewModifier {
 /// launch options; the offer is presented from UIKit too, like remote mode.
 struct LibraryTrialHint: View {
     @Environment(ProStore.self) private var pro
+    /// For the offer, which UIKit presents outside this view tree (AppServices).
+    let services: AppServices
 
     var body: some View {
         VStack {
@@ -369,13 +371,9 @@ struct LibraryTrialHint: View {
     }
 
     private func presentOffer() {
-        guard let presenter = LaunchScreenPresenter.topViewController() else { return }
-        let host = UIHostingController<PresentedProOffer?>(rootView: nil)
-        host.rootView = PresentedProOffer(pro: pro) { [weak host] in
-            host?.dismiss(animated: true)
+        LaunchScreenPresenter.present(.formSheet, services: services) { close in
+            ProOfferView(reason: nil, close: close)
         }
-        host.modalPresentationStyle = .formSheet
-        presenter.present(host, animated: true)
     }
 }
 
@@ -435,15 +433,6 @@ private struct LaunchPrimaryAction: UIViewRepresentable {
     }
 }
 
-private struct PresentedProOffer: View {
-    let pro: ProStore
-    let close: () -> Void
-
-    var body: some View {
-        ProOfferView(reason: nil, close: close)
-            .environment(pro)
-    }
-}
 #endif
 
 /// The Pro section of Settings: the offer, or that Pro is unlocked, and Restore Purchases.

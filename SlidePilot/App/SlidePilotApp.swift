@@ -13,6 +13,7 @@ struct SlidePilotApp: App {
     private var remote: RemoteService { appDelegate.remote }
     private var pro: ProStore { appDelegate.pro }
     private var sync: SyncService { appDelegate.sync }
+    private var services: AppServices { appDelegate.services }
     #else
     @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var appDelegate
     @State private var registry: SessionRegistry
@@ -32,6 +33,13 @@ struct SlidePilotApp: App {
     @State private var pro: ProStore
     /// iCloud sync (SYNC-02); one per app.
     @State private var sync: SyncService
+
+    private var services: AppServices {
+        AppServices(
+            registry: registry, settings: settings, remote: remote, pro: pro, sync: sync,
+            companions: appDelegate.companions, presentationWindows: presentationWindows
+        )
+    }
 
     init() {
         let settings = AppSettings(store: UserDefaults.standard)
@@ -74,14 +82,7 @@ struct SlidePilotApp: App {
                 .remoteAlerts()
                 // Free Mac download only (SET-08).
                 .donationHint(appDelegate.donationHint)
-                .environment(registry)
-                .environment(presentationWindows)
-                .environment(appDelegate.companions)
-                .environment(sync)
-                // Padding and time display size of the presenter (LAY-04, TIME-06).
-                .environment(settings)
-                .environment(remote)
-                .environment(pro)
+                .appServices(services)
         }
         .commands {
             PresentationCommands()
@@ -104,18 +105,14 @@ struct SlidePilotApp: App {
         // A .slidepilot file opened on its own, imported into a PDF (NOTES-11).
         DocumentGroup(viewing: SlidePilotFileDocument.self) { file in
             SlidePilotFileView(document: file.document, fileURL: file.fileURL)
-                .environment(registry)
-                .environment(appDelegate.companions)
-                .environment(settings)
+                .appServices(services)
         }
         .windowResizability(.contentSize)
 
         // Remote mode: controls a presentation on another device (REM-07, ADR 0015).
         WindowGroup(Text("Remote Control"), id: RemoteControlScene.id) {
             RemoteControlView()
-                .environment(remote)
-                .environment(settings)
-                .environment(pro)
+                .appServices(services)
                 .frame(minWidth: 480, minHeight: 360)
         }
         .restorationBehavior(.disabled)
@@ -128,10 +125,7 @@ struct SlidePilotApp: App {
             PresentationWindowContent(id: id)
                 // The display stays awake while the window is open, also during a break (SET-04).
                 .keepsDisplayAwake(audienceScreens)
-                .environment(registry)
-                .environment(presentationWindows)
-                .environment(settings)
-                .environment(pro)
+                .appServices(services)
         }
         .windowStyle(.hiddenTitleBar)
         .restorationBehavior(.disabled)
@@ -144,11 +138,7 @@ struct SlidePilotApp: App {
             SettingsView()
                 // The next window that opens asks about another account's documents (SYNC-08).
                 .accountQuestionAlert()
-                .environment(settings)
-                .environment(sync)
-                .environment(remote)
-                .environment(pro)
-                .environment(appDelegate.companions)
+                .appServices(services)
         }
         #else
         // The external display: a UIKit scene (ExternalDisplayScene.swift), offered by the
@@ -158,14 +148,7 @@ struct SlidePilotApp: App {
             DocumentView(document: file.document, fileURL: file.fileURL)
                 // Pairing codes of devices that start controlling this one (REM-02).
                 .remoteAlerts()
-                .environment(registry)
-                .environment(appDelegate.externalDisplays)
-                .environment(appDelegate.audienceTrial)
-                .environment(appDelegate.companions)
-                .environment(sync)
-                .environment(settings)
-                .environment(remote)
-                .environment(pro)
+                .appServices(services)
         }
         .commands {
             PresentationCommands()
@@ -185,9 +168,7 @@ struct SlidePilotApp: App {
         // A .slidepilot file opened on its own, imported into a PDF (NOTES-11).
         DocumentGroup(viewing: SlidePilotFileDocument.self) { file in
             SlidePilotFileView(document: file.document, fileURL: file.fileURL)
-                .environment(registry)
-                .environment(appDelegate.companions)
-                .environment(settings)
+                .appServices(services)
         }
 
         // The document browser offers remote mode below the app name (REM-07). It opens in
@@ -199,22 +180,18 @@ struct SlidePilotApp: App {
             // shows a pairing code over the browser from UIKit (REM-02).
         } overlayAccessoryView: { _ in
             // The trial hint and the Unlock Pro action while Pro is missing (PRO-05).
-            LibraryTrialHint()
-                .environment(pro)
+            // UIKit presents the launch screen's sheets, outside this view tree: they take
+            // the services as a value (LaunchScreenPresenter).
+            LibraryTrialHint(services: services)
                 .background {
                     // Control Another Device… (REM-07), Settings only with Pro (SET-01),
                     // and the browser sheet's grabber (#262).
-                    LaunchScreenActions()
-                        .environment(remote)
-                        .environment(settings)
-                        .environment(pro)
-                        .environment(appDelegate.companions)
-                        .environment(sync)
+                    LaunchScreenActions(services: services)
                     // The question about another account's documents (SYNC-08).
                     AccountQuestionLaunchHost()
-                        .environment(sync)
                     LaunchBrowserGrabber()
                 }
+                .appServices(services)
         }
 
         #endif

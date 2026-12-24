@@ -12,34 +12,22 @@ import UIKit
 /// Device… is the primary action and Settings the secondary one; without Pro, Control Another
 /// Device… is the secondary action below Unlock Pro (LaunchPrimaryAction).
 struct LaunchScreenActions: View {
-    @Environment(AppSettings.self) private var settings
-    @Environment(RemoteService.self) private var remote
-    @Environment(ProStore.self) private var pro
-    @Environment(OpenCompanions.self) private var companions
+    /// Passed in, not read from the environment: the sheets below are hosted from UIKit
+    /// and need all of them (AppServices).
+    let services: AppServices
 
     var body: some View {
         LaunchActionsInstaller(
-            showsSettings: pro.status.unlocksEverything,
-            controlAnotherDevice: { [remote, settings, pro] in
-                RemoteControlPresenter.present(remote: remote, settings: settings, pro: pro)
+            showsSettings: services.pro.status.unlocksEverything,
+            controlAnotherDevice: { [services] in
+                RemoteControlPresenter.present(services: services)
             },
-            showSettings: { [settings, remote, pro, companions] in
-                LaunchSettingsPresenter.present(settings: settings, remote: remote, pro: pro, companions: companions)
+            showSettings: { [services] in
+                // The launch scene cannot present a SwiftUI sheet, so the settings sheet is
+                // presented from UIKit, like remote mode and the Pro offer.
+                LaunchScreenPresenter.present(.formSheet, services: services) { _ in SettingsView() }
             }
         )
-    }
-}
-
-/// The launch scene cannot present a SwiftUI sheet, so this presents the settings sheet
-/// from UIKit, like remote mode and the Pro offer.
-private enum LaunchSettingsPresenter {
-    static func present(settings: AppSettings, remote: RemoteService, pro: ProStore, companions: OpenCompanions) {
-        guard let presenter = LaunchScreenPresenter.topViewController() else { return }
-        let host = UIHostingController(rootView: PresentedSettings(
-            settings: settings, remote: remote, pro: pro, companions: companions
-        ))
-        host.modalPresentationStyle = .formSheet
-        presenter.present(host, animated: true)
     }
 }
 
@@ -114,21 +102,6 @@ private struct LaunchActionsInstaller: UIViewRepresentable {
                 options.secondaryAction = control
             }
         }
-    }
-}
-
-private struct PresentedSettings: View {
-    let settings: AppSettings
-    let remote: RemoteService
-    let pro: ProStore
-    let companions: OpenCompanions
-
-    var body: some View {
-        SettingsView()
-            .environment(settings)
-            .environment(remote)
-            .environment(pro)
-            .environment(companions)
     }
 }
 

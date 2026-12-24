@@ -7,14 +7,10 @@ import UIKit
 /// The document launch scene only runs the action of its buttons and cannot present a
 /// SwiftUI sheet, so this presents a hosting controller from UIKit.
 enum RemoteControlPresenter {
-    static func present(remote: RemoteService, settings: AppSettings, pro: ProStore) {
-        guard let presenter = LaunchScreenPresenter.topViewController() else { return }
-        let host = UIHostingController<PresentedRemoteControl?>(rootView: nil)
-        host.rootView = PresentedRemoteControl(remote: remote, settings: settings, pro: pro) { [weak host] in
-            host?.dismiss(animated: true)
+    static func present(services: AppServices) {
+        LaunchScreenPresenter.present(.fullScreen, services: services) { close in
+            RemoteControlView(close: close)
         }
-        host.modalPresentationStyle = .fullScreen
-        presenter.present(host, animated: true)
     }
 }
 
@@ -33,19 +29,30 @@ enum LaunchScreenPresenter {
         }
         return presenter
     }
+
+    /// Presents `content` over the top view controller with all app-wide objects in its
+    /// environment: a view hosted from UIKit does not inherit the scene's (AppServices).
+    /// `content` gets the action that dismisses it.
+    static func present<Content: View>(
+        _ style: UIModalPresentationStyle,
+        services: AppServices,
+        @ViewBuilder content: (_ close: @escaping () -> Void) -> Content
+    ) {
+        guard let presenter = topViewController() else { return }
+        let host = UIHostingController<HostedRoot<Content>?>(rootView: nil)
+        host.rootView = HostedRoot(content: content { [weak host] in host?.dismiss(animated: true) }, services: services)
+        host.modalPresentationStyle = style
+        presenter.present(host, animated: true)
+    }
 }
 
-private struct PresentedRemoteControl: View {
-    let remote: RemoteService
-    let settings: AppSettings
-    let pro: ProStore
-    let close: () -> Void
+/// The root of a view hosted from UIKit, with the app's services.
+struct HostedRoot<Content: View>: View {
+    let content: Content
+    let services: AppServices
 
     var body: some View {
-        RemoteControlView(close: close)
-            .environment(remote)
-            .environment(settings)
-            .environment(pro)
+        content.appServices(services)
     }
 }
 #endif
