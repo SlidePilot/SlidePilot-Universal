@@ -104,10 +104,23 @@ public final class DocumentCompanion {
             // Still closed while the store opens the entry: a close meanwhile keeps it closed,
             // and a save meanwhile still only writes over what this document wrote.
             var opening: CompanionStore.Opening?
-            let edits = editCount
+            var editedMeanwhile = false
             if !closesAgain, let current = entry {
-                opening = await store.open(pdfAt: url, pageCount: pageCount, owner: self)
-                if opening?.entry.id != current.id { opening = nil }
+                // A save that finished while the store opened it may have changed the stored
+                // entry: it is read again, so the entry taken is the one stored last.
+                for _ in 0..<3 {
+                    let edits = editCount
+                    opening = await store.open(pdfAt: url, pageCount: pageCount, owner: self)
+                    if let other = opening, other.entry.id != current.id {
+                        // Another entry for this PDF (its own was deleted meanwhile): not this
+                        // document's, so it is not held.
+                        await store.release(other.entry.id, owner: self)
+                        opening = nil
+                    }
+                    editedMeanwhile = editCount != edits
+                    guard editedMeanwhile, opening != nil, !closesAgain else { break }
+                    await saveChain?.value
+                }
             }
             reopenings -= 1
             if closesAgain {
@@ -116,7 +129,7 @@ public final class DocumentCompanion {
                 return nil
             }
             if entry != nil {
-                if let opening { adopt(opening, editedMeanwhile: editCount != edits) }
+                if let opening { adopt(opening, editedMeanwhile: editedMeanwhile) }
                 isReleased = false
                 hasLeftStore = false
                 return nil
