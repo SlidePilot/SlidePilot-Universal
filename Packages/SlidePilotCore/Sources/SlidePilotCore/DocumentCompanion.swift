@@ -95,45 +95,17 @@ public final class DocumentCompanion {
         // entry behind it. iPadOS never shows one PDF in two windows at once.
         if isReleased {
             // A close that still writes ends first, so its release never follows this open.
-            // The newest of the two wins: a close while this open waits keeps it closed.
+            // The newest call wins: a close while this open waits keeps it closed.
             reopenings += 1
             closesAgain = false
             await closing?.value
-            // A change made while closed is written only over what this document wrote.
-            await flush()
-            // Still closed while the store opens the entry: a close meanwhile keeps it closed,
-            // and a save meanwhile still only writes over what this document wrote.
-            var opening: CompanionStore.Opening?
-            var editedMeanwhile = false
-            if !closesAgain, let current = entry {
-                // A save that finished while the store opened it may have changed the stored
-                // entry: it is read again, so the entry taken is the one stored last.
-                for _ in 0..<3 {
-                    let edits = editCount
-                    opening = await store.open(pdfAt: url, pageCount: pageCount, owner: self)
-                    if let other = opening, other.entry.id != current.id {
-                        // Another entry for this PDF (its own was deleted meanwhile): not this
-                        // document's, so it is not held.
-                        await store.release(other.entry.id, owner: self)
-                        opening = nil
-                    }
-                    editedMeanwhile = editCount != edits
-                    guard editedMeanwhile, opening != nil, !closesAgain else { break }
-                    await saveChain?.value
-                }
-            }
+            await reopen(pdfAt: url, pageCount: pageCount, from: store)
+            let closedAgain = closesAgain
             reopenings -= 1
-            if closesAgain {
-                if let opening { await store.release(opening.entry.id, owner: self) }
-                if reopenings == 0 { closesAgain = false }
-                return nil
-            }
-            if entry != nil {
-                if let opening { adopt(opening, editedMeanwhile: editedMeanwhile) }
-                isReleased = false
-                hasLeftStore = false
-                return nil
-            }
+            if reopenings == 0 { closesAgain = false }
+            // Opened again, closed again, or another open did it: only a document whose entry
+            // never loaded loads it now.
+            guard isReleased, !closedAgain, entry == nil else { return nil }
             isReleased = false
             hasLeftStore = false
         }
@@ -181,20 +153,56 @@ public final class DocumentCompanion {
         return loaded.settings
     }
 
-    /// Takes the entry opened again after `close()`. The close saved it, and sync may have
-    /// changed the stored entry since: the stored one is taken as a whole and never written over.
-    private func adopt(_ opening: CompanionStore.Opening, editedMeanwhile: Bool) {
-        if editedMeanwhile {
-            companionLog.info("A change made while a closed document opened again was not kept: the stored entry wins")
+    /// Opens the entry of a closed document again. A link of the save chain: the saves before it
+    /// have written, so `written` is what the store holds of this document, and the saves after
+    /// it write to the entry it took.
+    private func reopen(pdfAt url: URL, pageCount: Int, from store: CompanionStore) async {
+        // The link saves pending changes itself.
+        delayedSave?.cancel()
+        delayedSave = nil
+        let previous = saveChain
+        let link = Task { [self] in
+            await previous?.value
+            // A change made while closed is written only over what this document wrote.
+            await save()
+            guard isReleased, !closesAgain, entry != nil else { return }
+            let opening = await store.open(pdfAt: url, pageCount: pageCount, owner: self)
+            if let opening { take(opening) }
+            if closesAgain {
+                if let opening { await store.release(opening.entry.id, owner: self) }
+            } else {
+                isReleased = false
+                hasLeftStore = false
+            }
         }
-        written = opening.entry
+        saveChain = link
+        await link.value
+    }
+
+    /// Takes the entry the store opened again after `close()`. While the document was closed,
+    /// the store owned the entry: what it holds beyond what this document wrote is a change by
+    /// sync or a deletion, and wins. Opening the PDF itself only sets the PDF reference and the
+    /// open date, so edits made meanwhile are kept then.
+    private func take(_ opening: CompanionStore.Opening) {
+        guard let local = entry else { return }
+        let stored = opening.entry
+        let lastWritten = written
+        written = stored
         isStored = opening.isStored
-        if opening.entry != entry {
-            let changed = SyncedDeck(opening.entry, includingDrawings: true) != entry.flatMap { SyncedDeck($0, includingDrawings: true) }
-            entry = opening.entry
-            if changed { onSyncedChange?() }
+        if let lastWritten, stored.isOpened(lastWritten) {
+            entry?.pdf = stored.pdf
+            entry?.lastOpened = stored.lastOpened
+            if entry != stored { scheduleSave() }
+            return
+        }
+        if local != lastWritten {
+            companionLog.info("A change made while a closed document opened again was not kept: sync changed its entry")
         }
         isEdited = false
+        guard stored != local else { return }
+        let changed = SyncedDeck(stored, includingDrawings: true) != SyncedDeck(local, includingDrawings: true)
+        entry = stored
+        if changed { onSyncedChange?() }
     }
 
     /// Changes the per-document settings and saves them (SET-02). Changes made before the
@@ -528,5 +536,16 @@ extension DocumentCompanion: CompanionEntryOwner {
         isStored = true
         await flush()
         return entry?.id == id
+    }
+}
+
+private extension CompanionEntry {
+    /// Whether this is `entry` as opening its PDF stores it: only the PDF reference and the open
+    /// date may differ.
+    func isOpened(_ entry: CompanionEntry) -> Bool {
+        var opened = entry
+        opened.pdf = pdf
+        opened.lastOpened = lastOpened
+        return opened == self
     }
 }
