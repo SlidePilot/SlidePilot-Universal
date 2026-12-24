@@ -293,5 +293,8 @@ struct SyncEngineAccountTakeoverTests {
         let after = try FileManager.default.contentsOfDirectory(at: accountFolder.appending(path: "records"), includingPropertiesForKeys: nil)
         #expect(try Dictionary(uniqueKeysWithValues: after.map { ($0.lastPathComponent, try Data(contentsOf: $0)) }) == recordFiles)
         #expect(await device.engine.status.otherAccountQuestionCount == 0)
+        // Sync is paused as a whole: nothing reaches B either.
+        #expect(await cloud.records(account: "B").isEmpty)
+        #expect(await device.engine.status.state == .paused(.needsNewerVersion))
     }
 }

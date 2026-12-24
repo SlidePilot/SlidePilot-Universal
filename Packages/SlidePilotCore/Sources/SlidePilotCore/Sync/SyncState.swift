@@ -258,11 +258,7 @@ public actor SyncStateStore {
     /// Full fingerprints of entries without a link, for this device and every account. Read as
     /// tolerantly as the rest: what cannot be read is computed again.
     func loadUnlinkedPDFs() -> [UUID: SyncPDF] {
-        guard let data = try? Data(contentsOf: unlinkedPDFsURL),
-              let version = try? JSONDecoder().decode(VersionOnly.self, from: data).formatVersion,
-              version <= Self.formatVersion,
-              let file = try? JSONDecoder().decode(UnlinkedPDFsFile.self, from: data)
-        else { return [:] }
+        guard let file = loadUnlinkedFile() else { return [:] }
         var pdfs: [UUID: SyncPDF] = [:]
         for (key, stored) in file.pdfs {
             guard let id = UUID(uuidString: key), let pdf = try? stored.pdf(), pdf.fingerprint.isContentRead else { continue }
@@ -271,17 +267,43 @@ public actor SyncStateStore {
         return pdfs
     }
 
-    /// Names-only fingerprints are never kept: the PDF may be found or downloaded later.
-    func saveUnlinkedPDFs(_ pdfs: [UUID: SyncPDF]) {
+    /// The account each entry without a link was released for by a takeover (SYNC-08): it is
+    /// decided only in that account. A file of a later version reads as no stamps; that version
+    /// pauses sync anyway only if an account state is of it, so this is read tolerantly too.
+    func loadReleasedAccounts() -> [UUID: String] {
+        guard let file = loadUnlinkedFile() else { return [:] }
+        var released: [UUID: String] = [:]
+        for (key, accountID) in file.releasedFor ?? [:] {
+            guard let id = UUID(uuidString: key) else { continue }
+            released[id] = accountID
+        }
+        return released
+    }
+
+    /// Names-only fingerprints are never kept: the PDF may be found or downloaded later. One
+    /// write for both, so a takeover stores the stamp together with the fingerprint.
+    func saveUnlinkedPDFs(_ pdfs: [UUID: SyncPDF], releasedFor released: [UUID: String]) {
         let kept = pdfs.filter(\.value.fingerprint.isContentRead)
-        guard !kept.isEmpty else {
+        guard !kept.isEmpty || !released.isEmpty else {
             try? FileManager.default.removeItem(at: unlinkedPDFsURL)
             return
         }
         write(
-            UnlinkedPDFsFile(formatVersion: Self.formatVersion, pdfs: Dictionary(uniqueKeysWithValues: kept.map { ($0.key.uuidString, PDFFile($0.value)) })),
+            UnlinkedPDFsFile(
+                formatVersion: Self.formatVersion,
+                pdfs: Dictionary(uniqueKeysWithValues: kept.map { ($0.key.uuidString, PDFFile($0.value)) }),
+                releasedFor: released.isEmpty ? nil : Dictionary(uniqueKeysWithValues: released.map { ($0.key.uuidString, $0.value) })
+            ),
             to: unlinkedPDFsURL
         )
+    }
+
+    private func loadUnlinkedFile() -> UnlinkedPDFsFile? {
+        guard let data = try? Data(contentsOf: unlinkedPDFsURL),
+              let version = try? JSONDecoder().decode(VersionOnly.self, from: data).formatVersion,
+              version <= Self.formatVersion
+        else { return nil }
+        return try? JSONDecoder().decode(UnlinkedPDFsFile.self, from: data)
     }
 
     /// A file, not a folder, so `loadAccounts()` passes over it.
@@ -345,6 +367,8 @@ public actor SyncStateStore {
     private struct UnlinkedPDFsFile: Codable {
         var formatVersion: Int
         var pdfs: [String: PDFFile]
+        /// Entry ID to the account it was released for; missing in files written before stamps.
+        var releasedFor: [String: String]?
     }
 
     private struct PDFFile: Codable {

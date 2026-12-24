@@ -111,22 +111,31 @@ struct SyncAccountChangeCheckTests {
         return true
     }
 
-    /// The state on disk as after a crash in the middle of a takeover: every link with an entry
-    /// is released and saved, with the fingerprint kept as the takeover keeps it first, and the
-    /// entry not decided. Stops the engine; `restart()` starts the next one from that state.
-    private func releaseOnDiskAsACrashWould(_ device: SyncDevice) async {
+    /// The state on disk as after a crash in the middle of a takeover into `account`: every link
+    /// with an entry is stamped for `account` with its fingerprint kept, as the takeover writes
+    /// first, then (if `isReleased`) released and saved, and the entry not decided. Stops the
+    /// engine; `restart()` starts the next one from that state.
+    private func releaseOnDiskAsACrashWould(_ device: SyncDevice, for account: String = "B", isReleased: Bool = true) async {
         await device.engine.stop()
         let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
         var kept: [UUID: SyncPDF] = [:]
-        for account in await store.loadAccounts() {
-            for var link in account.links.values {
+        var stamps: [UUID: String] = [:]
+        let accounts = await store.loadAccounts()
+        for state in accounts {
+            for link in state.links.values {
                 guard let id = link.entryID else { continue }
                 if let own = link.ownPDF { kept[id] = own }
-                link.unlink()
-                await store.save(link, accountID: account.accountID)
+                stamps[id] = account
             }
         }
-        await store.saveUnlinkedPDFs(kept)
+        await store.saveUnlinkedPDFs(kept, releasedFor: stamps)
+        guard isReleased else { return }
+        for state in accounts {
+            for var link in state.links.values where link.entryID != nil {
+                link.unlink()
+                await store.save(link, accountID: state.accountID)
+            }
+        }
     }
 
     // MARK: - 1. The account changes and nothing is answered
@@ -428,9 +437,8 @@ struct SyncAccountChangeCheckTests {
 
     // MARK: - 5. Deleting
 
-    /// Under B the user deletes an entry that belongs to A. Nothing goes to B. The deletion
-    /// mark waits for A and goes up there once the user signs back in on this device; the
-    /// confirmation ("on your other devices that sync with iCloud") does not say that.
+    /// Under B the user deletes an entry that belongs to A. It is deleted on this device only:
+    /// nothing goes to B, and no mark waits for A, whose devices keep their data (SET-07).
     @Test func deletingAnEntryOfAnotherAccountNeverTouchesTheCurrentOne() async throws {
         let main = await deviceSyncedInA()
         let secondA = await secondDevice(account: "A")
@@ -449,12 +457,13 @@ struct SyncAccountChangeCheckTests {
         #expect(await main.transport.pending.isEmpty)
         #expect(await main.engine.status.otherAccountEntryCount == 0)
 
-        // Back in A: the mark goes up, as the user asked when A was the entry's account.
+        // Back in A: no mark goes up; A's record and its other device stay as they were.
         await main.setStatus(.available(accountID: "A"))
         await main.sync()
-        #expect(await cloud.marks(account: "A").count == 1)
+        #expect(await hasNoMarks("A", "B"))
+        #expect(await cloud.records(account: "A") == inA)
         await secondA.sync()
-        #expect(await secondA.companions.entries().isEmpty)
+        #expect(await secondA.entry()?.note() == "one")
         #expect(await cloud.records(account: "B") == inB)
     }
 
@@ -543,7 +552,7 @@ struct SyncAccountChangeCheckTests {
         #expect(await cloud.records(account: "B").isEmpty)
         #expect(await cloud.records(account: "A") == inA)
         #expect(try companionFiles(device) == before)
-        #expect(await device.engine.status.exceptions == [talk: .otherAccount])
+        #expect(await device.engine.status.exceptions == [talk: .otherAccountCannotSync(.laterAppVersion)])
     }
 
     /// The old account's sync state was written by a later app version, so this version cannot
@@ -669,16 +678,25 @@ struct SyncAccountChangeCheckTests {
         #expect(await device.engine.status.exceptions.isEmpty)
     }
 
-    @Test func afterACrashMidTakeoverBackInTheOldAccountTheEntryRejoinsItsRecord() async throws {
+    /// The release for B went through before the crash: under A the entry is B's, exactly as after
+    /// a finished takeover, so A asks and a takeover brings it back to its old record.
+    @Test func afterACrashMidTakeoverBackInTheOldAccountTheEntryIsOfferedBack() async throws {
         let device = await deviceSyncedInA()
         let nameInA = try #require(await cloud.records(account: "A").keys.first)
         await device.setStatus(.available(accountID: "B"))
+        let before = try companionFiles(device)
         await releaseOnDiskAsACrashWould(device)
         await device.transport.setStatus(.available(accountID: "A"))
         await device.restart()
         await device.sync()
         let talk = try await id(device)
+        #expect(await device.engine.links().values.compactMap { $0 }.isEmpty)
+        #expect(await device.engine.status.exceptions == [talk: .otherAccount])
+        #expect(await device.engine.status.otherAccountQuestionCount == 1)
+        #expect(try companionFiles(device) == before)
+        #expect(await take(device, into: "A"))
         #expect(await device.engine.links() == [nameInA: talk])
+        #expect(try companionFiles(device) == before)
         #expect(await cloud.records(account: "A").count == 1)
         #expect(await cloud.records(account: "B").isEmpty)
         #expect(await device.entry()?.note() == "one")
@@ -695,5 +713,42 @@ struct SyncAccountChangeCheckTests {
         await device.restart()
         await device.sync()
         #expect(await cloud.records(account: "C").isEmpty)
+    }
+
+    /// The crash came after the stamp for B and before the release: the old link wins. Under A
+    /// the entry stays with its record, under B the takeover goes on, under C it is A's entry.
+    @Test(arguments: ["A", "B", "C"])
+    func afterACrashBetweenStampAndReleaseTheOldLinkWins(restartedUnder account: String) async throws {
+        let device = await deviceSyncedInA()
+        let nameInA = try #require(await cloud.records(account: "A").keys.first)
+        let inA = await cloud.records(account: "A")
+        await device.setStatus(.available(accountID: "B"))
+        let before = try companionFiles(device)
+        await releaseOnDiskAsACrashWould(device, for: "B", isReleased: false)
+        await device.transport.setStatus(.available(accountID: account))
+        await device.restart()
+        await device.sync()
+        let talk = try await id(device)
+        #expect(try companionFiles(device) == before)
+        #expect(await cloud.records(account: "A") == inA)
+        #expect(await hasNoMarks("A", "B", "C"))
+        switch account {
+        case "A":
+            #expect(await device.engine.links() == [nameInA: talk])
+            #expect(await device.engine.status.exceptions.isEmpty)
+            #expect(await cloud.records(account: "B").isEmpty)
+            // The stale stamp is gone: B later asks like for any entry of A.
+            await device.setStatus(.available(accountID: "B"))
+            await device.sync()
+            #expect(await cloud.records(account: "B").isEmpty)
+            #expect(await device.engine.status.otherAccountQuestionCount == 1)
+        case "B":
+            #expect(await cloud.records(account: "B").count == 1)
+            #expect(await device.engine.status.exceptions.isEmpty)
+        default:
+            #expect(await cloud.records(account: "C").isEmpty)
+            #expect(await device.engine.status.exceptions == [talk: .otherAccount])
+            #expect(await device.engine.status.otherAccountQuestionCount == 1)
+        }
     }
 }
