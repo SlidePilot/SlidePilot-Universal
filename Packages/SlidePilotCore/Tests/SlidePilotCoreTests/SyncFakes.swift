@@ -53,6 +53,13 @@ actor FakeCloud {
         return record
     }
 
+    /// Changes the bytes of a record without a change: a fetch since then does not bring it, only
+    /// a fetch of that record by name. As a record whose payload a fetch did not download.
+    func replacePayloadQuietly(_ name: String, payload: Data, account: String = "A") {
+        guard let record = zones[account]?.records[name] else { return }
+        zones[account]?.records[name] = SyncFetchedRecord(name: name, payload: payload, changeTag: record.changeTag)
+    }
+
     /// The user removed the app's data from iCloud: every record goes, without a log entry, as a
     /// purged zone; each device's transport reports it (`FakeTransport.deliver`).
     func removeAll(account: String) {
@@ -152,6 +159,8 @@ actor FakeTransport: SyncTransport {
     /// Accounts whose records the engine asked to fetch all again.
     private(set) var refetchAllRequests: [String] = []
     private(set) var sendNowCount = 0
+    /// Fetches the engine reported as not stored: delivered again by the next fetch.
+    private(set) var notStoredCount = 0
 
     func refetch(_ names: Set<String>, accountID: String) async {
         refetchRequests[accountID, default: []].formUnion(names)
@@ -224,6 +233,8 @@ actor FakeTransport: SyncTransport {
             // Only what the engine stored counts as fetched; the rest comes again.
             positions[account] = changes.position
             try await delegate.transport(didReport: .fetchFinished(accountID: account))
+        } catch is SyncEventNotStored {
+            notStoredCount += 1
         } catch {}
     }
 

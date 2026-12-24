@@ -641,6 +641,12 @@ public actor SyncEngine: SyncTransportDelegate {
         }
     }
 
+    /// Writes the sync state that could not be written before, as the app leaves the foreground.
+    /// Each step of the queue does this first as well.
+    public func retryStateWrites() async {
+        await perform {}
+    }
+
     // MARK: - Calls of the transport
 
     public func transport(didReport event: SyncTransportEvent) async throws {
@@ -1008,6 +1014,11 @@ public actor SyncEngine: SyncTransportDelegate {
                 guard !isMark else { continue }
                 // Entries without a link are decided again once the fetch finished.
                 await save(SyncLink(name: record.name, fetched: record), ref)
+            }
+            let notDownloaded = Set(changed.filter(Self.isNotDownloaded).map(\.name))
+            if !notDownloaded.isEmpty, isActive {
+                // Asked for once per arrival: the transport fetches them with its next fetch.
+                await transport.refetch(notDownloaded, accountID: accountID)
             }
             for name in deleted {
                 if isRemoved {
@@ -1419,6 +1430,13 @@ public actor SyncEngine: SyncTransportDelegate {
             waiting[id] = nil
             // A new record only for synced content; an empty entry may still get one later.
             guard deck.hasSyncedContent else { return }
+            if let derived = SyncRecordName.derived(from: pdf.fingerprint),
+               isUnreadableFreeRecord(LinkRef(account: accountID, name: derived)) {
+                // The record of this file, which this version cannot read (yet): the entry joins
+                // it and waits instead of starting a second record beside it.
+                await attach(entry: id, toRecord: LinkRef(account: accountID, name: derived))
+                return
+            }
             let ref = LinkRef(account: accountID, name: newRecordName(for: pdf, inAccount: accountID))
             var link = SyncLink(name: ref.name, entryID: id)
             link.ownPDF = await takePDF(of: id) ?? pdf
@@ -1452,6 +1470,19 @@ public actor SyncEngine: SyncTransportDelegate {
               let fetched = link.fetched, case .record(let record) = SyncRecord.decode(fetched.payload)
         else { return nil }
         return record
+    }
+
+    /// A fetched record without an entry, not waiting for a deletion, whose payload this version
+    /// cannot read yet: written by a later version, or not downloaded. It cannot be matched by its
+    /// fingerprint, only by its name. A damaged record is not joined: the entry would only wait
+    /// for Sync as New Copy, which a new record under another name does without asking.
+    private func isUnreadableFreeRecord(_ ref: LinkRef) -> Bool {
+        guard let link = self.link(ref), link.entryID == nil, !link.needsDeletion, !link.needsExpiryCheck,
+              !link.needsDeletionMark, let fetched = link.fetched
+        else { return false }
+        if Self.isNotDownloaded(fetched) { return true }
+        if case .laterVersion = SyncRecord.decode(fetched.payload) { return true }
+        return false
     }
 
     /// Links the entry and the record; the reconcile step then does the first merge.

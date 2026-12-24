@@ -1,0 +1,170 @@
+import Foundation
+import Testing
+@testable import SlidePilotCore
+
+/// Records this version cannot read yet (SYNC-08, ADR 0025, "Unreadable records"): a record of a
+/// later version under the name of the file, and a record whose payload was not downloaded.
+@Suite
+struct SyncEngineRecordStateTests {
+    let cloud = FakeCloud()
+    let clock = SyncTestClock()
+    static let laterVersion = Data(#"{"formatVersion":99,"future":true}"#.utf8)
+
+    private func device() async -> SyncDevice {
+        let device = await SyncDevice(cloud: cloud, clock: clock)
+        device.pdfs[SyncDevice.pdfName] = MatchingPDF.original
+        return device
+    }
+
+    private var derivedName: String {
+        get throws { try #require(SyncRecordName.derived(from: MatchingPDF.original)) }
+    }
+
+    // MARK: - B1: a later-version record under the file's name
+
+    /// The entry joins the record a later version wrote for its file, instead of a second record
+    /// under a random name.
+    @Test(arguments: [false, true])
+    func anEntryJoinsTheLaterVersionRecordOfItsFile(opensAfterTheFetch: Bool) async throws {
+        let name = try derivedName
+        _ = await cloud.put(name, payload: Self.laterVersion, account: "A")
+        let device = await device()
+        if opensAfterTheFetch { await device.sync() }
+        let entry = await device.createEntry { $0.setNote("mine") }
+        for _ in 0..<2 { await device.sync() }
+        #expect(await device.engine.links() == [name: entry.id])
+        #expect(await cloud.records().keys.sorted() == [name])
+        #expect(await cloud.records()[name]?.payload == Self.laterVersion, "Never overwritten")
+        #expect(await device.entry()?.note() == "mine")
+    }
+
+    /// A second entry of the same file, while the first holds the record: a record of its own.
+    @Test func aSecondEntryOfTheFileGetsARecordOfItsOwn() async throws {
+        let name = try derivedName
+        _ = await cloud.put(name, payload: Self.laterVersion, account: "A")
+        let device = await device()
+        device.pdfs["Copy.pdf"] = MatchingPDF.copy
+        let first = await device.createEntry { $0.setNote("one") }
+        for _ in 0..<2 { await device.sync() }
+        let second = await device.createEntry(named: "Copy.pdf") { $0.setNote("two") }
+        for _ in 0..<2 { await device.sync() }
+        let links = await device.engine.links()
+        #expect(links[name] == first.id)
+        let other = try #require(links.first { $0.value == second.id }?.key)
+        #expect(other != name)
+        #expect(UUID(uuidString: other) != nil, "Random name")
+        #expect(await cloud.records().count == 2)
+    }
+
+    // MARK: - B4: state writes that fail
+
+    /// The fetch is reported as not stored, so the transport delivers it again; the write is
+    /// tried again at the next step and nothing is lost after a restart.
+    @Test func aFailedStateWriteIsRetriedAndTheFetchComesAgain() async throws {
+        let (x, y) = await SyncDevice.pair(cloud: cloud, clock: clock)
+        await x.setNote("two")
+        await x.sync()
+        y.writeFailures.isOn = true
+        await y.fetch()
+        await y.settle()
+        #expect(await y.transport.notStoredCount == 1)
+        // The app ends before a write succeeded: the state on disk is the old one.
+        await y.restart()
+        y.writeFailures.isOn = false
+        await y.sync()
+        #expect(await y.entry()?.note() == "two")
+        await y.setNote("three")
+        await y.sync()
+        await x.sync()
+        #expect(await x.entry()?.note() == "three")
+        #expect(await cloud.records().count == 1)
+        #expect(await y.transport.notStoredCount == 1)
+    }
+
+    @Test func aFailedStateWriteIsWrittenWhenTheAppLeavesTheForeground() async throws {
+        let (x, y) = await SyncDevice.pair(cloud: cloud, clock: clock)
+        await x.setNote("two")
+        await x.sync()
+        y.writeFailures.isOn = true
+        await y.fetch()
+        await y.settle()
+        y.writeFailures.isOn = false
+        await y.engine.retryStateWrites()
+        let name = try #require(await cloud.records().keys.first)
+        let accounts = await SyncStateStore(directory: y.root.appending(path: "Sync")).loadAccounts()
+        let fetched = try #require(accounts.first { $0.accountID == "A" }?.links[name]?.fetched)
+        #expect(fetched == (await cloud.records()[name]))
+        await y.sync()
+        #expect(await y.transport.notStoredCount == 1)
+        #expect(await y.entry()?.note() == "two")
+    }
+
+    // MARK: - B6: clocks that differ
+
+    /// X's clock is an hour ahead. Y edits the note after it got X's version: Y's change is dated
+    /// after X's, not an hour before it.
+    @Test func aChangeAfterAVersionFromAClockAheadIsDatedAfterIt() async throws {
+        let ahead = SyncTestClock()
+        ahead.advance(by: 3600)
+        let x = await SyncDevice(cloud: cloud, clock: ahead)
+        await x.createEntry { $0.setNote("x") }
+        await x.sync()
+        let y = await SyncDevice(cloud: cloud, clock: clock)
+        await y.createEntry()
+        await y.sync()
+        // The first version carries no dates; a change after it does.
+        await x.setNote("x2")
+        await x.sync()
+        await y.sync()
+        #expect(await y.entry()?.note() == "x2")
+        let xDate = try #require(await cloud.decodedRecords().first?.dates.notes[0])
+        await y.setNote("y")
+        await y.sync()
+        let yDate = try #require(await cloud.decodedRecords().first?.dates.notes[0])
+        #expect(yDate > xDate)
+        await x.sync()
+        #expect(await x.entry()?.note() == "y")
+    }
+
+    // MARK: - B2: a record whose payload was not downloaded
+
+    @Test func aRecordThatWasNotDownloadedIsFetchedAgain() async throws {
+        let (x, y) = await SyncDevice.pair(cloud: cloud, clock: clock)
+        let name = try #require(await cloud.records().keys.first)
+        let id = try #require(await y.entry()?.id)
+        await x.setNote("from x")
+        await x.sync()
+        let readable = try #require(await cloud.records()[name]?.payload)
+        await cloud.replacePayloadQuietly(name, payload: Data())
+        await y.fetch()
+        await y.settle()
+
+        let status = await y.engine.status
+        #expect(status.exceptions.isEmpty, "Not damaged: no note")
+        #expect(status.newCopyEntryIDs.isEmpty)
+        #expect(status.state == .syncing)
+        #expect(await y.transport.refetchRequests["A"] == [name])
+        await y.engine.syncAsNewCopy([id], in: "A")
+        #expect(await y.engine.links() == [name: id], "Refused: the entry keeps its record")
+        #expect(await cloud.records().count == 1)
+        #expect(await cloud.records()[name]?.payload == Data(), "Never overwritten")
+
+        await cloud.replacePayloadQuietly(name, payload: readable)
+        await y.sync()
+        #expect(await y.entry()?.note() == "from x")
+        #expect(await y.engine.status.state == .upToDate)
+        #expect(await y.engine.status.exceptions.isEmpty)
+    }
+
+    /// Bytes that do not decode stay damaged: Sync as New Copy is offered, nothing is refetched.
+    @Test func bytesThatDoNotDecodeStayDamaged() async throws {
+        let (_, y) = await SyncDevice.pair(cloud: cloud, clock: clock)
+        let name = try #require(await cloud.records().keys.first)
+        _ = await cloud.put(name, payload: Data("not a record".utf8), account: "A")
+        await y.sync()
+        let status = await y.engine.status
+        #expect(Array(status.exceptions.values) == [.damagedRecord])
+        #expect(status.newCopyEntryIDs.count == 1)
+        #expect(await y.transport.refetchRequests.isEmpty)
+    }
+}

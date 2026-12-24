@@ -29,6 +29,16 @@ public struct SyncTimestamp: Sendable, Hashable, Comparable {
     public static func < (first: SyncTimestamp, second: SyncTimestamp) -> Bool {
         first.milliseconds < second.milliseconds
     }
+
+    /// This time, or one millisecond after `existing` if that is not earlier: a change is never
+    /// dated before the version it replaced, also when the device that wrote that version has a
+    /// clock ahead of this one.
+    func after(_ existing: SyncTimestamp?) -> SyncTimestamp {
+        guard let existing, existing >= self,
+              let next = SyncTimestamp(milliseconds: existing.milliseconds + 1)
+        else { return self }
+        return next
+    }
 }
 
 extension SyncTimestamp? {
@@ -62,10 +72,10 @@ public struct SyncChangeDates: Sendable, Equatable {
         let time = SyncTimestamp(time)
         var dates = self
         for key in Set(previous.settings.keys).union(current.settings.keys) where previous.settings[key] != current.settings[key] {
-            dates.settings[key] = time
+            dates.settings[key] = time.after(settings[key])
         }
         for page in Set(previous.notes.keys).union(current.notes.keys) where previous.notes[page] != current.notes[page] {
-            dates.notes[page] = time
+            dates.notes[page] = time.after(notes[page])
         }
         guard let drawings = current.drawings else {
             dates.backgrounds = [:]
@@ -74,7 +84,7 @@ public struct SyncChangeDates: Sendable, Equatable {
         let previousDrawings = previous.drawings ?? [:]
         for page in Set(previousDrawings.keys).union(drawings.keys)
         where previousDrawings.background(onPage: page) != drawings.background(onPage: page) {
-            dates.backgrounds[page] = time
+            dates.backgrounds[page] = time.after(backgrounds[page])
         }
         return dates
     }
