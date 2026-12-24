@@ -158,6 +158,10 @@ public enum SyncTransportEvent: Sendable, Equatable {
     case fetched(changed: [SyncFetchedRecord], deleted: [String], accountID: String)
     /// A fetch reached the server's current state.
     case fetchFinished(accountID: String)
+    /// The fetch that `refetchAll` asked for finished, after its `.fetchFinished`: every record
+    /// of the account arrived again. Only that fetch sends it, never one that was on its way
+    /// already; a transport that cannot tell them apart never sends it.
+    case fullRefetchFinished(accountID: String)
     /// The server saved these records, each with its new change tag.
     case saved([SyncFetchedRecord], accountID: String)
     /// The server refused these saves because it holds another version: that one.

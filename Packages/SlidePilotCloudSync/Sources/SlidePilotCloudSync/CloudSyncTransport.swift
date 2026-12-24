@@ -1023,6 +1023,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
                 // Every record arrived again. A flag that cannot be removed only refetches once more.
                 fullRefetchAccounts.remove(finished.accountID)
                 store.setNeedsFullRefetch(false, accountID: finished.accountID)
+                guard await deliver(.fullRefetchFinished(accountID: finished.accountID)), running?.id == sessionID else { return }
             }
             await fetchWorked()
             guard running?.id == sessionID else { return }
@@ -1788,6 +1789,7 @@ extension SyncTransportEvent {
         case .health: "health"
         case .fetched: "fetched"
         case .fetchFinished: "fetchFinished"
+        case .fullRefetchFinished: "fullRefetchFinished"
         case .saved: "saved"
         case .saveConflicts: "saveConflicts"
         case .savedRecordsMissing: "savedRecordsMissing"

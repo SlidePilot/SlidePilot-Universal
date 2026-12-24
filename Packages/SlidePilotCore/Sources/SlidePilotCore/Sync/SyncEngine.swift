@@ -249,7 +249,6 @@ public actor SyncEngine: SyncTransportDelegate {
     /// account can sync (`scheduleAllPending`).
     private var needsFullFetch: Set<String> = []
     /// Accounts whose full fetch (`refetchAll`) is under way.
-    private var fullFetches: Set<String> = []
     /// Links `endLink` kept because the stamp of their entry could not be written.
     private var deferredEndLinks: [LinkRef: (stamp: StampAfterLink, record: RecordAfterLink, isEntryGone: Bool)] = [:]
     /// Accounts with a fetch finished since sync last became able to run in this process: only
@@ -1068,14 +1067,15 @@ public actor SyncEngine: SyncTransportDelegate {
                 }
             }
 
+        case .fullRefetchFinished(let accountID):
+            guard accountID == currentAccountID, var account = accounts[accountID], !account.damagedFiles.isEmpty else { return }
+            // Every record they may have held came back: the next launch is complete.
+            await stateStore.removeDamagedLinkFiles(account.damagedFiles, accountID: accountID)
+            account.damagedFiles = []
+            accounts[accountID] = account
+
         case .fetchFinished(let accountID):
             guard accountID == currentAccountID, var account = accounts[accountID] else { return }
-            if fullFetches.remove(accountID) != nil, !account.damagedFiles.isEmpty {
-                // Every record they may have held came back: the next launch is complete.
-                await stateStore.removeDamagedLinkFiles(account.damagedFiles, accountID: accountID)
-                account.damagedFiles = []
-                accounts[accountID] = account
-            }
             let before = (account.hasFetched, account.isFetching)
             account.isFetching = false
             if !account.isRemovedFromICloud { account.hasFetched = true }
@@ -2019,7 +2019,6 @@ public actor SyncEngine: SyncTransportDelegate {
         if needsFullFetch.remove(accountID) != nil {
             // The state of the account is incomplete: its records come back, those without a
             // link as records without an entry, and are decided as usual.
-            fullFetches.insert(accountID)
             await transport.refetchAll(accountID: accountID)
         }
         let notDownloaded = refs(inAccount: accountID).filter { self.link($0).map(Self.isNotDownloaded) == true }

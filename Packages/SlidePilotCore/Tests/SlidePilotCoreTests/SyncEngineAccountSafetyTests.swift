@@ -373,6 +373,25 @@ struct SyncEngineAccountSafetyTests {
         #expect(await device.transport.refetchAllRequests == ["A"])
     }
 
+    /// A fetch that finishes after the full refetch was asked for but is not that refetch (it
+    /// was on its way already) proves nothing: the damaged file stays until the full one ends.
+    @Test func anEarlierFetchDoesNotEndTheWaitForTheFullRefetch() async throws {
+        let device = await device()
+        await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        let records = try accountFolder(of: device).appending(path: "records")
+        await device.engine.stop()
+        let damaged = records.appending(path: "damaged.json")
+        try Data("{".utf8).write(to: damaged)
+        await device.restart()
+        await device.settle()
+        let requests = await device.transport.refetchAllRequests
+        await device.transport.deliver(.fetchFinished(accountID: "A"))
+        await device.settle()
+        #expect(FileManager.default.fileExists(atPath: damaged.path(percentEncoded: false)))
+        #expect(requests == ["A"])
+    }
+
     /// Only files that still cannot be read go: never a later version's, nor one written again.
     @Test func onlyStillDamagedLinkFilesAreRemoved() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)

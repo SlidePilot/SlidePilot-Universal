@@ -160,6 +160,8 @@ actor FakeTransport: SyncTransport {
     private(set) var refetchCount = 0
     /// Accounts whose records the engine asked to fetch all again.
     private(set) var refetchAllRequests: [String] = []
+    /// Accounts whose next fetch is the full one `refetchAll` asked for.
+    private var fullRefetches: Set<String> = []
     private(set) var sendNowCount = 0
     /// Fetches the engine reported as not stored: delivered again by the next fetch.
     private(set) var notStoredCount = 0
@@ -172,6 +174,7 @@ actor FakeTransport: SyncTransport {
     func refetchAll(accountID: String) async {
         refetchAllRequests.append(accountID)
         positions[accountID] = 0
+        fullRefetches.insert(accountID)
     }
 
     func sendNow() async {
@@ -236,6 +239,9 @@ actor FakeTransport: SyncTransport {
             // Only what the engine stored counts as fetched; the rest comes again.
             positions[account] = changes.position
             try await delegate.transport(didReport: .fetchFinished(accountID: account))
+            if fullRefetches.remove(account) != nil {
+                try await delegate.transport(didReport: .fullRefetchFinished(accountID: account))
+            }
         } catch is SyncEventNotStored {
             notStoredCount += 1
         } catch {}
