@@ -385,9 +385,19 @@ public actor CompanionStore {
         return .applied
     }
 
+    /// Another live document's hold is kept: a document only releases what it holds itself,
+    /// so an open that found another document's entry never takes that document's hold.
     private func hold(_ id: UUID, by owner: (any CompanionEntryOwner)?) {
         guard let owner, !deletedIDs.contains(id) else { return }
+        if let holder = owners[id]?.owner, holder !== owner { return }
         owners[id] = Owner(owner: owner)
+    }
+
+    /// For the invariants of `DocumentCompanion`: whether `owner` holds the entry, whether the
+    /// store knows it (stored, or new and held), and whether it was deleted in this run.
+    func ownership(of id: UUID, by owner: any CompanionEntryOwner) -> (isHeld: Bool, isKnown: Bool, isDeleted: Bool) {
+        _ = storedEntries()
+        return (owners[id]?.owner === owner, cache?[id] != nil || unstored[id] != nil, deletedIDs.contains(id))
     }
 
     // MARK: - Files

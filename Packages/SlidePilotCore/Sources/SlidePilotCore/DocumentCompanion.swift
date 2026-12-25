@@ -7,8 +7,35 @@ import Observation
 /// tracks whether user edits (notes) are still unsaved, for the document-edited indicator
 /// (DOC-09). Without a store (previews, tests) nothing is persisted.
 ///
-/// Every write goes through one chain of tasks (`saveChain`): each link waits for the one
-/// before it, so writes reach the store in order and `flush()` calls never overtake each other.
+/// ## One chain for everything that reaches the store
+///
+/// Every request that reads or writes the document's entry in the store is a link of one chain
+/// (`chain`): saves, `open`, `close`, deleting the stored data (also by sync), declining an
+/// orphan (NOTES-12) and a reload of the PDF (DOC-08). Taking an orphan over is the exception
+/// (see `takeOver`). Each link
+/// starts once the link before it ended, so a request starts from a settled `lifecycle`, and a
+/// request made while another runs runs after it: the newest request wins by order alone. Edits
+/// (`setNotes`, `updateSettings`, ...) change `entry` at once, also while a link runs, and
+/// schedule a save link; a link that waits for the store keeps what was edited meanwhile.
+///
+/// ## Lifecycle
+///
+/// | State \ request    | `open`                                                    | `close`                     |
+/// |--------------------|-----------------------------------------------------------|-----------------------------|
+/// | `notLoaded`        | Load: the store opens the entry for this document, `open`. No bookmark: stays, returns `nil`. | `closed`, holds nothing. |
+/// | `open`             | Renamed or moved PDF: changes saved, the PDF reference and open date taken over; another entry the store finds is released. Stays `open`, returns `nil`. | Changes saved, entry released, `closed`. |
+/// | `closed`, no entry | Load, as from `notLoaded`.                                | Nothing.                    |
+/// | `closed`, entry    | Reopen: changes saved by compare-and-swap, the store opens the entry again, `take` decides between it and the local one, `open`. No bookmark: stays `closed`. | Nothing. |
+///
+/// Saves write as the entry's owner while `open`, only by compare-and-swap over `written` while
+/// `closed` (sync may have changed the entry), and nothing while `notLoaded`.
+///
+/// Invariants once the chain is idle (`invariantViolations()`, asserted in debug builds after
+/// every lifecycle link): `open` means the store holds the entry for this document (or does not
+/// know it at all: a new entry after a deletion, held from its first save) and never a deleted
+/// entry; `closed` means the store does not hold it for this document; `notLoaded` has no entry.
+/// They rely on one contract with the callers: while a document shows its PDF, its stored data
+/// is deleted only through it (`deleteStoredData()`, `deleteSynced`), never in the store alone.
 @MainActor
 @Observable
 public final class DocumentCompanion {
@@ -31,8 +58,8 @@ public final class DocumentCompanion {
     @ObservationIgnored private let store: CompanionStore?
     @ObservationIgnored private let saveDelay: Duration
     @ObservationIgnored private var isStored = false
-    /// The last link of the save chain.
-    @ObservationIgnored private var saveChain: Task<Void, Never>?
+    /// The last link of the chain (see the type's documentation).
+    @ObservationIgnored private var chain: Task<Void, Never>?
     /// The delayed save that has not started writing yet; cancelling it skips the wait.
     @ObservationIgnored private var delayedSave: Task<Void, Never>?
     /// Counts edits, so a save only clears `isEdited` when no edit came in meanwhile.
@@ -51,22 +78,27 @@ public final class DocumentCompanion {
     /// Called after iCloud sync changed the entry (SYNC-02), so the window takes over the new
     /// notes, drawings and settings.
     @ObservationIgnored public var onSyncedChange: (@MainActor () -> Void)?
-    /// The document closed (`close()`): the store owns the entry again, and sync does not change
-    /// it through this document any more.
+    /// Where the document is in its lifecycle (see the type's documentation).
+    enum Lifecycle: Equatable {
+        /// No entry yet, and the store holds nothing for this document.
+        case notLoaded
+        /// The store holds the entry for this document; sync changes it only through it.
+        case open
+        /// `close()` handed the entry back to the store; saves only write over what this
+        /// document wrote.
+        case closed
+    }
+
+    @ObservationIgnored private(set) var lifecycle = Lifecycle.notLoaded
     /// After `close()`: the entry is the store's again, and nothing of sync applies here any more.
-    @ObservationIgnored public private(set) var isReleased = false
-    /// The `close()` that is writing and releasing, until it ended.
-    @ObservationIgnored private var closing: Task<Void, Never>?
-    /// `open` calls of a closed document that have not ended yet, and whether a `close()` came
-    /// after the last of them.
-    @ObservationIgnored private var reopenings = 0
-    @ObservationIgnored private var closesAgain = false
+    public var isReleased: Bool { lifecycle == .closed }
+    /// `close()` requests whose link has not run yet.
+    @ObservationIgnored private var pendingCloses = 0
+    /// The settings a load returned went to an `open` that a `close()` followed at once, so
+    /// its window never applied them: the next reopen returns them.
+    @ObservationIgnored private var hasUnappliedSettings = false
     /// What this document last wrote to or read from the store.
     @ObservationIgnored private var written: CompanionEntry?
-    /// `close()` handed the entry back: a later save may meet a change sync made meanwhile.
-    @ObservationIgnored private var hasLeftStore = false
-    /// The `open` calls of a closed document that have not ended yet, for tests.
-    var reopeningCount: Int { reopenings }
     /// Settings changes made before the entry was loaded; applied to it when it arrives.
     @ObservationIgnored private var changesBeforeLoad: [(inout DocumentSettings) -> Void] = []
     /// With iCloud sync on, the app sets this before `open`: the store's NOTES-12 candidate is
@@ -87,44 +119,64 @@ public final class DocumentCompanion {
     ///
     /// Called again when the open PDF was renamed or moved: then pending changes are saved
     /// first, only the PDF reference is taken over and `nil` is returned, because the
-    /// settings on screen are already current.
+    /// settings on screen are already current. Shown again after `close()` (iPadOS keeps a
+    /// closed document's state), it holds its entry again and returns `nil` too, unless the
+    /// settings of its load never reached a window.
     @discardableResult
     public func open(pdfAt url: URL, pageCount: Int) async -> DocumentSettings? {
-        guard let store else { return nil }
-        // Shown again after `close()` (iPadOS keeps a closed document's state): the document
-        // holds its entry again, or its changes would not be saved and sync would change the
-        // entry behind it. iPadOS never shows one PDF in two windows at once.
-        if isReleased {
-            // A close that still writes ends first, so its release never follows this open.
-            // The newest call wins: a close while this open waits keeps it closed.
-            reopenings += 1
-            closesAgain = false
-            await closing?.value
-            await reopen(pdfAt: url, pageCount: pageCount, from: store)
-            let closedAgain = closesAgain
-            reopenings -= 1
-            if reopenings == 0 { closesAgain = false }
-            // Opened again, closed again, or another open did it: only a document whose entry
-            // never loaded loads it now.
-            guard isReleased, !closedAgain, entry == nil else { return nil }
-            isReleased = false
-            hasLeftStore = false
-        }
-        if let current = entry {
-            await flush()
-            guard let opening = await store.open(pdfAt: url, pageCount: pageCount, owner: owner) else { return nil }
-            if opening.entry.id == current.id {
-                entry?.pdf = opening.entry.pdf
-                entry?.lastOpened = opening.entry.lastOpened
+        await requestOpen(pdfAt: url, pageCount: pageCount).value
+    }
+
+    /// Appends an `open` to the chain; tests call it to place requests in a fixed order.
+    func requestOpen(pdfAt url: URL, pageCount: Int) -> Task<DocumentSettings?, Never> {
+        enqueue { [self] in
+            guard let store else { return nil }
+            let settings: DocumentSettings?
+            switch lifecycle {
+            case .notLoaded:
+                settings = await load(pdfAt: url, pageCount: pageCount, from: store)
+            case .closed where entry == nil:
+                settings = await load(pdfAt: url, pageCount: pageCount, from: store)
+            case .closed:
+                settings = await reopen(pdfAt: url, pageCount: pageCount, from: store)
+            case .open:
+                await renameOpen(pdfAt: url, pageCount: pageCount, from: store)
+                settings = nil
             }
-            // Not held by this document when it is another entry, or when the document closed
-            // while the store opened it (the close released the entry before).
-            if opening.entry.id != current.id || isReleased {
-                await store.release(opening.entry.id, owner: self)
-            }
-            return nil
+            await assertInvariants()
+            return settings
         }
-        guard let opening = await store.open(pdfAt: url, pageCount: pageCount, owner: owner) else {
+    }
+
+    /// The document closes: writes pending changes and hands the entry back to the store, so
+    /// iCloud sync changes it there from now on (SYNC-02).
+    public func close() async {
+        await requestClose().value
+    }
+
+    /// Appends a `close()` to the chain; tests call it to place requests in a fixed order.
+    func requestClose() -> Task<Void, Never> {
+        pendingCloses += 1
+        return enqueue { [self] in
+            pendingCloses -= 1
+            switch lifecycle {
+            case .notLoaded:
+                lifecycle = .closed
+            case .closed:
+                break
+            case .open:
+                await save()
+                lifecycle = .closed
+                if let store, let id = entry?.id {
+                    await store.release(id, owner: self)
+                }
+            }
+            await assertInvariants()
+        }
+    }
+
+    private func load(pdfAt url: URL, pageCount: Int, from store: CompanionStore) async -> DocumentSettings? {
+        guard let opening = await store.open(pdfAt: url, pageCount: pageCount, owner: self) else {
             changesBeforeLoad = []
             return nil
         }
@@ -137,6 +189,7 @@ public final class DocumentCompanion {
         entry = loaded
         written = opening.entry
         isStored = opening.isStored
+        lifecycle = .open
         // Assigned only on a real change: every assignment of an observed property redraws
         // the views that read it, here the whole document window right after it appeared.
         if holdsOrphanOfferForSync {
@@ -147,37 +200,38 @@ public final class DocumentCompanion {
         if loaded != opening.entry {
             scheduleSave()
         }
-        // Closed while the store opened it: the close found no entry to release yet.
-        if isReleased {
-            await store.release(loaded.id, owner: self)
-        }
+        // Its window closed while it loaded: the window that shows it again applies them.
+        hasUnappliedSettings = pendingCloses > 0
         return loaded.settings
     }
 
-    /// Opens the entry of a closed document again. A link of the save chain: the saves before it
-    /// have written, so `written` is what the store holds of this document, and the saves after
-    /// it write to the entry it took.
-    private func reopen(pdfAt url: URL, pageCount: Int, from store: CompanionStore) async {
-        // The link saves pending changes itself.
-        delayedSave?.cancel()
-        delayedSave = nil
-        let previous = saveChain
-        let link = Task { [self] in
-            await previous?.value
-            // A change made while closed is written only over what this document wrote.
-            await save()
-            guard isReleased, !closesAgain, entry != nil else { return }
-            let opening = await store.open(pdfAt: url, pageCount: pageCount, owner: self)
-            if let opening { take(opening) }
-            if closesAgain {
-                if let opening { await store.release(opening.entry.id, owner: self) }
-            } else {
-                isReleased = false
-                hasLeftStore = false
-            }
+    private func renameOpen(pdfAt url: URL, pageCount: Int, from store: CompanionStore) async {
+        await save()
+        guard let current = entry,
+              let opening = await store.open(pdfAt: url, pageCount: pageCount, owner: self)
+        else { return }
+        if opening.entry.id == current.id, entry?.id == current.id {
+            entry?.pdf = opening.entry.pdf
+            entry?.lastOpened = opening.entry.lastOpened
+            // Nothing else wrote the entry meanwhile: the saves wait behind this link.
+            written = opening.entry
+        } else if opening.entry.id != current.id {
+            // Another entry for this PDF: not this document's. The store keeps another
+            // document's hold, so this releases only what the open held for this one.
+            await store.release(opening.entry.id, owner: self)
         }
-        saveChain = link
-        await link.value
+    }
+
+    /// Opens the entry of a closed document again. The saves before it have written, so
+    /// `written` is what the store holds of this document.
+    private func reopen(pdfAt url: URL, pageCount: Int, from store: CompanionStore) async -> DocumentSettings? {
+        // A change made while closed is written only over what this document wrote.
+        await save()
+        guard let opening = await store.open(pdfAt: url, pageCount: pageCount, owner: self) else { return nil }
+        take(opening)
+        lifecycle = .open
+        defer { hasUnappliedSettings = false }
+        return hasUnappliedSettings ? entry?.settings : nil
     }
 
     /// Takes the entry the store opened again after `close()`. While the document was closed,
@@ -192,15 +246,19 @@ public final class DocumentCompanion {
         written = stored
         isStored = opening.isStored
         if stored.id != local.id {
-            // Deleted while closed (SET-07, or by sync): as in `clearStoredData`, the document
-            // continues with the PDF's new entry. One that was never stored had nothing to delete.
+            guard wasStored else {
+                // Never stored, so the store made a new entry: it takes what the document has.
+                entry = stored.withContent(of: local)
+                if entry != stored { scheduleSave() }
+                return
+            }
+            // Deleted while closed (SET-07, or by sync): as in `deleteStoredData()`, the document
+            // continues with the PDF's new entry.
             entry = stored
             editCount += 1
             isEdited = false
-            if wasStored {
-                hasDeletedStoredData = true
-                onStoredDataDeleted?()
-            }
+            hasDeletedStoredData = true
+            onStoredDataDeleted?()
             return
         }
         if let lastWritten, stored.isOpened(lastWritten) {
@@ -217,6 +275,33 @@ public final class DocumentCompanion {
         let changed = SyncedDeck(stored, includingDrawings: true) != SyncedDeck(local, includingDrawings: true)
         entry = stored
         if changed { onSyncedChange?() }
+    }
+
+    /// What breaks the invariants of the type's documentation; empty while they hold. Only
+    /// meaningful while the chain is idle.
+    func invariantViolations() async -> [String] {
+        guard let store else { return [] }
+        switch lifecycle {
+        case .notLoaded:
+            return entry == nil ? [] : ["notLoaded with an entry"]
+        case .closed:
+            guard let id = entry?.id else { return [] }
+            return await store.ownership(of: id, by: self).isHeld ? ["closed but holding its entry"] : []
+        case .open:
+            guard let id = entry?.id else { return ["open without an entry"] }
+            let ownership = await store.ownership(of: id, by: self)
+            var violations: [String] = []
+            if ownership.isDeleted { violations.append("open with a deleted entry") }
+            if ownership.isKnown, !ownership.isHeld { violations.append("open without holding its entry") }
+            return violations
+        }
+    }
+
+    private func assertInvariants() async {
+        #if DEBUG
+        let violations = await invariantViolations()
+        assert(violations.isEmpty, "DocumentCompanion: \(violations.joined(separator: ", "))")
+        #endif
     }
 
     /// Changes the per-document settings and saves them (SET-02). Changes made before the
@@ -300,7 +385,7 @@ public final class DocumentCompanion {
     /// takeover. Then the app calls `pdfDidOpen` again for the entry that took over the PDF.
     public func applySyncOutcome(_ outcome: SyncOpenOutcome) async -> DocumentSettings? {
         // A closed document takes over nothing: its entry is the store's again.
-        guard !isReleased else { return nil }
+        guard lifecycle == .open else { return nil }
         let held = heldOrphan
         heldOrphan = nil
         let settings: DocumentSettings?
@@ -314,7 +399,7 @@ public final class DocumentCompanion {
         case .offer(let id):
             // A declined orphan is not offered again; the store's candidate is then offered.
             if let current = entry, !current.declinedOrphans.contains(id), let store,
-               let offered = await store.entry(withID: id), !isReleased, entry?.id == current.id {
+               let offered = await store.entry(withID: id), lifecycle == .open, entry?.id == current.id {
                 setOrphan(offered)
             } else {
                 setOrphan(held)
@@ -338,7 +423,7 @@ public final class DocumentCompanion {
     }
 
     private func settleOrphan() async {
-        guard !isReleased, let store, let id = entry?.id else { return }
+        guard lifecycle == .open, let store, let id = entry?.id else { return }
         await store.orphanSettled(id)
     }
 
@@ -349,16 +434,26 @@ public final class DocumentCompanion {
     }
 
     private func takeOver(_ orphanID: UUID) async -> DocumentSettings? {
-        guard !isReleased, let store, entry != nil else { return nil }
+        guard lifecycle == .open, entry != nil else { return nil }
         isTakingOver = true
         defer { isTakingOver = false }
+        // Not a link of the chain: run as one, the engine's reaction to the takeover meets the
+        // document at another point and asks for the taken-over entry again
+        // (`SyncEngineMatchingTests.aNoPassesToTheEntryThatTakesThePDFOver`).
+        guard let store else { return nil }
         await flush()
-        guard let current = entry, let merged = await store.takeOver(orphanID, for: current),
-              // Not when the stored data was deleted (SET-07) or the document closed meanwhile.
-              entry?.id == current.id, !isReleased
+        guard lifecycle == .open, let current = entry, let merged = await store.takeOver(orphanID, for: current),
+              entry?.id == current.id
         else { return nil }
         entry = merged
+        written = merged
         isStored = true
+        // Closed while the store took it over: the store moved the hold to the orphan, which
+        // the close did not release.
+        if lifecycle == .closed {
+            await store.release(merged.id, owner: self)
+            return nil
+        }
         return merged.settings
     }
 
@@ -366,23 +461,32 @@ public final class DocumentCompanion {
     public func declineOrphan() async {
         guard let orphan else { return }
         self.orphan = nil
-        guard let store, let current = entry else { return }
-        let updated = await store.decline(orphan.id, for: current)
-        // Not when the stored data was deleted meanwhile (SET-07).
-        guard entry?.id == current.id else { return }
-        // Only the decline is taken over; changes made meanwhile stay.
-        entry?.declinedOrphans = updated.declinedOrphans
-        isStored = true
-        await settleOrphan()
+        // A link of the chain: the store writes the entry as this document holds it.
+        let declined = await enqueue { [self] () -> Bool in
+            guard lifecycle == .open, let store, let current = entry else { return false }
+            let updated = await store.decline(orphan.id, for: current)
+            guard entry?.id == current.id else { return false }
+            // Only the decline is taken over; changes made meanwhile stay.
+            entry?.declinedOrphans = updated.declinedOrphans
+            written = updated
+            isStored = true
+            return true
+        }.value
+        if declined { await settleOrphan() }
     }
 
     /// The PDF was reloaded (DOC-08): refresh the bookmark, so a recompile that replaced
     /// the file keeps the match (ADR 0013). A reload does not mark the document edited.
+    /// Only while open: a closed document's entry is the store's, and its next open refreshes
+    /// a stale bookmark.
     public func pdfDidReload(at url: URL, pageCount: Int) async {
-        guard let store, let current = entry else { return }
-        let updated = await store.pdfDidChange(current, at: url, pageCount: pageCount, isStored: isStored)
-        // Changes made while the store worked win over the snapshot it updated.
-        entry?.pdf = updated.pdf
+        await enqueue { [self] in
+            guard lifecycle == .open, let store, let current = entry else { return }
+            let updated = await store.pdfDidChange(current, at: url, pageCount: pageCount, isStored: isStored)
+            // Changes made while the store worked win over the snapshot it updated.
+            entry?.pdf = updated.pdf
+            if isStored { written = updated }
+        }.value
     }
 
     /// Deletes the stored entry of this document from the stored data overview (SET-07).
@@ -391,47 +495,37 @@ public final class DocumentCompanion {
     /// a later save does not write the deleted data back; new changes are stored as a new
     /// entry. The settings already applied in the window stay on screen until they change;
     /// the window clears its drawings in `onStoredDataDeleted`.
+    ///
+    /// While a document shows its PDF, the stored data is deleted only through it (the overview
+    /// asks the open documents first, sync's `deleteSynced` too), so a deletion never comes
+    /// between the store opening the entry and the document taking it.
     public func deleteStoredData() async {
-        await clearStoredData(cause: .user)
+        _ = await requestDeleteStoredData().value
     }
 
-    private func clearStoredData(cause: CompanionDeletionCause) async {
-        guard let store, let current = entry else { return }
-        delayedSave?.cancel()
-        delayedSave = nil
-        entry = CompanionEntry(pdf: current.pdf, lastOpened: current.lastOpened)
-        isStored = false
-        editCount += 1
-        isEdited = false
-        hasDeletedStoredData = true
-        onStoredDataDeleted?()
-        // In the save chain, so a save that is already writing finishes before the delete.
-        let previous = saveChain
-        let link = Task {
-            await previous?.value
+    /// Appends `deleteStoredData()` to the chain; tests call it to place requests in a fixed order.
+    func requestDeleteStoredData() -> Task<Bool, Never> {
+        requestClear(cause: .user)
+    }
+
+    /// Empties the entry and deletes the stored one, as a link of the chain, if `applies` still
+    /// holds when the link runs. Returns whether it deleted.
+    private func requestClear(
+        cause: CompanionDeletionCause, if applies: @escaping @MainActor (CompanionEntry) -> Bool = { _ in true }
+    ) -> Task<Bool, Never> {
+        enqueue { [self] in
+            guard let store, let current = entry, applies(current) else { return false }
+            delayedSave?.cancel()
+            delayedSave = nil
+            entry = CompanionEntry(pdf: current.pdf, lastOpened: current.lastOpened)
+            isStored = false
+            editCount += 1
+            isEdited = false
+            hasDeletedStoredData = true
+            onStoredDataDeleted?()
             await store.delete(current.id, cause: cause)
+            return true
         }
-        saveChain = link
-        await link.value
-    }
-
-    /// The document closes: writes pending changes and hands the entry back to the store, so
-    /// iCloud sync changes it there from now on (SYNC-02). An `open` meanwhile waits for it.
-    public func close() async {
-        // The newest call wins: an `open` that has not ended yet stays closed, also when an
-        // earlier `open` already opened the document again.
-        if reopenings > 0 { closesAgain = true }
-        guard !isReleased else { return }
-        isReleased = true
-        let closing = Task { [self] in
-            await flush()
-            hasLeftStore = true
-            guard let store, let id = entry?.id else { return }
-            await store.release(id, owner: self)
-        }
-        self.closing = closing
-        await closing.value
-        if self.closing == closing { self.closing = nil }
     }
 
     /// Writes pending changes now, e.g. when the window closes or the app quits or goes to
@@ -444,11 +538,8 @@ public final class DocumentCompanion {
 
     /// Waits until the changes made so far are saved, without skipping the delay.
     public func waitUntilSaved() async {
-        await saveChain?.value
+        await chain?.value
     }
-
-    /// Registered with the store while the document is open.
-    private var owner: (any CompanionEntryOwner)? { isReleased ? nil : self }
 
     private func scheduleSave() {
         delayedSave?.cancel()
@@ -464,18 +555,24 @@ public final class DocumentCompanion {
     /// delay is cancelled because a newer change or `flush()` saves instead.
     @discardableResult
     private func enqueueSave(after wait: Task<Void, Never>?) -> Task<Void, Never> {
-        let previous = saveChain
-        // Holds the companion until the save ran, so an edit made while its window
-        // closes is still written after the window released it.
-        let link = Task { [self] in
-            await previous?.value
+        enqueue { [self] in
             if let wait {
                 await wait.value
                 if wait.isCancelled { return }
             }
             await save()
         }
-        saveChain = link
+    }
+
+    /// Appends `work` to the chain. The link holds the companion until it ran, so an edit
+    /// made while its window closes is still written after the window released it.
+    private func enqueue<Result: Sendable>(_ work: @escaping @MainActor () async -> Result) -> Task<Result, Never> {
+        let previous = chain
+        let link = Task {
+            await previous?.value
+            return await work()
+        }
+        chain = Task { _ = await link.value }
         return link
     }
 
@@ -483,15 +580,15 @@ public final class DocumentCompanion {
         guard let store, let entry else { return }
         let savedEdits = editCount
         // A PDF without any stored data gets no file, e.g. when its window just closes.
-        if entry.hasStoredData || isStored {
-            if hasLeftStore {
+        if lifecycle != .notLoaded, entry.hasStoredData || isStored {
+            if lifecycle == .closed {
                 // Closed: sync may have changed the stored entry since this document wrote it.
                 guard await store.save(entry, ifStoredIs: isStored ? written : nil) else {
                     companionLog.info("A change of a closed document was not saved: sync changed its entry meanwhile")
                     return
                 }
             } else {
-                await store.save(entry, owner: owner)
+                await store.save(entry, owner: self)
             }
             written = entry
             // Not when the stored data was deleted during the write (SET-07).
@@ -507,7 +604,7 @@ public final class DocumentCompanion {
 
 extension DocumentCompanion: CompanionEntryOwner {
     public func applySynced(_ deck: SyncedDeck, toEntry id: UUID, expected: SyncedDeck, includingDrawings: Bool) async -> Bool {
-        guard acceptsSynced(), !isReleased, let current = entry, current.id == id,
+        guard acceptsSynced(), lifecycle == .open, let current = entry, current.id == id,
               SyncedDeck(current, includingDrawings: includingDrawings) == expected
         else { return false }
         let updated = deck.applied(to: current)
@@ -521,11 +618,12 @@ extension DocumentCompanion: CompanionEntryOwner {
     }
 
     public func deleteSynced(entry id: UUID, expected: SyncedDeck, includingDrawings: Bool) async -> Bool {
-        guard acceptsSynced(), !isReleased, let current = entry, current.id == id,
-              SyncedDeck(current, includingDrawings: includingDrawings) == expected
-        else { return false }
-        await clearStoredData(cause: .sync)
-        return true
+        // Checked again when the deletion's link runs: an edit or a close may come first.
+        guard acceptsSynced(), lifecycle == .open, entry?.id == id else { return false }
+        return await requestClear(cause: .sync) { [self] current in
+            acceptsSynced() && lifecycle == .open && current.id == id
+                && SyncedDeck(current, includingDrawings: includingDrawings) == expected
+        }.value
     }
 
     private func acceptsSynced() -> Bool {
@@ -540,13 +638,13 @@ extension DocumentCompanion: CompanionEntryOwner {
     /// that the entry may change again, so a refused change is tried again. Without stored
     /// data there is nothing to save yet; sync then waits for the next change of the entry.
     public func syncedChangesMayFollow() async {
-        guard hasRefusedSyncedChange, !isReleased else { return }
+        guard hasRefusedSyncedChange, lifecycle == .open else { return }
         hasRefusedSyncedChange = false
         await flush()
     }
 
     public func storeEntry(_ id: UUID) async -> Bool {
-        guard !isReleased, entry?.id == id else { return false }
+        guard lifecycle == .open, entry?.id == id else { return false }
         isStored = true
         await flush()
         return entry?.id == id
@@ -561,5 +659,15 @@ private extension CompanionEntry {
         opened.pdf = pdf
         opened.lastOpened = lastOpened
         return opened == self
+    }
+
+    /// This entry with the settings, notes, drawings and declined orphans of `other`.
+    func withContent(of other: CompanionEntry) -> CompanionEntry {
+        var entry = self
+        entry.settings = other.settings
+        entry.notes = other.notes
+        entry.drawings = other.drawings
+        entry.declinedOrphans = other.declinedOrphans
+        return entry
     }
 }
