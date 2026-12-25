@@ -22,8 +22,6 @@ public enum SyncEntryException: Sendable, Hashable {
     /// only a change of the entry (here or synced from another device) or an update of the app
     /// ends it.
     case notEncodable
-    /// Its save keeps failing while others succeed (SYNC-03); the transport keeps trying.
-    case notUploadedYet
 }
 
 /// Why an entry cannot sync from this device.
@@ -63,8 +61,6 @@ public enum SyncEntryNote: Sendable, Hashable {
     case unsupportedData
     /// It could not be prepared for iCloud; a change of it or an update of the app ends it.
     case notEncodable
-    /// Its upload keeps failing; SlidePilot keeps trying.
-    case notUploadedYet
 
     /// What the list offers for the entry, where an action helps.
     public enum Remedy: Sendable, Hashable {
@@ -96,7 +92,6 @@ public enum SyncEntryNote: Sendable, Hashable {
         case .notesNotJoined(let page): .notesNotJoined(page: page)
         case .cannotSync(.unsupportedData): .unsupportedData
         case .notEncodable: .notEncodable
-        case .notUploadedYet: .notUploadedYet
         }
     }
 
@@ -105,8 +100,7 @@ public enum SyncEntryNote: Sendable, Hashable {
         case .otherAccount: .takeOver
         case .damagedRecord: .syncAsNewCopy
         case .otherAccountNeedsUpdate, .otherAccountUnsupportedData, .waitingForAnswer,
-             .waitingForAnswerPDFNotFound, .needsUpdate, .notesNotJoined, .unsupportedData, .notEncodable,
-             .notUploadedYet: nil
+             .waitingForAnswerPDFNotFound, .needsUpdate, .notesNotJoined, .unsupportedData, .notEncodable: nil
         }
     }
 
@@ -115,7 +109,7 @@ public enum SyncEntryNote: Sendable, Hashable {
         case .otherAccount: .takeOver
         case .otherAccountNeedsUpdate, .otherAccountUnsupportedData: .otherAccountNotSynced
         case .waitingForAnswer, .waitingForAnswerPDFNotFound, .needsUpdate, .damagedRecord, .notesNotJoined,
-             .unsupportedData, .notEncodable, .notUploadedYet: .notSynced
+             .unsupportedData, .notEncodable: .notSynced
         }
     }
 }

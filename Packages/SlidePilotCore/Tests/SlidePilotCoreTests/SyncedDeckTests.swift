@@ -237,6 +237,18 @@ import Testing
         #expect(second.stamped(from: new, to: new.withoutDrawings(), at: SyncSample.time(3).date).backgrounds.isEmpty)
     }
 
+    /// A change after a version dated in this device's future (another device's clock is ahead)
+    /// is dated just after it, not before it.
+    @Test func aChangeIsNeverDatedBeforeTheVersionItReplaces() {
+        let old = SyncedDeck(notes: [0: SyncSample.note("a")], lastOpened: SyncSample.time(0))
+        let new = SyncedDeck(notes: [0: SyncSample.note("b")], lastOpened: SyncSample.time(0))
+        let ahead = SyncChangeDates().stamped(from: SyncedDeck(lastOpened: SyncSample.time(0)), to: old, at: SyncSample.time(100).date)
+        let next = ahead.stamped(from: old, to: new, at: SyncSample.time(50).date)
+        #expect(next.notes[0]?.milliseconds == SyncSample.time(100).milliseconds + 1)
+        let later = ahead.stamped(from: old, to: new, at: SyncSample.time(200).date)
+        #expect(later.notes[0] == SyncSample.time(200))
+    }
+
     @Test func timesAreWholeMillisecondsAndNeverTrap() {
         var random = SyncGenerator(state: 2)
         for _ in 0..<2_000 {

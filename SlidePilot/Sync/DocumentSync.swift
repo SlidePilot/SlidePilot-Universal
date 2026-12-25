@@ -20,7 +20,7 @@ extension SyncService {
     /// replaced this one or the document closed.
     private func connect(_ session: PresentationSession, at url: URL) async {
         let companion = session.companion
-        guard isActive, let engine else {
+        guard connectsDocuments, let engine else {
             // An offer held back for sync is shown as without sync.
             if companion.holdsOrphanOfferForSync {
                 companion.holdsOrphanOfferForSync = false

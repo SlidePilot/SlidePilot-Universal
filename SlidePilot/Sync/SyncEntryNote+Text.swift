@@ -28,8 +28,6 @@ extension SyncEntryNote {
             "Holds data that SlidePilot can’t sync. It stays on this device only."
         case .notEncodable:
             "Can’t be synced yet. Change it or update SlidePilot."
-        case .notUploadedYet:
-            "Couldn’t be uploaded to iCloud yet. SlidePilot keeps trying."
         }
     }
 }

@@ -11,9 +11,18 @@ public enum CloudAccountID {
 
 /// The transport's own files in the folder the app passes in: the last known account, and one
 /// subfolder per account with the serialized `CKSyncEngine` state, so switching back to an
-/// earlier account resumes where it was.
+/// earlier account resumes where it was. Writes tell whether they reached the disk: the
+/// transport keeps what was not written and tries again.
 struct TransportStateStore: Sendable {
     let folder: URL
+    #if DEBUG
+    /// For tests: a write to a file this answers true for fails, as on a full disk.
+    var refusesWrite: @Sendable (URL) -> Bool = { _ in false }
+    #endif
+
+    init(folder: URL) {
+        self.folder = folder
+    }
 
     private var accountFile: URL { folder.appending(path: "transport.json") }
 
@@ -26,27 +35,76 @@ struct TransportStateStore: Sendable {
         return (try? JSONDecoder().decode(Stored.self, from: data))?.lastAccountID
     }
 
-    func setLastAccountID(_ accountID: String) {
-        guard lastAccountID != accountID, let data = try? JSONEncoder().encode(Stored(lastAccountID: accountID)) else { return }
-        write(data, to: accountFile)
+    /// Not written is harmless: the next available status writes it again.
+    @discardableResult
+    func setLastAccountID(_ accountID: String) -> Bool {
+        guard lastAccountID != accountID else { return true }
+        guard let data = try? JSONEncoder().encode(Stored(lastAccountID: accountID)) else { return false }
+        return write(data, to: accountFile)
     }
 
     func engineState(accountID: String) -> Data? {
         try? Data(contentsOf: engineStateFile(accountID))
     }
 
-    func saveEngineState(_ data: Data, accountID: String) {
+    @discardableResult
+    func saveEngineState(_ data: Data, accountID: String) -> Bool {
         write(data, to: engineStateFile(accountID))
     }
 
-    private func engineStateFile(_ accountID: String) -> URL {
-        // The ID is hex, so it is a safe folder name.
-        folder.appending(path: accountID).appending(path: "engine-state")
+    /// Removes the account's engine state; `true` when none is left. Removing works also where a
+    /// write fails (a full disk).
+    @discardableResult
+    func removeEngineState(accountID: String) -> Bool {
+        do {
+            try FileManager.default.removeItem(at: engineStateFile(accountID))
+            return true
+        } catch {
+            return engineState(accountID: accountID) == nil
+        }
     }
 
-    /// A state that cannot be written is fetched again later; nothing is lost.
-    private func write(_ data: Data, to url: URL) {
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: url, options: .atomic)
+    /// The account's next session starts from no state, until a fetch of it finished
+    /// (`SyncTransport.refetchAll`); kept on disk so a relaunch before that still does.
+    func needsFullRefetch(accountID: String) -> Bool {
+        FileManager.default.fileExists(atPath: fullRefetchFile(accountID).path(percentEncoded: false))
+    }
+
+    @discardableResult
+    func setNeedsFullRefetch(_ needs: Bool, accountID: String) -> Bool {
+        let url = fullRefetchFile(accountID)
+        guard !needs else { return write(Data(), to: url) }
+        do {
+            try FileManager.default.removeItem(at: url)
+            return true
+        } catch {
+            return !needsFullRefetch(accountID: accountID)
+        }
+    }
+
+    private func accountFolder(_ accountID: String) -> URL {
+        // The ID is hex, so it is a safe folder name.
+        folder.appending(path: accountID)
+    }
+
+    private func engineStateFile(_ accountID: String) -> URL {
+        accountFolder(accountID).appending(path: "engine-state")
+    }
+
+    private func fullRefetchFile(_ accountID: String) -> URL {
+        accountFolder(accountID).appending(path: "refetch-all")
+    }
+
+    private func write(_ data: Data, to url: URL) -> Bool {
+        #if DEBUG
+        guard !refusesWrite(url) else { return false }
+        #endif
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+            return true
+        } catch {
+            return false
+        }
     }
 }

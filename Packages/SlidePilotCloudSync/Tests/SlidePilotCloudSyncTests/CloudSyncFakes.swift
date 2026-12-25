@@ -131,6 +131,9 @@ final class FakeSession: CloudSession {
         var fetchGate: CheckedContinuation<Void, Never>?
         var sendFailure: CloudFailure?
         var lateFetchFailure: CloudFailure?
+        var recordFetches: [Set<String>] = []
+        var recordFetchFailure: CloudFailure?
+        var recordFetchHook: (@Sendable () async -> Void)?
     }
 
     let id: UUID
@@ -153,6 +156,9 @@ final class FakeSession: CloudSession {
     var fetches: Int { state.withLock { $0.fetches } }
     var sendRequests: Int { state.withLock { $0.sendRequests } }
     var isEnded: Bool { state.withLock { $0.isEnded } }
+    /// The names of every `fetchRecords(named:)`, in order.
+    var recordFetches: [Set<String>] { state.withLock { $0.recordFetches } }
+    var hasPendingChanges: Bool { !pending.isEmpty }
 
     func setFailsFetches(_ fails: Bool) {
         setFetchFailure(fails ? .other : nil)
@@ -227,6 +233,34 @@ final class FakeSession: CloudSession {
 
     func end() {
         state.withLock { $0.isEnded = true }
+    }
+
+    /// The server's records of these names; without a server none is known, so none is answered.
+    func fetchRecords(named names: Set<String>) async throws -> CloudFetchedRecords {
+        let (failure, hook) = state.withLock { state in
+            state.recordFetches.append(names)
+            return (state.recordFetchFailure, state.recordFetchHook)
+        }
+        if let failure { throw CloudOperationError(failure) }
+        var result = CloudFetchedRecords()
+        if let server {
+            for name in names.sorted() {
+                if let record = await server.record(name) { result.changed.append(record) } else { result.missing.append(name) }
+            }
+        }
+        // Runs after the server answered, before the answer reaches the transport.
+        await hook?()
+        return result
+    }
+
+    /// The next fetches by name throw `CloudOperationError(failure)`; nil: they work.
+    func setRecordFetchFailure(_ failure: CloudFailure?) {
+        state.withLock { $0.recordFetchFailure = failure }
+    }
+
+    /// Runs in every fetch by name between the server's answer and its return.
+    func setRecordFetchHook(_ hook: (@Sendable () async -> Void)?) {
+        state.withLock { $0.recordFetchHook = hook }
     }
 
     /// As `CKSyncEngine.sendChanges()`: sends one batch to the server.
@@ -366,6 +400,15 @@ actor RecordingDelegate: SyncTransportDelegate {
     private(set) var deleteRequests: [String] = []
     /// The next call that matches throws `SyncEngineStopped`, once.
     private var stopsAt: (@Sendable (SyncTransportEvent?) -> Bool)?
+    /// The next event that matches throws `SyncEventNotStored`, once (handled, not on disk).
+    private var failsToStoreAt: (@Sendable (SyncTransportEvent) -> Bool)?
+
+    /// Runs while a payload is built, as the engine's queue takes its time.
+    private var onPayload: (@Sendable () -> Void)?
+
+    func setOnPayload(_ action: (@Sendable () -> Void)?) {
+        onPayload = action
+    }
 
     func setPayload(_ payload: Data?, for name: String, changeTag: String? = nil) {
         payloads[name] = payload
@@ -381,6 +424,10 @@ actor RecordingDelegate: SyncTransportDelegate {
         stopsAt = predicate
     }
 
+    func failToStore(at predicate: @escaping @Sendable (SyncTransportEvent) -> Bool) {
+        failsToStoreAt = predicate
+    }
+
     private func checkStop(_ event: SyncTransportEvent?) throws {
         guard let stopsAt, stopsAt(event) else { return }
         self.stopsAt = nil
@@ -389,12 +436,22 @@ actor RecordingDelegate: SyncTransportDelegate {
 
     func transport(didReport event: SyncTransportEvent) async throws {
         try checkStop(event)
+        if let failsToStoreAt, failsToStoreAt(event) {
+            self.failsToStoreAt = nil
+            // Handled in memory: the engine saw it, as a real one would.
+            notStored.append(event)
+            throw SyncEventNotStored()
+        }
         events.append(event)
     }
+
+    /// Events that threw `SyncEventNotStored`.
+    private(set) var notStored: [SyncTransportEvent] = []
 
     func transport(payloadForRecord name: String, accountID: String) async throws -> SyncOutgoingRecord? {
         try checkStop(nil)
         payloadRequests.append(name)
+        onPayload?()
         return payloads[name].map { SyncOutgoingRecord(name: name, payload: $0, changeTag: changeTags[name]) }
     }
 

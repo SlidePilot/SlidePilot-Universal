@@ -5,10 +5,8 @@ import Testing
 /// The iCloud section in Settings (SYNC-03): every engine state maps to one text.
 @Suite
 struct SyncSettingsStatusTests {
-    private func status(
-        _ state: SyncStatus.State, otherAccount: Int = 0, held: Int = 0, waiting: Int = 0
-    ) -> SyncStatus {
-        SyncStatus(state: state, otherAccountEntryCount: otherAccount, heldEntryCount: held, waitingEntryCount: waiting)
+    private func status(_ state: SyncStatus.State) -> SyncStatus {
+        SyncStatus(state: state)
     }
 
     @Test(arguments: [
@@ -62,7 +60,7 @@ struct SyncSettingsStatusTests {
     /// The line with Sync with This Account counts what the once-question counts (SYNC-08); a
     /// document of another account that cannot be taken is among the documents not synced.
     @Test func documentsThatCanBeTakenOverHaveTheirOwnLine() {
-        let takeable = SyncStatus(state: .upToDate, otherAccountEntryCount: 2, heldEntryCount: 0, waitingEntryCount: 0)
+        let takeable = SyncStatus(state: .upToDate)
         var engine = takeable
         engine.exceptions = [UUID(): .otherAccount, UUID(): .otherAccount]
         engine.canTakeOver = true
@@ -85,7 +83,7 @@ struct SyncSettingsStatusTests {
     /// `SyncEntryNote` and must be added here.
     static let everyException: [SyncEntryException] = [
         .otherAccount, .waitingForAnswer, .recordOfLaterVersion, .damagedRecord,
-        .notesNotJoined(page: 0), .notesNotJoined(page: nil), .notEncodable, .notUploadedYet,
+        .notesNotJoined(page: 0), .notesNotJoined(page: nil), .notEncodable,
     ] + SyncEntryBlock.allCases.flatMap { [SyncEntryException.otherAccountCannotSync($0), .cannotSync($0)] }
 
     /// The guard of the rule: every entry the iCloud section counts has a note in Stored Document
@@ -99,7 +97,7 @@ struct SyncSettingsStatusTests {
                 #expect((note.remedy == .takeOver) == (note.line == .takeOver))
                 #expect((note.remedy == .syncAsNewCopy) == (note == .damagedRecord))
                 // The two that heal by themselves (#445) offer no action: their text says what happens.
-                if note == .notEncodable || note == .notUploadedYet { #expect(note.remedy == nil) }
+                if note == .notEncodable { #expect(note.remedy == nil) }
             }
         }
         let shown = SyncSettingsStatus(status(.upToDate, exceptions: Self.everyException))
@@ -124,8 +122,8 @@ struct SyncSettingsStatusTests {
     /// While paused, no entry reports a reason, so no count line shows: the status row says why.
     @Test func pausedShowsNoCountLine() {
         var engine = status(.paused(.noNetwork))
-        engine.otherAccountEntryCount = 2
-        engine.heldEntryCount = 1
+        engine.otherAccountEntryIDs = [UUID(), UUID()]
+        engine.takeableEntryIDs = engine.otherAccountEntryIDs
         #expect(SyncSettingsStatus(engine).notSynced == nil)
         #expect(SyncSettingsStatus(engine).takeOver == nil)
     }

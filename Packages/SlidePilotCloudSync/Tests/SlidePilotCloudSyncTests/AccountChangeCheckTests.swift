@@ -60,13 +60,14 @@ final class AccountsBackend: CloudSyncBackend {
     let keeper = Keeper()
     let serverA = FakeServer()
     let serverB = FakeServer()
+    let clock = FakeClock()
 
     private func backend() -> AccountsBackend {
         AccountsBackend(account: "A", servers: ["A": serverA, "B": serverB])
     }
 
     private func started(_ backend: AccountsBackend) async -> (CloudSyncTransport, RecordingDelegate) {
-        let transport = CloudSyncTransport(backend: backend, folder: folder, options: .init(retryDelays: [.seconds(1)], sleep: ManualTimer().sleep))
+        let transport = CloudSyncTransport(backend: backend, folder: folder, options: .init(retryDelays: [.seconds(1)], sleep: ManualTimer().sleep, now: clock.now))
         keeper.keep(transport)
         await transport.setActive(true)
         let delegate = RecordingDelegate()
@@ -75,6 +76,27 @@ final class AccountsBackend: CloudSyncBackend {
     }
 
     // MARK: - The transport alone
+
+    /// The account changes while the payloads of a batch are built, which takes longer than the
+    /// first check counts for, before its signal: the batch does not go out, and the save stays
+    /// pending for its account.
+    @Test func aBatchWhoseAccountChangedWhileItWasBuiltStaysHome() async throws {
+        let backend = backend()
+        let (transport, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let first = try #require(backend.session)
+        await delegate.setPayload(Data("of A".utf8), for: "a")
+        await delegate.setOnPayload { [clock] in
+            backend.account = .available(accountID: "B")
+            clock.advance(by: .seconds(6))
+        }
+        await transport.schedule([.save("a")], accountID: "A")
+        await first.send()
+        #expect(await delegate.payloadRequests == ["a"])
+        #expect(await serverA.allRecords.isEmpty)
+        #expect(await serverB.allRecords.isEmpty)
+        #expect(first.pending == [.save("a")] || first.isEnded)
+    }
 
     @Test func savesPendingForTheOldAccountNeverReachTheNewAccountsDatabase() async throws {
         let backend = backend()

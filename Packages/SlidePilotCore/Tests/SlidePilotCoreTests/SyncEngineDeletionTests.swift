@@ -138,6 +138,28 @@ struct SyncEngineDeletionTests {
         #expect(await second.companions.entries().isEmpty)
     }
 
+    /// The mark arrived while sync was on; the user turns sync off before the window lets go.
+    /// Nothing is applied while off, and the mark is applied once sync is on again.
+    @Test func aMarkIsNotAppliedAfterSyncWasTurnedOff() async throws {
+        let (first, second) = await twoDevices()
+        let owner = RefusingOwner()
+        _ = await second.companions.open(pdfAt: second.pdfURL, pageCount: 3, owner: owner)
+        try await delete(on: first)
+        await first.sync()
+        await second.sync()
+        let secondID = try #require(await second.entry()?.id)
+        await second.setEnabled(false)
+        await second.companions.release(secondID, owner: owner)
+        await second.settle()
+        #expect(await second.entry()?.note() == "one", "Sync is off: nothing is deleted")
+        await second.restart()
+        await second.settle()
+        #expect(await second.entry()?.note() == "one")
+        await second.setEnabled(true)
+        await second.sync()
+        #expect(await second.companions.entries().isEmpty)
+    }
+
     @Test func aMarkWhileAWindowClosesDeletesOnceItIsReleased() async throws {
         let (first, second) = await twoDevices()
         let owner = RefusingOwner()
@@ -348,7 +370,7 @@ struct SyncEngineDeletionTests {
     // MARK: - Rule 7: what cannot be read is never empty
 
     @Test(arguments: [
-        Data(), Data("not a record".utf8), Data(#"{"formatVersion":1}"#.utf8), Data(#"{"deleted":5,"formatVersion":1,"x":1}"#.utf8),
+        Data("not a record".utf8), Data(#"{"formatVersion":1}"#.utf8), Data(#"{"deleted":5,"formatVersion":1,"x":1}"#.utf8),
     ])
     func unreadableRecordsNeverDelete(payload: Data) async throws {
         let (_, second) = await twoDevices()

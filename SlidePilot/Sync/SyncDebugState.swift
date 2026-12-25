@@ -1,8 +1,6 @@
 #if DEBUG
 import Foundation
-// The memberwise initializer of SyncStatus is internal to Core: only Debug builds, which are
-// compiled for testing, can make one. Nothing of this file is in a Release build.
-@testable import SlidePilotCore
+import SlidePilotCore
 
 /// Every state of the sync UI without iCloud (SYNC-03, SYNC-08), for checking and screenshots:
 /// chosen in the Debug menu on the Mac (`SyncDebugCommands`) or with
@@ -64,7 +62,7 @@ enum SyncDebugState: String, CaseIterable, Identifiable {
     /// The override for the listed entries; `nil` for Live.
     func override(entries: [StoredDataItem]) -> SyncDebugOverride? {
         let ids = entries.map(\.id)
-        var status = SyncStatus(state: .upToDate, otherAccountEntryCount: 0, heldEntryCount: 0, waitingEntryCount: 0)
+        var status = SyncStatus(state: .upToDate)
         status.accountID = "debug-fixed"
         status.canTakeOver = true
         var availability: SyncSettingsAvailability?
@@ -122,8 +120,6 @@ enum SyncDebugState: String, CaseIterable, Identifiable {
             mark(.recordOfLaterVersion, ids.dropFirst(1))
             status.heldDeletions = [.recordOfLaterVersion: 2, .damagedRecord: 1, .notesNotJoined: 1, .notEncodable: 1]
         }
-        status.otherAccountEntryCount = status.otherAccountEntryIDs.count
-        status.heldEntryCount = status.exceptions.count - status.otherAccountEntryCount
         // A fixed status shows as in a build that syncs, also in the Mac test build.
         return SyncDebugOverride(
             state: self, status: availability == nil ? status : nil, availability: availability ?? .available,

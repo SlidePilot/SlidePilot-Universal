@@ -93,7 +93,7 @@ With `destination` `upload`, the export signs with Developer ID and sends the ap
   |---|---|---|---|
   | `Decks` (custom zone) | `Deck` | `payload` | Asset |
 
-  The record name is the sync record's name (a UUID); the payload is the sync record's JSON (`SyncRecord`, with its own format version). Nothing is queried or indexed.
+  The record name is the sync record's name (derived from the PDF's file hash, or a UUID where there is none or the name is taken); the payload is the sync record's JSON (`SyncRecord`, with its own format version). Nothing is queried or indexed.
 - **Create the schema by hand** (the usual way, since no development build syncs): [CloudKit Console](https://icloud.developer.apple.com) ▸ the container ▸ Development environment ▸ Schema ▸ Record Types ▸ new type `Deck`, add the field `payload` of type Asset, save. Then deploy it (next point).
 - **Or let a development build create it:** CloudKit adds the record type and field the first time a development build (a Debug device run with `SLIDEPILOT_ICLOUD_SYNC = YES` in `Config/Local.xcconfig`, or a build run from Xcode with the Release configuration) saves a record. Check it in the Console under Schema ▸ Record Types.
 - **Deploy to production** before the first TestFlight build or release with sync, because TestFlight and App Store builds use the production environment: CloudKit Console ▸ the container ▸ Deploy Schema Changes. Deploy again whenever a release adds a record type or field; a new payload format version alone changes no schema. A production schema can only grow: never rename or remove the type or field.

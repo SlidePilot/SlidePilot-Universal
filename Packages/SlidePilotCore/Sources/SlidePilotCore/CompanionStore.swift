@@ -47,6 +47,8 @@ public actor CompanionStore {
     private var unstored: [UUID: CompanionEntry] = [:]
     private var observer: (@Sendable (CompanionChange) -> Void)?
     private var observerOwner: ObjectIdentifier?
+    /// For tests only (`setOpenHook`): never set in the app, where `open` has no suspension point.
+    private var openHook: (@Sendable (OpenStep) async -> Void)?
 
     public init(directory: URL, locator: any PDFLocator = FileBookmarkLocator(), now: @escaping @Sendable () -> Date = { Date() }) {
         self.directory = directory
@@ -70,7 +72,31 @@ public actor CompanionStore {
     /// for the PDF; the document then opens without stored data.
     ///
     /// `owner` is the open document that holds the entry from now on, until it calls `release`.
-    public func open(pdfAt url: URL, pageCount: Int, owner: (any CompanionEntryOwner)? = nil) -> Opening? {
+    public func open(pdfAt url: URL, pageCount: Int, owner: (any CompanionEntryOwner)? = nil) async -> Opening? {
+        guard let openHook else { return openNow(pdfAt: url, pageCount: pageCount, owner: owner) }
+        await openHook(.started)
+        let opening = openNow(pdfAt: url, pageCount: pageCount, owner: owner)
+        await openHook(.opened)
+        return opening
+    }
+
+    /// Where `open` awaits the test hook (`setOpenHook`).
+    enum OpenStep: Sendable {
+        /// Before the store looks at its entries.
+        case started
+        /// After the entry was opened and held, before it is returned.
+        case opened
+    }
+
+    /// For tests: `hook` is awaited inside every `open`, before and after the store opens the entry,
+    /// so a test can act at a fixed point while an open is under way. Other calls of the store
+    /// run meanwhile. Without a hook (the app), `open` never suspends and stays atomic with
+    /// `applySynced`.
+    func setOpenHook(_ hook: (@Sendable (OpenStep) async -> Void)?) {
+        openHook = hook
+    }
+
+    private func openNow(pdfAt url: URL, pageCount: Int, owner: (any CompanionEntryOwner)?) -> Opening? {
         let entries = storedEntries()
         let documentIdentifier = locator.documentIdentifier(of: url)
         // Filled while scanning the bookmarks; `nil` after a document-identifier match.
@@ -112,7 +138,7 @@ public actor CompanionStore {
         do {
             bookmark = try locator.bookmark(for: url)
         } catch {
-            companionLog.error("No bookmark for the opened PDF, its data is not stored: \(error.localizedDescription, privacy: .public)")
+            companionLog.error("No bookmark for the opened PDF, its data is not stored: \(error.localizedDescription, privacy: .private)")
             return nil
         }
         let entry = CompanionEntry(
@@ -129,7 +155,8 @@ public actor CompanionStore {
     /// Moves the orphaned entry's data to `entry`'s PDF (NOTES-12). The orphan keeps its ID,
     /// `entry` is removed. Returns the entry that now belongs to the PDF.
     public func takeOver(_ orphanID: UUID, for entry: CompanionEntry) -> CompanionEntry? {
-        guard var orphan = cache?[orphanID]?.entry else { return nil }
+        // An entry never takes itself over: the takeover would delete it.
+        guard orphanID != entry.id, var orphan = cache?[orphanID]?.entry else { return nil }
         // Another open document holds it already (two windows taking over the same entry):
         // both would save it and overwrite each other's edits.
         if let holder = owners[orphanID]?.owner, holder !== owners[entry.id]?.owner { return nil }
@@ -178,6 +205,33 @@ public actor CompanionStore {
     public func save(_ entry: CompanionEntry, owner: (any CompanionEntryOwner)? = nil) {
         hold(entry.id, by: owner)
         write(entry)
+    }
+
+    /// Writes `entry` only if the stored entry is still `expected` (nil: none is stored, neither
+    /// with its ID nor for its PDF), so a closed document never writes over a stored entry it did
+    /// not write. Returns whether it was written.
+    public func save(_ entry: CompanionEntry, ifStoredIs expected: CompanionEntry?) -> Bool {
+        let entries = storedEntries()
+        guard cache?[entry.id]?.entry == expected else { return false }
+        // Never stored: "none is stored" holds for the PDF, not only for this ID. An entry that
+        // belongs to the PDF meanwhile (an import, another window, sync) wins over this one.
+        if expected == nil, anotherEntry(belongsToPDFOf: entry, among: entries) { return false }
+        write(entry)
+        return true
+    }
+
+    /// Whether a stored entry other than `entry` belongs to `entry`'s PDF, by the rule of
+    /// `openNow`: the document identifier, else the bookmarks.
+    private func anotherEntry(belongsToPDFOf entry: CompanionEntry, among entries: [Stored]) -> Bool {
+        let others = entries.lazy.map(\.entry).filter { $0.id != entry.id }
+        if let documentIdentifier = entry.pdf.documentIdentifier,
+           others.contains(where: { $0.pdf.documentIdentifier == documentIdentifier }) {
+            return true
+        }
+        guard let url = locator.resolve(entry.pdf.bookmark)?.url else { return false }
+        return others.contains { other in
+            locator.resolve(other.pdf.bookmark).map { locator.isSameFile($0.url, url) } ?? false
+        }
     }
 
     public func entries() -> [CompanionEntry] {
@@ -350,9 +404,21 @@ public actor CompanionStore {
         return .applied
     }
 
+    /// Another live document's hold is kept: a document only releases what it holds itself,
+    /// so an open that found another document's entry never takes that document's hold.
     private func hold(_ id: UUID, by owner: (any CompanionEntryOwner)?) {
         guard let owner, !deletedIDs.contains(id) else { return }
+        if let holder = owners[id]?.owner, holder !== owner { return }
         owners[id] = Owner(owner: owner)
+    }
+
+    /// For the invariants of `DocumentCompanion`: whether `owner` holds the entry, whether another
+    /// open document holds it, whether the store knows it (stored, or new and held), and whether
+    /// it was deleted in this run.
+    func ownership(of id: UUID, by owner: any CompanionEntryOwner) -> (isHeld: Bool, isHeldByAnother: Bool, isKnown: Bool, isDeleted: Bool) {
+        _ = storedEntries()
+        let holder = owners[id]?.owner
+        return (holder === owner, holder != nil && holder !== owner, cache?[id] != nil || unstored[id] != nil, deletedIDs.contains(id))
     }
 
     // MARK: - Files
@@ -386,7 +452,7 @@ public actor CompanionStore {
             try CompanionFileFormat.encode(entry).write(to: fileURL(of: entry.id), options: .atomic)
         } catch {
             // The entry stays in memory for this run; the next save tries again.
-            companionLog.error("Writing a companion entry failed: \(error.localizedDescription, privacy: .public)")
+            companionLog.error("Writing a companion entry failed: \(error.localizedDescription, privacy: .private)")
         }
         observer?(.written(entry.id))
     }

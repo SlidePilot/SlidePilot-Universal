@@ -70,16 +70,16 @@ struct PresenterSettingsView: View {
 }
 
 extension PresenterSettingsView {
-    /// Open documents delete their own drawings when the setting turns off (DRAW-06); this
-    /// removes the stored drawings of all other PDFs, through the sync engine if there is one.
+    /// Open documents delete their own drawings when the setting turns off (DRAW-06); the sync
+    /// service removes the stored drawings of all other PDFs, through the engine if there is
+    /// one. Without the service (a root view without `appServices(_:)`) nothing changes: a
+    /// removal past the engine would delete the drawings in iCloud too.
     private func setSavesDrawings(_ savesDrawings: Bool) {
-        if let sync {
-            Task { await sync.setSavesDrawings(savesDrawings) }
+        guard let sync else {
+            MissingService.report(SyncService.self, in: PresenterSettingsView.self)
             return
         }
-        settings.savesDrawings = savesDrawings
-        guard !savesDrawings, let store = CompanionStore.app else { return }
-        Task { await store.removeAllDrawings() }
+        Task { await sync.setSavesDrawings(savesDrawings) }
     }
 }
 
