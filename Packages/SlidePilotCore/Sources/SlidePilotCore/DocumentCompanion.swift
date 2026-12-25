@@ -10,10 +10,9 @@ import Observation
 /// ## One chain for everything that reaches the store
 ///
 /// Every request that reads or writes the document's entry in the store is a link of one chain
-/// (`chain`): saves, `open`, `close`, deleting the stored data (also by sync), declining an
-/// orphan (NOTES-12) and a reload of the PDF (DOC-08). Taking an orphan over is the exception
-/// (see `takeOver`). Each link
-/// starts once the link before it ended, so a request starts from a settled `lifecycle`, and a
+/// (`chain`): saves, `open`, `close`, deleting the stored data (also by sync), taking an orphan
+/// over and declining it (NOTES-12) and a reload of the PDF (DOC-08). Each link starts once the
+/// link before it ended, so a request starts from a settled `lifecycle`, and a
 /// request made while another runs runs after it: the newest request wins by order alone. Edits
 /// (`setNotes`, `updateSettings`, ...) change `entry` at once, also while a link runs, and
 /// schedule a save link; a link that waits for the store keeps what was edited meanwhile.
@@ -25,10 +24,13 @@ import Observation
 /// | `notLoaded`        | Load: the store opens the entry for this document, `open`. No bookmark: stays, returns `nil`. | `closed`, holds nothing. |
 /// | `open`             | Renamed or moved PDF: changes saved, the PDF reference and open date taken over; another entry the store finds is released. Stays `open`, returns `nil`. | Changes saved, entry released, `closed`. |
 /// | `closed`, no entry | Load, as from `notLoaded`.                                | Nothing.                    |
-/// | `closed`, entry    | Reopen: changes saved by compare-and-swap, the store opens the entry again, `take` decides between it and the local one, `open`. No bookmark: stays `closed`. | Nothing. |
+/// | `closed`, stored   | Reopen: changes saved by compare-and-swap over `written`, the store opens the entry again, `take` decides between it and the local one, `open`. No bookmark: stays `closed`. | Nothing. |
+/// | `closed`, never stored | Reopen: changes saved by compare-and-swap over "no entry for this PDF"; the store opens the PDF's entry: a new one takes the local content, a stored one this document does not know wins as a whole (`take`), `open`. No bookmark: stays `closed`. | Nothing. |
 ///
-/// Saves write as the entry's owner while `open`, only by compare-and-swap over `written` while
-/// `closed` (sync may have changed the entry), and nothing while `notLoaded`.
+/// Saves write as the entry's owner while `open`, and nothing while `notLoaded`. While `closed`
+/// they write only by compare-and-swap: over `written`, or, if this document never stored its
+/// entry, only while no entry belongs to the PDF. A closed document never writes over a stored
+/// entry it did not write.
 ///
 /// Invariants once the chain is idle (`invariantViolations()`, asserted in debug builds after
 /// every lifecycle link): `open` means the store holds the entry for this document (or does not
@@ -235,9 +237,17 @@ public final class DocumentCompanion {
     }
 
     /// Takes the entry the store opened again after `close()`. While the document was closed,
-    /// the store owned the entry: what it holds beyond what this document wrote is a change by
-    /// sync or a deletion (then the store opened a new entry), and wins. Opening the PDF itself
-    /// only sets the PDF reference and the open date, so edits made meanwhile are kept then.
+    /// the store owned the entry: a closed document never writes over a stored entry it did not
+    /// write, so on reopen a stored entry it does not know wins as a whole.
+    ///
+    /// | Store opened                 | Document had stored it | Result                                              |
+    /// |------------------------------|------------------------|-----------------------------------------------------|
+    /// | the same entry, only opened  | yes                    | Local edits kept; PDF reference and open date taken. |
+    /// | the same entry, changed      | yes                    | The stored entry wins (sync changed it).            |
+    /// | a new, unstored entry        | no                     | It takes what the document has.                     |
+    /// | a new, unstored entry        | yes                    | Deleted while closed: continues with the new entry. |
+    /// | another stored entry         | yes                    | Deleted while closed: continues with that entry.    |
+    /// | another stored entry         | no                     | That entry wins as a whole (import, window, sync).  |
     private func take(_ opening: CompanionStore.Opening) {
         guard let local = entry else { return }
         let stored = opening.entry
@@ -245,15 +255,18 @@ public final class DocumentCompanion {
         let wasStored = isStored
         written = stored
         isStored = opening.isStored
-        if stored.id != local.id {
-            guard wasStored else {
-                // Never stored, so the store made a new entry: it takes what the document has.
-                entry = stored.withContent(of: local)
-                if entry != stored { scheduleSave() }
+        guard stored.id == local.id else {
+            if !wasStored {
+                if opening.isStored {
+                    takeStored(stored, over: local, dropsLocalChanges: local.hasStoredData)
+                } else {
+                    entry = stored.withContent(of: local)
+                    if entry != stored { scheduleSave() }
+                }
                 return
             }
             // Deleted while closed (SET-07, or by sync): as in `deleteStoredData()`, the document
-            // continues with the PDF's new entry.
+            // continues with the PDF's entry.
             entry = stored
             editCount += 1
             isEdited = false
@@ -267,8 +280,13 @@ public final class DocumentCompanion {
             if entry != stored { scheduleSave() }
             return
         }
-        if local != lastWritten {
-            companionLog.info("A change made while a closed document opened again was not kept: sync changed its entry")
+        takeStored(stored, over: local, dropsLocalChanges: local != lastWritten)
+    }
+
+    /// The stored entry replaces the local one, as a synced change does.
+    private func takeStored(_ stored: CompanionEntry, over local: CompanionEntry, dropsLocalChanges: Bool) {
+        if dropsLocalChanges {
+            companionLog.info("A change made while a closed document opened again was not kept: the stored entry changed")
         }
         isEdited = false
         guard stored != local else { return }
@@ -292,7 +310,12 @@ public final class DocumentCompanion {
             let ownership = await store.ownership(of: id, by: self)
             var violations: [String] = []
             if ownership.isDeleted { violations.append("open with a deleted entry") }
-            if ownership.isKnown, !ownership.isHeld { violations.append("open without holding its entry") }
+            // Another open document may hold it: the same PDF in two windows, e.g. under two URL
+            // forms of one file (`SlidePilotFileView` looks for that case too). Then both save
+            // the entry; which of them should hold it is not decided here.
+            if ownership.isKnown, !ownership.isHeld, !ownership.isHeldByAnother {
+                violations.append("open without holding its entry")
+            }
             return violations
         }
     }
@@ -434,27 +457,36 @@ public final class DocumentCompanion {
     }
 
     private func takeOver(_ orphanID: UUID) async -> DocumentSettings? {
-        guard lifecycle == .open, entry != nil else { return nil }
+        await requestTakeOver(orphanID)?.value
+    }
+
+    /// Takes the orphan over as a link of the chain: a close, a deletion or a save requested
+    /// meanwhile runs after it. `nil` when nothing is requested (not open, or a takeover runs).
+    func requestTakeOver(_ orphanID: UUID) -> Task<DocumentSettings?, Never>? {
+        guard lifecycle == .open, !isTakingOver, let id = entry?.id, id != orphanID else { return nil }
         isTakingOver = true
-        defer { isTakingOver = false }
-        // Not a link of the chain: run as one, the engine's reaction to the takeover meets the
-        // document at another point and asks for the taken-over entry again
-        // (`SyncEngineMatchingTests.aNoPassesToTheEntryThatTakesThePDFOver`).
-        guard let store else { return nil }
-        await flush()
-        guard lifecycle == .open, let current = entry, let merged = await store.takeOver(orphanID, for: current),
-              entry?.id == current.id
-        else { return nil }
-        entry = merged
-        written = merged
-        isStored = true
-        // Closed while the store took it over: the store moved the hold to the orphan, which
-        // the close did not release.
-        if lifecycle == .closed {
-            await store.release(merged.id, owner: self)
-            return nil
+        return enqueue { [self] () -> DocumentSettings? in
+            defer { isTakingOver = false }
+            guard lifecycle == .open, let store, let current = entry, current.id == id else { return nil }
+            // Not saved first: the orphan's data replaces the entry, and a write just before its
+            // deletion reaches sync as a change of an entry that is gone, which then forgets what
+            // it kept for it before the deletion passes it on (the declined pairs, NOTES-12).
+            delayedSave?.cancel()
+            delayedSave = nil
+            guard let merged = await store.takeOver(orphanID, for: current) else {
+                // Not taken over: the entry stays, with its changes.
+                if entry != written { scheduleSave() }
+                return nil
+            }
+            if entry?.hasStoredData == true || current.hasStoredData {
+                companionLog.info("A change made before an orphan was taken over was not kept: the orphan's data replaces the entry")
+            }
+            entry = merged
+            written = merged
+            isStored = true
+            await assertInvariants()
+            return merged.settings
         }
-        return merged.settings
     }
 
     /// Keeps both entries and does not offer this orphan again for this PDF (NOTES-12).
