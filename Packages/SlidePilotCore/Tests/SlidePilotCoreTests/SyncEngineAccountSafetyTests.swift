@@ -164,7 +164,7 @@ struct SyncEngineAccountSafetyTests {
         #expect(await cloud.records().count == 1)
         #expect(await cloud.records(account: "B").isEmpty)
         #expect(await device.engine.status.otherAccountEntryIDs.isEmpty)
-        let accounts = await SyncStateStore(directory: device.root.appending(path: "Sync")).loadAccounts()
+        let accounts = await SyncStateStore(directory: device.root.appending(path: "Sync")).loadState().accounts
         #expect(accounts.first { $0.accountID == "A" }?.links[name]?.entryID == entry.id)
     }
 
@@ -226,9 +226,9 @@ struct SyncEngineAccountSafetyTests {
         await store.save(SyncLink(name: "other", entryID: entry.id, fetched: fetched), accountID: "B")
         await device.restart()
         await device.sync()
-        let links = await store.loadAccounts().flatMap { $0.links.values }.filter { $0.entryID == entry.id }
+        let links = await store.loadState().accounts.flatMap { $0.links.values }.filter { $0.entryID == entry.id }
         #expect(links.count == 1)
-        #expect(await store.loadAccounts().first { $0.accountID == "B" }?.links["other"] != nil)
+        #expect(await store.loadState().accounts.first { $0.accountID == "B" }?.links["other"] != nil)
         #expect(await device.engine.links() == [name: entry.id])
         #expect(await cloud.records(account: "B").isEmpty)
     }
@@ -244,7 +244,7 @@ struct SyncEngineAccountSafetyTests {
         await device.engine.stop()
         let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
         var kept: [UUID: SyncPDF] = [:]
-        for state in await store.loadAccounts() {
+        for state in await store.loadState().accounts {
             for link in state.links.values where link.entryID == entry.id {
                 kept[entry.id] = link.ownPDF
             }
@@ -308,7 +308,7 @@ struct SyncEngineAccountSafetyTests {
         await first.transport.deliver(.removedFromICloud(accountID: "A"))
         await first.settle()
         let store = SyncStateStore(directory: first.root.appending(path: "Sync"))
-        #expect(await store.loadAccounts().first { $0.accountID == "A" }?.links.values.contains { $0.entryID == id } == true)
+        #expect(await store.loadState().accounts.first { $0.accountID == "A" }?.links.values.contains { $0.entryID == id } == true)
         if restarts { await first.restart() }
         first.writeFailures.isOn = false
 
@@ -318,7 +318,7 @@ struct SyncEngineAccountSafetyTests {
         #expect(await first.engine.status.otherAccountEntryIDs == [id])
         #expect(await first.entry()?.note() == "one")
         if !restarts {
-            #expect(await store.loadAccounts().first { $0.accountID == "A" }?.links.values.contains { $0.entryID == id } == false)
+            #expect(await store.loadState().accounts.first { $0.accountID == "A" }?.links.values.contains { $0.entryID == id } == false)
         }
     }
 
@@ -326,7 +326,7 @@ struct SyncEngineAccountSafetyTests {
     /// an account always has a link or a stamp on disk").
     private func isKeptOnDisk(_ id: UUID, of device: SyncDevice) async -> Bool {
         let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
-        if await store.loadAccounts().contains(where: { $0.links.values.contains { $0.entryID == id } }) { return true }
+        if await store.loadState().accounts.contains(where: { $0.links.values.contains { $0.entryID == id } }) { return true }
         return await store.loadReleasedAccounts()?[id] != nil
     }
 
@@ -339,7 +339,7 @@ struct SyncEngineAccountSafetyTests {
         // Released for B and not decided there yet, as a takeover leaves it.
         await device.engine.stop()
         let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
-        for state in await store.loadAccounts() {
+        for state in await store.loadState().accounts {
             for var link in state.links.values where link.entryID == entry.id {
                 await store.saveUnlinkedPDFs([entry.id: try #require(link.ownPDF)], releasedFor: [entry.id: "B"])
                 link.unlink()
@@ -420,7 +420,7 @@ struct SyncEngineAccountSafetyTests {
         await device.settle()
         #expect(await device.engine.links() == [name: second.id])
         let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
-        #expect(await store.loadAccounts().first { $0.accountID == "A" }?.links[name]?.entryID == second.id)
+        #expect(await store.loadState().accounts.first { $0.accountID == "A" }?.links[name]?.entryID == second.id)
         #expect(await store.loadReleasedAccounts()?[second.id] == nil)
     }
 
@@ -632,7 +632,7 @@ struct SyncEngineAccountSafetyTests {
         await device.settle()
         await device.setStatus(.available(accountID: "B"))
         await device.setEnabled(true)
-        let accounts = await SyncStateStore(directory: device.root.appending(path: "Sync")).loadAccounts()
+        let accounts = await SyncStateStore(directory: device.root.appending(path: "Sync")).loadState().accounts
         #expect(accounts.first { $0.accountID == "A" }?.isRemovedFromICloud == true)
         await device.setStatus(.available(accountID: "A"))
         #expect(await device.engine.status.state == .paused(.removedFromICloud))
@@ -693,7 +693,7 @@ struct SyncEngineAccountSafetyTests {
         // Released for B and not decided there yet, as a takeover stopped by a crash leaves it.
         await device.engine.stop()
         let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
-        for state in await store.loadAccounts() {
+        for state in await store.loadState().accounts {
             for var link in state.links.values where link.entryID == entry.id {
                 await store.saveUnlinkedPDFs([entry.id: try #require(link.ownPDF)], releasedFor: [entry.id: "B"])
                 link.unlink()

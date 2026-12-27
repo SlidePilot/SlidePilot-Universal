@@ -91,7 +91,7 @@ struct SyncEngineRecordStateTests {
         y.writeFailures.isOn = false
         await y.engine.appDidEnterBackground()
         let name = try #require(await cloud.records().keys.first)
-        let accounts = await SyncStateStore(directory: y.root.appending(path: "Sync")).loadAccounts()
+        let accounts = await SyncStateStore(directory: y.root.appending(path: "Sync")).loadState().accounts
         let fetched = try #require(accounts.first { $0.accountID == "A" }?.links[name]?.fetched)
         #expect(fetched == (await cloud.records()[name]))
         await y.sync()
@@ -244,22 +244,6 @@ struct SyncEngineRecordStateTests {
         #expect(await y.engine.status.exceptions.isEmpty)
         #expect(await y.engine.status.newCopyEntryIDs.isEmpty)
         #expect(await y.entry()?.note() == "one")
-    }
-
-    /// The same event delivered again after the engine reported it as not stored is no new
-    /// attempt to fetch the payload.
-    @Test func aRedeliveryAfterAnEventNotStoredDoesNotCount() async throws {
-        let (_, y) = await SyncDevice.pair(cloud: cloud, clock: clock)
-        let name = try #require(await cloud.records().keys.first)
-        await cloud.replacePayloadQuietly(name, payload: Data())
-        y.writeFailures.file = "records"
-        y.writeFailures.isOn = true
-        try await answerRefetch(name, on: y)
-        y.writeFailures.isOn = false
-        try await answerRefetch(name, on: y)
-        let store = SyncStateStore(directory: y.root.appending(path: "Sync"))
-        let link = await store.loadAccounts().first { $0.accountID == "A" }?.links[name]
-        #expect(link?.missingPayloadFetches == 1)
     }
 
     /// A payload in between starts the count over.

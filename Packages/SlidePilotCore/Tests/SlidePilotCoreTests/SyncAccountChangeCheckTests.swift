@@ -120,7 +120,7 @@ struct SyncAccountChangeCheckTests {
         let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
         var kept: [UUID: SyncPDF] = [:]
         var stamps: [UUID: String] = [:]
-        let accounts = await store.loadAccounts()
+        let accounts = await store.loadState().accounts
         for state in accounts {
             for link in state.links.values {
                 guard let id = link.entryID else { continue }

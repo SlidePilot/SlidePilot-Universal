@@ -71,7 +71,7 @@ struct SyncEngineAccountPropertyTests {
             case .restart:
                 await device.restart()
                 let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
-                let links = await store.loadAccounts().flatMap { $0.links.values }.filter { $0.entryID == entry.id }
+                let links = await store.loadState().accounts.flatMap { $0.links.values }.filter { $0.entryID == entry.id }
                 #expect(links.count <= 1, "seed \(seed): \(history)")
             }
             for account in Self.accounts {
@@ -247,7 +247,7 @@ struct SyncEngineAccountPropertyTests {
             try await perform(event)
             for (device, label) in [(first, "first"), (second, "second")] {
                 let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
-                let ids = await store.loadAccounts().flatMap { $0.links.values }.compactMap(\.entryID)
+                let ids = await store.loadState().accounts.flatMap { $0.links.values }.compactMap(\.entryID)
                 #expect(ids.count == Set(ids).count, "seed \(seed), \(label): two links of one entry after \(history)")
             }
             for account in Self.accounts {

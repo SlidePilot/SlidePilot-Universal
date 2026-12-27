@@ -1,83 +1,5 @@
 import Foundation
 
-/// What the Settings row of iCloud sync shows (SYNC-02, #402).
-public struct SyncStatus: Sendable, Equatable {
-    public enum State: Sendable, Equatable {
-        case upToDate
-        case syncing
-        /// iCloud has not answered for a while (`SyncTransportHealth.notResponding`); sync keeps
-        /// trying and is not paused (ADR 0025, "Status").
-        case notResponding
-        case paused(SyncPauseReason)
-    }
-
-    public var state: State
-    /// Entries that do not sync like the rest, for Stored Document Data (SYNC-08). Empty while
-    /// sync is off or paused as a whole: that reason concerns every entry.
-    public var exceptions: [UUID: SyncEntryException] = [:]
-    /// The number of entries of another iCloud account when the user is to be asked once whether
-    /// they sync with this account (SYNC-08); 0 when no question is due. Entries this account
-    /// could not take (held as data a record cannot hold) do not count.
-    public var otherAccountQuestionCount = 0
-    /// The current iCloud account, opaque: an answer to the question or a takeover names it, so
-    /// it never applies to another account signed in meanwhile.
-    public var accountID: String?
-    /// The entries of another account that the current one could take (SYNC-08): those of
-    /// `otherAccountEntryIDs` that hold only data a record can hold (`SyncEngine.isTakeable`).
-    public var takeableEntryIDs: Set<UUID> = []
-    /// Entries that were synced with another iCloud account, or released for one by a takeover,
-    /// and do not sync with this one: deleting one deletes it on this device only (SET-07), as
-    /// its account is not signed in here.
-    public var otherAccountEntryIDs: Set<UUID> = []
-    /// Entries of the current account whose record is damaged and that Sync as New Copy can
-    /// release now (`SyncEngine.syncAsNewCopy`); empty while the account cannot decide.
-    public var newCopyEntryIDs: Set<UUID> = []
-    /// Whether `SyncEngine.takeOverOtherAccountEntries` works now: sync on and not paused, and a
-    /// fetch finished since sync became able to run.
-    public var canTakeOver = false
-    /// Deletions of this device that did not reach iCloud and wait (SYNC-03): their entries are
-    /// gone, so they have no row in Stored Document Data. Counted by why they wait.
-    public var heldDeletions: [SyncDeletionHold: Int] = [:]
-    /// Entries whose deletion sends a deletion mark that removes their synced data on the other
-    /// devices (SET-07): linked to a record iCloud may hold, in the current account, or in any
-    /// account while none is signed in. Deleting any other entry deletes it on this device only.
-    public var markedOnDeletionEntryIDs: Set<UUID> = []
-
-    public init(state: State) {
-        self.state = state
-    }
-
-    init(
-        state: State, exceptions: [UUID: SyncEntryException], otherAccountQuestionCount: Int, accountID: String?,
-        takeableEntryIDs: Set<UUID>, otherAccountEntryIDs: Set<UUID>, newCopyEntryIDs: Set<UUID>, canTakeOver: Bool,
-        heldDeletions: [SyncDeletionHold: Int], markedOnDeletionEntryIDs: Set<UUID>
-    ) {
-        self.state = state
-        self.exceptions = exceptions
-        self.otherAccountQuestionCount = otherAccountQuestionCount
-        self.accountID = accountID
-        self.takeableEntryIDs = takeableEntryIDs
-        self.otherAccountEntryIDs = otherAccountEntryIDs
-        self.newCopyEntryIDs = newCopyEntryIDs
-        self.canTakeOver = canTakeOver
-        self.heldDeletions = heldDeletions
-        self.markedOnDeletionEntryIDs = markedOnDeletionEntryIDs
-    }
-}
-
-/// Why a deletion of this device waits before it reaches the other devices (SYNC-03).
-public enum SyncDeletionHold: Sendable, Hashable, CaseIterable {
-    /// A later version of the app saved the record; this one never overwrites it.
-    case recordOfLaterVersion
-    /// The record in iCloud cannot be read; it is left as it is.
-    case damagedRecord
-    /// Another device changed the notes of a page the deletion removes; they could not be joined.
-    case notesNotJoined
-    /// The deletion could not be encoded for iCloud.
-    case notEncodable
-}
-
-
 /// Keeps the companion entries of this device and their iCloud records in step (SYNC-02,
 /// ADR 0025).
 ///
@@ -213,13 +135,9 @@ public actor SyncEngine: SyncTransportDelegate {
     // MARK: - State
 
     private var accounts: [String: SyncAccountState] = [:]
-    private var transportStatus = SyncTransportStatus.paused(.unavailable, accountID: nil)
-    /// Until the transport's first status the engine shows that it is syncing (the launch).
-    private var hasTransportStatus = false
+    /// `nil` until the transport's first status: the engine shows that it is syncing (the launch).
+    private var transportStatus: SyncTransportStatus?
     private var transportHealth = SyncTransportHealth.fine
-    /// The records of the last fetch the engine reported as not stored (`SyncEventNotStored`): the
-    /// transport delivers it again, and that is no new attempt to fetch a missing payload.
-    private var unstoredArrivals: [LinkRef: SyncFetchedRecord] = [:]
     /// Records whose save keeps failing, by account (`SyncTransportEvent.recordsFailing`).
     private var failingRecords: [String: Set<String>] = [:]
     private var isEnabled: Bool
@@ -357,10 +275,8 @@ public actor SyncEngine: SyncTransportDelegate {
             let removed = self.currentAccountID.flatMap { self.accounts[$0] }.map { [$0] }?.filter(\.isRemovedFromICloud) ?? []
             guard self.isEnabled != isEnabled || (isEnabled && !removed.isEmpty) else { return }
             if isEnabled {
-                for var account in removed {
-                    account.isRemovedFromICloud = false
-                    self.accounts[account.accountID]?.isRemovedFromICloud = false
-                    await self.stateStore.saveAccount(account)
+                for account in removed {
+                    await self.updateAccount(account.accountID) { $0.isRemovedFromICloud = false }
                 }
             }
             self.isEnabled = isEnabled
@@ -448,10 +364,8 @@ public actor SyncEngine: SyncTransportDelegate {
             self.waiting[id] = nil
             if use {
                 await self.attach(entry: id, toRecord: LinkRef(account: accountID, name: question.recordName))
-            } else if var account = self.accounts[accountID] {
-                account.declined.insert(SyncDeclinedPair(entryID: id, recordName: question.recordName))
-                self.accounts[accountID] = account
-                await self.stateStore.saveAccount(account)
+            } else if self.accounts[accountID] != nil {
+                await self.updateAccount(accountID) { $0.declined.insert(SyncDeclinedPair(entryID: id, recordName: question.recordName)) }
                 // Stored, so the PDF keeps this entry and the no holds after the document closes.
                 if let target = await self.companions.syncTarget(id), !target.isStored, let owner = target.owner {
                     _ = await owner.storeEntry(id)
@@ -616,12 +530,8 @@ public actor SyncEngine: SyncTransportDelegate {
     /// `accountID` is the one where the user was asked; nothing is stored if another is current.
     public func declineOtherAccountEntries(in accountID: String) async {
         await perform {
-            guard accountID == self.currentAccountID, var account = self.accounts[accountID], !account.isFromLaterVersion,
-                  !account.declinesOtherAccountEntries
-            else { return }
-            account.declinesOtherAccountEntries = true
-            self.accounts[accountID] = account
-            await self.stateStore.saveAccount(account)
+            guard accountID == self.currentAccountID else { return }
+            await self.updateAccount(accountID) { $0.declinesOtherAccountEntries = true }
         }
     }
 
@@ -682,9 +592,6 @@ public actor SyncEngine: SyncTransportDelegate {
             // Kept in memory and written again at the next step, but not on disk now: a launch
             // would not know the event, so the transport must not count it as stored.
             isStored = !(await self.stateStore.hasFailedWrites)
-            if !isStored, case .fetched(let changed, _, let accountID) = event {
-                self.unstoredArrivals = Dictionary(changed.map { (LinkRef(account: accountID, name: $0.name), $0) }) { $1 }
-            }
         }
         guard isHandled else { throw SyncEngineStopped() }
         if !isStored { throw SyncEventNotStored() }
@@ -900,13 +807,7 @@ public actor SyncEngine: SyncTransportDelegate {
         released = released.filter { entryIDs.contains($0.key) }
         if keptPDFs != keptBefore || released != releasedBefore || stampedDamagedFiles != stampedBefore { await saveUnlinked() }
         // A no whose entry was never stored (a crash between the two writes) answers nothing.
-        for (accountID, var account) in accounts where !account.isFromLaterVersion {
-            let declined = account.declined.filter { entryIDs.contains($0.entryID) }
-            guard declined != account.declined else { continue }
-            account.declined = declined
-            accounts[accountID] = account
-            await stateStore.saveAccount(account)
-        }
+        await updateEveryAccount { $0.declined = $0.declined.filter { entryIDs.contains($0.entryID) } }
         await markEverything()
         try await drain()
     }
@@ -1004,7 +905,6 @@ public actor SyncEngine: SyncTransportDelegate {
             // Available again, or another account: entries without a link wait for the next fetch.
             if status != transportStatus { freshlyFetched = [] }
             transportStatus = status
-            hasTransportStatus = true
             if let id = status.accountID, accounts[id] == nil {
                 if let recovered = await stateStore.recoverAccount(id) {
                     // Its account file could not be read at launch: the links are loaded now,
@@ -1029,8 +929,6 @@ public actor SyncEngine: SyncTransportDelegate {
             await scheduleAllPending()
 
         case .fetched(let changed, let deleted, let accountID):
-            let redelivered = unstoredArrivals
-            unstoredArrivals = [:]
             guard accountID == currentAccountID, var account = accounts[accountID] else { return }
             let isRemoved = account.isRemovedFromICloud
             // Entries without a link wait until the fetch finished: a partial set of records could
@@ -1066,8 +964,8 @@ public actor SyncEngine: SyncTransportDelegate {
                         guard await matchFirstConflict(ref, link: link, server: record) else { continue }
                     }
                     link.isNew = false
-                    let isAttempt = redelivered[ref] != record
-                    link.missingPayloadFetches = Self.isNotDownloaded(record) ? link.missingPayloadFetches + (isAttempt ? 1 : 0) : 0
+                    // A delivery again after `SyncEventNotStored` counts too: one refetch less is fine.
+                    link.missingPayloadFetches = Self.isNotDownloaded(record) ? link.missingPayloadFetches + 1 : 0
                     link.fetched = record
                     adoptSentAncestor(&link)
                     // A pending expiry deletion of a record that got content or was opened stops
@@ -1222,7 +1120,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// meets the record another device uploaded first, and nothing of it goes into another
     /// account without a takeover.
     private func recordsWentAway(in accountID: String, isRemovedByUser: Bool) async {
-        guard var account = accounts[accountID], !account.isFromLaterVersion else { return }
+        guard let account = accounts[accountID], !account.isFromLaterVersion else { return }
         for ref in refs(inAccount: accountID) {
             guard let link = self.link(ref) else { continue }
             if let id = link.entryID {
@@ -1231,13 +1129,12 @@ public actor SyncEngine: SyncTransportDelegate {
                 await remove(ref)
             }
         }
-        account = accounts[accountID] ?? account
-        if isRemovedByUser { account.isRemovedFromICloud = true }
-        // Entries wait for the first full fetch again, so records another device uploads first
-        // are linked instead of uploaded twice.
-        account.hasFetched = false
-        accounts[accountID] = account
-        await stateStore.saveAccount(account)
+        await updateAccount(accountID) { account in
+            if isRemovedByUser { account.isRemovedFromICloud = true }
+            // Entries wait for the first full fetch again, so records another device uploads
+            // first are linked instead of uploaded twice.
+            account.hasFetched = false
+        }
         await markEverything()
     }
 
@@ -1802,11 +1699,9 @@ public actor SyncEngine: SyncTransportDelegate {
     /// A no is about the PDF (SYNC-04): when its entry gives way in a takeover (NOTES-12), the
     /// entry that took the PDF over keeps it, in every account and before the old one is forgotten.
     private func passDeclined(from id: UUID, to successor: UUID) async {
-        for (accountID, var account) in accounts where !account.isFromLaterVersion && account.declined.contains(where: { $0.entryID == id }) {
+        await updateEveryAccount { account in
             let passed = account.declined.filter { $0.entryID == id }.map { SyncDeclinedPair(entryID: successor, recordName: $0.recordName) }
             account.declined = account.declined.filter { $0.entryID != id }.union(passed)
-            accounts[accountID] = account
-            await stateStore.saveAccount(account)
         }
     }
 
@@ -1841,11 +1736,7 @@ public actor SyncEngine: SyncTransportDelegate {
         if keptPDFs.removeValue(forKey: id) != nil || isStamped {
             await saveUnlinked()
         }
-        for (accountID, var account) in accounts where !account.isFromLaterVersion && account.declined.contains(where: { $0.entryID == id }) {
-            account.declined = account.declined.filter { $0.entryID != id }
-            accounts[accountID] = account
-            await stateStore.saveAccount(account)
-        }
+        await updateEveryAccount { $0.declined = $0.declined.filter { $0.entryID != id } }
     }
 
     // MARK: - Questions (SYNC-04)
@@ -2059,10 +1950,10 @@ public actor SyncEngine: SyncTransportDelegate {
 
     // MARK: - Transport
 
-    private var currentAccountID: String? { transportStatus.accountID }
+    private var currentAccountID: String? { transportStatus?.accountID }
 
     private var isActive: Bool {
-        guard isEnabled, case .available(let id) = transportStatus, !hasLaterVersionState else { return false }
+        guard isEnabled, case .available(let id)? = transportStatus, !hasLaterVersionState else { return false }
         return accounts[id]?.isFromLaterVersion == false && accounts[id]?.isRemovedFromICloud == false
     }
 
@@ -2184,6 +2075,23 @@ public actor SyncEngine: SyncTransportDelegate {
         return nil
     }
 
+    /// The one way the state of an account this version can read changes: in memory and, if it
+    /// changed, on disk.
+    private func updateAccount(_ accountID: String, _ change: (inout SyncAccountState) -> Void) async {
+        guard var account = accounts[accountID], !account.isFromLaterVersion else { return }
+        let before = account
+        change(&account)
+        guard account != before else { return }
+        accounts[accountID] = account
+        await stateStore.saveAccount(account)
+    }
+
+    private func updateEveryAccount(_ change: (inout SyncAccountState) -> Void) async {
+        for accountID in accounts.keys.sorted() {
+            await updateAccount(accountID, change)
+        }
+    }
+
     private func save(_ link: SyncLink, _ ref: LinkRef) async {
         accounts[ref.account]?.links[ref.name] = link
         let isStored = await stateStore.save(link, accountID: ref.account)
@@ -2217,10 +2125,7 @@ public actor SyncEngine: SyncTransportDelegate {
         let isNotResponding = transportHealth == .notResponding
         if !isEnabled {
             state = .paused(.switchedOff)
-        } else if !hasTransportStatus {
-            // The launch: until the first account status, unless the check does not answer.
-            state = isNotResponding ? .notResponding : .syncing
-        } else {
+        } else if let transportStatus {
             switch transportStatus {
             case .paused(let reason, _):
                 switch reason {
@@ -2256,6 +2161,9 @@ public actor SyncEngine: SyncTransportDelegate {
                     state = .upToDate
                 }
             }
+        } else {
+            // The launch: until the first account status, unless the check does not answer.
+            state = isNotResponding ? .notResponding : .syncing
         }
         var otherAccountEntries: [UUID] = []
         var takeableEntries: Set<UUID> = []
@@ -2353,48 +2261,5 @@ extension SyncedDeck {
 
     func with(lastOpened: SyncTimestamp) -> SyncedDeck {
         SyncedDeck(settings: settings, notes: notes, drawings: drawings, lastOpened: lastOpened)
-    }
-}
-
-/// Tells after a crash whether an apply reached the entry, by the units it changes.
-enum SyncApplyCheck {
-    enum State: Equatable {
-        case applied
-        case notApplied
-        /// Some units have neither value: the entry changed after the apply.
-        case unknown
-    }
-
-    static func state(of content: SyncedDeck, expected: SyncedDeck, applied: SyncedDeck) -> State {
-        let units = changedUnits(expected, applied)
-        if units.allSatisfy({ !$0.differs(content, applied) }) { return .applied }
-        if units.allSatisfy({ !$0.differs(content, expected) }) { return .notApplied }
-        return .unknown
-    }
-
-    private enum Unit {
-        case lastOpened
-        case setting(String)
-        case notes(Int)
-        case drawing(Int)
-
-        func differs(_ first: SyncedDeck, _ second: SyncedDeck) -> Bool {
-            switch self {
-            case .setting(let key): first.settings[key] != second.settings[key]
-            case .lastOpened: first.lastOpened != second.lastOpened
-            case .notes(let page): first.notes[page] != second.notes[page]
-            case .drawing(let page): first.drawings?[page] != second.drawings?[page]
-            }
-        }
-    }
-
-    private static func changedUnits(_ expected: SyncedDeck, _ applied: SyncedDeck) -> [Unit] {
-        var units: [Unit] = [.lastOpened]
-        units += Set(expected.settings.keys).union(applied.settings.keys).sorted().map(Unit.setting)
-        units += Set(expected.notes.keys).union(applied.notes.keys).sorted().map(Unit.notes)
-        if let new = applied.drawings, let old = expected.drawings {
-            units += Set(old.keys).union(new.keys).sorted().map(Unit.drawing)
-        }
-        return units.filter { $0.differs(expected, applied) }
     }
 }

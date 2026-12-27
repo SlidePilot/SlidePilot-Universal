@@ -140,7 +140,7 @@ struct SyncLink: Sendable, Equatable {
 }
 
 /// The sync state of one iCloud account.
-struct SyncAccountState: Sendable {
+struct SyncAccountState: Sendable, Equatable {
     let accountID: String
     /// Whether a fetch of this account reached the server's state once. Before that, entries get
     /// no new records, because the record of their deck may not be known yet.
@@ -217,10 +217,6 @@ public actor SyncStateStore {
     }
 
     // MARK: - Reading
-
-    func loadAccounts() -> [SyncAccountState] {
-        loadState().accounts
-    }
 
     /// Every account whose account file can be read; those of them in which a record file could
     /// not be read, whose state is incomplete (`SyncEngine` fetches all their records again); and
@@ -454,7 +450,7 @@ public actor SyncStateStore {
         return try? JSONDecoder().decode(UnlinkedPDFsFile.self, from: data)
     }
 
-    /// A file, not a folder, so `loadAccounts()` passes over it.
+    /// A file, not a folder, so `loadState()` passes over it.
     private var unlinkedPDFsURL: URL { directory.appending(path: "unlinked-pdfs.json", directoryHint: .notDirectory) }
 
     private static func encode(_ value: some Encodable) throws -> Data {
