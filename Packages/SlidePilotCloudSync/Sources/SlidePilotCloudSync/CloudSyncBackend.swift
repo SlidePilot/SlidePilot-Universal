@@ -184,6 +184,17 @@ public enum CloudFailure: Sendable, Equatable {
     /// The account cannot be used right now (`notAuthenticated`, `accountTemporarilyUnavailable`);
     /// `CKSyncEngine` keeps the change, and the account check tells the user why.
     case account
-    /// Anything else; the transport keeps the change and tries again later.
+    /// The server refused it for another reason; handled as `other`.
+    case refused
+    /// Anything else, also an error that may itself come from a lack of network; the transport
+    /// keeps the change and tries again later.
     case other
+
+    /// Only a server that was reached fails like this: the network works.
+    var isAnswer: Bool {
+        switch self {
+        case .conflict, .recordMissing, .zoneMissing, .zonePurged, .quotaExceeded, .retriedByCloudKit, .refused: true
+        case .network, .account, .other: false
+        }
+    }
 }

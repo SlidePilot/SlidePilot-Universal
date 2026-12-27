@@ -68,8 +68,8 @@ struct SyncEngineStatusTests {
         #expect(await cloud.records().values.first?.payload != before, "Retrying… is no pause: the change goes out")
     }
 
-    @Test(arguments: [SyncPauseReason.signedOut, .accountNeedsConfirmation, .restricted])
-    func checksThatFailAfterAnAccountPauseReadAsRetrying(_ reason: SyncPauseReason) async {
+    @Test(arguments: [SyncPauseReason.signedOut, .accountNeedsConfirmation, .restricted, .switchedOff, .noNetwork])
+    func checksThatFailAfterAPauseReadAsRetrying(_ reason: SyncPauseReason) async {
         let device = await syncedDevice()
         await device.setStatus(.paused(reason, accountID: nil))
         #expect(await device.engine.status.state == .paused(reason))
@@ -77,7 +77,7 @@ struct SyncEngineStatusTests {
         #expect(await device.engine.status.state == .notResponding)
     }
 
-    @Test(arguments: [SyncPauseReason.noNetwork, .storageFull])
+    @Test(arguments: [SyncPauseReason.storageFull, .unavailable, .needsNewerVersion, .removedFromICloud])
     func aMoreSpecificPauseWinsOverRetrying(_ reason: SyncPauseReason) async {
         let device = await syncedDevice()
         await device.transport.deliver(.health(.notResponding))

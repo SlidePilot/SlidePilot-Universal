@@ -738,6 +738,108 @@ actor ModelEngine: SyncTransportDelegate {
         }
     }
 
+    /// The engine cannot store the end of the pause, which ends the session: that no check answers
+    /// is noted all the same.
+    @Test func aStatusThatIsNotStoredHidesNoFailure() async throws {
+        let backend = FakeBackend(server: FakeServer())
+        let delegate = RecordingDelegate()
+        _ = await started(backend, delegate: delegate)
+        await delegate.firstFetchEnded()
+        backend.signal(.network(isAvailable: false))
+        await eventually { await delegate.statuses.last == .paused(.noNetwork, accountID: "A") }
+        backend.account = .couldNotDetermine
+        await delegate.failToStore { $0 == .status(.available(accountID: "A")) }
+        backend.signal(.network(isAvailable: true))
+        await eventually { await delegate.notStored.count == 1 }
+        await eventually { await healths(delegate).last == .retrying }
+    }
+
+    // MARK: - No network means the last try
+
+    /// A send that failed for lack of network has paused sync; its retry waits one second.
+    private func pausedByAFailedSend(_ backend: FakeBackend, engine: ModelEngine) async throws -> FakeSession {
+        let transport = await started(backend, delegate: engine, options: growingOptions())
+        await engine.attach(transport)
+        await eventually { await engine.fetchesFinished == 1 }
+        let session = try #require(backend.session)
+        await engine.edit("a", Data("a".utf8))
+        session.setSendFailure(.network)
+        await transport.sendNow()
+        await eventually { await engine.statuses.last == .paused(.noNetwork, accountID: "A") }
+        await eventually { timer.isWaiting(for: .seconds(1)) }
+        return session
+    }
+
+    /// The server refuses the retry, so it was reached: the network is no longer the cause, and
+    /// nothing is tried before the timer. The send alone shows it too.
+    @Test(arguments: [CloudFailure.refused, .other])
+    func aRefusedRetryEndsNoNetwork(fetchFailure: CloudFailure) async throws {
+        let server = FakeServer()
+        let backend = FakeBackend(server: server)
+        let engine = ModelEngine()
+        let session = try await pausedByAFailedSend(backend, engine: engine)
+        session.setFetchFailure(fetchFailure)
+        session.setSendFailure(.refused)
+        timer.fire(.seconds(1))
+        for delay in [2, 3, 3] {
+            await eventually("Waits \(delay) s") { timer.isWaiting(for: .seconds(delay)) }
+            await comesToRest {
+                await [backend.accountReads, session.fetches, session.sendRequests, engine.statuses.count]
+            }
+            #expect(await engine.statuses.last == .available(accountID: "A"))
+            #expect(await engine.health == .retrying)
+            #expect(timer.isWaiting(for: .seconds(delay)), "At rest while the retry waits")
+            timer.fire(.seconds(delay))
+        }
+        await eventually { timer.isWaiting(for: .seconds(3)) }
+        session.setFetchFailure(nil)
+        session.setSendFailure(nil)
+        await eventually {
+            timer.fire(.seconds(3))
+            return await server.record("a")?.payload == Data("a".utf8)
+        }
+    }
+
+    /// An error that can itself come from a lack of network proves nothing.
+    @Test func anUnclearFailureKeepsNoNetwork() async throws {
+        let backend = FakeBackend(server: FakeServer())
+        let engine = ModelEngine()
+        let session = try await pausedByAFailedSend(backend, engine: engine)
+        session.setFetchFailure(.other)
+        session.setSendFailure(.other)
+        timer.fire(.seconds(1))
+        await eventually { timer.isWaiting(for: .seconds(2)) }
+        await comesToRest { await [backend.accountReads, session.fetches, session.sendRequests, engine.statuses.count] }
+        #expect(await engine.statuses.last == .paused(.noNetwork, accountID: "A"))
+    }
+
+    /// Without a network that is the cause, not a failure shown before. Once it is back, that
+    /// failure gets its whole minute again.
+    @Test func noNetworkHidesAnotherFailureAndRestartsItsMinute() async throws {
+        let backend = FakeBackend(server: FakeServer())
+        let delegate = RecordingDelegate()
+        _ = await started(backend, delegate: delegate)
+        await delegate.firstFetchEnded()
+        let session = try #require(backend.session)
+        session.setFetchFailure(.other)
+        clock.advance(by: .seconds(30))
+        backend.signal(.appBecameActive)
+        await eventually { timer.isWaiting(for: .seconds(60)) }
+        clock.advance(by: .seconds(60))
+        timer.fire(.seconds(60))
+        await eventually { await healths(delegate) == [.retrying, .notResponding] }
+
+        backend.signal(.network(isAvailable: false))
+        await eventually { await healths(delegate) == [.retrying, .notResponding, .fine] }
+        clock.advance(by: .seconds(300))
+        backend.signal(.network(isAvailable: true))
+        await eventually { await healths(delegate) == [.retrying, .notResponding, .fine, .retrying] }
+        await eventually { timer.isWaiting(for: .seconds(60)) }
+        clock.advance(by: .seconds(60))
+        timer.fire(.seconds(60))
+        await eventually { await healths(delegate).last == .notResponding }
+    }
+
     /// Launched offline: an account no check has confirmed in this run is never available.
     @Test func anAccountOnlyKnownFromEarlierIsNotAvailable() async throws {
         TransportStateStore(folder: folder).setLastAccountID("A")
@@ -980,7 +1082,11 @@ actor ModelEngine: SyncTransportDelegate {
         session.setHoldsSends(false)
         session.releaseSend()
         await settle()
-        #expect(await healths(delegate) == [.retrying], "Nothing was sent, so nothing worked")
+        #expect(await healths(delegate) == [.retrying, .fine], "Without a network that is the cause")
+        backend.signal(.network(isAvailable: true))
+        await eventually("Nothing was sent, so nothing worked") {
+            await healths(delegate).prefix(3) == [.retrying, .fine, .retrying]
+        }
     }
 
     // MARK: - 7. Storage full ends with the switch

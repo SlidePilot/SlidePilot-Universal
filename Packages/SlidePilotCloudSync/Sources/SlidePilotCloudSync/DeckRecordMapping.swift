@@ -89,6 +89,10 @@ enum DeckRecordMapping {
             return .account
         case .requestRateLimited, .serviceUnavailable, .zoneBusy:
             return .retriedByCloudKit
+        case .serverRejectedRequest, .permissionFailure, .limitExceeded, .incompatibleVersion, .constraintViolation, .changeTokenExpired:
+            return .refused
+        // Among them errors a lack of network can cause (`serverResponseLost`, `internalError`, a
+        // `partialFailure` of any cause) and errors of this device.
         default:
             return .other
         }

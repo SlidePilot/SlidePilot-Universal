@@ -382,14 +382,15 @@ actor EditsWhileAsked: SyncTransportDelegate {
     }
 
     /// The retry of a save refused for another reason sends only after its fetch finished.
-    @Test func theRetryOfARefusedSaveSendsAfterItsFetch() async throws {
+    @Test(arguments: [CloudFailure.refused, .other])
+    func theRetryOfARefusedSaveSendsAfterItsFetch(failure: CloudFailure) async throws {
         let backend = FakeBackend()
         let delegate = RecordingDelegate()
         let transport = await started(backend, delegate: delegate)
         await eventually { await delegate.fetchFinishedCount == 1 }
         let session = try #require(backend.session)
         await transport.schedule([.save("a")], accountID: "A")
-        await session.report(.sent(CloudSentChanges(failedSaves: [.init(name: "a", failure: .other)])))
+        await session.report(.sent(CloudSentChanges(failedSaves: [.init(name: "a", failure: failure)])))
         // As CKSyncEngine: a refused save is no longer pending.
         session.remove([.save("a")])
         await eventually { timer.isWaiting }

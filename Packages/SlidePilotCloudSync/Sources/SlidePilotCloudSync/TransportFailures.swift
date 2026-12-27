@@ -15,7 +15,8 @@ struct TransportFailures: Equatable {
     /// Each failed kind since it last worked: shown counts for `health`; one not shown (a
     /// network failure, records CloudKit retries) only keeps the backoff going.
     private var kinds: [Kind: Bool] = [:]
-    /// The last attempt failed for lack of network; ends with the next success or a path change.
+    /// The last attempt failed for lack of network; ends with the next one the server answered,
+    /// also with a failure (`CloudFailure.isAnswer`), or a path change.
     var network = false
     var storageFull = false
     /// Since when a shown failure lasts.
@@ -57,6 +58,7 @@ struct TransportFailures: Equatable {
     mutating func accountLeft() {
         stopShowing(.fetch)
         stopShowing(.send)
+        network = false
         accountDisagrees = false
         fetchTimeouts = 0
     }

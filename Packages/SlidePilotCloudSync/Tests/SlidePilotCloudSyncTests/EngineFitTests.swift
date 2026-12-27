@@ -143,14 +143,39 @@ import Testing
         await engine.stop()
     }
 
-    private func engine(backend: FakeBackend, timer: ManualTimer) -> (SyncEngine, CompanionStore) {
+    /// Launched offline, or with sync off and then turned on, while no account check answers: what
+    /// was known before gives way to Retrying once that lasted a minute.
+    @Test(arguments: [SyncPauseReason.noNetwork, .switchedOff])
+    func checksThatNeverAnswerEndAnOldPause(reason: SyncPauseReason) async throws {
+        let backend = FakeBackend(account: .checkFailed(isNetwork: true))
+        let timer = ManualTimer()
+        let clock = FakeClock()
+        let (engine, _) = engine(backend: backend, timer: timer, clock: clock, isEnabled: reason != .switchedOff)
+        await engine.start()
+        await eventually { await engine.status.state == .paused(reason) }
+        // With the switch off the engine shows it before the transport reports it.
+        await settle()
+        backend.account = .couldNotDetermine
+        if reason == .switchedOff { await engine.setEnabled(true) } else { backend.signal(.network(isAvailable: true)) }
+        await eventually { timer.isWaiting(for: .seconds(60)) }
+        #expect(await engine.status.state == .paused(reason))
+        clock.advance(by: .seconds(60))
+        timer.fire(.seconds(60))
+        await eventually { await engine.status.state == .notResponding }
+        #expect(backend.sessions.isEmpty)
+        await engine.stop()
+    }
+
+    private func engine(
+        backend: FakeBackend, timer: ManualTimer, clock: FakeClock = FakeClock(), isEnabled: Bool = true
+    ) -> (SyncEngine, CompanionStore) {
         let transport = CloudSyncTransport(
-            backend: backend, folder: folder.appending(path: "Transport"), options: CloudSyncTransportTests.options(timer: timer, clock: FakeClock())
+            backend: backend, folder: folder.appending(path: "Transport"), options: CloudSyncTransportTests.options(timer: timer, clock: clock)
         )
         let companions = CompanionStore(directory: folder.appending(path: "Documents"), locator: PathLocator())
         let engine = SyncEngine(
             companions: companions, state: SyncStateStore(directory: folder.appending(path: "Sync")), transport: transport,
-            isEnabled: true, carriesDrawings: true, joiningNotes: { first, _ in first },
+            isEnabled: isEnabled, carriesDrawings: true, joiningNotes: { first, _ in first },
             fingerprints: { entry in
                 SyncPDF(fingerprint: DeckFingerprint(unreadAt: DeckLocation(fileName: entry.pdf.fileName), pageCount: entry.pdf.pageCount), modified: nil)
             }

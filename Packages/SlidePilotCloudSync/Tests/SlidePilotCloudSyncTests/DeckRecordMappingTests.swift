@@ -114,7 +114,13 @@ import Testing
         for code in [CKError.Code.requestRateLimited, .serviceUnavailable, .zoneBusy] {
             #expect(DeckRecordMapping.failure(CKError(code)) == .retriedByCloudKit)
         }
-        #expect(DeckRecordMapping.failure(CKError(.invalidArguments)) == .other)
+        for code in [CKError.Code.serverRejectedRequest, .permissionFailure, .limitExceeded, .incompatibleVersion, .constraintViolation, .changeTokenExpired] {
+            #expect(DeckRecordMapping.failure(CKError(code)) == .refused)
+        }
+        // These can come from a lack of network, or never reached the server.
+        for code in [CKError.Code.serverResponseLost, .internalError, .partialFailure, .operationCancelled, .invalidArguments] {
+            #expect(DeckRecordMapping.failure(CKError(code)) == .other)
+        }
         #expect(DeckRecordMapping.failure(CocoaError(.fileNoSuchFile)) == .other)
     }
 
