@@ -350,8 +350,8 @@ struct CompanionStoreTests {
         let other = RefusingOwner()
         let opening = try #require(await store.open(pdfAt: copy, pageCount: 10, owner: holder))
         #expect(await store.takeOver(saved.id, for: opening.entry, owner: other) == nil)
-        // Both entries stay as they were.
-        #expect(await store.entries().count == 2)
+        // The orphan stays as it was; the opened entry is not stored yet.
+        #expect(await store.entries().map(\.id) == [saved.id])
         #expect(await store.entry(withID: saved.id)?.pdf.bookmark == saved.pdf.bookmark)
         #expect(await store.takeOver(saved.id, for: opening.entry, owner: holder) != nil)
         withExtendedLifetime((holder, other)) {}
