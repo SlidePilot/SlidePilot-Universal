@@ -75,11 +75,19 @@ public actor CompanionStore {
     ///
     /// `owner` is the open document that holds the entry from now on, until it calls `release`.
     public func open(pdfAt url: URL, pageCount: Int, owner: (any CompanionEntryOwner)? = nil) async -> Opening? {
-        guard let openHook else { return openNow(pdfAt: url, pageCount: pageCount, owner: owner) }
-        await openHook(.started)
+        await open(pdfAt: url, pageCount: pageCount, owner: owner, saving: nil, ifStoredIs: nil).opening
+    }
+
+    /// `open`, after writing `entry` by compare-and-swap (`save(_:ifStoredIs:)`) in the same step,
+    /// so nothing is stored in between: a closed document that opens again. Returns whether it wrote.
+    func open(
+        pdfAt url: URL, pageCount: Int, owner: (any CompanionEntryOwner)?, saving entry: CompanionEntry?, ifStoredIs expected: CompanionEntry?
+    ) async -> (opening: Opening?, saved: Bool) {
+        if let openHook { await openHook(.started) }
+        let saved = entry.map { save($0, ifStoredIs: expected) } ?? false
         let opening = openNow(pdfAt: url, pageCount: pageCount, owner: owner)
-        await openHook(.opened)
-        return opening
+        if let openHook { await openHook(.opened) }
+        return (opening, saved)
     }
 
     /// Where `open` awaits the test hook (`setOpenHook`).
