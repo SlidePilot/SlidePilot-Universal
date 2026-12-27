@@ -161,7 +161,9 @@ struct SyncLink: Sendable, Equatable {
         base = base?.withoutDrawings()
         local = local?.withoutDrawings()
         // A send may still become the base (its confirmation or a version descending from it).
-        unconfirmed = unconfirmed.map { SyncSentRecord(record: $0.record.withoutDrawings(), lineage: $0.lineage) }
+        unconfirmed = unconfirmed.compactMap { sent in
+            sent.record.flatMap { try? SyncSentRecord(record: $0.withoutDrawings(), lineage: sent.lineage) }
+        }
         if let apply {
             self.apply = Apply(base: apply.base?.withoutDrawings(), local: apply.local.withoutDrawings(), expected: apply.expected.withoutDrawings())
         }
@@ -663,7 +665,7 @@ public actor SyncStateStore {
             ownPDF = link.ownPDF.map(PDFFile.init)
             syncedOwnPDF = link.syncedOwnPDF.map(PDFFile.init)
             sentOwnPDF = link.sentOwnPDF.map(PDFFile.init)
-            unconfirmed = try link.unconfirmed.map { try $0.record.encoded(lineage: $0.lineage) }
+            unconfirmed = link.unconfirmed.map(\.encoded)
             needsSend = link.due == .send
             needsDeletionMark = link.due == .deletionMark
             needsDeletion = link.due == .deletion
@@ -693,10 +695,10 @@ public actor SyncStateStore {
             link.ownPDF = try ownPDF?.pdf()
             link.syncedOwnPDF = try syncedOwnPDF?.pdf()
             link.sentOwnPDF = try sentOwnPDF?.pdf()
-            // A stored send without its lineage (written before it had one) can tell nothing.
             link.unconfirmed = try (unconfirmed ?? []).compactMap { data in
-                let sent = try record(data)
-                return SyncRecord.lineage(of: data).map { SyncSentRecord(record: sent, lineage: $0) }
+                // As any other record of the link: one that cannot be read makes the file damaged.
+                _ = try record(data)
+                return SyncSentRecord(stored: data)
             }
             // The keys of the four flags of earlier versions; never more than one is set.
             link.due = needsDeletion ? .deletion : needsDeletionMark ? .deletionMark : needsExpiryCheck ? .expiryCheck : needsSend ? .send : nil
@@ -717,12 +719,30 @@ public actor SyncStateStore {
 /// entry held when it was built: without drawings if the device did not carry them then, even
 /// though the payload passed the record's strokes through, and without the settings it passed
 /// through (`SyncRecord.passThrough`). It may become the base.
+///
+/// Kept encoded, as the link's file holds it: it never changes after the send, is read only when
+/// the server's version turns out to descend from it, and would otherwise be encoded again with
+/// every save of its link.
 struct SyncSentRecord: Sendable, Equatable {
-    let record: SyncRecord
+    /// `SyncRecord.encoded(lineage:)`.
+    let encoded: Data
     let lineage: SyncLineage
 
-    init(record: SyncRecord, lineage: SyncLineage) {
-        self.record = record.withoutPassThrough()
+    init(record: SyncRecord, lineage: SyncLineage) throws {
+        encoded = try record.withoutPassThrough().encoded(lineage: lineage)
         self.lineage = lineage
+    }
+
+    /// From a link's file. `nil` for a send without its lineage (written before it had one): it
+    /// can tell nothing.
+    init?(stored: Data) {
+        guard let lineage = SyncRecord.lineage(of: stored) else { return nil }
+        encoded = stored
+        self.lineage = lineage
+    }
+
+    /// Decoded at every call. Never `nil` in practice; without it a caller drops nothing.
+    var record: SyncRecord? {
+        if case .record(let record) = SyncRecord.decode(encoded) { record } else { nil }
     }
 }

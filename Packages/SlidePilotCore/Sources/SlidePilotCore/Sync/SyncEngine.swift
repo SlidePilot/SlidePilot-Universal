@@ -666,16 +666,17 @@ public actor SyncEngine: SyncTransportDelegate {
             // only after its content was applied to the entry.
             guard let record = try await self.reconcile(ref, forPayload: true), var link = self.link(ref) else { return }
             let lineage = SyncLineage.replacing(link.fetched?.lineage)
-            guard let payload = try? record.encoded(lineage: lineage) else {
+            // What the entry held: a device without drawings passes the record's strokes through
+            // in the payload, but they never become its base through this send.
+            guard let payload = try? record.encoded(lineage: lineage),
+                  let sent = try? SyncSentRecord(record: self.carriesDrawings ? record : record.withoutDrawings(), lineage: lineage)
+            else {
                 // Nothing goes out and nothing is lost: the link still needs its send, and every
                 // later reconcile tries again.
                 self.held[ref] = .notEncodable
                 return
             }
             link.sentOwnPDF = link.ownPDF
-            // What the entry held: a device without drawings passes the record's strokes through
-            // in the payload, but they never become its base through this send.
-            let sent = SyncSentRecord(record: self.carriesDrawings ? record : record.withoutDrawings(), lineage: lineage)
             link.unconfirmed = Array((link.unconfirmed + [sent]).suffix(Self.unconfirmedLimit))
             await self.save(link, ref)
             outgoing = SyncOutgoingRecord(name: name, payload: payload, changeTag: link.fetched?.record.changeTag)
@@ -1928,8 +1929,8 @@ public actor SyncEngine: SyncTransportDelegate {
     /// lost its drawings if Save drawings was turned off since. Without that send its drawings
     /// are left out, so they merge as a first merge and are never taken as removed here.
     private func confirmedBase(_ confirmed: SyncRecord, lineage: SyncLineage?, of link: SyncLink) -> SyncRecord {
-        if let sent = link.unconfirmed.last(where: { $0.lineage.revision == lineage?.revision }) {
-            return carriesDrawings ? sent.record : sent.record.withoutDrawings()
+        if let sent = link.unconfirmed.last(where: { $0.lineage.revision == lineage?.revision })?.record {
+            return carriesDrawings ? sent : sent.withoutDrawings()
         }
         return confirmed.withoutDrawings()
     }
@@ -1940,9 +1941,9 @@ public actor SyncEngine: SyncTransportDelegate {
     /// descends from stays unconfirmed and changes nothing (it may still be on its way, or refused).
     private func adoptSentAncestor(_ link: inout SyncLink) {
         guard link.entryID != nil || link.due == .deletionMark, let lineage = link.fetched?.lineage,
-              let index = link.unconfirmed.lastIndex(where: { lineage.descends(from: $0.lineage.revision) })
+              let index = link.unconfirmed.lastIndex(where: { lineage.descends(from: $0.lineage.revision) }),
+              let sent = link.unconfirmed[index].record
         else { return }
-        let sent = link.unconfirmed[index].record
         link.base = carriesDrawings ? sent : sent.withoutDrawings()
         link.unconfirmed.removeFirst(index + 1)
     }
