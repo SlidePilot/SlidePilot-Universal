@@ -88,17 +88,17 @@ jobs:
           echo "code=${code}" >> "${GITHUB_OUTPUT}"
           echo "extras=${extras}" >> "${GITHUB_OUTPUT}"
           if [ "${code}" = "true" ]; then
-            echo "Code changes found: running the Mac job (Mac extras: ${extras})." | tee -a "${GITHUB_STEP_SUMMARY}"
+            echo "Code changes found: running the build and test job (Mac extras: ${extras})." | tee -a "${GITHUB_STEP_SUMMARY}"
           else
-            echo "Docs or Claude configuration only: skipping the Mac job." | tee -a "${GITHUB_STEP_SUMMARY}"
+            echo "Docs or Claude configuration only: skipping the build and test job." | tee -a "${GITHUB_STEP_SUMMARY}"
           fi
 
   # One job for all macOS work, so a run needs only one hosted macOS runner. GitHub cancels
   # jobs that get no runner within about 15 minutes, and with three jobs per run that hit most
   # runs (ADR 0008, amendment 2026-12-27).
   # Every part runs even if an earlier one failed, so one run shows all errors.
-  mac:
-    name: Mac (builds and tests)
+  build-and-test:
+    name: Build (iOS, macOS) + Tests
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: macos-26
@@ -203,7 +203,7 @@ jobs:
   ci-success:
     name: ci-success
     if: always()
-    needs: [changes, mac, no-screen-capture, planned-features]
+    needs: [changes, build-and-test, no-screen-capture, planned-features]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
