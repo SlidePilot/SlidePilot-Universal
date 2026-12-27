@@ -451,6 +451,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             // The path tells nothing about the next attempt: that one shows whether it works.
             failures.network = false
             commandSink.yield(.refresh(force: false))
+            // News from outside, unlike a success: a retry that waits does not wait on.
+            if isAvailable { commandSink.yield(.activation) }
         case .appBecameActive:
             isAppActive = true
             updatePushFallback()
@@ -572,9 +574,15 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
                     await report(current, force: false)
                 }
             } else if !wasAvailable, case .available = current {
-                // Back from a pause: catch up with what changed meanwhile, and send what waited.
-                requestFetch()
-                requestSend()
+                // Back from a pause: fetch what changed meanwhile and send what waited, now or with
+                // the retry that waits. What failed is tried again by that retry alone: a fetch
+                // that works ends the pause of a failed send, which would else fail again at once.
+                if retryTask == nil {
+                    requestFetch()
+                    requestSend()
+                } else {
+                    work.next.fetches = true
+                }
             }
         case .unusable(let reason):
             await accountUnusable(reason, force: force)
