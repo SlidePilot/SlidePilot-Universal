@@ -196,9 +196,11 @@ public actor CompanionStore {
         return orphan
     }
 
-    /// Remembers that the orphan should not be offered to `entry`'s PDF again (NOTES-12).
+    /// Remembers that the orphan should not be offered to `entry`'s PDF again (NOTES-12). Only
+    /// that changes in the stored entry, which another window may have changed (`save(_:owner:over:)`).
     public func decline(_ orphanID: UUID, for entry: CompanionEntry) -> CompanionEntry {
-        var entry = entry
+        _ = storedEntries()
+        var entry = cache?[entry.id]?.entry ?? entry
         entry.declinedOrphans.insert(orphanID)
         write(entry)
         return entry
@@ -206,8 +208,10 @@ public actor CompanionStore {
 
     /// Creates the bookmark of `entry`'s PDF again after a reload replaced the file
     /// (DOC-08, ADR 0013), and stores the new page count. Returns the updated entry.
+    /// Only the PDF reference changes in a stored entry, which another window may have changed.
     public func pdfDidChange(_ entry: CompanionEntry, at url: URL, pageCount: Int, isStored: Bool) -> CompanionEntry {
-        var entry = entry
+        _ = storedEntries()
+        var entry = isStored ? cache?[entry.id]?.entry ?? entry : entry
         if let bookmark = try? locator.bookmark(for: url) {
             entry.pdf.bookmark = bookmark
         }
