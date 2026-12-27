@@ -227,6 +227,17 @@ public actor CompanionStore {
         write(entry)
     }
 
+    /// Writes `entry` for its open document `owner` if the stored entry is still `base`, what that
+    /// document last wrote or read. Otherwise returns the stored entry, to merge with: the same PDF
+    /// is open in another window, which wrote it. Writes nothing for an entry deleted in this run.
+    public func save(_ entry: CompanionEntry, owner: any CompanionEntryOwner, over base: CompanionEntry?) -> (written: Bool, stored: CompanionEntry?) {
+        _ = storedEntries()
+        if deletedIDs.contains(entry.id) { return (false, nil) }
+        if let stored = cache?[entry.id]?.entry, let base, stored != base { return (false, stored) }
+        save(entry, owner: owner)
+        return (true, nil)
+    }
+
     /// Writes `entry` only if the stored entry is still `expected` (nil: none is stored, neither
     /// with its ID nor for its PDF), so a closed document never writes over a stored entry it did
     /// not write. Returns whether it was written.
