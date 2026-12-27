@@ -246,6 +246,21 @@ struct SyncEngineRecordStateTests {
         #expect(await y.entry()?.note() == "one")
     }
 
+    /// Sync state that could not be written is not up to date: it shows Syncing until the write
+    /// goes through.
+    @Test func stateThatCouldNotBeWrittenShowsSyncing() async throws {
+        let (_, y) = await SyncDevice.pair(cloud: cloud, clock: clock)
+        #expect(await y.engine.status.state == .upToDate)
+        y.writeFailures.file = "records"
+        y.writeFailures.isOn = true
+        await y.setNote("two")
+        await y.sync()
+        #expect(await y.engine.status.state == .syncing)
+        y.writeFailures.isOn = false
+        await y.sync()
+        #expect(await y.engine.status.state == .upToDate)
+    }
+
     /// A payload in between starts the count over.
     @Test func aPayloadStartsTheRefetchCountOver() async throws {
         let (_, y) = await SyncDevice.pair(cloud: cloud, clock: clock)

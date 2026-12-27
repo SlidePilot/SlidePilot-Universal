@@ -181,6 +181,9 @@ public actor SyncEngine: SyncTransportDelegate {
     /// of the time before a pause, or a partial one could turn an ambiguous match into a wrong
     /// single one. Not stored: records other devices created meanwhile arrive first.
     private var fetches: [String: (hasFinished: Bool, isRunning: Bool)] = [:]
+    /// State that could not be written yet: kept in memory and tried again at every step, and until
+    /// then the status is never Up to Date.
+    private var hasUnstoredState = false
     /// In the order they were marked, so a run can be repeated.
     private var dirtyLinks: [LinkRef] = []
     private var dirtyEntries: [UUID] = []
@@ -682,6 +685,7 @@ public actor SyncEngine: SyncTransportDelegate {
             await halt()
             return false
         }
+        hasUnstoredState = await stateStore.hasFailedWrites
         publishStatus()
         publishQuestions()
         return true
@@ -2137,7 +2141,7 @@ public actor SyncEngine: SyncTransportDelegate {
                     state = .paused(.removedFromICloud)
                 } else if isNotResponding || recordsFail {
                     state = .notResponding
-                } else if fetches[id]?.hasFinished != true || waitsToSend
+                } else if fetches[id]?.hasFinished != true || waitsToSend || hasUnstoredState
                     || transportHealth == .retrying {
                     state = .syncing
                 } else {
