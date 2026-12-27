@@ -401,7 +401,9 @@ public final class DocumentCompanion {
         guard let orphan else { return nil }
         // Cleared before the first suspension, so the alert closes at once.
         self.orphan = nil
-        let settings = await takeOver(orphan.id)
+        // Not requested (a takeover runs already): that one decides, nothing to settle.
+        guard let taking = requestTakeOver(orphan.id) else { return nil }
+        let settings = await taking.value
         if settings == nil { await settleOrphan() }
         return settings
     }
@@ -435,7 +437,9 @@ public final class DocumentCompanion {
             setOrphan(nil)
             // Only while this PDF's own entry holds nothing; otherwise both entries stay.
             if let current = entry, !current.hasStoredData, !isEdited, current.id != id {
-                settings = await takeOver(id)
+                // Not requested: a takeover runs already and decides, nothing to settle.
+                guard let taking = requestTakeOver(id) else { return nil }
+                settings = await taking.value
             } else {
                 settings = nil
             }
@@ -459,10 +463,6 @@ public final class DocumentCompanion {
         }
     }
 
-    private func takeOver(_ orphanID: UUID) async -> DocumentSettings? {
-        await requestTakeOver(orphanID)?.value
-    }
-
     /// Takes the orphan over as a link of the chain: a close, a deletion or a save requested
     /// meanwhile runs after it. `nil` when nothing is requested (not open, or a takeover runs).
     func requestTakeOver(_ orphanID: UUID) -> Task<DocumentSettings?, Never>? {
@@ -473,7 +473,7 @@ public final class DocumentCompanion {
         return enqueue(supersedingPendingSave: true) { [self] () -> DocumentSettings? in
             defer { isTakingOver = false }
             guard lifecycle == .open, let store, let current = entry, current.id == id,
-                  let merged = await store.takeOver(orphanID, for: current)
+                  let merged = await store.takeOver(orphanID, for: current, owner: self)
             else {
                 // Not taken over: the entry stays, and the superseded save is scheduled again.
                 if entry != nil, entry != written { scheduleSave() }

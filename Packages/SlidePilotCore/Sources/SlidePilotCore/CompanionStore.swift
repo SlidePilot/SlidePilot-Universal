@@ -154,9 +154,15 @@ public actor CompanionStore {
 
     /// Moves the orphaned entry's data to `entry`'s PDF (NOTES-12). The orphan keeps its ID,
     /// `entry` is removed. Returns the entry that now belongs to the PDF.
-    public func takeOver(_ orphanID: UUID, for entry: CompanionEntry) -> CompanionEntry? {
+    ///
+    /// `owner` is the document asking. An entry another open document holds is not taken over
+    /// for it: that document would sit on a deleted entry, and its edits would be lost.
+    public func takeOver(
+        _ orphanID: UUID, for entry: CompanionEntry, owner asking: (any CompanionEntryOwner)? = nil
+    ) -> CompanionEntry? {
         // An entry never takes itself over: the takeover would delete it.
         guard orphanID != entry.id, var orphan = cache?[orphanID]?.entry else { return nil }
+        if let holder = owners[entry.id]?.owner, holder !== asking { return nil }
         // Another open document holds it already (two windows taking over the same entry):
         // both would save it and overwrite each other's edits.
         if let holder = owners[orphanID]?.owner, holder !== owners[entry.id]?.owner { return nil }

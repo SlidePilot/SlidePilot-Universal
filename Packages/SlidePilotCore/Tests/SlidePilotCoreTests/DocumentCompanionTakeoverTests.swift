@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import SlidePilotCore
 
@@ -163,11 +164,35 @@ struct DocumentCompanionTakeoverTests {
         #expect(!document.isEdited)
     }
 
+    /// The user takes the orphan over while a takeover of it waits already: that one decides, and
+    /// nothing tells sync the NOTES-12 decision is settled for an entry about to be replaced.
+    @MainActor
+    @Test func aTakeoverNotRequestedSettlesNothing() async throws {
+        let scenario = try await takeoverWaitingInTheChain()
+        let changes = ChangeRecorder()
+        await scenario.device.companions.setObserver({ changes.record($0) }, owner: ObjectIdentifier(changes))
+        #expect(await scenario.document.takeOverOrphan() == nil)
+        #expect(await scenario.release() != nil)
+        #expect(scenario.document.entry?.id == scenario.orphanID)
+        #expect(!changes.recorded.contains(.orphanSettled(scenario.ownID)))
+    }
+
     /// An entry never takes itself over: the store would delete it (review 3).
     @Test func anEntryDoesNotTakeItselfOver() async throws {
         let device = await SyncDevice(cloud: cloud, clock: clock)
         let entry = await device.createEntry { $0.setNote("one") }
         #expect(await device.companions.takeOver(entry.id, for: entry) == nil)
         #expect(await device.companions.entries().map(\.id) == [entry.id])
+    }
+}
+
+/// Records what the store reports, in place of the engine.
+private final class ChangeRecorder: Sendable {
+    private let changes = Mutex<[CompanionChange]>([])
+
+    var recorded: [CompanionChange] { changes.withLock { $0 } }
+
+    func record(_ change: CompanionChange) {
+        changes.withLock { $0.append(change) }
     }
 }
