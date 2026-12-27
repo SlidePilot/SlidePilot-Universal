@@ -79,14 +79,29 @@ public actor SyncEngine: SyncTransportDelegate {
         }
     }
 
-    /// Why the fetched record of `link` cannot be read here, or `nil` if it can (a record or a mark).
-    private static func unreadableReason(of link: SyncLink) -> HoldReason? {
-        guard let fetched = link.fetched else { return nil }
+    /// The fetched record of a link as this version reads it.
+    private enum Fetched {
+        case nothing
+        case record(SyncRecord)
+        case deletionMark
+        /// Kept and never overwritten.
+        case unreadable(HoldReason)
+    }
+
+    private static func fetched(of link: SyncLink) -> Fetched {
+        guard let fetched = link.fetched else { return .nothing }
         return switch SyncRecord.decode(fetched.payload) {
-        case .record, .deletionMark: nil
-        case .laterVersion: .unreadableRecord(isLaterVersion: true)
-        case .damaged: isNotDownloaded(link) ? .notDownloaded : .unreadableRecord(isLaterVersion: false)
+        case .record(let record): .record(record)
+        case .deletionMark: .deletionMark
+        case .laterVersion: .unreadable(.unreadableRecord(isLaterVersion: true))
+        case .damaged: .unreadable(isNotDownloaded(link) ? .notDownloaded : .unreadableRecord(isLaterVersion: false))
         }
+    }
+
+    /// An entry as a record holds it, or why it cannot sync.
+    private enum EntryDeck {
+        case deck(SyncedDeck)
+        case blocked(SyncEntryBlock)
     }
 
     /// The page a failed merge names (`SyncMergeError`).
@@ -1175,7 +1190,7 @@ public actor SyncEngine: SyncTransportDelegate {
             }
         case nil:
             waiting[id] = nil
-            noteTakeable(id, target: nil)
+            noteTakeable(id, nil)
         }
     }
 
@@ -1248,8 +1263,8 @@ public actor SyncEngine: SyncTransportDelegate {
             lineage: SyncLineage.replacing(link.fetched.flatMap { SyncRecord.lineage(of: $0.payload) })
         )
         let remote: SyncRecord
-        switch link.fetched.map({ SyncRecord.decode($0.payload) }) {
-        case nil:
+        switch Self.fetched(of: link) {
+        case .nothing:
             // Sent but never confirmed: the mark; if the server holds a version, it refuses the
             // save and the deletion is computed again with that one.
             guard let markPayload else {
@@ -1260,9 +1275,9 @@ public actor SyncEngine: SyncTransportDelegate {
         case .deletionMark:
             await remove(ref)
             return nil
-        case .laterVersion, .damaged:
+        case .unreadable(let reason):
             // Never overwritten; waits for a readable version.
-            held[ref] = Self.unreadableReason(of: link)
+            held[ref] = reason
             return nil
         case .record(let record):
             remote = record
@@ -1366,15 +1381,14 @@ public actor SyncEngine: SyncTransportDelegate {
             try await entryNotFound(id)
             return
         }
-        noteTakeable(id, target: target)
+        let entryDeck = deck(of: target)
+        noteTakeable(id, entryDeck)
         if let stamp = released[id], stamp != currentAccountID {
             // Released for another account: decided only there.
             waiting[id] = nil
             return
         }
-        guard let accountID = decidingAccount(), !target.isReadOnly,
-              let deck = SyncedDeck(target.entry, includingDrawings: carriesDrawings)
-        else { return }
+        guard let accountID = decidingAccount(), case .deck(let deck) = entryDeck else { return }
         if lostMatches.contains(id) {
             // NOTES-12 decides while the document is open and the entry holds nothing.
             if target.owner != nil, !target.entry.hasStoredData { return }
@@ -1432,8 +1446,7 @@ public actor SyncEngine: SyncTransportDelegate {
     }
 
     private func freeRecord(_ ref: LinkRef) -> SyncRecord? {
-        guard let link = self.link(ref), link.isFree, let fetched = link.fetched, case .record(let record) = SyncRecord.decode(fetched.payload)
-        else { return nil }
+        guard let link = self.link(ref), link.isFree, case .record(let record) = Self.fetched(of: link) else { return nil }
         return record
     }
 
@@ -1442,10 +1455,8 @@ public actor SyncEngine: SyncTransportDelegate {
     /// fingerprint, only by its name. A damaged record is not joined: the entry would only wait
     /// for Sync as New Copy, which a new record under another name does without asking.
     private func isUnreadableFreeRecord(_ ref: LinkRef) -> Bool {
-        guard let link = self.link(ref), link.isFree, let fetched = link.fetched else { return false }
-        if Self.isNotDownloaded(link) { return true }
-        if case .laterVersion = SyncRecord.decode(fetched.payload) { return true }
-        return false
+        guard let link = self.link(ref), link.isFree, case .unreadable(let reason) = Self.fetched(of: link) else { return false }
+        return reason != .unreadableRecord(isLaterVersion: false)
     }
 
     /// A deletion mark that is not needed any more: nothing this device saw is left in iCloud,
@@ -1765,24 +1776,20 @@ public actor SyncEngine: SyncTransportDelegate {
             try await entryNotFound(id)
             return nil
         }
-        noteTakeable(id, target: target)
-        if let block = block(of: target) {
+        let entryDeck = deck(of: target)
+        noteTakeable(id, entryDeck)
+        let current: SyncedDeck
+        switch entryDeck {
+        case .deck(let deck): current = deck
+        case .blocked(let block):
             held[ref] = .cannotSync(block)
             return nil
         }
-        guard let current = SyncedDeck(target.entry, includingDrawings: carriesDrawings) else { return nil }
 
         // 2. A record this version cannot read is kept and never overwritten.
-        var remote: SyncRecord?
-        var isDeletionMark = false
-        let unreadable = Self.unreadableReason(of: link)
-        if let fetched = link.fetched {
-            switch SyncRecord.decode(fetched.payload) {
-            case .record(let record): remote = record
-            case .deletionMark: isDeletionMark = true
-            case .laterVersion, .damaged: break
-            }
-        }
+        let fetched = Self.fetched(of: link)
+        let remote: SyncRecord? = if case .record(let record) = fetched { record } else { nil }
+        let unreadable: HoldReason? = if case .unreadable(let reason) = fetched { reason } else { nil }
 
         // 3. Date the changes, in every state.
         let dates = link.local.map { $0.dates.stamped(from: $0.content, to: current, at: now()) } ?? SyncChangeDates()
@@ -1798,7 +1805,7 @@ public actor SyncEngine: SyncTransportDelegate {
             if link != previous { await save(link, ref) }
             return nil
         }
-        if isDeletionMark {
+        if case .deletionMark = fetched {
             try await applyDeletionMark(ref, link: link, entryID: id, target: target, current: current, local: local)
             return nil
         }
@@ -1999,18 +2006,19 @@ public actor SyncEngine: SyncTransportDelegate {
         return account.links.keys.sorted().map { LinkRef(account: accountID, name: $0) }
     }
 
-    /// Why an entry cannot sync: it is of a later companion version, or holds data a record
-    /// cannot hold; `nil` if it can.
-    private func block(of target: SyncTarget) -> SyncEntryBlock? {
-        if target.isReadOnly { return .laterAppVersion }
-        guard SyncedDeck(target.entry, includingDrawings: carriesDrawings) == nil else { return nil }
+    /// The entry as a record holds it, unless it is of a later companion version or holds data a
+    /// record cannot hold.
+    private func deck(of target: SyncTarget) -> EntryDeck {
+        if target.isReadOnly { return .blocked(.laterAppVersion) }
+        if let deck = SyncedDeck(target.entry, includingDrawings: carriesDrawings) { return .deck(deck) }
         // A later version wrote the entry, or its notes in a format this one does not sync.
-        return target.entry.notes.map { $0.format != .rtf } == true ? .laterAppVersion : .unsupportedData
+        return .blocked(target.entry.notes.map { $0.format != .rtf } == true ? .laterAppVersion : .unsupportedData)
     }
 
-    /// Notes for `isTakeable` whether the entry could be decided as an entry without a link.
-    private func noteTakeable(_ id: UUID, target: SyncTarget?) {
-        if let target, block(of: target) == nil {
+    /// Notes for `isTakeable` whether the entry could be decided as an entry without a link: it
+    /// exists for sync (`deck` is not `nil`) and is not blocked.
+    private func noteTakeable(_ id: UUID, _ deck: EntryDeck?) {
+        if case .deck? = deck {
             notTakeable.remove(id)
         } else {
             notTakeable.insert(id)
@@ -2025,7 +2033,7 @@ public actor SyncEngine: SyncTransportDelegate {
 
     /// `isTakeable`, read from the entry as it is now.
     private func refreshTakeable(_ id: UUID) async -> Bool {
-        noteTakeable(id, target: await companions.syncTarget(id))
+        noteTakeable(id, await companions.syncTarget(id).map(deck(of:)))
         return isTakeable(id)
     }
 
