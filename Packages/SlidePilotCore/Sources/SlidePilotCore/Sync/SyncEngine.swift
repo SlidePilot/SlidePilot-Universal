@@ -340,7 +340,7 @@ public actor SyncEngine: SyncTransportDelegate {
     public func pdfDidOpen(entry id: UUID, pdf: SyncPDF) async -> SyncOpenOutcome {
         var outcome = SyncOpenOutcome.none
         await perform {
-            if let ref = self.ref(ofEntry: id), var link = self.link(ref) {
+            if case .linked(let ref) = self.account(of: id), var link = self.link(ref) {
                 if link.ownPDF != pdf {
                     link.ownPDF = pdf
                     await self.save(link, ref)
@@ -793,7 +793,7 @@ public actor SyncEngine: SyncTransportDelegate {
         // not known until it signs in again; until then they count as another account's.
         if !isUnlinkedStateOfLaterVersion {
             for id in loaded.entriesOfUnknownAccounts.sorted(by: { $0.uuidString < $1.uuidString })
-            where entryIDs.contains(id) && ref(ofEntry: id) == nil && released[id] == nil {
+            where entryIDs.contains(id) && account(of: id) == .noAccount {
                 released[id] = Self.unknownAccount
             }
             stampDamagedFiles(loaded.damagedFiles, entries: entryIDs)
@@ -824,7 +824,7 @@ public actor SyncEngine: SyncTransportDelegate {
         let new = damaged.filter { !stampedDamagedFiles.contains($0.id) }
         guard let first = new.first else { return }
         let stamp = new.allSatisfy({ $0.accountID == first.accountID }) ? first.accountID ?? Self.unknownAccount : Self.unknownAccount
-        for id in entryIDs where ref(ofEntry: id) == nil && released[id] == nil {
+        for id in entryIDs where account(of: id) == .noAccount {
             released[id] = stamp
         }
         stampedDamagedFiles.formUnion(new.map(\.id))
@@ -1376,14 +1376,14 @@ public actor SyncEngine: SyncTransportDelegate {
     /// Decides which record an entry without a link belongs to (ADR 0025, "How a match is carried
     /// out"): one decision of `SyncMatching` among the records without an entry, carried out here.
     private func considerUnlinked(_ id: UUID) async throws {
-        guard ref(ofEntry: id) == nil else { return }
+        if case .linked = account(of: id) { return }
         guard let target = await companions.syncTarget(id) else {
             try await entryNotFound(id)
             return
         }
         let entryDeck = deck(of: target)
         noteTakeable(id, entryDeck)
-        if let stamp = released[id], stamp != currentAccountID {
+        guard mayDecide(id, in: currentAccountID) else {
             // Released for another account: decided only there.
             waiting[id] = nil
             return
@@ -1677,7 +1677,7 @@ public actor SyncEngine: SyncTransportDelegate {
 
     /// Entries without a link that a takeover released for an account other than `accountID`.
     private func releasedEntries(otherThan accountID: String) -> [UUID] {
-        released.filter { $0.value != accountID && ref(ofEntry: $0.key) == nil }.keys.sorted { $0.uuidString < $1.uuidString }
+        released.keys.filter { if case .stamped(let stamp) = account(of: $0) { stamp != accountID } else { false } }.sorted { $0.uuidString < $1.uuidString }
     }
 
     /// The fingerprint for the link the entry gets now; it is no longer kept apart.
@@ -1736,7 +1736,7 @@ public actor SyncEngine: SyncTransportDelegate {
         guard isActive, let accountID = currentAccountID else { return [] }
         let declined = accounts[accountID]?.declined ?? []
         return waiting.sorted { $0.key.uuidString < $1.key.uuidString }.compactMap { id, waits in
-            guard waits.isOpen, ref(ofEntry: id) == nil, released[id].map({ $0 == accountID }) ?? true, freeRecord(LinkRef(account: accountID, name: waits.recordName)) != nil,
+            guard waits.isOpen, mayDecide(id, in: accountID), freeRecord(LinkRef(account: accountID, name: waits.recordName)) != nil,
                   !declined.contains(SyncDeclinedPair(entryID: id, recordName: waits.recordName))
             else { return nil }
             return SyncJoinQuestion(entryID: id, recordName: waits.recordName, fileName: waits.fileName, joinsData: waits.joinsData)
@@ -2053,6 +2053,29 @@ public actor SyncEngine: SyncTransportDelegate {
         accounts.keys.sorted().filter { $0 != accountID }.flatMap { refs(inAccount: $0) }
     }
 
+    /// Which account an entry belongs to (ADR 0025, "Account changes").
+    private enum EntryAccount: Equatable {
+        /// Also when it is stamped too: the link wins until the release (`reconcile`).
+        case linked(LinkRef)
+        /// Released for that account by a takeover, or for an unknown one (`unknownAccount`).
+        case stamped(String)
+        case noAccount
+    }
+
+    private func account(of id: UUID) -> EntryAccount {
+        if let ref = ref(ofEntry: id) { return .linked(ref) }
+        return released[id].map(EntryAccount.stamped) ?? .noAccount
+    }
+
+    /// Whether the entry is one without a link that may be decided in `accountID`.
+    private func mayDecide(_ id: UUID, in accountID: String?) -> Bool {
+        switch account(of: id) {
+        case .linked: false
+        case .stamped(let stamp): stamp == accountID
+        case .noAccount: true
+        }
+    }
+
     /// The link of an entry, in whichever account it is.
     private func ref(ofEntry id: UUID) -> LinkRef? {
         for (accountID, account) in accounts where !account.isFromLaterVersion {
@@ -2167,7 +2190,7 @@ public actor SyncEngine: SyncTransportDelegate {
             }
         }
         let waitingEntries = waiting.filter { id, waits in
-            waits.hasSyncedContent && ref(ofEntry: id) == nil && released[id].map { $0 == currentAccountID } ?? true
+            waits.hasSyncedContent && mayDecide(id, in: currentAccountID)
         }.keys
         // Every entry that does not sync like the rest, with its reason (SYNC-08): the iCloud
         // section counts these, Stored Document Data shows a note for each (`SyncEntryNote`).
