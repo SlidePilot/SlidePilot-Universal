@@ -107,8 +107,9 @@ public final class DocumentCompanion {
     @ObservationIgnored private var written: CompanionEntry?
     /// Settings changes made before the entry was loaded; applied to it when it arrives.
     @ObservationIgnored private var changesBeforeLoad: [(inout DocumentSettings) -> Void] = []
-    /// With iCloud sync on, the app sets this before `open`: the store's NOTES-12 candidate is
-    /// held back until `applySyncOutcome(_:)` tells what sync found for the PDF.
+    /// While documents connect to sync (also in builds that cannot sync), the app sets this before
+    /// `open`: the store's NOTES-12 candidate is held back until `applySyncOutcome(_:)` tells what
+    /// sync found for the PDF.
     @ObservationIgnored public var holdsOrphanOfferForSync = false
     /// The store's NOTES-12 candidate while it is held back.
     @ObservationIgnored private var heldOrphan: CompanionEntry?

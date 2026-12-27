@@ -107,12 +107,13 @@ final class SyncService {
 
     /// Whether open documents are connected to the engine: there is an engine and the switch is
     /// on. Also in builds that cannot sync (the free download, the test build), so fingerprints
-    /// are kept and a lost entry is still taken over on a strong match, as before.
+    /// are kept, the NOTES-12 offer waits for the engine and a lost entry is still taken over on a
+    /// strong match.
     var connectsDocuments: Bool { engine != nil && settings.syncsWithICloud }
 
     /// Whether changes can reach other devices: documents are connected and the build has a
-    /// transport that syncs. Only for what the user is told or offered (the deletion reach, the
-    /// NOTES-12 offer held for what sync finds), never for whether documents connect.
+    /// transport that syncs. Only for what the user is told (the deletion reach), never for
+    /// whether documents connect or hold the NOTES-12 offer.
     var reachesOtherDevices: Bool { connectsDocuments && canSync }
 
     /// Returns once the engine loaded its state; documents wait for it before they open their

@@ -77,10 +77,11 @@ private struct CompanionFileModifier: ViewModifier {
             .task(id: fileURL) {
                 guard let fileURL else { return }
                 if sync == nil { MissingService.report(SyncService.self, in: CompanionFileModifier.self) }
-                // The engine observes the store before the entry opens. With sync on, the
-                // NOTES-12 offer waits for what sync finds for the PDF.
+                // The engine observes the store before the entry opens. While documents connect,
+                // the NOTES-12 offer waits for what the engine finds for the PDF (a strong
+                // fingerprint match is taken over without asking), also in builds that cannot sync.
                 await sync?.ready()
-                companion.holdsOrphanOfferForSync = sync?.reachesOtherDevices == true
+                companion.holdsOrphanOfferForSync = sync?.connectsDocuments == true
                 connectToSync()
                 let settings = await companion.open(pdfAt: fileURL, pageCount: session.cache.info.pageCount)
                 guard !Task.isCancelled else { return }
