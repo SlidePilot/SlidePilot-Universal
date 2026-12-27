@@ -15,8 +15,7 @@ public actor SyncEngine: SyncTransportDelegate {
     public typealias JoinNotes = @Sendable (_ first: Data, _ second: Data) -> Data?
     /// The fingerprint of an entry's PDF when the app has none: a full one, or names only if the
     /// PDF is not found or not downloaded (`DeckFingerprint(unreadAt:pageCount:)`).
-    /// Runs while the engine holds its queue: it must not call the engine or wait for anything
-    /// that does.
+    /// Runs outside the engine's queue, for one entry after another (`readPDFs`).
     public typealias FingerprintSource = @Sendable (CompanionEntry) async -> SyncPDF
 
     /// Points in the apply where a test can stop the engine as if the app crashed.
@@ -131,7 +130,7 @@ public actor SyncEngine: SyncTransportDelegate {
         case barrier(UUID)
     }
 
-    /// Callers of `waitUntilIdle()` whose barrier is still in the trigger stream. Resumed when
+    /// Callers of `waitForStoredChanges()` whose barrier is still in the trigger stream. Resumed when
     /// it is handled, or all at once when the engine stops (the stream is dropped then).
     private var barriers: [UUID: CheckedContinuation<Void, Never>] = [:]
 
@@ -174,6 +173,13 @@ public actor SyncEngine: SyncTransportDelegate {
     private var stampedDamagedFiles: Set<String> = []
     /// The file of `unlinkedPDFs` and `released` is of a later version: never written, sync paused.
     private var isUnlinkedStateOfLaterVersion = false
+    /// Entries that can only be decided with their fingerprint, which is not known: `pdfReader`
+    /// reads them one after another. The first is the one being read; until none is left the
+    /// status is never Up to Date.
+    private var unreadPDFs = SyncMarks<UUID>()
+    private var pdfReader: Task<Void, Never>?
+    /// Callers of `waitUntilIdle()` waiting for `pdfReader`.
+    private var pdfWaiters: [CheckedContinuation<Void, Never>] = []
     /// Entries without a link that wait for an answer (SYNC-04).
     private var waiting: [UUID: Waiting] = [:]
     /// Open PDFs without stored data whose match is an entry with a lost PDF, or ambiguous with
@@ -278,6 +284,7 @@ public actor SyncEngine: SyncTransportDelegate {
         let waiting = barriers.values
         barriers = [:]
         for continuation in waiting { continuation.resume() }
+        endReadingPDFs()
         statusContinuation.finish()
         questionContinuation.finish()
         await companions.removeObserver(owner: ObjectIdentifier(self))
@@ -579,8 +586,19 @@ public actor SyncEngine: SyncTransportDelegate {
         currentAccountID.flatMap { accounts[$0]?.declined } ?? []
     }
 
-    /// Returns once every change the companion store reported so far is handled.
+    /// Returns once nothing is left to do: also every fingerprint is read and its entry decided.
     public func waitUntilIdle() async {
+        await waitForStoredChanges()
+        while pdfReader != nil {
+            await withCheckedContinuation { pdfWaiters.append($0) }
+            await waitForStoredChanges()
+        }
+    }
+
+    /// Returns once every change the companion store reported so far is handled. An entry may
+    /// still wait for its fingerprint, which can take long: the app leaving the foreground does
+    /// not wait for that before it sends.
+    public func waitForStoredChanges() async {
         guard !isStopped else { return }
         let id = UUID()
         await withCheckedContinuation { continuation in
@@ -1383,8 +1401,17 @@ public actor SyncEngine: SyncTransportDelegate {
             if target.owner != nil, !target.entry.hasStoredData { return }
             lostMatches.remove(id)
         }
-        let pdf = await unlinkedPDF(of: target.entry)
         let candidates = freeRecords(for: id, inAccount: accountID)
+        guard !candidates.isEmpty || deck.hasSyncedContent else {
+            // Nothing to match and nothing to send.
+            waiting[id] = nil
+            return
+        }
+        guard let pdf = unlinkedPDFs[id] else {
+            // Decided again once it is read.
+            readPDF(of: id)
+            return
+        }
         let decision = SyncMatching.decide(fingerprint: pdf.fingerprint, hasNotesOrDrawings: deck.hasNotesOrDrawings, candidates: candidates)
         switch decision {
         case (let candidate, .attach)?:
@@ -1409,7 +1436,7 @@ public actor SyncEngine: SyncTransportDelegate {
             }
             let ref = LinkRef(account: accountID, name: newRecordName(for: pdf, inAccount: accountID))
             var link = SyncLink(name: ref.name, entryID: id)
-            link.ownPDF = await takePDF(of: id) ?? pdf
+            link.ownPDF = await takePDF(of: id)
             link.isNew = true
             await save(link, ref)
             mark(ref)
@@ -1641,12 +1668,44 @@ public actor SyncEngine: SyncTransportDelegate {
 
     // MARK: - Fingerprints of entries without a link
 
-    /// The one noted for the entry, else the `FingerprintSource`'s.
-    private func unlinkedPDF(of entry: CompanionEntry) async -> SyncPDF {
-        if let pdf = unlinkedPDFs[entry.id] { return pdf }
-        let pdf = await fingerprints(entry)
-        if noteUnlinked(pdf, for: entry.id) { await saveUnlinked() }
-        return pdf
+    /// Asks the `FingerprintSource` for the PDF of the entry, after those asked for before.
+    private func readPDF(of id: UUID) {
+        unreadPDFs.insert(id)
+        if pdfReader == nil { pdfReader = Task { await readPDFs() } }
+    }
+
+    /// Reads the PDFs in `unreadPDFs`. The source runs outside the queue, so an open or a write
+    /// never waits for it; each answer is one step of the queue, which decides the entry anew. By
+    /// then the entry may have gone, have a link or a fingerprint of its open document: the
+    /// answer counts only if none of that happened.
+    private func readPDFs() async {
+        while let id = unreadPDFs.first {
+            var pdf: SyncPDF?
+            if unlinkedPDFs[id] == nil, ref(ofEntry: id) == nil, let entry = await companions.syncTarget(id)?.entry {
+                pdf = await fingerprints(entry)
+            }
+            let isRunning = await perform {
+                _ = self.unreadPDFs.popFirst()
+                if let pdf, self.unlinkedPDFs[id] == nil, self.ref(ofEntry: id) == nil, await self.companions.syncTarget(id) != nil,
+                   self.noteUnlinked(pdf, for: id) {
+                    await self.saveUnlinked()
+                }
+                self.mark(entry: id)
+                try await self.drain()
+            }
+            guard isRunning else { return }
+        }
+        endReadingPDFs()
+    }
+
+    /// Nothing is left to read, or the engine stops.
+    private func endReadingPDFs() {
+        pdfReader?.cancel()
+        pdfReader = nil
+        unreadPDFs = SyncMarks()
+        let waiters = pdfWaiters
+        pdfWaiters = []
+        for continuation in waiters { continuation.resume() }
     }
 
     /// Notes the fingerprint of an entry without a link, unless it is of names only and a full
@@ -2160,7 +2219,7 @@ public actor SyncEngine: SyncTransportDelegate {
                     state = .paused(.removedFromICloud)
                 } else if isNotResponding || recordsFail {
                     state = .notResponding
-                } else if fetches[id]?.hasFinished != true || waitsToSend || hasUnstoredState
+                } else if fetches[id]?.hasFinished != true || waitsToSend || hasUnstoredState || !unreadPDFs.isEmpty
                     || transportHealth == .retrying {
                     state = .syncing
                 } else {

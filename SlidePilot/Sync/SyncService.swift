@@ -162,7 +162,7 @@ final class SyncService {
     func sendPendingChanges() async {
         await ready()
         guard let engine else { return }
-        await engine.waitUntilIdle()
+        await engine.waitForStoredChanges()
         await engine.appDidEnterBackground()
         await engine.sendNow()
     }
