@@ -196,7 +196,7 @@ Decided by the lead developer on 2026-12-22 for #400; the product owner confirms
   | Paused: signed out | no account (the system also reports this when iCloud is off for SlidePilot) | Sign in to iCloud, or turn on iCloud for SlidePilot in (System) Settings. | account change |
   | Paused: account needs confirming | account temporarily unavailable | Confirm your Apple Account under iCloud in (System) Settings. | account change, app active |
   | Paused: restricted | iCloud restricted (Screen Time, device management) | iCloud is restricted on this device, for example by Screen Time or device management. | account change, app active |
-  | Paused: no network | the network path is down, or the last try failed with a network error | No network connection. | the path comes back, or the server answers a try, also with a refusal (an error that a lack of network can cause is no answer) |
+  | Paused: no network | the network path is down, or the last try failed with a network error | No network connection. | the path comes back, a try works, or the server refuses a fetch, a whole send or a zone save (not with an error that a lack of network can cause or an account error, which the account check explains, and not a send or zone save that CloudKit retries itself: the next fetch decides) |
   | Paused: storage full | quota exceeded | iCloud storage is full. Free up storage or get more. | retry every 10 min, app active |
   | Paused: removed from iCloud | the zone was purged | SlidePilot’s data was removed from iCloud. Turn On Again uploads this device’s data. (Turn On Again) | Turn On Again |
   | Paused: newer version | a later format version | A newer version of SlidePilot synced with this account. Update SlidePilot. | update |

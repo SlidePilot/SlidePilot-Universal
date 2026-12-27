@@ -1197,10 +1197,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         scheduleRetry(after: kind)
         // The network is no longer what fails. Its pause ends with the retry already waiting, so
         // nothing is tried before it.
-        if failures.network, failure?.isAnswer == true {
-            failures.network = false
-            commandSink.yield(.refresh(force: false))
-        }
+        if failures.network, failure?.isAnswer == true { await endNetworkPause() }
         await updateHints()
     }
 
@@ -1583,16 +1580,27 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             giveReportTurn()
             return
         }
-        failures.network = false
-        guard await report(availableStatus(current.accountID), force: false) else { return }
-        // Checks the account, and books it as working again.
-        commandSink.yield(.refresh(force: false))
+        guard await endNetworkPause() else { return }
         guard running?.id == current.id, case .available = reported else { return }
         // The fetch that ended the pause is the one it needs. After a save one is still to come,
         // at once, unless fetches are what failed: their retry waits. A save is progress, so
         // this does not repeat by itself.
         if kind == .send, !failures.failedKinds.contains(.fetch) { requestFetch() }
         catchUp(sends: true)
+    }
+
+    /// The last try reached the server. The status is reported in the same step as the flag is
+    /// cleared, without a suspension in between: an operation that finds it cleared waits for its
+    /// report turn behind this one. `false` if the status was not delivered.
+    @discardableResult
+    private func endNetworkPause() async -> Bool {
+        failures.network = false
+        if let running {
+            guard await report(availableStatus(running.accountID), force: false) else { return false }
+        }
+        // Checks the account, and books it as working again.
+        commandSink.yield(.refresh(force: false))
+        return true
     }
 
     /// An attempt failed for lack of network: shown at once, probed on the backoff.

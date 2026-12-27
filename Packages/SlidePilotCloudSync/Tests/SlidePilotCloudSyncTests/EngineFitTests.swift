@@ -111,6 +111,43 @@ import Testing
         await engine.stop()
     }
 
+    /// A refused zone save ends such a pause too, at once: a fetch that finishes before the account
+    /// check after it has answered counts.
+    @Test func aFetchRightAfterARefusalEndedThePauseCounts() async throws {
+        let backend = FakeBackend(server: FakeServer())
+        let timer = ManualTimer()
+        let (engine, companions) = engine(backend: backend, timer: timer)
+        await engine.start()
+        let session = try await backend.firstSession()
+        await eventually { await engine.status.state == .upToDate }
+
+        session.setSendFailure(.network)
+        session.setHoldsFetches(true)
+        backend.signal(.network(isAvailable: false))
+        await eventually { await engine.status.state == .paused(.noNetwork) }
+        backend.signal(.network(isAvailable: true))
+        await eventually { session.isFetchHeld }
+        await eventually { timer.isWaiting }
+        await eventually { await engine.status.state == .paused(.noNetwork) }
+        try await addTalk(to: companions)
+        await settle()
+        await engine.waitUntilIdle()
+        #expect(session.pending.isEmpty)
+
+        backend.setHoldsAccountChecks(true)
+        await session.report(.zoneSaveFailed(.refused))
+        await eventually { backend.heldAccountChecks == 1 }
+        await session.releaseFetch()
+        await settle()
+        await engine.waitUntilIdle()
+        backend.setHoldsAccountChecks(false)
+        backend.releaseAccountChecks()
+        await eventually("Decided with the fetch that finished meanwhile") { session.pending.count == 1 }
+        #expect(timer.isWaiting, "The retry still waits")
+        #expect(session.fetches == 2)
+        await engine.stop()
+    }
+
     /// The network path is gone for hours and a fetch still ends meanwhile: it does not end the
     /// pause, and what it saw is old once the path is back. The next fetch decides.
     @Test func aFetchThatFinishesDuringThePauseDecidesNothingAfterIt() async throws {
