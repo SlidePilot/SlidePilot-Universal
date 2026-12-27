@@ -50,7 +50,7 @@ public final class DocumentCompanion {
     /// An entry whose PDF is not found and that looks like this PDF (NOTES-12). The app
     /// offers to take it over; `nil` once accepted or declined.
     public private(set) var orphan: CompanionEntry?
-    /// Whether user content (notes) changed and is not saved yet (DOC-09). Settings
+    /// Whether user content (notes) changed and is not on disk yet (DOC-09). Settings
     /// changes do not count.
     public private(set) var isEdited = false
     /// `true` while the orphaned entry's data is taken over (NOTES-12); notes must not be
@@ -631,7 +631,8 @@ public final class DocumentCompanion {
     }
 
     /// Writes pending changes now, e.g. when the window closes or the app quits or goes to
-    /// the background. Returns when they are on disk.
+    /// the background. Returns when they are on disk, or when the store keeps them because the
+    /// write failed and tries again (`CompanionStore.isWritten`).
     public func flush() async {
         await enqueueSave(after: nil).value
     }
@@ -641,8 +642,8 @@ public final class DocumentCompanion {
         await chain?.value
     }
 
-    private func scheduleSave() {
-        let delay = saveDelay
+    private func scheduleSave(after delay: Duration? = nil) {
+        let delay = delay ?? saveDelay
         let pending = PendingSave(wait: Task<Void, Never> {
             try? await Task.sleep(for: delay)
         })
@@ -711,6 +712,11 @@ public final class DocumentCompanion {
         // A PDF without any stored data gets no file, e.g. when its window just closes.
         if lifecycle != .notLoaded, entry.hasStoredData || isStored {
             guard await write(entry, to: store, delayed: delayed) else { return }
+            // The store has it but not the disk: an edit stays unsaved (DOC-09) and is saved again.
+            if isEdited, let id = self.entry?.id, !(await store.isWritten(id)) {
+                if editCount == savedEdits { scheduleSave(after: store.retryDelay) }
+                return
+            }
         }
         if editCount == savedEdits {
             isEdited = false
@@ -773,7 +779,8 @@ extension DocumentCompanion: CompanionEntryOwner {
             entry = updated
             onStoredChange?(.sync)
         }
-        // Saved before sync commits, so a crash cannot leave the state ahead of the entry.
+        // Saved before sync commits, so a crash cannot leave the state ahead of the entry; sync
+        // checks that it is on disk (`CompanionStore.isWritten`).
         await flush()
         return entry?.id == id
     }

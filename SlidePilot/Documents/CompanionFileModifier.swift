@@ -37,10 +37,12 @@ final class OpenCompanions {
 
     var all: [DocumentCompanion] { Array(companions.values) }
 
+    /// Also what the store could not write for documents that closed before.
     func flushAll() async {
         for companion in companions.values {
             await companion.flush()
         }
+        await CompanionStore.app?.retryFailedWrites()
     }
 }
 

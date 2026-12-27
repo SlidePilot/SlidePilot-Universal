@@ -740,7 +740,9 @@ public actor SyncEngine: SyncTransportDelegate {
             return false
         }
         await saveReadPDFs()
-        hasUnstoredState = await stateStore.hasFailedWrites
+        let isStateWritten = !(await stateStore.hasFailedWrites)
+        let areEntriesWritten = await companions.isEverythingWritten
+        hasUnstoredState = !isStateWritten || !areEntriesWritten
         publishStatus()
         publishQuestions()
         return true
@@ -884,7 +886,8 @@ public actor SyncEngine: SyncTransportDelegate {
     private func useLinks(of accountIDs: [String], entries: [UUID: CompanionEntry], recovered: Bool = false) async {
         for ref in accountIDs.flatMap(refs(inAccount:)) {
             guard var link = self.link(ref) else { continue }
-            if link.apply != nil {
+            // Not on disk yet, in an account recovered later in the run: `reconcile` does it.
+            if link.apply != nil, await isWritten(link.entryID) {
                 recoverApply(&link, entry: link.entryID.flatMap { entries[$0] })
                 await save(link, ref)
             }
@@ -917,9 +920,9 @@ public actor SyncEngine: SyncTransportDelegate {
         }
     }
 
-    /// After a crash between noting an apply and committing it: a unit that the apply changes
-    /// tells whether the entry was written. `entry` is the one the crash left: a document that
-    /// opened since has changed it, which says nothing about the apply.
+    /// After a crash, or a failed write of the entry, between noting an apply and committing it: a unit that the apply changes
+    /// tells whether the entry was written. `entry` is the one the crash left (a document that
+    /// opened since has changed it, which says nothing about the apply), or the one on disk now.
     private func recoverApply(_ link: inout SyncLink, entry: CompanionEntry?) {
         guard let apply = link.apply else { return }
         link.apply = nil
@@ -1408,7 +1411,9 @@ public actor SyncEngine: SyncTransportDelegate {
             return
         }
         if result.content != current {
-            guard await write(result.content, toEntry: id, expected: current, owner: target.owner, change: .deletion) else { return }
+            guard await write(result.content, toEntry: id, expected: current, owner: target.owner, change: .deletion),
+                  await isWritten(id)
+            else { return }
         }
         try await pass(.entryWritten)
         // Without a link again: its fingerprint decides its next record, in this account only
@@ -1867,8 +1872,15 @@ public actor SyncEngine: SyncTransportDelegate {
             if !forPayload { await scheduleSave(ref) }
             return nil
         }
-        guard var link = self.link(ref), let id = link.entryID, link.apply == nil, link.due != .deletion
-        else { return nil }
+        guard var link = self.link(ref), let id = link.entryID, link.due != .deletion else { return nil }
+        // What is not on disk yet does not exist for sync: nothing of it is dated, committed or
+        // sent. The store reports the entry once it is written, which marks the link again.
+        guard await isWritten(id) else { return nil }
+        if link.apply != nil {
+            // The write of an apply failed before and succeeded now: it goes on as after a crash.
+            recoverApply(&link, entry: await companions.syncTarget(id)?.entry)
+            await save(link, ref)
+        }
         if let stamp = released[id], let deciding = decidingAccount() {
             if deciding == ref.account {
                 // Back in its account before the release went through: it stays here.
@@ -1950,6 +1962,8 @@ public actor SyncEngine: SyncTransportDelegate {
                 await save(link, ref)
                 return nil
             }
+            // Written but not on disk: the apply stays noted until it is, or a launch rolls it back.
+            guard await isWritten(id) else { return nil }
             try await pass(.entryWritten)
             link.apply = nil
         }
@@ -2004,6 +2018,11 @@ public actor SyncEngine: SyncTransportDelegate {
         }
         // `held`: a document opened meanwhile; its open marks the link again.
         return await companions.applySynced(deck, to: id, expected: expected, includingDrawings: carriesDrawings) == .applied
+    }
+
+    private func isWritten(_ id: UUID?) async -> Bool {
+        guard let id else { return true }
+        return await companions.isWritten(id)
     }
 
     /// The fingerprint of the local side (contract at `SyncMerge.merge`): that of `reference` (the
