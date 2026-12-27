@@ -69,11 +69,13 @@ public struct DocumentSettings: Sendable, Equatable {
 
     /// Stores the timer's mode, set time and end time (TIME-03, TIME-04, TIME-10): after Set
     /// Timer, Turn Off Timer and a Reset Time that drops the end time, also from a remote
-    /// controller.
+    /// controller. A timer from iCloud sync that waits for Reset Time stays stored (SYNC-02).
     public mutating func storeTimer(of timer: PresentationTimer) {
-        timerMode = timer.mode
-        timerDuration = timer.timerDuration
-        timerEndTime = timer.endTime
+        timerMode = timer.waitingSetting?.mode ?? timer.mode
+        timerDuration = timer.waitingSetting?.duration ?? timer.timerDuration
+        // An end time stored with a waiting timer (a takeover, NOTES-12) stays for the next open;
+        // Reset Time drops it.
+        if timer.waitingSetting == nil || timer.endTime != nil { timerEndTime = timer.endTime }
     }
 }
 

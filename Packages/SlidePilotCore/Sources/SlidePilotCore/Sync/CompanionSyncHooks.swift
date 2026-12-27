@@ -38,9 +38,12 @@ enum CompanionGoneReport: Sendable, Equatable {
 /// would put the old content back.
 public protocol CompanionEntryOwner: AnyObject, Sendable {
     /// Takes `deck` if the synced content of the entry still is `expected`, and returns once the
-    /// result is saved. `false` if the content changed meanwhile, the entry is another one or the
-    /// document released it.
-    func applySynced(_ deck: SyncedDeck, toEntry id: UUID, expected: SyncedDeck, includingDrawings: Bool) async -> Bool
+    /// result is saved. `false` if the content changed meanwhile, the entry is another one, the
+    /// document released it or does not accept `change` now. `.deletion`: another device deleted
+    /// the deck's data, and `deck` is what this device had changed and not synced yet.
+    func applySynced(
+        _ deck: SyncedDeck, toEntry id: UUID, expected: SyncedDeck, includingDrawings: Bool, change: DocumentCompanion.SyncedChange
+    ) async -> Bool
     /// Another device deleted the deck's data and this device has nothing of its own left in it:
     /// clears the document's data as a deletion in Stored Document Data does (SET-07), if the
     /// synced content of the entry still is `expected`. `false` if it changed meanwhile, the entry

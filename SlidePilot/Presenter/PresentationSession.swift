@@ -53,6 +53,13 @@ final class PresentationSession: Identifiable {
     /// when it does not point (REM-05). The pointer overlay (PTR-01) shows it whether
     /// or not the pointer is shown.
     var remotePointerLocation: CGPoint?
+    /// The audience screens that show this document now (`isTalkRunning`).
+    let audience = AudienceScreens(grace: AudienceOutputTrial.reconnectGrace)
+    /// The presentation covers the presenter in full screen on the same screen (Mac): an alert there
+    /// would never be seen, and would take the keys.
+    var isPresenterHidden = false
+    /// iCloud sync changed settings during the talk; the window shows them after it (`talkEnded()`).
+    @ObservationIgnored var hasWaitingSyncedSettings = false
     /// The size of the slide on the audience screen, `nil` while none shows it. iPhone and
     /// iPad size the presenter's own pointer by it (PTR-08). With several presentation
     /// windows (Mac) the last one laid out wins; the Mac does not read it.

@@ -79,7 +79,14 @@ public final class DocumentCompanion {
     /// under the user, e.g. during a stroke or while an input method has marked text. A refused
     /// change is what a changed entry is to sync. Once that state ends, the app calls
     /// `syncedChangesMayFollow()`, so the change is tried again.
-    @ObservationIgnored public var acceptsSyncedChange: (@MainActor () -> Bool)?
+    @ObservationIgnored public var acceptsSyncedChange: (@MainActor (SyncedChange) -> Bool)?
+    /// What sync wants to do to the open document.
+    public enum SyncedChange: Sendable {
+        case newContent
+        /// Everything stored for the PDF was deleted on another device (SET-07), also when
+        /// something this device had not synced yet stays.
+        case deletion
+    }
     /// A synced change was refused since the last `syncedChangesMayFollow()`.
     @ObservationIgnored private var hasRefusedSyncedChange = false
     /// Called after the entry changed elsewhere (SYNC-02), so the window shows the change.
@@ -728,7 +735,7 @@ public final class DocumentCompanion {
                 break
             }
             // Refused, the document may stay on a deleted entry until a later save.
-            if delayed, isOpen, !acceptsSynced() { break }
+            if delayed, isOpen, !accepts(.newContent) { break }
             guard case .changed(let stored) = result else {
                 if let current = self.entry, current.id == entry.id {
                     continueAfterDeletion(of: current, keepingChangesSince: written ?? entry, from: source)
@@ -755,8 +762,10 @@ public final class DocumentCompanion {
 }
 
 extension DocumentCompanion: CompanionEntryOwner {
-    public func applySynced(_ deck: SyncedDeck, toEntry id: UUID, expected: SyncedDeck, includingDrawings: Bool) async -> Bool {
-        guard acceptsSynced(), lifecycle == .open, let current = entry, current.id == id,
+    public func applySynced(
+        _ deck: SyncedDeck, toEntry id: UUID, expected: SyncedDeck, includingDrawings: Bool, change: SyncedChange
+    ) async -> Bool {
+        guard accepts(change), lifecycle == .open, let current = entry, current.id == id,
               SyncedDeck(current, includingDrawings: includingDrawings) == expected
         else { return false }
         let updated = deck.applied(to: current)
@@ -771,15 +780,15 @@ extension DocumentCompanion: CompanionEntryOwner {
 
     public func deleteSynced(entry id: UUID, expected: SyncedDeck, includingDrawings: Bool) async -> Bool {
         // Checked again when the deletion's link runs: an edit or a close may come first.
-        guard acceptsSynced(), lifecycle == .open, entry?.id == id else { return false }
+        guard accepts(.deletion), lifecycle == .open, entry?.id == id else { return false }
         return await requestClear(cause: .sync) { [self] current in
-            acceptsSynced() && lifecycle == .open && current.id == id
+            accepts(.deletion) && lifecycle == .open && current.id == id
                 && SyncedDeck(current, includingDrawings: includingDrawings) == expected
         }.value
     }
 
-    private func acceptsSynced() -> Bool {
-        if acceptsSyncedChange?() == false {
+    private func accepts(_ change: SyncedChange) -> Bool {
+        if acceptsSyncedChange?(change) == false {
             hasRefusedSyncedChange = true
             return false
         }

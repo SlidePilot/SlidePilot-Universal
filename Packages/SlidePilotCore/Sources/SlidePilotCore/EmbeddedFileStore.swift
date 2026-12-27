@@ -33,7 +33,7 @@ public actor EmbeddedFileStore {
     /// The file holding `data`, written on the first request. `fileExtension` tells
     /// AVFoundation the type of the video; it is reduced to letters and digits.
     public func file(for data: Data, fileExtension: String) throws -> URL {
-        let digest = SHA256.hash(data: data).prefix(16).map { String(format: "%02x", $0) }.joined()
+        let digest = SHA256.hash(data: data).prefix(16).hexString
         let safeExtension = String(fileExtension.lowercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(8))
         let url = safeExtension.isEmpty
             ? directory.appending(path: digest, directoryHint: .notDirectory)

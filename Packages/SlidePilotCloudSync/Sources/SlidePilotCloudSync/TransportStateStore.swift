@@ -1,11 +1,12 @@
 import CryptoKit
 import Foundation
+import SlidePilotCore
 
 /// The opaque account ID of sync: the SHA-256 of the container's user record name, as hex. Stable
 /// for one iCloud account; the user record name itself is never stored or logged.
 public enum CloudAccountID {
     public static func make(userRecordName: String) -> String {
-        SHA256.hash(data: Data(userRecordName.utf8)).map { String(format: "%02x", $0) }.joined()
+        SHA256.hash(data: Data(userRecordName.utf8)).hexString
     }
 }
 

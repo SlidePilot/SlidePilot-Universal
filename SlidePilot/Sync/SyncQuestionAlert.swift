@@ -5,9 +5,10 @@ extension View {
     /// Asks the engine's question about the document's PDF (SYNC-04): whether to use the notes
     /// and drawings of a synced deck that seem to belong to it. Only in this document's window,
     /// through the window's queue like the offer of NOTES-12, so never on top of another alert.
-    /// The engine decides when a question exists, NOTES-12 included; this only shows it.
+    /// The engine decides when a question exists, NOTES-12 included; this only shows it, but not
+    /// during the talk (`PresentationSession.mayAskQuestions`): the alert would take the keyboard.
     func syncQuestionAlert(_ session: PresentationSession) -> some View {
-        modifier(SyncQuestionAlert(companion: session.companion))
+        modifier(SyncQuestionAlert(session: session))
     }
 
     /// The alert for `question`; `nil` shows none, and a question that turns `nil` closes the
@@ -43,14 +44,14 @@ extension View {
 }
 
 private struct SyncQuestionAlert: ViewModifier {
-    let companion: DocumentCompanion
+    let session: PresentationSession
     /// Missing in snapshots and previews, which then never ask.
     @Environment(SyncService.self) private var sync: SyncService?
     @State private var prompt = SyncQuestionPrompt()
 
     private var question: SyncJoinQuestion? {
-        guard let sync else { return nil }
-        return prompt.question(forEntry: companion.entry?.id, in: sync.questions)
+        guard let sync, session.mayAskQuestions else { return nil }
+        return prompt.question(forEntry: session.companion.entry?.id, in: sync.questions)
     }
 
     func body(content: Content) -> some View {

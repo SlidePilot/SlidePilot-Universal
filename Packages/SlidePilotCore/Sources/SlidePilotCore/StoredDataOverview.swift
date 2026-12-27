@@ -142,7 +142,7 @@ public final class StoredDataOverview {
         // chose: one the document replaced meanwhile (a takeover, NOTES-12) is kept. An entry a
         // document holds without showing it yet (a takeover underway) is kept too.
         // Every document showing it is cleared: the same PDF may be open in two windows.
-        for id in ids.sorted(by: { $0.uuidString < $1.uuidString }) {
+        for id in ids.sorted() {
             var showing = openCompanions(showing: id)
             if showing.isEmpty, await !store.deleteUnlessHeld(id) {
                 // A document took it after the look above.

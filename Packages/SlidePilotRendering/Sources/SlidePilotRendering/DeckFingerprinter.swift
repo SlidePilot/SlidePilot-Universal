@@ -20,10 +20,7 @@ public enum DeckFingerprinter {
         let title = document.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String
         // Hashing a large file takes a moment too.
         if Task.isCancelled { return nil }
-        let fileHash = SHA256.hash(data: data).map { byte in
-            let hex = String(byte, radix: 16)
-            return byte < 16 ? "0" + hex : hex
-        }.joined()
+        let fileHash = SHA256.hash(data: data).hexString
         let fingerprint = DeckFingerprint(location: location, title: title, fileHash: fileHash, pageTexts: texts)
         return Task.isCancelled ? nil : fingerprint
     }

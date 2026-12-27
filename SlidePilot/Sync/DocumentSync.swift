@@ -44,16 +44,16 @@ extension SyncService {
         await ready()
         guard isCurrent(id) else { return }
         let outcome = await engine.pdfDidOpen(entry: id, pdf: pdf)
-        guard isCurrent(id), let settings = await companion.applySyncOutcome(outcome) else { return }
-        session.applyStoredSettings(settings)
+        guard isCurrent(id), await companion.applySyncOutcome(outcome) != nil else { return }
+        session.showSyncedSettings()
         // The takeover happened: the engine learns about the entry that took the PDF over even
         // when a newer step began meanwhile, since that one found the old entry and gives up.
         func holds(_ id: UUID) -> Bool { !companion.isReleased && companion.entry?.id == id }
         guard let takenOver = companion.entry?.id, takenOver != id, holds(takenOver) else { return }
         let next = await engine.pdfDidOpen(entry: takenOver, pdf: pdf)
         guard holds(takenOver) else { return }
-        if let settings = await companion.applySyncOutcome(next) {
-            session.applyStoredSettings(settings)
+        if await companion.applySyncOutcome(next) != nil {
+            session.showSyncedSettings()
         }
     }
 
@@ -66,28 +66,61 @@ extension SyncService {
 }
 
 extension PresentationSession {
+    /// Whether the presenter is giving the talk: the audience sees the presentation and the time
+    /// has started, which the first "next slide" does (TIME-05). Both are needed. An iPad shows the
+    /// presentation as soon as a display is connected, often before the PDF is even open, and the
+    /// time also starts when someone just pages through the slides.
+    ///
+    /// During the talk only new notes and drawings from iCloud sync reach the window: they were
+    /// made for it. Everything else would only disturb and waits for its end: the settings of the
+    /// view (`showSyncedSettings()`), the questions and the deletion of the stored data (SYNC-02).
+    ///
+    /// It goes on for a few seconds without an audience screen (`AudienceScreens`), so moving the
+    /// presentation to another display does not end it.
+    var isTalkRunning: Bool { audience.isShowing && timer.hasStarted }
+
+    /// Whether the window may show a question that nobody asked for: those of iCloud sync (SYNC-04,
+    /// SYNC-08) and the offer of NOTES-12, which can come late with sync.
+    var mayAskQuestions: Bool { !isTalkRunning && !isPresenterHidden }
+
     /// Whether iCloud sync may change the document now (`DocumentCompanion.acceptsSyncedChange`):
-    /// not during this device's stroke or while an input method has marked text in the notes.
-    /// Both end on their own; then the refused change is tried again.
-    var acceptsSyncedChange: Bool {
-        drawing.drawings.liveStroke == nil && !notes.isComposing
+    /// not during this device's stroke or while an input method has marked text in the notes, and
+    /// no deletion during the talk. All of them end; then the refused change is tried again.
+    func acceptsSyncedChange(_ change: DocumentCompanion.SyncedChange) -> Bool {
+        guard drawing.drawings.liveStroke == nil, !notes.isComposing else { return false }
+        return switch change {
+        case .newContent: true
+        case .deletion: !isTalkRunning
+        }
     }
 
     /// The open document's entry changed elsewhere (SYNC-02, `DocumentCompanion.onStoredChange`).
-    /// Notes are read from the companion, so the editor shows them by itself. From sync, settings
-    /// take the path of stored settings at open; the timer only changes when its stored values do,
-    /// so a running time goes on. From another window on the same PDF, the settings stay as this
-    /// window shows them. The page shown and everything that does not sync stay.
+    /// Notes are read from the companion, so the editor shows them by itself. From another window
+    /// on the same PDF, the settings stay as this window shows them. The page shown and everything
+    /// that does not sync stay.
     func applyStoredChange(from source: DocumentCompanion.ChangeSource, savesDrawings: Bool) {
-        if source == .sync {
-            let settings = companion.settings
-            var shownTimer = DocumentSettings()
-            shownTimer.storeTimer(of: timer)
-            applyStoredSettings(settings, appliesTimer: false)
-            timer.applySyncedTimer(from: settings, replacing: shownTimer)
-        }
+        if source == .sync { showSyncedSettings() }
         if savesDrawings {
             drawing.drawings.applySyncedPages(companion.drawings?.pages ?? [:])
         }
+    }
+
+    /// Shows the settings iCloud sync stored for the document, as at open, but during the talk only
+    /// after it. The timer has its own rule: a time that has started never changes.
+    func showSyncedSettings() {
+        timer.applySyncedTimer(from: companion.settings)
+        showSyncedViewSettings()
+    }
+
+    /// The talk ended: what waited for it shows now.
+    func talkEnded() {
+        guard hasWaitingSyncedSettings else { return }
+        showSyncedViewSettings()
+    }
+
+    private func showSyncedViewSettings() {
+        hasWaitingSyncedSettings = isTalkRunning
+        guard !isTalkRunning else { return }
+        applyStoredSettings(companion.settings, appliesTimer: false)
     }
 }

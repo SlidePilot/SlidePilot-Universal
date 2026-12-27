@@ -2,8 +2,7 @@ import Foundation
 import Testing
 @testable import SlidePilotCore
 
-/// The file of a link: each content is in it once (the shape is pinned here), and files of test
-/// versions before the first release still load as the same link.
+/// The file of a link: each content is in it once (the shape is pinned here).
 @Suite
 struct SyncLinkFileTests {
     private let directory = FileManager.default.temporaryDirectory.appending(path: "SyncLinkFile-\(UUID().uuidString)")
@@ -32,20 +31,7 @@ struct SyncLinkFileTests {
         return Data(json.utf8).base64EncodedString()
     }
 
-    /// As version 1 wrote it.
-    private var oldFile: String {
-        let pdf = #"{"fingerprint":\#(Self.fingerprint),"modified":5000}"#
-        return """
-            {"apply":{"base":"\(record("base"))","expected":"\(record("second"))","local":"\(record("third"))"},"base":"\(record("base"))",\
-            "entryID":"\(entryID.uuidString)","fetchedChangeTag":"tag","fetchedPayload":"\(record("base", revision: "r1", ancestors: ["r0"]))",\
-            "formatVersion":1,"isFingerprintDue":true,"isNew":true,"local":"\(record("third"))","missingPayloadFetches":2,"name":"deck",\
-            "needsDeletion":false,"needsDeletionMark":false,"needsExpiryCheck":false,"needsSend":true,"ownPDF":\(pdf),"sentOwnPDF":\(pdf),\
-            "syncedOwnPDF":\(pdf),"unconfirmed":["\(record("first", revision: "r2", ancestors: ["r1", "r0"]))",\
-            "\(record("second", revision: "r3", ancestors: ["r1", "r0"]))"]}
-            """
-    }
-
-    /// The same link as this version builds it.
+    /// The link of `file` as this version builds it.
     private func link() throws -> SyncLink {
         func deck(_ note: String) -> SyncedDeck {
             SyncedDeck(
@@ -84,7 +70,7 @@ struct SyncLinkFileTests {
 
     private func loaded() async -> SyncAccountState? { await store.loadState().accounts.first }
 
-    /// The same link in the current version: base, local side and apply share the payloads that
+    /// What the store writes for `link()`: base, local side and apply share the payloads that
     /// hold their content, and the three PDFs are one.
     private var file: String {
         """
@@ -108,8 +94,8 @@ struct SyncLinkFileTests {
         return (try object(Data(contentsOf: url)), await loaded()?.links["deck"])
     }
 
-    @Test(arguments: [false, true]) func aStoredFileLoadsAsTheSameLinkAndIsSavedInTheCurrentVersion(isOld: Bool) async throws {
-        _ = try await write(isOld ? oldFile : file)
+    @Test func aStoredFileLoadsAsTheSameLinkAndIsSavedAsTheSameFile() async throws {
+        _ = try await write(file)
         let loaded = try #require(await loaded()?.links["deck"])
         #expect(loaded == (try link()))
         #expect(loaded.unconfirmed.map(\.record.content.notes[0]?.text) == [Data("first".utf8), Data("second".utf8)])
@@ -183,10 +169,19 @@ struct SyncLinkFileTests {
         #expect(account.damagedFiles.count == 1)
     }
 
-    /// Written before sends had a lineage: it can tell nothing.
-    @Test func aSendWithoutALineageIsForgotten() async throws {
+    /// Every send has one; without it, it can tell nothing.
+    @Test func aSendWithoutALineageMakesTheFileDamaged() async throws {
         let sent = record("first", revision: "r2", ancestors: ["r1", "r0"])
-        _ = try await write(oldFile.replacingOccurrences(of: sent, with: record("first")))
-        #expect(await loaded()?.links["deck"]?.unconfirmed.map(\.lineage.revision) == ["r3"])
+        _ = try await write(file.replacingOccurrences(of: sent, with: record("first")))
+        let account = try #require(await loaded())
+        #expect(account.links.byName.isEmpty && account.damagedFiles.count == 1)
+    }
+
+    /// Of a test version before the first release. Skipped like a damaged file: iCloud and the
+    /// companion files still hold everything the user sees, and the next fetch links them again.
+    @Test func aFileOfTheOldTestFormatIsDamaged() async throws {
+        _ = try await write(file.replacingOccurrences(of: #""formatVersion":2,"isF"#, with: #""formatVersion":1,"isF"#))
+        let account = try #require(await loaded())
+        #expect(account.links.byName.isEmpty && account.damagedFiles.count == 1 && account.laterVersionFiles.isEmpty)
     }
 }

@@ -664,6 +664,7 @@ struct PresentationWindowContent: View {
             PresentationView(session: session)
                 // Banner and end of the trial (PRO-03).
                 .audienceTrial(windows.trial(for: id))
+                .reportsAudienceScreen(to: session.audience)
                 .background(WindowBridge { newWindow in
                     guard !isClosed else { return }
                     // The audience sees a dark window whatever the Appearance setting (SET-05).
@@ -729,6 +730,10 @@ private struct PresenterWindowModifier: ViewModifier {
             // sheet on a presenter hidden behind its presentation would never be seen, and
             // would take the keys from it: it waits until the presenter is back.
             .audienceTrialOffer(windows.trial(for: id), isShownHere: !windows.isPresenterHidden(id))
+            // The questions of iCloud sync wait for the same (`PresentationSession.mayAskQuestions`).
+            .onChange(of: windows.isPresenterHidden(id), initial: true) { _, isHidden in
+                session.isPresenterHidden = isHidden
+            }
     }
 
     /// Start Presentation, or End Presentation while it runs (DOC-05). It runs from Start

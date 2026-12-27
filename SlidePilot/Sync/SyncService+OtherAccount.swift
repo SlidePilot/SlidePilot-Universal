@@ -38,6 +38,13 @@ extension SyncService {
         return question == accountQuestionHosts.answering ? nil : question
     }
 
+    /// The question for the window `host` to show: only in the first one that can ask, and never
+    /// during the talk of any window (`PresentationSession.mayAskQuestions`).
+    func accountQuestion(for host: UUID, sessions: SessionRegistry?) -> SyncAccountQuestion? {
+        guard accountQuestionHosts.shows(host), sessions?.sessions.allSatisfy(\.mayAskQuestions) != false else { return nil }
+        return accountQuestion
+    }
+
     /// Sync with This Account takes every document the question counted; Not Now is stored for
     /// that account, which never asks again. Both do nothing if another account is current now.
     func answer(_ question: SyncAccountQuestion, takesOver: Bool) {

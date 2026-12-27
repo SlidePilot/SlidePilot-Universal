@@ -242,7 +242,7 @@ struct SyncDeclinedPair: Sendable, Hashable, Codable {
 public actor SyncStateStore {
     /// Of the account files and the file of fingerprints and stamps.
     static let formatVersion = 1
-    /// Of the link files. 1 (before the first release) wrote every record of a link in full.
+    /// Of the link files. Never 1: test versions before the first release wrote another format.
     static let linkFormatVersion = 2
 
     private let directory: URL
@@ -378,16 +378,15 @@ public actor SyncStateStore {
 
     private static func readLink(_ data: Data, fileName: String) -> StoredLink {
         let decoder = JSONDecoder()
-        var file: LinkFile?
         // First as what it nearly always is, so a file with many drawings is parsed once.
-        if let current = try? decoder.decode(LinkFile.self, from: data), current.formatVersion == linkFormatVersion {
-            file = current
-        } else if let version = try? decoder.decode(VersionOnly.self, from: data).formatVersion {
-            if version > linkFormatVersion { return .laterVersion }
-            if version == 1 { file = (try? decoder.decode(LinkFileVersion1.self, from: data))?.converted() }
+        if let file = try? decoder.decode(LinkFile.self, from: data), file.formatVersion == linkFormatVersion {
+            guard let link = try? file.link(), Self.fileName(of: link.name) == fileName else { return .damaged }
+            return .link(link)
         }
-        guard let link = try? file?.link(), Self.fileName(of: link.name) == fileName else { return .damaged }
-        return .link(link)
+        guard let version = try? decoder.decode(VersionOnly.self, from: data).formatVersion, version > linkFormatVersion else {
+            return .damaged
+        }
+        return .laterVersion
     }
 
     // MARK: - Writing
@@ -579,7 +578,7 @@ public actor SyncStateStore {
     }
 
     private static func hash(_ data: Data) -> String {
-        SHA256.hash(data: data).prefix(16).map { String(format: "%02x", $0) }.joined()
+        SHA256.hash(data: data).prefix(16).hexString
     }
 
     private func folder(of accountID: String) -> URL {
@@ -754,9 +753,10 @@ public actor SyncStateStore {
             }
             link.base = try base.map(record)
             link.local = try local.map(record)
-            link.unconfirmed = try unconfirmed.compactMap { index in
-                // As any other record of the link: one that cannot be read makes the file damaged.
-                SyncSentRecord(stored: try element(index, of: payloads), record: try record(index), lineage: try element(index, of: read).lineage)
+            link.unconfirmed = try unconfirmed.map { index in
+                // A send always has its lineage; without it, it can tell nothing.
+                guard let lineage = try element(index, of: read).lineage else { throw InvalidFile() }
+                return SyncSentRecord(stored: try element(index, of: payloads), record: try record(index), lineage: lineage)
             }
             link.apply = try apply.map { apply in
                 SyncLink.Apply(base: try apply.base.map(record), local: try record(apply.local), expected: try record(apply.expected).content)
@@ -769,62 +769,6 @@ public actor SyncStateStore {
             link.isNew = isNew
             link.missingPayloadFetches = missingPayloadFetches
             return link
-        }
-    }
-
-    /// A link file as test versions before the first release wrote it; only read.
-    private struct LinkFileVersion1: Decodable {
-        struct Apply: Decodable {
-            var base: Data?
-            var local: Data
-            var expected: Data
-        }
-
-        var name: String
-        var entryID: UUID?
-        var fetchedPayload: Data?
-        var fetchedChangeTag: String?
-        var base: Data?
-        var local: Data?
-        var ownPDF: PDFFile?
-        var syncedOwnPDF: PDFFile?
-        var sentOwnPDF: PDFFile?
-        var unconfirmed: [Data]?
-        var needsSend: Bool
-        var needsDeletionMark: Bool
-        var needsDeletion: Bool
-        var needsExpiryCheck: Bool
-        var isFingerprintDue: Bool
-        var isNew: Bool?
-        var apply: Apply?
-        var missingPayloadFetches: Int?
-
-        func converted() -> LinkFile {
-            var file = LinkFile(name: name, entryID: entryID)
-            func add(_ payload: Data) -> Int {
-                file.payloads.append(payload)
-                return file.payloads.count - 1
-            }
-            func add(_ pdf: PDFFile) -> Int {
-                file.pdfs.append(pdf)
-                return file.pdfs.count - 1
-            }
-            if let fetchedPayload, let fetchedChangeTag {
-                file.fetched = LinkFile.Fetched(payload: add(fetchedPayload), changeTag: fetchedChangeTag)
-            }
-            file.base = base.map(add)
-            file.local = local.map(add)
-            file.unconfirmed = (unconfirmed ?? []).map(add)
-            file.apply = apply.map { LinkFile.Apply(base: $0.base.map(add), local: add($0.local), expected: add($0.expected)) }
-            file.ownPDF = ownPDF.map(add)
-            file.syncedOwnPDF = syncedOwnPDF.map(add)
-            file.sentOwnPDF = sentOwnPDF.map(add)
-            // Never more than one was set.
-            file.due = needsDeletion ? .deletion : needsDeletionMark ? .deletionMark : needsExpiryCheck ? .expiryCheck : needsSend ? .send : nil
-            file.isFingerprintDue = isFingerprintDue
-            file.isNew = isNew ?? false
-            file.missingPayloadFetches = missingPayloadFetches ?? 0
-            return file
         }
     }
 }
@@ -846,10 +790,8 @@ struct SyncSentRecord: Sendable, Equatable {
         encoded = try self.record.encoded(lineage: lineage)
     }
 
-    /// From a link's file, already read. `nil` for a send without its lineage (written before it
-    /// had one): it can tell nothing.
-    init?(stored: Data, record: SyncRecord, lineage: SyncLineage?) {
-        guard let lineage else { return nil }
+    /// From a link's file, already read.
+    init(stored: Data, record: SyncRecord, lineage: SyncLineage) {
         self.record = record.withoutPassThrough()
         self.lineage = lineage
         encoded = stored

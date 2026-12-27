@@ -714,7 +714,9 @@ final class PDFFingerprints: Sendable {
 
 /// An owner that refuses every apply, as a window that is closing or holds unsaved changes.
 final class RefusingOwner: CompanionEntryOwner {
-    func applySynced(_ deck: SyncedDeck, toEntry id: UUID, expected: SyncedDeck, includingDrawings: Bool) async -> Bool { false }
+    func applySynced(
+        _ deck: SyncedDeck, toEntry id: UUID, expected: SyncedDeck, includingDrawings: Bool, change: DocumentCompanion.SyncedChange
+    ) async -> Bool { false }
     func deleteSynced(entry id: UUID, expected: SyncedDeck, includingDrawings: Bool) async -> Bool { false }
     func storeEntry(_ id: UUID) async -> Bool { false }
 }
