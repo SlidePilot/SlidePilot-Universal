@@ -175,11 +175,12 @@ public actor SyncEngine: SyncTransportDelegate {
     /// Links `endLink` kept because the stamp of their entry could not be written, with that
     /// entry: if the link belongs to another one by then, the end is not for it.
     private var deferredEndLinks: [LinkRef: (entry: UUID, stamp: StampAfterLink, record: RecordAfterLink, isEntryGone: Bool)] = [:]
-    /// Accounts with a fetch finished since sync last became able to run in this process: only
-    /// they decide entries without a link. Not stored, so the record list of an earlier run, or
-    /// of the time before a pause, never decides one; records other devices created meanwhile
-    /// arrive first.
-    private var freshlyFetched: Set<String> = []
+    /// Per account, whether a fetch finished since sync last became able to run in this process,
+    /// and whether one is under way (from its first change until it finished). Entries without a
+    /// link are decided only when one finished and none runs: the record list of an earlier run,
+    /// of the time before a pause, or a partial one could turn an ambiguous match into a wrong
+    /// single one. Not stored: records other devices created meanwhile arrive first.
+    private var fetches: [String: (hasFinished: Bool, isRunning: Bool)] = [:]
     /// In the order they were marked, so a run can be repeated.
     private var dirtyLinks: [LinkRef] = []
     private var dirtyEntries: [UUID] = []
@@ -280,7 +281,7 @@ public actor SyncEngine: SyncTransportDelegate {
                 }
             }
             self.isEnabled = isEnabled
-            if isEnabled { self.freshlyFetched = [] }
+            if isEnabled { self.fetches = [:] }
             await self.transport.setActive(isEnabled)
             await self.markEverything()
             await self.scheduleAllPending()
@@ -905,7 +906,7 @@ public actor SyncEngine: SyncTransportDelegate {
         switch event {
         case .status(let status):
             // Available again, or another account: entries without a link wait for the next fetch.
-            if status != transportStatus { freshlyFetched = [] }
+            if status != transportStatus { fetches = [:] }
             transportStatus = status
             if let id = status.accountID, accounts[id] == nil {
                 if let recovered = await stateStore.recoverAccount(id) {
@@ -926,15 +927,9 @@ public actor SyncEngine: SyncTransportDelegate {
             await scheduleAllPending()
 
         case .fetched(let changed, let deleted, let accountID):
-            guard accountID == currentAccountID, var account = accounts[accountID] else { return }
+            guard accountID == currentAccountID, let account = accounts[accountID] else { return }
             let isRemoved = account.isRemovedFromICloud
-            // Entries without a link wait until the fetch finished: a partial set of records could
-            // turn an ambiguous match into a wrong single one.
-            if !account.isFetching {
-                account.isFetching = true
-                accounts[accountID] = account
-                await stateStore.saveAccount(account)
-            }
+            fetches[accountID, default: (false, false)].isRunning = true
             // While paused after a removal from iCloud, records that other devices upload again are
             // only kept, with no entry, so they can be linked once sync is on again (the transport
             // does not fetch them a second time).
@@ -1006,16 +1001,10 @@ public actor SyncEngine: SyncTransportDelegate {
             accounts[accountID] = account
 
         case .fetchFinished(let accountID):
-            guard accountID == currentAccountID, var account = accounts[accountID] else { return }
-            let before = (account.hasFetched, account.isFetching)
-            account.isFetching = false
-            if !account.isRemovedFromICloud { account.hasFetched = true }
-            if (account.hasFetched, account.isFetching) != before {
-                accounts[accountID] = account
-                await stateStore.saveAccount(account)
-            }
+            guard accountID == currentAccountID, let account = accounts[accountID] else { return }
+            fetches[accountID, default: (false, false)].isRunning = false
             guard !account.isRemovedFromICloud else { return }
-            freshlyFetched.insert(accountID)
+            fetches[accountID]?.hasFinished = true
             await checkExpiredRecords(in: accountID)
             await markEverything()
 
@@ -1126,12 +1115,10 @@ public actor SyncEngine: SyncTransportDelegate {
                 await remove(ref)
             }
         }
-        await updateAccount(accountID) { account in
-            if isRemovedByUser { account.isRemovedFromICloud = true }
-            // Entries wait for the first full fetch again, so records another device uploads
-            // first are linked instead of uploaded twice.
-            account.hasFetched = false
-        }
+        if isRemovedByUser { await updateAccount(accountID) { $0.isRemovedFromICloud = true } }
+        // Entries wait for the next full fetch, so records another device uploads first are
+        // linked instead of uploaded twice.
+        fetches[accountID]?.hasFinished = false
         await markEverything()
     }
 
@@ -1442,8 +1429,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// The account in which entries without a link may be decided now: sync on, a fetch finished
     /// since sync last became able to run in this process, and no fetch under way.
     private func decidingAccount() -> String? {
-        guard isActive, let accountID = currentAccountID, let account = accounts[accountID],
-              account.hasFetched, !account.isFetching, freshlyFetched.contains(accountID)
+        guard isActive, let accountID = currentAccountID, let fetch = fetches[accountID], fetch.hasFinished, !fetch.isRunning
         else { return nil }
         return accountID
     }
@@ -2149,7 +2135,7 @@ public actor SyncEngine: SyncTransportDelegate {
                     state = .paused(.removedFromICloud)
                 } else if isNotResponding || recordsFail {
                     state = .notResponding
-                } else if accounts[id]?.hasFetched != true || !freshlyFetched.contains(id) || waitsToSend
+                } else if fetches[id]?.hasFinished != true || waitsToSend
                     || transportHealth == .retrying {
                     state = .syncing
                 } else {

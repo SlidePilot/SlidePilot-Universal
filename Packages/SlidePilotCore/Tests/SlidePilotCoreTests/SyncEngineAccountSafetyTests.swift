@@ -245,7 +245,7 @@ struct SyncEngineAccountSafetyTests {
         let name = try #require(await cloud.records().keys.first)
         await device.engine.stop()
         let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
-        await store.saveAccount(SyncAccountState(accountID: "B", hasFetched: true))
+        await store.saveAccount(SyncAccountState(accountID: "B"))
         let fetched = SyncFetchedRecord(name: "other", payload: try #require(await cloud.records()[name]?.payload), changeTag: "x")
         await store.save(SyncLink(name: "other", entryID: entry.id, fetched: fetched), accountID: "B")
         await device.restart()
@@ -610,7 +610,7 @@ struct SyncEngineAccountSafetyTests {
     @Test func onlyStillDamagedLinkFilesAreRemoved() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let store = SyncStateStore(directory: directory)
-        await store.saveAccount(SyncAccountState(accountID: "A", hasFetched: true))
+        await store.saveAccount(SyncAccountState(accountID: "A"))
         await store.save(SyncLink(name: "good", entryID: UUID()), accountID: "A")
         let records = directory.appending(path: SyncStateStore.folderName(of: "A")).appending(path: "records")
         try Data("{".utf8).write(to: records.appending(path: "damaged.json"))
@@ -632,7 +632,7 @@ struct SyncEngineAccountSafetyTests {
         failures.file = good + ".json"
         failures.isOn = true
         let store = SyncStateStore(directory: directory, writeFails: { failures.fails($0) })
-        await store.saveAccount(SyncAccountState(accountID: "A", hasFetched: true))
+        await store.saveAccount(SyncAccountState(accountID: "A"))
         let records = directory.appending(path: SyncStateStore.folderName(of: "A")).appending(path: "records")
         try FileManager.default.createDirectory(at: records, withIntermediateDirectories: true)
         let file = records.appending(path: good + ".json")

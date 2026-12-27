@@ -103,7 +103,7 @@ struct SyncEngineRecordStateTests {
     /// and every event of the account would count as not stored for good.
     @Test func contentThatCannotBeEncodedBlocksNothing() async throws {
         let store = SyncStateStore(directory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
-        await store.saveAccount(SyncAccountState(accountID: "A", hasFetched: true))
+        await store.saveAccount(SyncAccountState(accountID: "A"))
         var link = SyncLink(name: "bad", entryID: UUID())
         link.local = SyncSample.record(SyncedDeck(settings: ["notesMode": .number(.nan)], lastOpened: SyncSample.time(0)))
         #expect(await store.save(link, accountID: "A") == false)

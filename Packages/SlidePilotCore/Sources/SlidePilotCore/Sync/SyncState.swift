@@ -148,17 +148,11 @@ struct SyncLink: Sendable, Equatable {
 /// The sync state of one iCloud account.
 struct SyncAccountState: Sendable, Equatable {
     let accountID: String
-    /// Whether a fetch of this account reached the server's state once. Before that, entries get
-    /// no new records, because the record of their deck may not be known yet.
-    var hasFetched = false
     /// Written by a later app version: left untouched, and this account does not sync.
     var isFromLaterVersion = false
     /// The user removed the app's data from iCloud in the system settings: sync waits until the
     /// app turns it on again.
     var isRemovedFromICloud = false
-    /// From the first fetched change of a fetch until it finished: entries without a link wait,
-    /// because a partial set of records could turn an ambiguous match into a wrong single one.
-    var isFetching = false
     var links: [String: SyncLink] = [:]
     /// Record files of a later app version: left untouched, their names are not used.
     var laterVersionFiles: Set<String> = []
@@ -284,8 +278,7 @@ public actor SyncStateStore {
               folder.lastPathComponent == Self.folderName(of: file.accountID)
         else { return nil }
         var account = SyncAccountState(
-            accountID: file.accountID, hasFetched: file.hasFetched, isRemovedFromICloud: file.isRemovedFromICloud ?? false,
-            isFetching: file.isFetching ?? false, declined: Set(file.declined ?? []),
+            accountID: file.accountID, isRemovedFromICloud: file.isRemovedFromICloud ?? false, declined: Set(file.declined ?? []),
             declinesOtherAccountEntries: file.declinesOtherAccountEntries ?? false
         )
         let damage = loadLinks(into: &account, from: folder)
@@ -350,8 +343,7 @@ public actor SyncStateStore {
     func saveAccount(_ account: SyncAccountState) -> Bool {
         guard !account.isFromLaterVersion else { return true }
         let file = AccountFile(
-            formatVersion: Self.formatVersion, accountID: account.accountID, hasFetched: account.hasFetched,
-            isRemovedFromICloud: account.isRemovedFromICloud, isFetching: account.isFetching,
+            formatVersion: Self.formatVersion, accountID: account.accountID, isRemovedFromICloud: account.isRemovedFromICloud,
             declined: account.declined.sorted { ($0.entryID.uuidString, $0.recordName) < ($1.entryID.uuidString, $1.recordName) },
             declinesOtherAccountEntries: account.declinesOtherAccountEntries ? true : nil
         )
@@ -544,9 +536,9 @@ public actor SyncStateStore {
     private struct AccountFile: Codable {
         var formatVersion: Int
         var accountID: String
-        var hasFetched: Bool
+        // `hasFetched` and `isFetching` of earlier versions are read past: the fetch state is
+        // held in memory only (`SyncEngine.fetches`).
         var isRemovedFromICloud: Bool?
-        var isFetching: Bool?
         var declined: [SyncDeclinedPair]?
         var declinesOtherAccountEntries: Bool?
     }
