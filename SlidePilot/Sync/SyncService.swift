@@ -116,8 +116,13 @@ final class SyncService {
     /// whether documents connect or hold the NOTES-12 offer.
     var reachesOtherDevices: Bool { connectsDocuments && canSync }
 
-    /// Returns once the engine loaded its state; documents wait for it before they open their
-    /// entry, so the store knows its observer first.
+    /// Returns once documents may open their entry: the engine hears every change of the store.
+    /// Its state may still be loading.
+    func readyForDocuments() async {
+        await engine?.waitUntilObserving()
+    }
+
+    /// Returns once the engine loaded its state and its transport started.
     func ready() async {
         await start?.value
     }

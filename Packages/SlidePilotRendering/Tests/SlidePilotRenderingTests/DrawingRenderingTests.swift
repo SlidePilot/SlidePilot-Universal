@@ -7,9 +7,8 @@ import Testing
 @Suite struct DrawingRendererTests {
     /// A 100 × 100 RGBA bitmap with a top-left origin, like a view's context.
     /// `slideWidth` 1600 gives a 4-px pen; 300 gives a 1-px pen and a 10-px highlighter.
-    private func render(
-        _ drawing: PageDrawing, liveStrokes: [DrawingStroke] = [], slideWidth: Double = 1600
-    ) throws -> [UInt8] {
+    /// `layers` are drawn one above the other, as a view draws the strokes in progress.
+    private func render(_ layers: PageDrawing..., slideWidth: Double = 1600) throws -> [UInt8] {
         let size = 100
         var pixels = [UInt8](repeating: 0, count: size * size * 4)
         try pixels.withUnsafeMutableBytes { buffer in
@@ -20,11 +19,13 @@ import Testing
             ))
             context.translateBy(x: 0, y: CGFloat(size))
             context.scaleBy(x: 1, y: -1)
-            DrawingRenderer.draw(
-                drawing, liveStrokes: liveStrokes, in: context,
-                mapping: CanvasMapping(canvasWidth: Double(size), canvasHeight: Double(size)),
-                slideWidth: slideWidth
-            )
+            for layer in layers {
+                DrawingRenderer.draw(
+                    layer, in: context,
+                    mapping: CanvasMapping(canvasWidth: Double(size), canvasHeight: Double(size)),
+                    slideWidth: slideWidth
+                )
+            }
         }
         return pixels
     }
@@ -98,7 +99,7 @@ import Testing
         // 40 % yellow over black.
         #expect(abs(Int(tinted[0]) - 102) <= 2 && abs(Int(tinted[1]) - 92) <= 2 && tinted[2] == 0 && tinted[3] == 255)
         #expect(pixel(above, 50, 47) == highlighterPixel)
-        let live = try render(PageDrawing(strokes: [pen]), liveStrokes: [highlight(atY: 0.5)], slideWidth: 300)
+        let live = try render(PageDrawing(strokes: [pen]), PageDrawing(strokes: [highlight(atY: 0.5)]), slideWidth: 300)
         #expect(pixel(live, 50, 50) == tinted)
         let below = try render(PageDrawing(strokes: [highlight(atY: 0.5), pen]), slideWidth: 300)
         #expect(pixel(below, 50, 50) == [0, 0, 0, 255])
@@ -238,9 +239,9 @@ import Testing
 
     /// Several devices can draw at once (ADR 0024); the last one is on top.
     @Test func liveStrokesAreDrawnOnTopInOrder() throws {
-        let pixels = try render(PageDrawing(strokes: [horizontalLine(atY: 0.2, color: .black)]), liveStrokes: [
+        let pixels = try render(PageDrawing(strokes: [horizontalLine(atY: 0.2, color: .black)]), PageDrawing(strokes: [
             horizontalLine(atY: 0.2, color: .black), horizontalLine(atY: 0.2, color: .white), horizontalLine(atY: 0.6, color: .black),
-        ])
+        ]))
         #expect(pixel(pixels, 50, 20) == [255, 255, 255, 255])
         #expect(pixel(pixels, 50, 60) == [0, 0, 0, 255])
     }

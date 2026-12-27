@@ -26,6 +26,8 @@ public actor SyncEngine: SyncTransportDelegate {
         case entryWritten
         /// (c) The state is committed.
         case committed
+        /// At launch: documents may open, the state is not loaded yet (`waitUntilObserving()`).
+        case observing
     }
 
     private struct LinkRef: Hashable, Sendable {
@@ -157,6 +159,9 @@ public actor SyncEngine: SyncTransportDelegate {
     private var isEnabled: Bool
     private var carriesDrawings: Bool
     private var isStarted = false
+    /// The companion store reports its changes (`waitUntilObserving()`).
+    private var isObserving = false
+    private var observingWaiters: [CheckedContinuation<Void, Never>] = []
     private var isStopped = false
     /// Fingerprints of entries without a link: from `pdfDidOpen`, from an ended link, or from the
     /// `FingerprintSource`, which is asked at most once per entry and run. The full ones are kept
@@ -171,6 +176,9 @@ public actor SyncEngine: SyncTransportDelegate {
     /// The damaged link files whose hidden entries were stamped at a launch (`load`), stored with
     /// `released`: each stamps once, so an entry created later is not taken for one it hid.
     private var stampedDamagedFiles: Set<String> = []
+    /// `unlinkedPDFs` changed since the last write, but no stamp: such a change can wait
+    /// (`saveReadPDFs`), as a fingerprint that is not on disk is read again.
+    private var hasUnsavedPDFs = false
     /// The file of `unlinkedPDFs` and `released` is of a later version: never written, sync paused.
     private var isUnlinkedStateOfLaterVersion = false
     /// Entries that can only be decided with their fingerprint, which is not known: `pdfReader`
@@ -259,8 +267,24 @@ public actor SyncEngine: SyncTransportDelegate {
 
     // MARK: - Calls of the app
 
+    /// Returns once the engine hears every change of the companion store. Documents wait for this
+    /// before they open their entry, but not for the state, which can take seconds to load with
+    /// many drawings: what they change meanwhile waits in `triggers`, and what the app calls waits
+    /// in the queue, behind the launch.
+    public func waitUntilObserving() async {
+        guard !isObserving, !isStopped else { return }
+        await withCheckedContinuation { observingWaiters.append($0) }
+    }
+
+    private func endObservingWait() {
+        let waiters = observingWaiters
+        observingWaiters = []
+        for continuation in waiters { continuation.resume() }
+    }
+
     /// Loads the state, finishes an apply that a crash interrupted, and starts listening to the
-    /// companion store and the transport. Call once, before documents open.
+    /// companion store and the transport. Call once, before any other call but
+    /// `waitUntilObserving()`.
     public func start() async {
         await perform { try await self.load() }
         guard !isStopped else { return }
@@ -285,6 +309,7 @@ public actor SyncEngine: SyncTransportDelegate {
         barriers = [:]
         for continuation in waiting { continuation.resume() }
         endReadingPDFs()
+        endObservingWait()
         statusContinuation.finish()
         questionContinuation.finish()
         await companions.removeObserver(owner: ObjectIdentifier(self))
@@ -356,7 +381,7 @@ public actor SyncEngine: SyncTransportDelegate {
                 outcome = self.openOutcome(of: id)
                 return
             }
-            if self.noteUnlinked(pdf, for: id) { await self.saveUnlinked() }
+            self.noteUnlinked(pdf, for: id)
             self.lostMatches.remove(id)
             let mayDecide = self.decidingAccount() != nil
             let lost = await self.matchLostEntries(for: id, pdf: pdf)
@@ -566,6 +591,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// Also writes the sync state that could not be written before (each step does).
     public func appDidEnterBackground() async {
         await perform {
+            if self.hasUnsavedPDFs { await self.saveUnlinked() }
             for ref in self.refs(inAccount: self.currentAccountID) {
                 await self.makeFingerprintDue(ref)
             }
@@ -713,6 +739,7 @@ public actor SyncEngine: SyncTransportDelegate {
             await halt()
             return false
         }
+        await saveReadPDFs()
         hasUnstoredState = await stateStore.hasFailedWrites
         publishStatus()
         publishQuestions()
@@ -778,14 +805,6 @@ public actor SyncEngine: SyncTransportDelegate {
     private func load() async throws {
         guard !isStarted else { return }
         isStarted = true
-        let loaded = await stateStore.loadState()
-        for account in loaded.accounts {
-            accounts[account.accountID] = account
-        }
-        needsFullFetch = loaded.incomplete
-        if !carriesDrawings {
-            await removeDrawingsFromState()
-        }
         let continuation = triggerContinuation
         await companions.setObserver({ change in continuation.yield(.store(change)) }, owner: ObjectIdentifier(self))
         let triggers = triggers
@@ -795,7 +814,21 @@ public actor SyncEngine: SyncTransportDelegate {
                 await self.handle(trigger)
             }
         }
-        let entryIDs = Set(await companions.entries().map(\.id))
+        // As the last run left them: the stored state is about these, not about what a document
+        // creates, opens, edits or deletes from now on.
+        let entries = await storedEntries()
+        let entryIDs = Set(entries.keys)
+        isObserving = true
+        endObservingWait()
+        try await pass(.observing)
+        let loaded = await stateStore.loadState()
+        for account in loaded.accounts {
+            accounts[account.accountID] = account
+        }
+        needsFullFetch = loaded.incomplete
+        if !carriesDrawings {
+            await removeDrawingsFromState()
+        }
         unlinkedPDFs = await stateStore.loadUnlinkedPDFs()
         if let stamps = await stateStore.loadReleasedAccounts() {
             released = stamps
@@ -803,7 +836,7 @@ public actor SyncEngine: SyncTransportDelegate {
         } else {
             isUnlinkedStateOfLaterVersion = true
         }
-        await useLinks(of: accounts.keys.sorted(), entries: entryIDs)
+        await useLinks(of: accounts.keys.sorted(), entries: entries)
         let (keptBefore, releasedBefore, stampedBefore) = (unlinkedPDFs, released, stampedDamagedFiles)
         // Linked in an account whose file cannot be read: they belong to that account, which is
         // not known until it signs in again; until then they count as another account's.
@@ -848,17 +881,17 @@ public actor SyncEngine: SyncTransportDelegate {
 
     /// Takes links loaded from disk into use: at launch, and for an account whose file could not
     /// be read then once it signs in again (`recovered`, `SyncStateStore.recoverAccount`).
-    private func useLinks(of accountIDs: [String], entries entryIDs: Set<UUID>, recovered: Bool = false) async {
+    private func useLinks(of accountIDs: [String], entries: [UUID: CompanionEntry], recovered: Bool = false) async {
         for ref in accountIDs.flatMap(refs(inAccount:)) {
             guard var link = self.link(ref) else { continue }
             if link.apply != nil {
-                await recoverApply(&link)
+                recoverApply(&link, entry: link.entryID.flatMap { entries[$0] })
                 await save(link, ref)
             }
             // Missing without a deletion notice: never a deletion, the record only loses its link.
             // One the store reports gone (deleted earlier in this run while the link was not
             // loaded) is left to the reconcile step, which handles it with its cause.
-            if let id = link.entryID, !entryIDs.contains(id), await companions.goneReport(of: id) == nil {
+            if let id = link.entryID, entries[id] == nil, await companions.goneReport(of: id) == nil {
                 await endLink(ref, link: link, entry: id, stamp: .none, record: .kept)
                 continue
             }
@@ -885,12 +918,12 @@ public actor SyncEngine: SyncTransportDelegate {
     }
 
     /// After a crash between noting an apply and committing it: a unit that the apply changes
-    /// tells whether the entry was written.
-    private func recoverApply(_ link: inout SyncLink) async {
+    /// tells whether the entry was written. `entry` is the one the crash left: a document that
+    /// opened since has changed it, which says nothing about the apply.
+    private func recoverApply(_ link: inout SyncLink, entry: CompanionEntry?) {
         guard let apply = link.apply else { return }
         link.apply = nil
-        guard let id = link.entryID, let target = await companions.syncTarget(id),
-              let content = SyncedDeck(target.entry, includingDrawings: apply.local.content.drawings != nil)
+        guard let entry, let content = SyncedDeck(entry, includingDrawings: apply.local.content.drawings != nil)
         else {
             link.base = nil
             return
@@ -905,6 +938,10 @@ public actor SyncEngine: SyncTransportDelegate {
             // A merge without a base drops nothing.
             link.base = nil
         }
+    }
+
+    private func storedEntries() async -> [UUID: CompanionEntry] {
+        Dictionary(await companions.entries().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     private func removeDrawingsFromState() async {
@@ -947,7 +984,7 @@ public actor SyncEngine: SyncTransportDelegate {
                     accounts[id] = recovered
                     if !recovered.isFromLaterVersion { needsFullFetch.insert(id) }
                     await stateStore.saveAccount(recovered)
-                    await useLinks(of: [id], entries: Set(await companions.entries().map(\.id)), recovered: true)
+                    await useLinks(of: [id], entries: await storedEntries(), recovered: true)
                 } else {
                     let account = SyncAccountState(accountID: id)
                     accounts[id] = account
@@ -1437,7 +1474,7 @@ public actor SyncEngine: SyncTransportDelegate {
             }
             let ref = LinkRef(account: accountID, name: newRecordName(for: pdf, inAccount: accountID))
             var link = SyncLink(name: ref.name, entryID: id)
-            link.ownPDF = await takePDF(of: id)
+            link.ownPDF = removeUnlinked(id)
             link.isNew = true
             await save(link, ref)
             mark(ref)
@@ -1454,16 +1491,18 @@ public actor SyncEngine: SyncTransportDelegate {
 
     /// Records in the sync state without an entry on this device that can be matched: readable,
     /// not waiting for a deletion, an expiry check or a deletion mark, and not declined for `id`.
+    /// In no order: the decision does not depend on it, and this runs for every such entry.
     private func freeRecords(for id: UUID, inAccount accountID: String) -> [SyncMatching.Candidate<String>] {
-        let declined = accounts[accountID]?.declined ?? []
-        return refs(inAccount: accountID).compactMap { ref in
-            guard let record = freeRecord(ref), !declined.contains(SyncDeclinedPair(entryID: id, recordName: ref.name)) else { return nil }
-            return SyncMatching.Candidate(id: ref.name, fingerprint: record.fingerprint, hasNotesOrDrawings: record.content.hasNotesOrDrawings)
+        guard let account = accounts[accountID], !account.isFromLaterVersion else { return [] }
+        return account.links.values.compactMap { link in
+            guard let record = Self.freeRecord(of: link), !account.declined.contains(SyncDeclinedPair(entryID: id, recordName: link.name))
+            else { return nil }
+            return SyncMatching.Candidate(id: link.name, fingerprint: record.fingerprint, hasNotesOrDrawings: record.content.hasNotesOrDrawings)
         }
     }
 
-    private func freeRecord(_ ref: LinkRef) -> SyncRecord? {
-        guard let link = self.link(ref), link.isFree, case .record(let record) = Self.fetched(of: link) else { return nil }
+    private static func freeRecord(of link: SyncLink) -> SyncRecord? {
+        guard link.isFree, case .record(let record) = fetched(of: link) else { return nil }
         return record
     }
 
@@ -1488,7 +1527,7 @@ public actor SyncEngine: SyncTransportDelegate {
     private func attach(entry id: UUID, toRecord ref: LinkRef) async {
         guard var link = self.link(ref), link.entryID == nil else { return }
         link.entryID = id
-        link.ownPDF = await takePDF(of: id)
+        link.ownPDF = removeUnlinked(id)
         await save(link, ref)
         mark(ref)
         recordTaken(ref)
@@ -1688,9 +1727,8 @@ public actor SyncEngine: SyncTransportDelegate {
             }
             let isRunning = await perform {
                 _ = self.unreadPDFs.popFirst()
-                if let pdf, self.unlinkedPDFs[id] == nil, self.ref(ofEntry: id) == nil, await self.companions.syncTarget(id) != nil,
-                   self.noteUnlinked(pdf, for: id) {
-                    await self.saveUnlinked()
+                if let pdf, self.unlinkedPDFs[id] == nil, self.ref(ofEntry: id) == nil, await self.companions.syncTarget(id) != nil {
+                    self.noteUnlinked(pdf, for: id)
                 }
                 self.mark(entry: id)
                 try await self.drain()
@@ -1711,12 +1749,28 @@ public actor SyncEngine: SyncTransportDelegate {
     }
 
     /// Notes the fingerprint of an entry without a link, unless it is of names only and a full
-    /// one is known. Returns whether the stamps and fingerprints have to be written.
+    /// one is known. Returns whether there is one to write: at the end of the step, unless the
+    /// caller needs it on disk before something else.
+    @discardableResult
     private func noteUnlinked(_ pdf: SyncPDF, for id: UUID) -> Bool {
         guard unlinkedPDFs[id] != pdf, pdf.fingerprint.isContentRead || unlinkedPDFs[id]?.fingerprint.isContentRead != true
         else { return false }
         unlinkedPDFs[id] = pdf
+        if pdf.fingerprint.isContentRead { hasUnsavedPDFs = true }
         return pdf.fingerprint.isContentRead
+    }
+
+    /// Removes a kept fingerprint, on disk at the end of the step.
+    private func removeUnlinked(_ id: UUID) -> SyncPDF? {
+        let pdf = unlinkedPDFs.removeValue(forKey: id)
+        if pdf?.fingerprint.isContentRead == true { hasUnsavedPDFs = true }
+        return pdf
+    }
+
+    /// At the end of each step, but once for all PDFs that are read one after another: the file
+    /// holds the fingerprints of every entry, so a write per PDF would take longer with each one.
+    private func saveReadPDFs() async {
+        if hasUnsavedPDFs, unreadPDFs.isEmpty { await saveUnlinked() }
     }
 
     /// Whether the stamps and fingerprints are on disk now.
@@ -1724,6 +1778,7 @@ public actor SyncEngine: SyncTransportDelegate {
     private func saveUnlinked() async -> Bool {
         // A later version's file keeps its stamps: overwriting it would free its entries.
         guard !isUnlinkedStateOfLaterVersion else { return false }
+        hasUnsavedPDFs = false
         return await stateStore.saveUnlinkedPDFs(unlinkedPDFs, releasedFor: released, stampedFor: stampedDamagedFiles)
     }
 
@@ -1741,13 +1796,6 @@ public actor SyncEngine: SyncTransportDelegate {
     /// Entries without a link that a takeover released for an account other than `accountID`.
     private func releasedEntries(otherThan accountID: String) -> [UUID] {
         released.keys.filter { if case .stamped(let stamp) = account(of: $0) { stamp != accountID } else { false } }.sorted { $0.uuidString < $1.uuidString }
-    }
-
-    /// The fingerprint for the link the entry gets now; it is no longer kept apart.
-    private func takePDF(of id: UUID) async -> SyncPDF? {
-        let pdf = unlinkedPDFs.removeValue(forKey: id)
-        if pdf?.fingerprint.isContentRead == true { await saveUnlinked() }
-        return pdf
     }
 
     /// A no is about the PDF (SYNC-04): when its entry gives way in a takeover (NOTES-12), the
@@ -1784,10 +1832,8 @@ public actor SyncEngine: SyncTransportDelegate {
         waiting[id] = nil
         lostMatches.remove(id)
         notTakeable.remove(id)
-        let isStamped = released.removeValue(forKey: id) != nil
-        if unlinkedPDFs.removeValue(forKey: id)?.fingerprint.isContentRead == true || isStamped {
-            await saveUnlinked()
-        }
+        _ = removeUnlinked(id)
+        if released.removeValue(forKey: id) != nil { await saveUnlinked() }
         await updateEveryAccount { $0.declined = $0.declined.filter { $0.entryID != id } }
     }
 
@@ -1799,7 +1845,7 @@ public actor SyncEngine: SyncTransportDelegate {
         guard isActive, let accountID = currentAccountID else { return [] }
         let declined = accounts[accountID]?.declined ?? []
         return waiting.sorted { $0.key.uuidString < $1.key.uuidString }.compactMap { id, waits in
-            guard waits.isOpen, mayDecide(id, in: accountID), freeRecord(LinkRef(account: accountID, name: waits.recordName)) != nil,
+            guard waits.isOpen, mayDecide(id, in: accountID), link(LinkRef(account: accountID, name: waits.recordName)).flatMap(Self.freeRecord(of:)) != nil,
                   !declined.contains(SyncDeclinedPair(entryID: id, recordName: waits.recordName))
             else { return nil }
             return SyncJoinQuestion(entryID: id, recordName: waits.recordName, fileName: waits.fileName, joinsData: waits.joinsData)
@@ -1942,9 +1988,9 @@ public actor SyncEngine: SyncTransportDelegate {
     /// descends from stays unconfirmed and changes nothing (it may still be on its way, or refused).
     private func adoptSentAncestor(_ link: inout SyncLink) {
         guard link.entryID != nil || link.due == .deletionMark, let lineage = link.fetched?.lineage,
-              let index = link.unconfirmed.lastIndex(where: { lineage.descends(from: $0.lineage.revision) }),
-              let sent = link.unconfirmed[index].record
+              let index = link.unconfirmed.lastIndex(where: { lineage.descends(from: $0.lineage.revision) })
         else { return }
+        let sent = link.unconfirmed[index].record
         link.base = carriesDrawings ? sent : sent.withoutDrawings()
         link.unconfirmed.removeFirst(index + 1)
     }

@@ -329,7 +329,7 @@ private typealias Sample = SyncSample
         link.base = later
         link.local = later
         #expect(link.base?.passThrough.isEmpty == true && link.local?.passThrough.isEmpty == true)
-        #expect(try SyncSentRecord(record: later, lineage: .replacing(nil)).record?.passThrough.isEmpty == true)
+        #expect(try SyncSentRecord(record: later, lineage: .replacing(nil)).record.passThrough.isEmpty)
         #expect(SyncLink.Apply(base: later, local: later, expected: later.content).base?.passThrough.isEmpty == true)
         #expect(SyncRecord.decode(try link.base!.encoded()) == .record(later.withoutPassThrough()))
     }
