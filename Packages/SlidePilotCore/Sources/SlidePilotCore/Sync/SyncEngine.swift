@@ -772,26 +772,7 @@ public actor SyncEngine: SyncTransportDelegate {
         } else {
             isUnlinkedStateOfLaterVersion = true
         }
-        for account in accounts.keys.sorted() {
-            for ref in refs(inAccount: account) {
-                guard var link = self.link(ref) else { continue }
-                if link.apply != nil {
-                    await recoverApply(&link)
-                    await save(link, ref)
-                }
-                // Missing without a deletion notice: never a deletion, the record only loses its link.
-                if let id = link.entryID, !entryIDs.contains(id) {
-                    await endLink(ref, link: link, entry: id, stamp: .none, record: .kept)
-                    continue
-                }
-                // A mark that was applied before a crash: nothing left to do with it.
-                if link.entryID == nil, link.due != .deletionMark, let fetched = link.fetched,
-                   case .deletionMark = SyncRecord.decode(fetched.payload) {
-                    await remove(ref)
-                }
-            }
-        }
-        await unlinkDuplicates()
+        await useLinks(of: accounts.keys.sorted(), entries: entryIDs)
         let (keptBefore, releasedBefore, stampedBefore) = (keptPDFs, released, stampedDamagedFiles)
         // Linked in an account whose file cannot be read: they belong to that account, which is
         // not known until it signs in again; until then they count as another account's.
@@ -834,19 +815,40 @@ public actor SyncEngine: SyncTransportDelegate {
         stampedDamagedFiles.formUnion(new.map(\.id))
     }
 
-    /// An entry has at most one link. Two can come from state that could not be read once (an
-    /// account file, `SyncStateStore.recoverAccount`): the first by account and record name
-    /// stays, the others lose the entry and keep their record (`endLink`).
-    /// With `recovered`, the links loaded before stay (a takeover made meanwhile is the user's
-    /// choice), and only that account's duplicates go.
-    private func unlinkDuplicates(recovered: String? = nil) async {
-        var linked: Set<UUID> = []
-        let order = accounts.keys.sorted().filter { $0 != recovered } + (recovered.map { [$0] } ?? [])
-        for accountID in order {
-            for ref in refs(inAccount: accountID) {
-                guard let link = self.link(ref), let id = link.entryID, !linked.insert(id).inserted else { continue }
-                await endLink(ref, link: link, entry: id, stamp: .none, record: .kept)
+    /// Takes links loaded from disk into use: at launch, and for an account whose file could not
+    /// be read then once it signs in again (`recovered`, `SyncStateStore.recoverAccount`).
+    private func useLinks(of accountIDs: [String], entries entryIDs: Set<UUID>, recovered: Bool = false) async {
+        for ref in accountIDs.flatMap(refs(inAccount:)) {
+            guard var link = self.link(ref) else { continue }
+            if link.apply != nil {
+                await recoverApply(&link)
+                await save(link, ref)
             }
+            // Missing without a deletion notice: never a deletion, the record only loses its link.
+            if let id = link.entryID, !entryIDs.contains(id) {
+                await endLink(ref, link: link, entry: id, stamp: .none, record: .kept)
+                continue
+            }
+            // A mark that was applied before a crash: nothing left to do with it.
+            if link.entryID == nil, link.due != .deletionMark, let fetched = link.fetched,
+               case .deletionMark = SyncRecord.decode(fetched.payload) {
+                await remove(ref)
+            }
+        }
+        // An entry has at most one link; two can come from state that could not be read once.
+        // The first by account and record name stays, the others lose the entry and keep their
+        // record. Links loaded before a recovered account stay (a takeover made meanwhile is the
+        // user's choice), so only its duplicates go.
+        var linked: Set<UUID> = []
+        let order = accounts.keys.sorted().filter { !recovered || !accountIDs.contains($0) } + (recovered ? accountIDs : [])
+        for ref in order.flatMap(refs(inAccount:)) {
+            guard let link = self.link(ref), let id = link.entryID, !linked.insert(id).inserted else { continue }
+            await endLink(ref, link: link, entry: id, stamp: .none, record: .kept)
+        }
+        // Linked entries stamped for an unknown account (its file could not be read) are its own again.
+        for ref in accountIDs.flatMap(refs(inAccount:)) {
+            guard let entry = link(ref)?.entryID, released[entry] == Self.unknownAccount else { continue }
+            await endStamp(of: entry, linkedAt: ref)
         }
     }
 
@@ -913,12 +915,7 @@ public actor SyncEngine: SyncTransportDelegate {
                     accounts[id] = recovered
                     if !recovered.isFromLaterVersion { needsFullFetch.insert(id) }
                     await stateStore.saveAccount(recovered)
-                    await unlinkDuplicates(recovered: id)
-                    // Its linked entries, stamped for an unknown account at launch, are its own again.
-                    for ref in refs(inAccount: id) {
-                        guard let entry = link(ref)?.entryID, released[entry] == Self.unknownAccount else { continue }
-                        await endStamp(of: entry, linkedAt: ref)
-                    }
+                    await useLinks(of: [id], entries: Set(await companions.entries().map(\.id)), recovered: true)
                 } else {
                     let account = SyncAccountState(accountID: id)
                     accounts[id] = account

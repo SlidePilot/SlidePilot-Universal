@@ -168,6 +168,30 @@ struct SyncEngineAccountSafetyTests {
         #expect(accounts.first { $0.accountID == "A" }?.links[name]?.entryID == entry.id)
     }
 
+    /// An apply cut short by a crash in an account whose file could not be read at the next
+    /// launch is finished when the account comes back, as at a launch: its link syncs again in
+    /// the same run.
+    @Test func aRecoveredAccountFinishesAnApplyCutShortByACrash() async throws {
+        let (first, second) = await twoDevicesInA()
+        await first.setNote("remote")
+        await first.sync()
+        second.crashes.crash(at: .entryWritten)
+        await second.fetch()
+        #expect(second.crashes.didCrash)
+        try Data("{".utf8).write(to: try accountFolder(of: second).appending(path: "account.json"))
+        await second.transport.setStatus(.available(accountID: "B"))
+        await second.restart()
+        for _ in 0..<2 { await second.sync() }
+
+        await second.setStatus(.available(accountID: "A"))
+        for _ in 0..<2 { await second.sync() }
+        await second.setNote("local")
+        await second.sync()
+        await first.sync()
+        #expect(await first.entry()?.note() == "local")
+        #expect(await notes(inAccount: "A") == ["local"])
+    }
+
     /// The same account signs in again: its links are loaded, and every record is fetched again.
     @Test func anUnreadableAccountFileIsRebuiltFromItsLinks() async throws {
         let device = await device()
