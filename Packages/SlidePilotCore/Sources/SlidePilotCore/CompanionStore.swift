@@ -383,13 +383,15 @@ public actor CompanionStore {
         if case .deleted = gone[id] { true } else { false }
     }
 
-    /// The document `owner` closed: the store owns its entry again.
-    public func release(_ id: UUID, owner: any CompanionEntryOwner) {
+    /// The document `owner` closed: the store owns its entry again. With `successor`, the document
+    /// merged the entry, never stored, into the entry that belongs to its PDF; sync passes on what
+    /// it kept about the PDF, as after a takeover.
+    public func release(_ id: UUID, owner: any CompanionEntryOwner, replacedBy successor: UUID? = nil) {
         guard owners[id]?.owner === owner else { return }
         owners[id] = nil
         // Never stored: it does not exist for sync any more.
         if unstored.removeValue(forKey: id) != nil {
-            gone[id] = .unstored(.released)
+            gone[id] = .unstored(successor.map { .deleted(.replaced(by: $0)) } ?? .released)
         }
         observer?(.released(id))
     }

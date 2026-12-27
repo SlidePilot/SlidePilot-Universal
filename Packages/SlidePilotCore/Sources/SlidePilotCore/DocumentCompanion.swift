@@ -246,11 +246,11 @@ public final class DocumentCompanion {
     /// Opens the entry of a closed document again: the store holds it for this document first,
     /// then `take` merges what changed here since `written` onto what it opened.
     private func reopen(pdfAt url: URL, pageCount: Int, from store: CompanionStore) async -> DocumentSettings? {
-        guard let id = entry?.id else { return nil }
-        // Asked before the open: a deletion after it only keeps more (`take`).
-        let isDeleted = await store.isDeleted(id)
-        guard let opening = await store.open(pdfAt: url, pageCount: pageCount, owner: self) else { return nil }
-        take(opening, isDeleted: isDeleted)
+        guard let id = entry?.id,
+              let opening = await store.open(pdfAt: url, pageCount: pageCount, owner: self)
+        else { return nil }
+        // Asked after the open, which holds the entry if it found it: a deletion is never missed.
+        take(opening, isDeleted: await store.isDeleted(id))
         lifecycle = .open
         defer { hasUnappliedSettings = false }
         return hasUnappliedSettings ? entry?.settings : nil
@@ -714,31 +714,40 @@ public final class DocumentCompanion {
     private func write(_ entry: CompanionEntry, to store: CompanionStore, delayed: Bool) async -> Bool {
         let isOpen = lifecycle == .open
         // While open, the store holds the entry for this document: only another window writes it.
+        // Closed, it may write over an entry another window holds, which merges at its next save.
         let source: ChangeSource = isOpen ? .otherWindow : .sync
         var (saving, base) = (entry, written ?? entry)
+        var wrote = false
         while true {
             let result = await store.save(saving, over: base, owner: isOpen ? self : nil)
-            if result == .written { break }
-            if delayed, isOpen, !acceptsSynced() { return false }
+            if result == .written {
+                wrote = true
+                break
+            }
+            // Refused, the document may stay on a deleted entry until a later save.
+            if delayed, isOpen, !acceptsSynced() { break }
             guard case .changed(let stored) = result else {
                 if let current = self.entry, current.id == entry.id {
                     continueAfterDeletion(of: current, keepingChangesSince: written ?? entry, from: source)
                 }
-                return false
+                break
             }
             (saving, base) = (merge(saving, since: base, onto: stored), stored)
         }
-        written = saving
-        // Not when the stored data was deleted during the write (SET-07).
-        if self.entry?.id == entry.id {
-            isStored = true
-            show(saving, over: entry, from: source)
+        if wrote {
+            written = saving
+            // Not when the stored data was deleted during the write (SET-07).
+            if self.entry?.id == entry.id {
+                isStored = true
+                show(saving, over: entry, from: source)
+            }
         }
-        // Merged into the entry that belongs to the PDF: the one never stored goes.
-        if saving.id != entry.id, isOpen {
-            await store.release(entry.id, owner: self)
+        // Merged into the entry that belongs to the PDF: the one never stored goes once the
+        // document left it, also when that entry was deleted meanwhile.
+        if isOpen, saving.id != entry.id, self.entry?.id != entry.id {
+            await store.release(entry.id, owner: self, replacedBy: saving.id)
         }
-        return true
+        return wrote
     }
 }
 
