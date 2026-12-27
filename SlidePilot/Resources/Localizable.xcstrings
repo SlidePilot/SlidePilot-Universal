@@ -1934,6 +1934,28 @@
         }
       }
     },
+    "Delete Data of Missing PDFs…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daten fehlender PDFs löschen …"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer les données des PDF introuvables…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除缺失 PDF 的数据…"
+          }
+        }
+      }
+    },
     "Delete Drawings" : {
       "localizations" : {
         "de" : {
@@ -1952,28 +1974,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "删除绘图"
-          }
-        }
-      }
-    },
-    "Delete Not Found…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nicht gefundene löschen …"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Supprimer les introuvables…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "删除未找到的项目…"
           }
         }
       }

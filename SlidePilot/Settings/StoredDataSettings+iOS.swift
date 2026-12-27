@@ -17,6 +17,8 @@ extension StoredDataList {
     static let showsHintInFooter = true
     /// Delete… and the More menu: the navigation bar is too narrow next to the title.
     static let actionsPlacement = ToolbarItemPlacement.bottomBar
+    /// The bar shows the symbols only.
+    static let actionLabelStyle = DefaultLabelStyle()
     /// Sync All with This Account (SYNC-08): in a section above the entries.
     static let showsTakeOverSection = true
     /// Confirmations point at the bar button that asked for them.
