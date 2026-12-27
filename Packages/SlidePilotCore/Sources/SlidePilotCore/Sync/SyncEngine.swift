@@ -1250,6 +1250,7 @@ public actor SyncEngine: SyncTransportDelegate {
     private func entryDeleted(_ id: UUID, cause: CompanionDeletionCause) async throws {
         if case .replaced(let successor) = cause {
             await passDeclined(from: id, to: successor)
+            await passPDF(from: id, to: successor)
         }
         await forgetUnlinked(id)
         guard cause != .sync, let ref = self.ref(ofEntry: id), var link = self.link(ref) else { return }
@@ -1801,6 +1802,26 @@ public actor SyncEngine: SyncTransportDelegate {
             account.declined = account.declined.filter { $0.entryID != id }.union(passed)
             accounts[accountID] = account
             await stateStore.saveAccount(account)
+        }
+    }
+
+    /// The PDF of an entry that gives way in a takeover (NOTES-12) is now the successor's: its
+    /// fingerprint passes on as `pdfDidOpen` for the successor sets it, also when the window closed
+    /// first, unless the successor has one of the same place that is not older.
+    private func passPDF(from id: UUID, to successor: UUID) async {
+        guard let pdf = ref(ofEntry: id).flatMap({ link($0)?.ownPDF }) ?? ownPDFs[id] ?? keptPDFs[id] else { return }
+        func keeps(_ own: SyncPDF?) -> Bool {
+            guard let own else { return false }
+            return own.fingerprint.location == pdf.fingerprint.location && !pdf.modified.isLater(than: own.modified)
+        }
+        if let ref = ref(ofEntry: successor), var link = link(ref) {
+            guard !keeps(link.ownPDF) else { return }
+            link.ownPDF = pdf
+            await save(link, ref)
+            mark(ref)
+        } else if !keeps(ownPDFs[successor] ?? keptPDFs[successor]) {
+            ownPDFs[successor] = pdf
+            await keep(pdf, for: successor)
         }
     }
 
