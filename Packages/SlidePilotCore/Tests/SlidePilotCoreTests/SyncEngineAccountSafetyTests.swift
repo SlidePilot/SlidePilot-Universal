@@ -192,6 +192,26 @@ struct SyncEngineAccountSafetyTests {
         #expect(await notes(inAccount: "A") == ["local"])
     }
 
+    /// A deletion by the user while the account's file could not be read reaches iCloud once
+    /// the account signs in again: its link is not ended as one whose entry is merely missing.
+    @Test func aDeletionWhileTheAccountFileCouldNotBeReadSendsItsMark() async throws {
+        let device = await device()
+        let entry = await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        let name = try #require(await cloud.records().keys.first)
+        await device.engine.stop()
+        try Data("{".utf8).write(to: try accountFolder(of: device).appending(path: "account.json"))
+        await device.transport.setStatus(.available(accountID: "B"))
+        await device.restart()
+        for _ in 0..<2 { await device.sync() }
+        await device.companions.delete(entry.id)
+        await device.settle()
+
+        await device.setStatus(.available(accountID: "A"))
+        for _ in 0..<2 { await device.sync() }
+        #expect(await cloud.marks() == [name])
+    }
+
     /// The same account signs in again: its links are loaded, and every record is fetched again.
     @Test func anUnreadableAccountFileIsRebuiltFromItsLinks() async throws {
         let device = await device()

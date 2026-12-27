@@ -840,7 +840,9 @@ public actor SyncEngine: SyncTransportDelegate {
                 await save(link, ref)
             }
             // Missing without a deletion notice: never a deletion, the record only loses its link.
-            if let id = link.entryID, !entryIDs.contains(id) {
+            // One the store reports gone (deleted earlier in this run while the link was not
+            // loaded) is left to the reconcile step, which handles it with its cause.
+            if let id = link.entryID, !entryIDs.contains(id), await companions.goneReport(of: id) == nil {
                 await endLink(ref, link: link, entry: id, stamp: .none, record: .kept)
                 continue
             }
