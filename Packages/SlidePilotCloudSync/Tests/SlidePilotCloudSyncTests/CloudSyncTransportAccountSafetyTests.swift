@@ -26,6 +26,46 @@ import Testing
         await delegate.events.contains { if case .fetched(_, _, let id) = $0 { id == accountID } else { false } }
     }
 
+    // MARK: - Refused batches
+
+    /// A batch refused because CloudKit named another account for a moment: the refresh finds the
+    /// same account again and starts no send, so the send is retried on the backoff.
+    @Test func aBatchRefusedForAnotherAccountIsSentOnTheRetry() async throws {
+        let server = FakeServer()
+        let backend = FakeBackend(server: server)
+        let (transport, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        await delegate.setPayload(Data("a".utf8), for: "a")
+        await transport.schedule([.save("a")], accountID: "A")
+        backend.answerNextChecks([.available(accountID: "B")])
+        await session.send()
+        #expect(await server.allRecords.isEmpty)
+        await eventually("Retried on the backoff") { timer.isWaiting }
+        timer.fire()
+        await eventually { await server.record("a") != nil }
+        #expect(backend.sessions.count == 1)
+    }
+
+    /// A batch whose check failed for lack of network shows no network, as a refresh would.
+    @Test func aBatchCheckWithoutNetworkShowsNoNetwork() async throws {
+        let server = FakeServer()
+        let backend = FakeBackend(server: server)
+        let (transport, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        await delegate.setPayload(Data("a".utf8), for: "a")
+        await transport.schedule([.save("a")], accountID: "A")
+        backend.answerNextChecks([.checkFailed(isNetwork: true)])
+        await session.send()
+        await eventually { await delegate.statuses.last == .paused(.noNetwork, accountID: "A") }
+        #expect(await server.allRecords.isEmpty)
+        await eventually { timer.isWaiting }
+        timer.fire()
+        await eventually { await server.record("a") != nil }
+        await eventually { await delegate.statuses.last == .available(accountID: "A") }
+    }
+
     @Test func anActivationAfterASilentAccountSwitchFetchesNothingByNameForTheOldAccount() async throws {
         let server = FakeServer()
         await server.put("r", payload: Data("p".utf8))

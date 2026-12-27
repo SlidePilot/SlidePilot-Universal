@@ -113,12 +113,33 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         case activationFetch
     }
 
+    /// What an account check tells, read the same way for a refresh and for a request.
+    private enum AccountCheck {
+        case account(String)
+        case unusable(SyncPauseReason)
+        case noNetwork
+        /// The check told nothing.
+        case unknown
+
+        init(_ status: CloudAccountStatus?) {
+            switch status {
+            case .available(let id)?: self = .account(id)
+            case .noAccount?: self = .unusable(.signedOut)
+            case .temporarilyUnavailable?: self = .unusable(.accountNeedsConfirmation)
+            case .restricted?: self = .unusable(.restricted)
+            case .checkFailed(isNetwork: true)?: self = .noNetwork
+            case nil, .couldNotDetermine?, .checkFailed(isNetwork: false)?: self = .unknown
+            }
+        }
+    }
+
     /// What `confirmAccount` found for a session's account.
     private enum AccountConfirmation {
         /// The cached status and CloudKit both report the session's account.
         case confirmed
         case sessionEnded
-        /// The cached status is not available for the session's account (a pause).
+        /// The cached status is not available for the session's account (a pause), or the check
+        /// found no network, which the refresh it queued shows as one.
         case paused
         /// The account check told nothing.
         case unknown
@@ -591,12 +612,12 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             return
         }
         let changes = accountChanges
-        let status = await checkAccount()
+        let check = AccountCheck(await checkAccount())
         // A command queued meanwhile handles a change of the switch or the delegate.
         guard isActive, delegate != nil else { return }
         let knownAccount = accountID ?? store.lastAccountID
-        switch status {
-        case .available(let id)?:
+        switch check {
+        case .account(let id):
             if accountDisagrees, running == nil, !force, accountID == id {
                 // The check and the engine disagree: a new session at once would only end again.
                 accountCheckFailing = true
@@ -630,20 +651,16 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
                 requestFetch()
                 requestSend()
             }
-        case .noAccount?:
-            await accountUnusable(.signedOut, force: force)
-        case .temporarilyUnavailable?:
-            await accountUnusable(.accountNeedsConfirmation, force: force)
-        case .restricted?:
-            await accountUnusable(.restricted, force: force)
-        case .checkFailed(isNetwork: true)?:
+        case .unusable(let reason):
+            await accountUnusable(reason, force: force)
+        case .noNetwork:
             // A running session keeps its account.
             accountCheckFailing = false
             networkFailed = true
             scheduleRetry(after: .account)
             await report(.paused(.noNetwork, accountID: knownAccount), force: force)
             await updateHints()
-        case nil, .couldNotDetermine?, .checkFailed(isNetwork: false)?:
+        case .unknown:
             if !isNetworkAvailable {
                 accountCheckFailing = false
                 await report(.paused(.noNetwork, accountID: knownAccount), force: force)
@@ -1512,19 +1529,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             break
         case .sessionEnded:
             return nil
-        case .paused, .differs:
-            // Nothing goes out while paused; the changes stay pending and are scheduled again.
-            // Another account or none: the refresh reports it, and the saves wait for it.
-            syncLog.notice("Batch refused: \(confirmation == .paused ? "paused" : "other account", privacy: .public)")
-            sendRefused = true
-            return nil
-        case .unknown:
-            syncLog.notice("Batch refused: account unknown")
-            // Nothing is known: the refresh may report the same status and start no send, so
-            // the send is retried as a failure (on the backoff, or on activation).
-            sendRefused = true
-            sendFailing = true
-            await noteFailure(of: .send)
+        case .paused, .differs, .unknown:
+            await batchRefused(confirmation)
             return nil
         }
         var batch = CloudBatch()
@@ -1584,18 +1590,24 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         // Another session's state is not this request's to change.
         guard stillConfirmed != .sessionEnded else { return nil }
         guard stillConfirmed == .confirmed else {
-            syncLog.notice("Batch refused after its payloads were built")
             for save in batch.saves { inFlight[save.name] = nil }
-            sendRefused = true
-            if stillConfirmed == .unknown {
-                sendFailing = true
-                await noteFailure(of: .send)
-            }
+            await batchRefused(stillConfirmed)
             return nil
         }
         // The upload reports nothing until it ends: its limit allows for its size (`inFlight`).
         armWatchdog()
         return batch
+    }
+
+    /// The changes stay pending. A pause sends them when it ends. Otherwise the refresh may find
+    /// the same status as before and start no send, so the send is retried as a failure (on the
+    /// backoff, or on activation).
+    private func batchRefused(_ confirmation: AccountConfirmation) async {
+        syncLog.notice("Batch refused: \(String(describing: confirmation), privacy: .public)")
+        sendRefused = true
+        guard confirmation != .paused else { return }
+        sendFailing = true
+        await noteFailure(of: .send)
     }
 
     // MARK: - Account of a request
@@ -1619,16 +1631,19 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         let signals = accountSignals
         let now = await checkAccount()
         guard running?.id == sessionID else { return .sessionEnded }
-        switch now {
-        case .available(let nowID)? where nowID == accountID:
+        switch AccountCheck(now) {
+        case .account(let nowID) where nowID == accountID:
             // Read again: a status reported during the check may have paused the account.
             guard case .available(let id)? = reported, id == accountID else { return .paused }
             // A signal during the check: its answer may predate the change, so it is not reused.
             lastConfirmation = signals == accountSignals ? (sessionID, accountID, options.now(), signals) : nil
             return .confirmed
-        case nil, .couldNotDetermine?, .checkFailed?:
+        case .unknown:
             return .unknown
-        case .available?, .noAccount?, .restricted?, .temporarilyUnavailable?:
+        case .noNetwork:
+            await networkFailedNow(after: .account)
+            return .paused
+        case .account, .unusable:
             commandSink.yield(.refresh(force: false))
             return .differs
         }

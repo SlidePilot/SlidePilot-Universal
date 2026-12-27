@@ -15,6 +15,7 @@ final class FakeBackend: CloudSyncBackend {
         var holdsAccountChecks = false
         var accountGates: [CheckedContinuation<Void, Never>] = []
         var newSessionsHoldFetches = false
+        var nextAnswers: [CloudAccountStatus] = []
     }
 
     private let state: Mutex<State>
@@ -43,7 +44,13 @@ final class FakeBackend: CloudSyncBackend {
         if holds {
             await withCheckedContinuation { continuation in state.withLock { $0.accountGates.append(continuation) } }
         }
-        return state.withLock { $0.account }
+        return state.withLock { $0.nextAnswers.isEmpty ? $0.account : $0.nextAnswers.removeFirst() }
+    }
+
+    /// The next account checks answer these, one each, before `account` again: a check that
+    /// tells something else than the one after it.
+    func answerNextChecks(_ answers: [CloudAccountStatus]) {
+        state.withLock { $0.nextAnswers = answers }
     }
 
     /// Account checks wait until `releaseAccountChecks()`.
