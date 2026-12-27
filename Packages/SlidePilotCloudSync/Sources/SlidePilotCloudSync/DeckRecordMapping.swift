@@ -62,39 +62,6 @@ enum DeckRecordMapping {
         return record
     }
 
-    /// A refused save as the adapter sees it first: a conflict whose server record came without
-    /// its asset still needs that record fetched.
-    enum SaveFailure: Equatable {
-        case failure(CloudFailure)
-        case conflictWithoutPayload(CKRecord.ID)
-    }
-
-    /// A conflict is reported only with the server record's real payload. Apple documents
-    /// (`CKAsset.fileURL`) that CloudKit does not download the assets of the server record of a
-    /// `serverRecordChanged` error, so its `fileURL` is usually nil: the adapter fetches it.
-    static func saveFailure(_ error: any Error) -> SaveFailure {
-        guard let ckError = error as? CKError, ckError.code == .serverRecordChanged else { return .failure(failure(error)) }
-        guard let server = ckError.serverRecord else { return .failure(.other) }
-        guard payload(of: server) != nil else { return .conflictWithoutPayload(server.recordID) }
-        return .failure(.conflict(fetchedRecord(server)))
-    }
-
-    /// The conflict once the server record was fetched again; nil when the fetch did not return it.
-    /// Never an empty payload: a record that still has none, or a failed fetch, keeps the save
-    /// pending for a retry (`.other`, also for a network error, because CKSyncEngine has already
-    /// dropped the refused change and only the transport's retry sends it again).
-    static func conflict(afterFetching result: Result<CKRecord, any Error>?) -> CloudFailure {
-        switch result {
-        case .success(let record):
-            guard payload(of: record) != nil else { return .other }
-            return .conflict(fetchedRecord(record))
-        case .failure(let error):
-            return (error as? CKError)?.code == .unknownItem ? .recordMissing : .other
-        case nil:
-            return .other
-        }
-    }
-
     static func failure(_ error: any Error) -> CloudFailure {
         guard let error = error as? CKError else {
             syncLog.notice("Failure without a CloudKit error")
@@ -103,7 +70,9 @@ enum DeckRecordMapping {
         syncLog.notice("CloudKit error code \(error.code.rawValue, privacy: .public)")
         switch error.code {
         case .serverRecordChanged:
-            guard let server = error.serverRecord, payload(of: server) != nil else { return .other }
+            // Apple documents (`CKAsset.fileURL`) that the server record of this error usually
+            // comes without its asset: then with an empty payload, which the engine fetches again.
+            guard let server = error.serverRecord else { return .other }
             return .conflict(fetchedRecord(server))
         case .unknownItem:
             return .recordMissing
@@ -122,22 +91,6 @@ enum DeckRecordMapping {
             return .retriedByCloudKit
         default:
             return .other
-        }
-    }
-
-    /// Fetched records whose asset did not arrive: the adapter fetches them once more by ID.
-    static func recordsNeedingPayload(_ records: [CKRecord]) -> [CKRecord.ID] {
-        records.filter { payload(of: $0) == nil }.map(\.recordID)
-    }
-
-    /// The fetched records, each without a payload replaced by its version fetched again if that
-    /// one has it. Otherwise it stays as it came (an empty payload, which the engine holds as not
-    /// downloaded and asks for again): never dropped.
-    static func completing(_ records: [CKRecord], with fetched: [CKRecord.ID: Result<CKRecord, any Error>]) -> [SyncFetchedRecord] {
-        records.map { record in
-            guard payload(of: record) == nil, case .success(let again)? = fetched[record.recordID], again.recordID == record.recordID,
-                  payload(of: again) != nil else { return fetchedRecord(record) }
-            return fetchedRecord(again)
         }
     }
 

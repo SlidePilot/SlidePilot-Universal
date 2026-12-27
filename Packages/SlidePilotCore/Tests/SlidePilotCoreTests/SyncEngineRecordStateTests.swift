@@ -183,6 +183,36 @@ struct SyncEngineRecordStateTests {
         #expect(await y.engine.status.exceptions.isEmpty)
     }
 
+    /// A first conflict whose server version came without its payload is not decided on it: the
+    /// payload is asked for, and the entry is matched against the version once it arrives. Here
+    /// another deck holds the name, so the entry gives the name up.
+    @Test func aFirstConflictWithoutItsPayloadIsDecidedOnceThePayloadArrives() async throws {
+        let name = try derivedName
+        let device = await device()
+        await device.transport.setFailsSends(true)
+        let entry = await device.createEntry { $0.setNote("mine") }
+        for _ in 0..<2 { await device.sync() }
+        #expect(await device.engine.links() == [name: entry.id])
+        let theirs = SyncSample.record(
+            SyncedDeck(settings: [:], notes: [0: SyncSample.note("theirs")], lastOpened: SyncSample.time(1)), fingerprint: MatchingPDF.budget
+        )
+        let record = await cloud.put(name, payload: try theirs.encoded(), account: "A")
+
+        let bare = SyncFetchedRecord(name: name, payload: Data(), changeTag: record.changeTag)
+        await device.transport.deliver(.saveConflicts([bare], accountID: "A"))
+        await device.settle()
+        #expect(await device.transport.refetchRequests["A"] == [name])
+        #expect(await cloud.records()[name]?.payload == record.payload, "Never overwritten")
+
+        await device.transport.setFailsSends(false)
+        for _ in 0..<2 { await device.sync() }
+        let links = await device.engine.links()
+        #expect(links[name] != entry.id, "Matched against the version that arrived")
+        #expect(links.values.contains(entry.id))
+        #expect(await cloud.records()[name]?.payload == record.payload)
+        #expect(await device.entry()?.note() == "mine")
+    }
+
     /// Delivers the record `name` as it is in iCloud now, as the answer to a refetch.
     private func answerRefetch(_ name: String, on device: SyncDevice) async throws {
         let record = try #require(await cloud.records()[name])

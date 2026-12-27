@@ -277,8 +277,6 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     /// asked for is not withdrawn by the answer to the earlier one.
     private var saveSchedules: [String: Int] = [:]
     private var needsFetchRetry = false
-    /// A fetch by name of this fetch was refused because the account was unknown.
-    private var namesWaitForAccount = false
     /// A whole send failed for a missing zone: the retry saves it again, also with no save.
     private var zoneNeedsSave = false
     /// A failure the server's record explains: the retry fetches, and sends after that fetch.
@@ -288,7 +286,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     /// Names the engine scheduled while an available status was delivered; nil outside one.
     private var scheduledDuringReport: Set<String>?
 
-    /// Records the engine asked for again by name (`refetch`): fetched with the next fetch.
+    /// Records the engine asked for again by name (`refetch`): fetched after the zone stage of
+    /// the running fetch, or of one started for them.
     private var refetchNames: Set<String> = []
     /// When the last fetch or retry of this transport started, for the rate of activations.
     private var lastAttemptStart: ContinuousClock.Instant?
@@ -441,9 +440,10 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
 
     public func refetch(_ names: Set<String>, accountID: String) async {
         guard accountID == self.accountID, !names.isEmpty else { return }
-        // No fetch of its own: a record that comes without its payload again is asked for again
-        // on its next arrival, so one fetch by name per fetch bounds it.
         refetchNames.formUnion(names)
+        // A running fetch asks for them after its zone stage. A record that comes without its
+        // payload again is asked for again by the engine, within its limit.
+        fetchOnActivation(checksInterval: false)
     }
 
     public func refetchAll(accountID: String) async {
@@ -974,18 +974,12 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         }
         fetchGeneration += 1
         ownFetchFailure = nil
-        namesWaitForAccount = false
         lastAttemptStart = options.now()
         let generation = fetchGeneration
         let sessionID = running.id
         let session = running.session
         let accountID = running.accountID
-        let names = refetchNames
-        refetchNames = []
         fetchTask = Task { [weak self] in
-            if !names.isEmpty {
-                guard await self?.fetchByName(names, from: session, accountID: accountID, sessionID: sessionID) == true else { return }
-            }
             var failure: FetchFailure?
             do {
                 try await session.fetch()
@@ -996,19 +990,28 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             } catch {
                 failure = .other
             }
+            // After the zone: also the records it brought without their payload. A failed zone
+            // fetch is retried with its names.
+            if failure == nil {
+                guard await self?.fetchByName(from: session, accountID: accountID, sessionID: sessionID) == true else { return }
+            }
             await self?.ownFetchEnded(generation: generation, sessionID: sessionID, failure: failure)
         }
         armWatchdog()
     }
 
-    /// Fetches records by name, before the fetch of the zone; `false` when the session ended.
-    /// A fetch by name is a plain database request, not one of `CKSyncEngine`, so nothing ties it
-    /// to the session's account: CloudKit must report that account before and after it, as for a
-    /// batch. Otherwise the names wait for the next fetch.
-    private func fetchByName(_ names: Set<String>, from session: any CloudSession, accountID: String, sessionID: UUID) async -> Bool {
+    /// Fetches the records asked for by name, after the fetch of the zone; `false` when the
+    /// session ended. A fetch by name is a plain database request, not one of `CKSyncEngine`, so
+    /// nothing ties it to the session's account: CloudKit must report that account before and
+    /// after it, as for a batch. Otherwise the names wait, and the fetch's end retries them.
+    private func fetchByName(from session: any CloudSession, accountID: String, sessionID: UUID) async -> Bool {
+        guard running?.id == sessionID else { return false }
+        let names = refetchNames
+        refetchNames = []
+        guard !names.isEmpty else { return true }
         let confirmation = await confirmAccount(sessionID: sessionID, accountID: accountID)
         guard confirmation == .confirmed else {
-            await keepRefetch(names, accountID: accountID, refusedFor: confirmation)
+            keepRefetch(names, accountID: accountID)
             return running?.id == sessionID
         }
         let fetched = try? await session.fetchRecords(named: names)
@@ -1028,9 +1031,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             return true
         }
         // The account may have changed while the request ran: its answer could be another one's.
-        let confirmation = await confirmAccount(sessionID: sessionID, accountID: accountID)
-        guard confirmation == .confirmed else {
-            await keepRefetch(names, accountID: accountID, refusedFor: confirmation)
+        guard await confirmAccount(sessionID: sessionID, accountID: accountID) == .confirmed else {
+            keepRefetch(names, accountID: accountID)
             return running?.id == sessionID
         }
         keepRefetch(names.subtracting(answered), accountID: accountID)
@@ -1048,16 +1050,6 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         if self.accountID == accountID { refetchNames.formUnion(names) }
     }
 
-    /// Names refused by the account check. Another account or a pause is reported by the
-    /// refresh, whose fetch asks again; an account nobody knows reports nothing, so the names
-    /// are fetched again on the retry after the account.
-    private func keepRefetch(_ names: Set<String>, accountID: String, refusedFor confirmation: AccountConfirmation) async {
-        keepRefetch(names, accountID: accountID)
-        guard confirmation == .unknown, running != nil else { return }
-        namesWaitForAccount = true
-        await noteFailure(of: .account)
-    }
-
     private func ownFetchEnded(generation: Int, sessionID: UUID, failure thrown: FetchFailure?) async {
         guard running?.id == sessionID else { return }
         fetchTask = nil
@@ -1066,8 +1058,10 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         armWatchdog()
         switch thrown ?? ownFetchFailure {
         case nil:
-            // Names refused for an unknown account still need the retry's fetch.
-            needsFetchRetry = namesWaitForAccount
+            // Names still open (refused, not answered, or asked for again during their own
+            // stage) are fetched again on the backoff, without a hint: the engine's limit ends it.
+            needsFetchRetry = !refetchNames.isEmpty
+            if needsFetchRetry { scheduleRetry(after: .fetch) }
             // Finished only once `fetch()` returned without throwing: a failure before the zone
             // stage reports no zone event.
             guard await deliver(.fetchFinished(accountID: running?.accountID ?? "")) else { return }

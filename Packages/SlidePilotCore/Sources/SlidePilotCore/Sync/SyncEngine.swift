@@ -968,8 +968,6 @@ public actor SyncEngine: SyncTransportDelegate {
                         continue
                     }
                     guard var link = await take(record, into: known, at: ref) else { continue }
-                    // A delivery again after `SyncEventNotStored` counts too: one refetch less is fine.
-                    link.missingPayloadFetches = Self.isNotDownloaded(record) ? link.missingPayloadFetches + 1 : 0
                     // A pending expiry deletion of a record that got content or was opened stops
                     // here already, not only when the transport asks (rule 4).
                     if link.due == .deletion, case .record(let fetched) = SyncRecord.decode(record.payload),
@@ -987,13 +985,7 @@ public actor SyncEngine: SyncTransportDelegate {
                 if Self.isNotDownloaded(record) { free.missingPayloadFetches = 1 }
                 await save(free, ref)
             }
-            let notDownloaded = Set(changed.map { LinkRef(account: accountID, name: $0.name) }.filter {
-                self.link($0).map(Self.isNotDownloaded) == true
-            }.map(\.name))
-            if !notDownloaded.isEmpty, isActive {
-                // Asked for once per arrival: the transport fetches them with its next fetch.
-                await transport.refetch(notDownloaded, accountID: accountID)
-            }
+            await askForPayloads(of: changed, in: accountID)
             for name in deleted {
                 if isRemoved {
                     guard self.link(LinkRef(account: accountID, name: name))?.entryID == nil else { continue }
@@ -1075,6 +1067,7 @@ public actor SyncEngine: SyncTransportDelegate {
                 await save(link, ref)
                 mark(ref)
             }
+            await askForPayloads(of: records, in: accountID)
 
         case .savedRecordsMissing(let names, let accountID):
             for name in names {
@@ -1513,14 +1506,29 @@ public actor SyncEngine: SyncTransportDelegate {
     /// `nil` if it is another device's first record under the name of this device's new one and
     /// the entry gave the name up (`matchFirstConflict`).
     private func take(_ record: SyncFetchedRecord, into link: SyncLink, at ref: LinkRef) async -> SyncLink? {
+        var link = link
+        // A delivery again after `SyncEventNotStored` counts too: one refetch less is fine.
+        link.missingPayloadFetches = Self.isNotDownloaded(record) ? link.missingPayloadFetches + 1 : 0
         if link.isNew, link.entryID != nil, !Self.descendsFromSend(record, of: link) {
+            // Not matched without the server's version: it stays new until its payload arrives.
+            guard !Self.isNotDownloaded(record) else {
+                link.fetched = record
+                return link
+            }
             guard await matchFirstConflict(ref, link: link, server: record) else { return nil }
         }
-        var link = link
         link.isNew = false
         link.fetched = record
         adoptSentAncestor(&link)
         return link
+    }
+
+    /// Records that arrived without their payload, fetched or with a conflict, are fetched again:
+    /// asked for once per arrival, within the limit (`isNotDownloaded`).
+    private func askForPayloads(of records: [SyncFetchedRecord], in accountID: String) async {
+        let names = Set(records.map(\.name).filter { self.link(LinkRef(account: accountID, name: $0)).map(Self.isNotDownloaded) == true })
+        guard !names.isEmpty, isActive else { return }
+        await transport.refetch(names, accountID: accountID)
     }
 
     /// A version of the server under the name of a new record that this device did not send:

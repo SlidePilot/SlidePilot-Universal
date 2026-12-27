@@ -294,7 +294,7 @@ final class CloudKitSession: CloudSession, CKSyncEngineDelegate {
         case .fetchedRecordZoneChanges(let changes):
             let records = changes.modifications.map(\.record)
                 .filter { $0.recordID.zoneID == zoneID && $0.recordType == DeckRecordMapping.recordType }
-            let changed = await withPayloads(records)
+            let changed = records.map(DeckRecordMapping.fetchedRecord)
             let deleted = changes.deletions
                 .filter { $0.recordID.zoneID == zoneID && $0.recordType == DeckRecordMapping.recordType }
                 .map(\.recordID.recordName)
@@ -306,7 +306,7 @@ final class CloudKitSession: CloudSession, CKSyncEngineDelegate {
             let saved = sent.savedRecords.filter { $0.recordID.zoneID == zoneID }
             let failedSaves = sent.failedRecordSaves.filter { $0.record.recordID.zoneID == zoneID }
             removeAssets(saved.map(\.recordID.recordName) + failedSaves.map(\.record.recordID.recordName))
-            let failures = await saveFailures(failedSaves.map(\.error))
+            let failures = failedSaves.map { DeckRecordMapping.failure($0.error) }
             return .sent(CloudSentChanges(
                 saved: saved.map { .init(name: $0.recordID.recordName, changeTag: DeckRecordMapping.changeTag(of: $0)) },
                 failedSaves: zip(failedSaves, failures).map { .init(name: $0.record.recordID.recordName, failure: $1) },
@@ -331,38 +331,6 @@ final class CloudKitSession: CloudSession, CKSyncEngineDelegate {
         @unknown default:
             return nil
         }
-    }
-
-    /// The failures of refused saves; conflicts whose server record came without its asset are
-    /// completed by fetching those records with their assets, in one request.
-    private func saveFailures(_ errors: [any Error]) async -> [CloudFailure] {
-        let mapped = errors.map(DeckRecordMapping.saveFailure)
-        let missing = mapped.compactMap { if case .conflictWithoutPayload(let id) = $0 { id } else { nil } }
-        var fetched: [CKRecord.ID: Result<CKRecord, any Error>] = [:]
-        if !missing.isEmpty {
-            do {
-                fetched = try await database.records(for: missing)
-            } catch {
-                for id in missing { fetched[id] = .failure(error) }
-            }
-        }
-        return mapped.map { failure in
-            switch failure {
-            case .failure(let failure): failure
-            case .conflictWithoutPayload(let id): DeckRecordMapping.conflict(afterFetching: fetched[id])
-            }
-        }
-    }
-
-    /// A fetched record can arrive without its asset (observed; Apple does not document when):
-    /// those are fetched once more by ID, in one request, as for conflicts (`saveFailures`).
-    private func withPayloads(_ records: [CKRecord]) async -> [SyncFetchedRecord] {
-        let missing = DeckRecordMapping.recordsNeedingPayload(records)
-        var fetched: [CKRecord.ID: Result<CKRecord, any Error>] = [:]
-        if !missing.isEmpty {
-            fetched = (try? await database.records(for: missing)) ?? [:]
-        }
-        return DeckRecordMapping.completing(records, with: fetched)
     }
 
     private func removeAssets(_ names: [String]) {

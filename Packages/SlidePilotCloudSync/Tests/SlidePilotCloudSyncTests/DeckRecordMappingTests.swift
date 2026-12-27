@@ -65,42 +65,26 @@ import Testing
         #expect(fetched.payload.isEmpty)
     }
 
-    @Test func conflictIsReportedOnlyWithTheServerPayload() throws {
+    /// A conflict whose server record came without its asset is passed on with an empty payload:
+    /// the engine asks for the record again, through the transport's account check.
+    @Test func aConflictWithoutTheServerAssetHasAnEmptyPayload() throws {
         let url = assetURL()
         let server = try DeckRecordMapping.record(for: SyncOutgoingRecord(name: "S", payload: Data("server".utf8), changeTag: nil), assetURL: url)
         let conflict = CKError(.serverRecordChanged, userInfo: [CKRecordChangedErrorServerRecordKey: server])
-        #expect(DeckRecordMapping.saveFailure(conflict) == .failure(.conflict(DeckRecordMapping.fetchedRecord(server))))
-        #expect(DeckRecordMapping.saveFailure(CKError(.unknownItem)) == .failure(.recordMissing))
+        #expect(DeckRecordMapping.failure(conflict) == .conflict(DeckRecordMapping.fetchedRecord(server)))
+        #expect(DeckRecordMapping.failure(CKError(.unknownItem)) == .recordMissing)
 
         // As CloudKit delivers it: the server record's asset was not downloaded.
         let withoutAsset = CKRecord(recordType: DeckRecordMapping.recordType, recordID: DeckRecordMapping.recordID("S"))
         let bare = CKError(.serverRecordChanged, userInfo: [CKRecordChangedErrorServerRecordKey: withoutAsset])
-        #expect(DeckRecordMapping.saveFailure(bare) == .conflictWithoutPayload(withoutAsset.recordID))
-        #expect(DeckRecordMapping.failure(bare) == .other)
-
-        #expect(DeckRecordMapping.conflict(afterFetching: .success(server)) == .conflict(DeckRecordMapping.fetchedRecord(server)))
-        #expect(DeckRecordMapping.conflict(afterFetching: .success(withoutAsset)) == .other)
-        #expect(DeckRecordMapping.conflict(afterFetching: .failure(CKError(.unknownItem))) == .recordMissing)
-        #expect(DeckRecordMapping.conflict(afterFetching: .failure(CKError(.networkFailure))) == .other)
-        #expect(DeckRecordMapping.conflict(afterFetching: nil) == .other)
-    }
-
-    @Test func fetchedRecordsWithoutPayloadTakeTheirFetchedAgainVersion() throws {
-        let full = try DeckRecordMapping.record(for: SyncOutgoingRecord(name: "A", payload: Data("a".utf8), changeTag: nil), assetURL: assetURL())
-        let bareA = CKRecord(recordType: DeckRecordMapping.recordType, recordID: DeckRecordMapping.recordID("A"))
-        let bareB = CKRecord(recordType: DeckRecordMapping.recordType, recordID: DeckRecordMapping.recordID("B"))
-        let bareC = CKRecord(recordType: DeckRecordMapping.recordType, recordID: DeckRecordMapping.recordID("C"))
-        let withPayload = try DeckRecordMapping.record(for: SyncOutgoingRecord(name: "D", payload: Data("d".utf8), changeTag: nil), assetURL: assetURL())
-
-        #expect(DeckRecordMapping.recordsNeedingPayload([bareA, withPayload, bareB]) == [bareA.recordID, bareB.recordID])
-        let completed = DeckRecordMapping.completing([bareA, bareB, bareC, withPayload], with: [
-            bareA.recordID: .success(full),
-            // Still without its asset, or not fetched: delivered as it came, with an empty payload.
-            bareB.recordID: .success(bareB),
-            bareC.recordID: .failure(CKError(.networkFailure)),
-        ])
-        #expect(completed.map(\.name) == ["A", "B", "C", "D"])
-        #expect(completed.map(\.payload) == [Data("a".utf8), Data(), Data(), Data("d".utf8)])
+        guard case .conflict(let record) = DeckRecordMapping.failure(bare) else {
+            Issue.record("Not a conflict")
+            return
+        }
+        #expect(record.name == "S")
+        #expect(record.payload.isEmpty)
+        #expect(record.changeTag == DeckRecordMapping.changeTag(of: withoutAsset))
+        #expect(DeckRecordMapping.failure(CKError(.serverRecordChanged)) == .other, "No server record")
     }
 
     @Test func recordsFetchedByNameAreChangedOrMissing() throws {

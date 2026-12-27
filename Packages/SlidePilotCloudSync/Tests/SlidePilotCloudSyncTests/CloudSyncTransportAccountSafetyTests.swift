@@ -73,11 +73,11 @@ import Testing
         let (transport, delegate) = await started(backend)
         await eventually { await delegate.fetchFinishedCount == 1 }
         let first = try #require(backend.session)
-        await transport.refetch(["r"], accountID: "A")
         await delegate.clear()
 
         clock.advance(by: .seconds(30))
         backend.account = .available(accountID: "B")
+        await transport.refetch(["r"], accountID: "A")
         backend.signal(.appBecameActive)
         await eventually { await delegate.statuses.last == .available(accountID: "B") }
         await settle()
@@ -92,12 +92,11 @@ import Testing
         let (transport, delegate) = await started(backend)
         await eventually { await delegate.fetchFinishedCount == 1 }
         let first = try #require(backend.session)
-        await transport.refetch(["r"], accountID: "A")
         await delegate.clear()
 
         // Changed without a signal yet: the cached status still says A.
         backend.account = .available(accountID: "B")
-        await transport.setActive(true)
+        await transport.refetch(["r"], accountID: "A")
         await eventually("The refresh learns the new account") { await delegate.statuses.last == .available(accountID: "B") }
         await settle()
         #expect(first.recordFetches.isEmpty)
@@ -111,11 +110,10 @@ import Testing
         let (transport, delegate) = await started(backend)
         await eventually { await delegate.fetchFinishedCount == 1 }
         let session = try #require(backend.session)
-        await transport.refetch(["r"], accountID: "A")
         await delegate.clear()
 
         session.setRecordFetchHook { backend.account = .couldNotDetermine }
-        await transport.setActive(true)
+        await transport.refetch(["r"], accountID: "A")
         await eventually { await delegate.fetchFinishedCount == 1 }
         #expect(session.recordFetches == [["r"]])
         #expect(!(await fetchedUnder("A", delegate)))
@@ -163,7 +161,6 @@ import Testing
         let (transport, delegate) = await started(backend)
         await eventually { await delegate.fetchFinishedCount == 1 }
         let session = try #require(backend.session)
-        await transport.refetch(["r"], accountID: "A")
         await delegate.clear()
 
         if afterTheRequest {
@@ -171,7 +168,7 @@ import Testing
         } else {
             backend.account = .couldNotDetermine
         }
-        await transport.setActive(true)
+        await transport.refetch(["r"], accountID: "A")
         await eventually { await delegate.fetchFinishedCount == 1 }
         #expect(!(await fetchedUnder("A", delegate)))
         await eventually("A retry is scheduled") { timer.isWaiting(for: timer.retry) }
@@ -189,10 +186,9 @@ import Testing
         let (transport, delegate) = await started(backend)
         await eventually { await delegate.fetchFinishedCount == 1 }
         let session = try #require(backend.session)
-        await transport.refetch(["r"], accountID: "A")
 
         session.setRecordFetchFailure(.network)
-        await transport.setActive(true)
+        await transport.refetch(["r"], accountID: "A")
         await eventually("The zone fetch still runs") { await delegate.fetchFinishedCount == 2 }
         #expect(session.fetches == 2)
 
@@ -210,11 +206,10 @@ import Testing
         let (transport, delegate) = await started(backend)
         await eventually { await delegate.fetchFinishedCount == 1 }
         let first = try #require(backend.session)
-        await transport.refetch(["r"], accountID: "A")
         await delegate.clear()
 
         first.setRecordFetchHook { await transport.setActive(false) }
-        await transport.setActive(true)
+        await transport.refetch(["r"], accountID: "A")
         await eventually { first.isEnded }
         await settle()
         #expect(first.recordFetches == [["r"]])

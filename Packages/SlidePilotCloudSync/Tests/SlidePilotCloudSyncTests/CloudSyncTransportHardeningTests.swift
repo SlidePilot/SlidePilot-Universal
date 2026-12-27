@@ -24,7 +24,9 @@ import Testing
 
     // MARK: - Refetch by name
 
-    @Test func namedRecordsAreFetchedAgainWithTheNextFetchOnly() async throws {
+    /// Outside a fetch, a refetch starts one at once: the zone first, then the names, each
+    /// asked for once.
+    @Test func aRefetchOutsideAFetchStartsOne() async throws {
         let server = FakeServer()
         let record = await server.put("r", payload: Data("p".utf8))
         let backend = FakeBackend(server: server)
@@ -35,13 +37,9 @@ import Testing
 
         await transport.refetch(["r", "gone"], accountID: "A")
         await transport.refetch(["other"], accountID: "B")
-        await settle()
-        #expect(session.recordFetches.isEmpty, "No fetch of its own")
-        #expect(session.fetches == 1)
-
-        await transport.setActive(true)
         await eventually { await delegate.fetchFinishedCount == 1 }
-        #expect(session.recordFetches == [["r", "gone"]])
+        #expect(session.fetches == 2)
+        #expect(session.recordFetches == [["r", "gone"]], "Another account's names are ignored")
         #expect(await delegate.events == [
             .fetched(changed: [record], deleted: ["gone"], accountID: "A"),
             .fetchFinished(accountID: "A"),
@@ -51,6 +49,48 @@ import Testing
         await transport.setActive(true)
         await eventually { await delegate.fetchFinishedCount == 2 }
         #expect(session.recordFetches.count == 1)
+    }
+
+    /// The zone comes first: a fetch by name that hangs does not hold it back.
+    @Test func aHangingFetchByNameDoesNotHoldBackTheZone() async throws {
+        let server = FakeServer()
+        let backend = FakeBackend(server: server)
+        let (transport, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        let gate = SendTurns()
+        await gate.take()
+        session.setRecordFetchHook { await gate.take() }
+        let record = await server.put("new", payload: Data("n".utf8))
+
+        await transport.refetch(["r"], accountID: "A")
+        await eventually("The zone was fetched") { await delegate.events.contains(.fetched(changed: [record], deleted: [], accountID: "A")) }
+        #expect(session.recordFetches == [["r"]])
+        #expect(await delegate.fetchFinishedCount == 1, "Finished only after the names")
+        gate.give()
+        await eventually { await delegate.fetchFinishedCount == 2 }
+    }
+
+    /// Names a fetch could not get are fetched again on the backoff, without a hint.
+    @Test func namesStillOpenAtTheEndOfAFetchAreRetriedWithoutAHint() async throws {
+        let server = FakeServer()
+        let record = await server.put("r", payload: Data("p".utf8))
+        let backend = FakeBackend(server: server)
+        let (transport, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        session.setRecordFetchFailure(.other)
+        await delegate.clear()
+
+        await transport.refetch(["r"], accountID: "A")
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        await eventually("Retried on the backoff") { timer.isWaiting }
+        #expect(!(await delegate.events.contains { if case .health(let health) = $0 { health != .fine } else { false } }))
+
+        session.setRecordFetchFailure(nil)
+        timer.fire()
+        await eventually { await delegate.events.contains(.fetched(changed: [record], deleted: [], accountID: "A")) }
+        #expect(session.recordFetches == [["r"], ["r"]])
     }
 
     // MARK: - Refetch everything
