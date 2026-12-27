@@ -633,6 +633,126 @@ struct SyncEngineMatchingTests {
         #expect(await cloud.records().count == 2)
     }
 
+    /// The setup of `aNoPassesToTheEntryThatTakesThePDFOver` without the reopen: the handout's
+    /// entry declined the first device's record and was stored; its PDF then lost to a lost entry
+    /// of the same file, which waits with notes. Returns the record, the handout's entry and the
+    /// lost one.
+    @MainActor
+    private func declinedHandoutAndLostEntry() async throws -> (device: SyncDevice, record: String, id: UUID, lostID: UUID) {
+        let first = await device()
+        await first.createEntry { $0.setNote("one") }
+        await first.sync()
+        let record = try #require(await cloud.records().keys.first)
+
+        let handout = "Optics handout.pdf"
+        let old = "Old handout.pdf"
+        let second = await device([
+            handout: MatchingPDF.handout,
+            old: MatchingPDF.read(old, inCloud: false, hash: "h-handout", texts: ["Handout cover"] + MatchingPDF.changed(MatchingPDF.texts).dropFirst()),
+        ])
+        await second.fetch()
+        let (oldDocument, _) = try await open(old, on: second)
+        oldDocument.setNotes(CompanionNotes(format: .rtf, pages: [Data("x".utf8)]))
+        await oldDocument.close()
+        await second.settle()
+        let lostID = try #require(await second.entry(named: old)?.id)
+
+        let (document, _) = try await open(handout, on: second)
+        let question = try #require(await second.engine.questions.first { $0.recordName == record })
+        await second.engine.answer(question, use: false)
+        await second.settle()
+        let id = try #require(document.entry?.id)
+        await document.close()
+        await second.settle()
+        second.locator.files[old] = nil
+        return (second, record, id, lostID)
+    }
+
+    /// The takeover is one fact for the engine, whatever was queued before it: a save of the
+    /// handout's entry that the engine handles only after the store deleted that entry (or before
+    /// the takeover) never drops the no, and the lost entry is not asked about the record again.
+    @MainActor
+    @Test(arguments: [false, true])
+    func aNoPassesOverASaveQueuedBeforeTheTakeover(engineHandledTheSave: Bool) async throws {
+        let (second, record, id, lostID) = try await declinedHandoutAndLostEntry()
+        let handout = "Optics handout.pdf"
+        let owner = RefusingOwner()
+        let url = try #require(second.locator.files[handout]?.url)
+        let opening = try #require(await second.companions.open(pdfAt: url, pageCount: 3, owner: owner))
+        #expect(opening.entry.id == id)
+        let outcome = await second.engine.pdfDidOpen(entry: id, pdf: MatchingPDF.pdf(second.pdfs[handout]))
+        #expect(outcome == .takeOver(lostID))
+        await second.settle()
+
+        var saved = opening.entry
+        saved.lastOpened = saved.lastOpened.addingTimeInterval(1)
+        if engineHandledTheSave {
+            await second.companions.save(saved, owner: owner)
+            await second.settle()
+            #expect(await second.companions.takeOver(lostID, for: saved, owner: owner) != nil)
+        } else {
+            // One step of the store: the engine reads the store only after the deletion.
+            #expect(await second.companions.saveThenTakeOver(saved, owner: owner, orphan: lostID) != nil)
+        }
+        await second.settle()
+        #expect(await second.engine.questions.isEmpty)
+        #expect(await second.engine.declinedPairs() == [SyncDeclinedPair(entryID: lostID, recordName: record)])
+
+        await second.engine.pdfDidOpen(entry: lostID, pdf: MatchingPDF.pdf(second.pdfs[handout]))
+        await second.settle()
+        await second.sync()
+        #expect(await second.engine.questions.isEmpty)
+        #expect(await second.engine.declinedPairs() == [SyncDeclinedPair(entryID: lostID, recordName: record)])
+        let links = await second.engine.links()
+        #expect(links[record] == .some(nil))
+        #expect(links.values.contains(lostID))
+        withExtendedLifetime(owner) {}
+    }
+
+    /// An entry the store does not find but never reported gone (its document went away without
+    /// releasing it) is not taken for deleted: it keeps its no and fingerprint, and is not asked
+    /// again once it is back.
+    @MainActor
+    @Test func aMissingEntryWithoutADeletionKeepsItsNo() async throws {
+        let first = await device()
+        await first.createEntry { $0.setNote("one") }
+        await first.sync()
+        let record = try #require(await cloud.records().keys.first)
+        let handout = "Optics handout.pdf"
+        let second = await device([handout: MatchingPDF.handout])
+        await second.fetch()
+
+        // Held before its first save by an owner that will not store it.
+        let url = second.locator.add(handout)
+        var owner: RefusingOwner? = RefusingOwner()
+        let opening = try #require(await second.companions.open(pdfAt: url, pageCount: 3, owner: owner))
+        let id = opening.entry.id
+        await second.engine.pdfDidOpen(entry: id, pdf: MatchingPDF.pdf(second.pdfs[handout]))
+        await second.settle()
+        let question = try #require(await second.engine.questions.first { $0.entryID == id && $0.recordName == record })
+        await second.engine.answer(question, use: false)
+        await second.settle()
+        #expect(await second.engine.declinedPairs() == [SyncDeclinedPair(entryID: id, recordName: record)])
+
+        // The owner goes without a release: the store neither finds the entry nor reports it gone.
+        owner = nil
+        await second.companions.orphanSettled(id)
+        await second.settle()
+        #expect(await second.companions.syncTarget(id) == nil)
+        #expect(await second.engine.declinedPairs() == [SyncDeclinedPair(entryID: id, recordName: record)])
+        #expect(await second.engine.questions.isEmpty)
+
+        // Back, held by a document again: still declined, no question.
+        let back = RefusingOwner()
+        await second.companions.save(opening.entry, owner: back)
+        await second.settle()
+        await second.sync()
+        #expect(await second.engine.questions.isEmpty)
+        #expect(await second.engine.declinedPairs() == [SyncDeclinedPair(entryID: id, recordName: record)])
+        #expect(!(await second.engine.links().values.contains(id)))
+        withExtendedLifetime(back) {}
+    }
+
     // MARK: - A refused first save
 
     @Test func aRefusedFirstSaveOfAnotherVersionGivesTheNameUp() async throws {
@@ -736,5 +856,14 @@ struct SyncEngineMatchingTests {
         #expect(await notes(second) == ["two"])
         #expect(await second.engine.links().count == 1)
         #expect(await second.engine.links()[markName] == nil)
+    }
+}
+
+extension CompanionStore {
+    /// A document's queued save and its takeover in one step of the store, so the engine reads
+    /// the store only once both changes are made: the order a serial chain can produce.
+    func saveThenTakeOver(_ entry: CompanionEntry, owner: any CompanionEntryOwner, orphan orphanID: UUID) -> CompanionEntry? {
+        save(entry, owner: owner)
+        return takeOver(orphanID, for: entry, owner: owner)
     }
 }

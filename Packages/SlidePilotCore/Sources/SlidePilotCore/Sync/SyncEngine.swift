@@ -1282,6 +1282,29 @@ public actor SyncEngine: SyncTransportDelegate {
         }
     }
 
+    /// An entry `syncTarget` did not find. Only what the store reported makes it gone, never the
+    /// absence alone: the engine may look after the store changed while an older change of the
+    /// entry is still handled (a save queued before a takeover, NOTES-12). A deletion is handled
+    /// with its cause now (its notice, still queued, then finds nothing left to do); an entry never
+    /// stored that its document let go is forgotten. One merely missing keeps its link, stamp,
+    /// fingerprint and noes (ADR 0025: when in doubt, keep); only its question goes, as a
+    /// question needs an entry.
+    private func entryNotFound(_ id: UUID) async throws {
+        switch await companions.goneReport(of: id) {
+        case .deleted(let cause)?:
+            try await entryDeleted(id, cause: cause)
+        case .released?:
+            if let ref = self.ref(ofEntry: id), let link = self.link(ref) {
+                await endLink(ref, link: link, entry: id, stamp: .none, record: .kept)
+            } else {
+                await forgetUnlinked(id)
+            }
+        case nil:
+            waiting[id] = nil
+            noteTakeable(id, target: nil)
+        }
+    }
+
     /// After a fetch: an expired entry's record is deleted plainly if it expired as well. Never a
     /// mark, so no other device deletes anything because of it.
     private func checkExpiredRecords(in accountID: String) async {
@@ -1466,8 +1489,7 @@ public actor SyncEngine: SyncTransportDelegate {
     private func considerUnlinked(_ id: UUID) async throws {
         guard ref(ofEntry: id) == nil else { return }
         guard let target = await companions.syncTarget(id) else {
-            // Neither stored nor held by a document: it does not exist for sync.
-            await forgetUnlinked(id)
+            try await entryNotFound(id)
             return
         }
         noteTakeable(id, target: target)
@@ -1782,7 +1804,8 @@ public actor SyncEngine: SyncTransportDelegate {
         }
     }
 
-    /// The entry is gone: everything kept for it goes too.
+    /// The entry is gone, as the store reported (`entryDeleted`, `entryNotFound`): everything
+    /// kept for it goes too.
     private func forgetUnlinked(_ id: UUID) async {
         ownPDFs[id] = nil
         waiting[id] = nil
@@ -1844,12 +1867,7 @@ public actor SyncEngine: SyncTransportDelegate {
 
         // 1. Read the entry from its owner: what the open document saved last, or the stored one.
         guard let target = await companions.syncTarget(id) else {
-            if let cause = await companions.deletionCause(of: id) {
-                // The notice is still on its way; handle it now so it is not lost.
-                try await entryDeleted(id, cause: cause)
-            } else {
-                await endLink(ref, link: link, entry: id, stamp: .none, record: .kept)
-            }
+            try await entryNotFound(id)
             return nil
         }
         noteTakeable(id, target: target)

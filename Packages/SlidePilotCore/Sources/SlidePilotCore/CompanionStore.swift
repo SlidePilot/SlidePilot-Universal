@@ -38,6 +38,8 @@ public actor CompanionStore {
     private var deletedIDs: Set<UUID> = []
     /// Why each entry of `deletedIDs` was deleted, for iCloud sync.
     private var deletionCauses: [UUID: CompanionDeletionCause] = [:]
+    /// Entries never stored whose document let them go in this run, for iCloud sync.
+    private var releasedUnstored: Set<UUID> = []
     /// The open documents that hold entries in memory (SYNC-02): while a document is open, its
     /// entry may only be changed through it.
     private var owners: [UUID: Owner] = [:]
@@ -172,7 +174,9 @@ public actor CompanionStore {
         if cache?[entry.id] != nil {
             delete(entry.id, cause: .replaced(by: orphanID))
         } else if unstored.removeValue(forKey: entry.id) != nil {
-            // Never stored, so no deletion: sync only forgets what it kept for it.
+            // Never stored, so no deletion; the cause still tells sync that the orphan took its
+            // PDF over (`goneReport`), so what it kept about the PDF passes on.
+            deletionCauses[entry.id] = .replaced(by: orphanID)
             observer?(.released(entry.id))
         }
         if let owner = owner?.owner {
@@ -286,7 +290,9 @@ public actor CompanionStore {
             deletionCauses[id] = cause
         }
         owners[id] = nil
-        unstored[id] = nil
+        if unstored.removeValue(forKey: id) != nil {
+            releasedUnstored.insert(id)
+        }
         let wasStored = cache?.removeValue(forKey: id) != nil
         try? FileManager.default.removeItem(at: fileURL(of: id))
         if wasStored {
@@ -348,9 +354,11 @@ public actor CompanionStore {
         observerOwner = nil
     }
 
-    /// Why the entry was deleted in this run, if it was.
-    func deletionCause(of id: UUID) -> CompanionDeletionCause? {
-        deletionCauses[id]
+    /// What the store reported about the entry if it is gone in this run; `nil` while it exists
+    /// or if it is merely not found (`CompanionGoneReport`).
+    func goneReport(of id: UUID) -> CompanionGoneReport? {
+        if let cause = deletionCauses[id] { return .deleted(cause) }
+        return releasedUnstored.contains(id) ? .released : nil
     }
 
     /// The document `owner` closed: the store owns its entry again.
@@ -358,7 +366,9 @@ public actor CompanionStore {
         guard owners[id]?.owner === owner else { return }
         owners[id] = nil
         // Never stored: it does not exist for sync any more.
-        unstored[id] = nil
+        if unstored.removeValue(forKey: id) != nil {
+            releasedUnstored.insert(id)
+        }
         observer?(.released(id))
     }
 
@@ -462,6 +472,9 @@ public actor CompanionStore {
         }
         cache?[entry.id] = Stored(entry: entry, isReadOnly: false)
         unstored[entry.id] = nil
+        // Stored after all (never a deleted one, see above): it exists for sync again.
+        releasedUnstored.remove(entry.id)
+        deletionCauses[entry.id] = nil
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try CompanionFileFormat.encode(entry).write(to: fileURL(of: entry.id), options: .atomic)

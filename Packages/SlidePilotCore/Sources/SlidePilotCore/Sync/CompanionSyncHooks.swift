@@ -24,6 +24,15 @@ public enum CompanionChange: Sendable, Equatable {
     case orphanSettled(UUID)
 }
 
+/// What the store reported about an entry it no longer has, in this run (SYNC-02). Sync treats
+/// an entry as gone only with such a report: one merely missing keeps its state (ADR 0025).
+enum CompanionGoneReport: Sendable, Equatable {
+    /// Deleted, with its cause; for a takeover also an entry that was never stored.
+    case deleted(CompanionDeletionCause)
+    /// Never stored, and the document that held it let it go.
+    case released
+}
+
 /// An open document that holds an entry in memory (SYNC-02). While it does, the entry has this
 /// one owner: sync reads what it saved and changes the entry only through it, or its next save
 /// would put the old content back.

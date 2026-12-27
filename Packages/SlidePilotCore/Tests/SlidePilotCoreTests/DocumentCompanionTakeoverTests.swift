@@ -178,6 +178,8 @@ struct DocumentCompanionTakeoverTests {
     @MainActor
     @Test func aTakeoverSupersedesADelayedSave() async throws {
         let (device, document, orphanID, ownID, _) = try await documentOfferingAnOrphan(saveDelay: .seconds(3600))
+        let changes = ChangeRecorder()
+        await device.companions.setObserver({ changes.record($0) }, owner: ObjectIdentifier(changes))
         document.setNote("edit")
         let taking = try #require(document.requestTakeOver(orphanID))
         #expect(await taking.value != nil)
@@ -185,7 +187,8 @@ struct DocumentCompanionTakeoverTests {
         #expect(document.entry?.note() == "orphan")
         #expect(!document.isEdited)
         // Never written, so the store only let it go instead of deleting it.
-        #expect(await device.companions.deletionCause(of: ownID) == nil)
+        #expect(!changes.recorded.contains(.written(ownID)))
+        #expect(changes.recorded.contains(.released(ownID)))
         #expect(await device.companions.entries().map(\.id) == [orphanID])
     }
 
