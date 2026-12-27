@@ -49,6 +49,30 @@ import Testing
         await eventually("The backoff goes on, not from the start") { timer.isWaiting(for: .seconds(2)) }
     }
 
+    /// An activation too early for the retry is not dropped: the retry runs when the interval
+    /// ends, before the backoff's own wait.
+    @Test func anActivationTooEarlyForTheRetryRetriesWhenTheIntervalEnds() async throws {
+        var options = CloudSyncTransportTests.options(timer: timer, clock: clock)
+        options.retryDelays = [.seconds(100)]
+        let backend = FakeBackend()
+        let (_, delegate) = await started(backend, options: options)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        session.setFetchFailure(.other)
+        clock.advance(by: .seconds(30))
+        backend.signal(.appBecameActive)
+        await eventually("The activation fetch failed") { timer.isWaiting(for: .seconds(100)) }
+        let fetches = session.fetches
+
+        clock.advance(by: .seconds(10))
+        backend.signal(.appBecameActive)
+        await eventually("Waits for the rest of the interval") { timer.isWaiting(for: .seconds(20)) }
+        #expect(session.fetches == fetches)
+        clock.advance(by: .seconds(20))
+        timer.fire(.seconds(20))
+        await eventually { session.fetches == fetches + 1 }
+    }
+
     /// A save CloudKit keeps retrying: the activation retries it and still fetches, after the
     /// account check, so other devices' changes do not wait for a push.
     @Test func anActivationWithAThrottledSaveStillFetches() async throws {

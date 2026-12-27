@@ -314,6 +314,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     private var fetchAgain = false
     private var ownFetchFailure: FetchFailure?
     private var retryTask: Task<Void, Never>?
+    /// An activation that came too early for a retry: it comes again when the interval ends.
+    private var lateActivation: Task<Void, Never>?
     /// Ends the running fetch or send when its session stays silent too long.
     private var watchdog: Task<Void, Never>?
     private var watchdogGeneration = 0
@@ -338,6 +340,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         fetchTask?.cancel()
         sendTask?.cancel()
         retryTask?.cancel()
+        lateActivation?.cancel()
         hintTask?.cancel()
         watchdog?.cancel()
         pushFallback?.cancel()
@@ -395,6 +398,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             endSession()
             retryTask?.cancel()
             retryTask = nil
+            lateActivation?.cancel()
+            lateActivation = nil
             // Here, not only when the worker sees the switch off: a quick off and on while it
             // waits for an account check would keep the failures.
             clearFailures()
@@ -575,7 +580,11 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             commandSink.yield(.activationFetch)
             return
         }
-        guard isActivationAttemptDue, !isRemovedFromICloud else { return }
+        guard !isRemovedFromICloud else { return }
+        guard isActivationAttemptDue else {
+            activateAgainWhenDue()
+            return
+        }
         // The account first, as without a failure. Without a session the retry's own refresh
         // checks it: a refresh here could start a session the backoff waits for.
         if running != nil { await refresh(force: false) }
@@ -583,6 +592,26 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         await retryNow()
         // The retry was this activation's attempt: its fetch, unless the retry started one.
         if fetchGeneration == fetches { fetchOnActivation(checksInterval: false) }
+    }
+
+    private func activateAgainWhenDue() {
+        guard lateActivation == nil, let lastAttemptStart else { return }
+        let wait = options.activationFetchInterval - lastAttemptStart.duration(to: options.now())
+        let sleep = options.sleep
+        lateActivation = Task { [weak self] in
+            do {
+                try await sleep(wait)
+            } catch {
+                return
+            }
+            await self?.lateActivationFired()
+        }
+    }
+
+    private func lateActivationFired() {
+        guard !Task.isCancelled else { return }
+        lateActivation = nil
+        commandSink.yield(.activation)
     }
 
     /// CKSyncEngine fetches on push notifications, which can be late or missing: the app becoming
@@ -1194,6 +1223,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     private func retryNow() async {
         retryTask?.cancel()
         retryTask = nil
+        lateActivation?.cancel()
+        lateActivation = nil
         lastAttemptStart = options.now()
         let wasFull = isStorageFull
         isStorageFull = false
