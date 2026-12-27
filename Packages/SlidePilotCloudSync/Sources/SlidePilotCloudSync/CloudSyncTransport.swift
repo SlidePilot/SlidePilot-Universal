@@ -552,7 +552,6 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         let check = AccountCheck(await checkAccount())
         // A command queued meanwhile handles a change of the switch or the delegate.
         guard isActive, delegate != nil else { return }
-        let knownAccount = accountID ?? store.lastAccountID
         switch check {
         case .account(let id):
             if failures.accountDisagrees, running == nil, !force, accountID == id {
@@ -571,20 +570,14 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
                 worked(.account)
             }
             store.setLastAccountID(id)
-            let wasAvailable = if case .available = reported { true } else { false }
-            guard await report(availableStatus(id), force: force) else { return }
+            guard await reportAccount(id, force: force) else { return }
             await updateHints()
-            guard isActive, delegate != nil, accountID == id, accountChanges == changes else { return }
-            if running == nil {
-                startSession(accountID: id)
-                // A session that ended while the status was delivered may have taken changes
-                // with it: the engine schedules them again into this one.
-                if needsReschedule, case .available = reported {
-                    await report(availableStatus(id), force: false)
-                }
-            } else if !wasAvailable, case .available = reported {
-                // Back from a pause: what changed meanwhile, and what waited.
-                catchUp(fetches: true, sends: true)
+            guard isActive, delegate != nil, accountID == id, accountChanges == changes, running == nil else { return }
+            startSession(accountID: id)
+            // A session that ended while the status was delivered may have taken changes with it:
+            // the engine schedules them again into this one.
+            if needsReschedule, case .available = reported {
+                await report(availableStatus(id), force: false)
             }
         case .unusable(let reason):
             await accountUnusable(reason, force: force)
@@ -593,20 +586,42 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             failures.stopShowing(.account)
             failures.network = true
             scheduleRetry(after: .account)
-            await report(.paused(.noNetwork, accountID: knownAccount), force: force)
+            await reportLastKnownAccount(lacksNetwork: true, force: force)
             await updateHints()
         case .unknown:
-            if !isNetworkAvailable {
+            // Before the failure is noted: its retry would hold back what catches up.
+            await reportLastKnownAccount(lacksNetwork: !isNetworkAvailable, force: force)
+            guard isActive, delegate != nil else { return }
+            if isNetworkAvailable {
+                failures.show(.account)
+                await noteFailure(of: .account)
+            } else {
                 failures.stopShowing(.account)
-                await report(.paused(.noNetwork, accountID: knownAccount), force: force)
                 await updateHints()
-                return
             }
-            // Nothing is known: the last status stays (before the first one the engine shows
-            // that it is syncing) and a running session keeps its account.
-            failures.show(.account)
-            await noteFailure(of: .account)
         }
+    }
+
+    /// The account check did not tell the account, which says nothing about the network and the
+    /// storage: the account last known stays, with its status as they are now, and a running
+    /// session keeps it. Before a check confirmed an account in this run (or after one found none)
+    /// only a lack of network is told: no other status may rest on an account not confirmed.
+    private func reportLastKnownAccount(lacksNetwork: Bool, force: Bool) async {
+        if let accountID {
+            await reportAccount(accountID, force: force)
+        } else if lacksNetwork {
+            await report(.paused(.noNetwork, accountID: store.lastAccountID), force: force)
+        }
+    }
+
+    /// Reports the status of the account as it is now; `false` if it was not delivered. Back from
+    /// a pause, a running session fetches what changed meanwhile and sends what waited.
+    @discardableResult
+    private func reportAccount(_ id: String, force: Bool) async -> Bool {
+        let wasAvailable = if case .available = reported { true } else { false }
+        guard await report(availableStatus(id), force: force) else { return false }
+        if !wasAvailable, case .available = reported { catchUp(fetches: true, sends: true) }
+        return true
     }
 
     private func accountUnusable(_ reason: SyncPauseReason, force: Bool) async {
@@ -1545,38 +1560,26 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
 
     // MARK: - Results
 
-    /// An operation that works ends a pause for lack of network: the last attempt found none, or
-    /// the engine was told so and the path has come back since, but no account check has answered
-    /// to report it. While the path is down the status stays paused whatever works.
-    private var isNetworkPauseToEnd: Bool {
-        if failures.network { return true }
-        guard isNetworkAvailable, case .paused(.noNetwork, _)? = reported else { return false }
-        return true
-    }
-
     /// An operation worked, so the network does. The pause ends before the engine gets the
     /// result: it drops what it knew of fetches when a pause ends, so a fetch reported during the
     /// pause would not count.
     private func networkWorks(after kind: Kind) async {
-        guard isNetworkPauseToEnd, let current = running else {
+        guard failures.network, let current = running else {
             // Another operation may be ending the pause: no result overtakes that status.
             await takeReportTurn()
             giveReportTurn()
             return
         }
-        let hadFailed = failures.network
         failures.network = false
         guard await report(availableStatus(current.accountID), force: false) else { return }
         // Checks the account, and books it as working again.
         commandSink.yield(.refresh(force: false))
         guard running?.id == current.id, case .available = reported else { return }
-        // After a failed attempt the fetch that ended the pause is the one it needs. After a save
-        // one is still to come, at once, unless fetches are what failed: their retry waits. A save
-        // is progress, so this does not repeat by itself.
+        // The fetch that ended the pause is the one it needs. After a save one is still to come,
+        // at once, unless fetches are what failed: their retry waits. A save is progress, so
+        // this does not repeat by itself.
         if kind == .send, !failures.failedKinds.contains(.fetch) { requestFetch() }
-        // Without a failure the path was down, and the fetch may have begun before that: another
-        // one brings what changed meanwhile.
-        catchUp(fetches: kind == .fetch && !hadFailed, sends: true)
+        catchUp(sends: true)
     }
 
     /// An attempt failed for lack of network: shown at once, probed on the backoff.

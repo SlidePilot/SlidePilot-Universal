@@ -564,9 +564,11 @@ actor ModelEngine: SyncTransportDelegate {
         await eventually { await fetchedNames(delegate).contains("other") }
     }
 
-    /// The path came back, but the account checks tell nothing, so no refresh reports that the
-    /// pause is over. The fetch that works does, before the engine gets its result.
-    @Test func aFetchThatWorksEndsAPauseTheAccountChecksLeft() async throws {
+    // MARK: - An account check that tells nothing
+
+    /// The path came back: the pause ends although no check answers, before the engine gets the
+    /// result of the fetch that catches up.
+    @Test func aPauseEndsWithThePathAlthoughNoCheckAnswers() async throws {
         let server = FakeServer()
         let backend = FakeBackend(server: server)
         let engine = ModelEngine()
@@ -579,7 +581,6 @@ actor ModelEngine: SyncTransportDelegate {
         let before = await engine.log.count
 
         backend.account = .couldNotDetermine
-        clock.advance(by: .seconds(30))
         backend.signal(.network(isAvailable: true))
         await eventually { await engine.fetchesFinished == 2 }
         let available = SyncTransportStatus.available(accountID: "A")
@@ -591,30 +592,181 @@ actor ModelEngine: SyncTransportDelegate {
         await eventually("What waited is sent") { await server.record("a")?.payload == Data("a".utf8) }
     }
 
-    /// Nothing failed, so no retry waits, and the fetch that ends the pause may have begun before
-    /// it: another one brings what changed meanwhile.
+    /// A fetch that began before the pause may miss what changed during it: another one follows.
     @Test func aFetchFromBeforeThePauseIsFollowedByAnother() async throws {
-        let server = FakeServer()
-        let backend = FakeBackend(server: server)
+        let backend = FakeBackend(server: FakeServer())
         let delegate = RecordingDelegate()
         _ = await started(backend, delegate: delegate)
         await delegate.firstFetchEnded()
         let session = try #require(backend.session)
-        await session.report(.willFetch)
+        session.setHoldsFetches(true)
+        clock.advance(by: .seconds(30))
+        backend.signal(.appBecameActive)
+        await eventually { session.isFetchHeld }
         backend.signal(.network(isAvailable: false))
         await eventually { await delegate.statuses.last == .paused(.noNetwork, accountID: "A") }
-        await server.put("other", payload: Data("o".utf8))
-        backend.setHoldsAccountChecks(true)
+        backend.account = .couldNotDetermine
         backend.signal(.network(isAvailable: true))
-        await eventually { backend.heldAccountChecks == 1 }
+        await eventually { await delegate.statuses.last == .available(accountID: "A") }
+        await eventually { timer.isWaiting }
 
-        await session.report(.fetched(changed: [SyncFetchedRecord(name: "d", payload: Data(), changeTag: "1")], deleted: []))
-        #expect(await delegate.statuses.last == .available(accountID: "A"))
-        await eventually { await fetchedNames(delegate).contains("other") }
-        backend.setHoldsAccountChecks(false)
-        backend.releaseAccountChecks()
+        session.setHoldsFetches(false)
+        await session.releaseFetch()
+        await eventually { await delegate.fetchFinishedCount == 3 }
         await settle()
-        #expect(session.fetches == 2, "One more is enough")
+        #expect(session.fetches == 3, "One more is enough")
+    }
+
+    /// The retry tries a full storage again: the status says so although no check answers, and
+    /// the fetch of the retry counts.
+    @Test func aRetryEndsStorageFullAlthoughNoCheckAnswers() async throws {
+        let server = FakeServer()
+        let backend = FakeBackend(server: server)
+        let engine = ModelEngine()
+        let transport = await started(backend, delegate: engine)
+        await engine.attach(transport)
+        await eventually { await engine.fetchesFinished == 1 }
+        let session = try #require(backend.session)
+        await engine.edit("a", Data("a".utf8))
+        session.setSendFailure(.quotaExceeded)
+        await transport.sendNow()
+        await eventually { await engine.statuses.last == .paused(.storageFull, accountID: "A") }
+        await eventually { timer.isWaiting }
+
+        session.setSendFailure(nil)
+        backend.account = .couldNotDetermine
+        timer.fire()
+        await eventually { await engine.statuses.last == .available(accountID: "A") }
+        await eventually { await engine.fetchesFinished >= 2 }
+        backend.account = .available(accountID: "A")
+        await eventually { timer.isWaiting }
+        timer.fire()
+        await eventually { await server.record("a")?.payload == Data("a".utf8) }
+    }
+
+    /// Sends fail for lack of network while no check answers: the user sees that cause.
+    @Test func aNetworkFailurePausesAlthoughNoCheckAnswers() async throws {
+        let backend = FakeBackend(server: FakeServer())
+        let engine = ModelEngine()
+        let transport = await started(backend, delegate: engine)
+        await engine.attach(transport)
+        await eventually { await engine.fetchesFinished == 1 }
+        let session = try #require(backend.session)
+        await engine.edit("a", Data("a".utf8))
+        backend.account = .couldNotDetermine
+        session.setSendFailure(.network)
+        await transport.sendNow()
+        await eventually { await engine.statuses.last == .paused(.noNetwork, accountID: "A") }
+    }
+
+    /// Off and on again while no check answers: the pause ends with the path although no session
+    /// runs. What is scheduled then waits for the session, and only for one of its account.
+    @Test(arguments: ["A", "B"])
+    func withoutASessionWhatIsScheduledWaitsForItsAccount(nextAccount: String) async throws {
+        let server = FakeServer()
+        let backend = FakeBackend(server: server)
+        let delegate = RecordingDelegate()
+        await delegate.setPayload(Data("a".utf8), for: "a")
+        let transport = await started(backend, delegate: delegate)
+        await delegate.firstFetchEnded()
+        backend.signal(.network(isAvailable: false))
+        await eventually { await delegate.statuses.last == .paused(.noNetwork, accountID: "A") }
+        await transport.setActive(false)
+        await eventually { await delegate.statuses.last == .paused(.switchedOff, accountID: "A") }
+        backend.account = .couldNotDetermine
+        await transport.setActive(true)
+        await eventually { await delegate.statuses.last == .paused(.noNetwork, accountID: "A") }
+        backend.signal(.network(isAvailable: true))
+        await eventually { await delegate.statuses.last == .available(accountID: "A") }
+        await eventually("Never up to date") { await healths(delegate).last == .retrying }
+        await transport.schedule([.save("a")], accountID: "A")
+        await settle()
+        #expect(backend.sessions.count == 1)
+        #expect(await delegate.fetchFinishedCount == 1)
+
+        backend.account = .available(accountID: nextAccount)
+        await eventually { timer.isWaiting }
+        timer.fire()
+        await eventually { backend.sessions.count == 2 }
+        let second = try #require(backend.session)
+        #expect(second.accountID == nextAccount)
+        await eventually { await delegate.fetchFinishedCount >= 2 }
+        #expect(await delegate.statuses.last == .available(accountID: nextAccount))
+        if nextAccount == "A" {
+            await eventually { await server.record("a")?.payload == Data("a".utf8) }
+        } else {
+            await settle()
+            #expect(await delegate.payloadRequests.isEmpty)
+            #expect(second.pending.isEmpty)
+        }
+    }
+
+    /// No check ever answers and fetches work, while sends find no network or a full storage:
+    /// nothing is tried before the timer.
+    @Test(arguments: [CloudFailure.network, .quotaExceeded])
+    func checksThatNeverAnswerDoNotLoop(failure: CloudFailure) async throws {
+        let server = FakeServer()
+        await server.put("d", payload: Data("d".utf8))
+        let backend = FakeBackend(server: server)
+        let engine = ModelEngine()
+        let transport = await started(backend, delegate: engine, options: growingOptions())
+        await engine.attach(transport)
+        await eventually { await engine.fetchesFinished == 1 }
+        let session = try #require(backend.session)
+        backend.account = .couldNotDetermine
+        // The fake reports sends of its own as failed for lack of network only.
+        if failure == .network { session.setSendsWhenAdded(true) }
+        session.setSendFailure(failure)
+        await engine.setMissingPayloads(["d"])
+        await engine.edit("a", Data("a".utf8))
+        await transport.sendNow()
+        for _ in 0..<4 {
+            await eventually { timer.waitingDurations.contains { $0 <= .seconds(3) } }
+            await comesToRest {
+                await [backend.accountReads, session.fetches, session.sendRequests, session.automaticSends, engine.statuses.count]
+            }
+            let wait = try #require(timer.waitingDurations.first { $0 <= .seconds(3) }, "At rest while the retry waits")
+            timer.fire(wait)
+        }
+
+        session.setSendFailure(nil)
+        backend.account = .available(accountID: "A")
+        await engine.setMissingPayloads([])
+        await eventually {
+            if let wait = timer.waitingDurations.first(where: { $0 <= .seconds(3) }) { timer.fire(wait) }
+            return await engine.isDone
+        }
+    }
+
+    /// Launched offline: an account no check has confirmed in this run is never available.
+    @Test func anAccountOnlyKnownFromEarlierIsNotAvailable() async throws {
+        TransportStateStore(folder: folder).setLastAccountID("A")
+        let backend = FakeBackend(account: .checkFailed(isNetwork: true))
+        let delegate = RecordingDelegate()
+        _ = await started(backend, delegate: delegate)
+        await eventually { await delegate.statuses == [.paused(.noNetwork, accountID: "A")] }
+        backend.account = .couldNotDetermine
+        backend.signal(.network(isAvailable: true))
+        await eventually { await healths(delegate).last == .retrying }
+        await settle()
+        #expect(await delegate.statuses == [.paused(.noNetwork, accountID: "A")])
+        #expect(backend.sessions.isEmpty)
+    }
+
+    /// Signed out stays signed out until a check answers, also after a network failure.
+    @Test func aPauseOfTheAccountStaysWhileNoCheckAnswers() async throws {
+        let backend = FakeBackend(account: .checkFailed(isNetwork: true))
+        let delegate = RecordingDelegate()
+        _ = await started(backend, delegate: delegate)
+        await eventually { await delegate.statuses == [.paused(.noNetwork, accountID: nil)] }
+        backend.account = .noAccount
+        backend.signal(.accountChanged)
+        await eventually { await delegate.statuses.last == .paused(.signedOut, accountID: nil) }
+        backend.account = .couldNotDetermine
+        backend.signal(.accountChanged)
+        await eventually { await healths(delegate).last == .retrying }
+        await settle()
+        #expect(await delegate.statuses.last == .paused(.signedOut, accountID: nil))
     }
 
     /// While the path is down, a fetch that still works neither ends the pause nor asks for the
