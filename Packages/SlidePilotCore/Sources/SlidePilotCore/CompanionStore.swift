@@ -179,9 +179,8 @@ public actor CompanionStore {
             deletionCauses[entry.id] = .replaced(by: orphanID)
             observer?(.released(entry.id))
         }
-        if let owner = owner?.owner {
-            hold(orphanID, by: owner)
-        }
+        // Also when the replaced entry was not held yet (new after a deletion): the asking document holds it.
+        hold(orphanID, by: owner?.owner ?? asking)
         write(orphan)
         return orphan
     }

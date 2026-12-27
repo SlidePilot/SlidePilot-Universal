@@ -241,6 +241,17 @@ struct DocumentCompanionTakeoverTests {
         #expect(entries.first { $0.id == orphanID }?.note() == "orphan")
     }
 
+    /// Taken over right after a deletion: the store never held the document's new entry, and it
+    /// still holds the orphan for the document that asks (issue 453).
+    @MainActor
+    @Test func aTakeoverRightAfterADeletionHoldsTheOrphanForTheDocument() async throws {
+        let (device, document, orphanID, _, _) = try await documentOfferingAnOrphan(saveDelay: .zero)
+        await document.deleteStoredData()
+        let entry = try #require(document.entry)
+        #expect(await device.companions.takeOver(orphanID, for: entry, owner: document) != nil)
+        #expect(await device.companions.syncTarget(orphanID)?.owner === document)
+    }
+
     /// An entry never takes itself over: the store would delete it (review 3).
     @Test func anEntryDoesNotTakeItselfOver() async throws {
         let device = await SyncDevice(cloud: cloud, clock: clock)
