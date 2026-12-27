@@ -16,6 +16,9 @@ import Observation
 /// request made while another runs runs after it: the newest request wins by order alone. Edits
 /// (`setNotes`, `updateSettings`, ...) change `entry` at once, also while a link runs, and
 /// schedule a save link; a link that waits for the store keeps what was edited meanwhile.
+/// A delayed save is never waited for: a request that replaces or deletes the entry (a newer
+/// save, a takeover, a deletion) supersedes it, and schedules it again if it then does nothing;
+/// every other request (open, close, decline, reload, flush) makes it write at once.
 ///
 /// ## Lifecycle
 ///
@@ -62,8 +65,8 @@ public final class DocumentCompanion {
     @ObservationIgnored private var isStored = false
     /// The last link of the chain (see the type's documentation).
     @ObservationIgnored private var chain: Task<Void, Never>?
-    /// The delayed save that has not started writing yet; cancelling it skips the wait.
-    @ObservationIgnored private var delayedSave: Task<Void, Never>?
+    /// The delayed save that still waits for its delay (`scheduleSave`); see `enqueue`.
+    @ObservationIgnored private var delayedSave: PendingSave?
     /// Counts edits, so a save only clears `isEdited` when no edit came in meanwhile.
     @ObservationIgnored private var editCount = 0
     /// Called when the stored data was deleted (SET-07), after the entry was emptied, so the
@@ -465,25 +468,28 @@ public final class DocumentCompanion {
     func requestTakeOver(_ orphanID: UUID) -> Task<DocumentSettings?, Never>? {
         guard lifecycle == .open, !isTakingOver, let id = entry?.id, id != orphanID else { return nil }
         isTakingOver = true
-        return enqueue { [self] () -> DocumentSettings? in
+        // Supersedes a delayed save: the orphan's data replaces the entry, and a write just
+        // before its deletion only feeds sync a change of an entry that is gone.
+        return enqueue(supersedingPendingSave: true) { [self] () -> DocumentSettings? in
             defer { isTakingOver = false }
-            guard lifecycle == .open, let store, let current = entry, current.id == id else { return nil }
-            // Not saved first: the orphan's data replaces the entry, and a write just before its
-            // deletion reaches sync as a change of an entry that is gone, which then forgets what
-            // it kept for it before the deletion passes it on (the declined pairs, NOTES-12).
-            delayedSave?.cancel()
-            delayedSave = nil
-            guard let merged = await store.takeOver(orphanID, for: current) else {
-                // Not taken over: the entry stays, with its changes.
-                if entry != written { scheduleSave() }
+            guard lifecycle == .open, let store, let current = entry, current.id == id,
+                  let merged = await store.takeOver(orphanID, for: current)
+            else {
+                // Not taken over: the entry stays, and the superseded save is scheduled again.
+                if entry != nil, entry != written { scheduleSave() }
                 return nil
             }
+            // An edit made while the store took the orphan over: the orphan's data replaces it.
+            endPendingSave(replaced: true)
             if entry?.hasStoredData == true || current.hasStoredData {
                 companionLog.info("A change made before an orphan was taken over was not kept: the orphan's data replaces the entry")
             }
             entry = merged
             written = merged
             isStored = true
+            // Nothing left to save: an edit before it was superseded with the replaced entry.
+            editCount += 1
+            isEdited = false
             await assertInvariants()
             return merged.settings
         }
@@ -545,10 +551,14 @@ public final class DocumentCompanion {
     private func requestClear(
         cause: CompanionDeletionCause, if applies: @escaping @MainActor (CompanionEntry) -> Bool = { _ in true }
     ) -> Task<Bool, Never> {
-        enqueue { [self] in
-            guard let store, let current = entry, applies(current) else { return false }
-            delayedSave?.cancel()
-            delayedSave = nil
+        enqueue(supersedingPendingSave: true) { [self] in
+            guard let store, let current = entry, applies(current) else {
+                // Not deleted: the superseded save is scheduled again.
+                if entry != nil, entry != written { scheduleSave() }
+                return false
+            }
+            // A save of an edit made after the request: the deletion empties the entry.
+            endPendingSave(replaced: true)
             entry = CompanionEntry(pdf: current.pdf, lastOpened: current.lastOpened)
             isStored = false
             editCount += 1
@@ -563,8 +573,6 @@ public final class DocumentCompanion {
     /// Writes pending changes now, e.g. when the window closes or the app quits or goes to
     /// the background. Returns when they are on disk.
     public func flush() async {
-        delayedSave?.cancel()
-        delayedSave = nil
         await enqueueSave(after: nil).value
     }
 
@@ -574,31 +582,59 @@ public final class DocumentCompanion {
     }
 
     private func scheduleSave() {
-        delayedSave?.cancel()
         let delay = saveDelay
-        let wait = Task<Void, Never> {
+        let pending = PendingSave(wait: Task<Void, Never> {
             try? await Task.sleep(for: delay)
-        }
-        delayedSave = wait
-        _ = enqueueSave(after: wait)
+        })
+        _ = enqueueSave(after: pending)
+        delayedSave = pending
     }
 
-    /// Appends a save to the chain. With `wait`, the save runs after that delay, unless the
-    /// delay is cancelled because a newer change or `flush()` saves instead.
+    /// Appends a save to the chain; it supersedes a delayed save still waiting. With `pending`,
+    /// it writes after that delay, or at once when a later request ends the delay (`enqueue`).
     @discardableResult
-    private func enqueueSave(after wait: Task<Void, Never>?) -> Task<Void, Never> {
-        enqueue { [self] in
-            if let wait {
-                await wait.value
-                if wait.isCancelled { return }
+    private func enqueueSave(after pending: PendingSave?) -> Task<Void, Never> {
+        enqueue(supersedingPendingSave: true) { [self] in
+            if let pending {
+                await pending.wait.value
+                if pending.isSuperseded { return }
             }
             await save()
         }
     }
 
+    /// A delayed save in the chain, until its delay ends.
+    @MainActor
+    private final class PendingSave {
+        let wait: Task<Void, Never>
+        /// A later request writes instead or replaces the entry: this save writes nothing.
+        var isSuperseded = false
+
+        init(wait: Task<Void, Never>) {
+            self.wait = wait
+        }
+    }
+
+    /// Ends the delay of the delayed save still waiting, if any: it writes at once, or nothing
+    /// if `replaced`.
+    private func endPendingSave(replaced: Bool) {
+        guard let pending = delayedSave else { return }
+        delayedSave = nil
+        pending.isSuperseded = replaced
+        pending.wait.cancel()
+    }
+
     /// Appends `work` to the chain. The link holds the companion until it ran, so an edit
     /// made while its window closes is still written after the window released it.
-    private func enqueue<Result: Sendable>(_ work: @escaping @MainActor () async -> Result) -> Task<Result, Never> {
+    ///
+    /// The one place of the save rule (see the type's documentation): a request behind a
+    /// delayed save ends its delay, so the save writes at once and the request never waits
+    /// for it; a request that writes instead or replaces the entry (`supersedingPendingSave`)
+    /// makes it write nothing, and schedules it again itself if it then does nothing.
+    private func enqueue<Result: Sendable>(
+        supersedingPendingSave: Bool = false, _ work: @escaping @MainActor () async -> Result
+    ) -> Task<Result, Never> {
+        endPendingSave(replaced: supersedingPendingSave)
         let previous = chain
         let link = Task {
             await previous?.value
@@ -616,7 +652,7 @@ public final class DocumentCompanion {
             if lifecycle == .closed {
                 // Closed: sync may have changed the stored entry since this document wrote it.
                 guard await store.save(entry, ifStoredIs: isStored ? written : nil) else {
-                    companionLog.info("A change of a closed document was not saved: sync changed its entry meanwhile")
+                    companionLog.info("A change of a closed document was not saved: its stored entry changed, or another entry belongs to its PDF")
                     return
                 }
             } else {

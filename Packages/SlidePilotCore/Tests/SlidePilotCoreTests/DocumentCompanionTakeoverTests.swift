@@ -113,6 +113,56 @@ struct DocumentCompanionTakeoverTests {
         #expect(scenario.document.entry?.id == scenario.orphanID)
     }
 
+    /// A document on a copy of a PDF whose stored entry (note "orphan") lost its PDF, with the
+    /// orphan offered, and the given save delay.
+    @MainActor
+    private func documentOfferingAnOrphan(saveDelay: Duration) async throws -> (device: SyncDevice, document: DocumentCompanion, orphanID: UUID, ownID: UUID) {
+        let device = await SyncDevice(cloud: cloud, clock: clock)
+        let original = device.locator.add("talk.pdf")
+        let first = DocumentCompanion(store: device.companions, saveDelay: .zero)
+        await first.open(pdfAt: original, pageCount: 3)
+        first.setNote("orphan")
+        await first.flush()
+        await first.close()
+        device.locator.files["talk.pdf"] = nil
+        let copy = device.locator.add("talk.pdf", id: "copy")
+        let document = DocumentCompanion(store: device.companions, saveDelay: saveDelay)
+        await document.open(pdfAt: copy, pageCount: 3)
+        let orphan = try #require(document.orphan)
+        return (device, document, orphan.id, try #require(document.entry?.id))
+    }
+
+    /// A takeover supersedes a delayed save: the replaced entry is not written just before the
+    /// store deletes it (a write then only feeds sync a change of an entry that is gone), and the
+    /// takeover does not wait for the delay (one hour here; the suite's time limit fails a wait).
+    @MainActor
+    @Test func aTakeoverSupersedesADelayedSave() async throws {
+        let (device, document, orphanID, ownID) = try await documentOfferingAnOrphan(saveDelay: .seconds(3600))
+        document.setNote("edit")
+        let taking = try #require(document.requestTakeOver(orphanID))
+        #expect(await taking.value != nil)
+        #expect(document.entry?.id == orphanID)
+        #expect(document.entry?.note() == "orphan")
+        #expect(!document.isEdited)
+        // Never written, so the store only let it go instead of deleting it.
+        #expect(await device.companions.deletionCause(of: ownID) == nil)
+        #expect(await device.companions.entries().map(\.id) == [orphanID])
+    }
+
+    /// A takeover the store refuses schedules the superseded save again: the edit is stored.
+    @MainActor
+    @Test func aRefusedTakeoverStillStoresTheEdit() async throws {
+        let (device, document, _, ownID) = try await documentOfferingAnOrphan(saveDelay: .zero)
+        document.setNote("edit")
+        // No such orphan: the store refuses.
+        let taking = try #require(document.requestTakeOver(UUID()))
+        #expect(await taking.value == nil)
+        await document.waitUntilSaved()
+        #expect(document.entry?.id == ownID)
+        #expect(await device.companions.entries().first { $0.id == ownID }?.note() == "edit")
+        #expect(!document.isEdited)
+    }
+
     /// An entry never takes itself over: the store would delete it (review 3).
     @Test func anEntryDoesNotTakeItselfOver() async throws {
         let device = await SyncDevice(cloud: cloud, clock: clock)
