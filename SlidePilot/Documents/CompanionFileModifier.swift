@@ -191,8 +191,8 @@ private struct CompanionFileModifier: ViewModifier {
         if settings == nil { MissingService.report(AppSettings.self, in: CompanionFileModifier.self) }
         // Without the settings the drawings on screen stay as they are; nothing stores them
         // then either (`savedDrawings(_:)`), so the synced ones are not overwritten.
-        companion.onSyncedChange = { [weak session, settings] in
-            session?.applySyncedChange(savesDrawings: settings?.savesDrawings ?? false)
+        companion.onStoredChange = { [weak session, settings] source in
+            session?.applyStoredChange(from: source, savesDrawings: settings?.savesDrawings ?? false)
         }
         companion.acceptsSyncedChange = { [weak session] in
             session?.acceptsSyncedChange ?? true

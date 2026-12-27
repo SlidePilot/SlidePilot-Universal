@@ -71,16 +71,19 @@ extension PresentationSession {
         drawing.drawings.liveStroke == nil && !notes.isComposing
     }
 
-    /// iCloud sync changed the open document's entry (SYNC-02, `DocumentCompanion.onSyncedChange`).
-    /// Notes are read from the companion, so the editor shows them by itself. Settings take the
-    /// path of stored settings at open; the timer only changes when its stored values do, so a
-    /// running time goes on. The page shown and everything that does not sync stay.
-    func applySyncedChange(savesDrawings: Bool) {
-        let settings = companion.settings
-        var shownTimer = DocumentSettings()
-        shownTimer.storeTimer(of: timer)
-        applyStoredSettings(settings, appliesTimer: false)
-        timer.applySyncedTimer(from: settings, replacing: shownTimer)
+    /// The open document's entry changed elsewhere (SYNC-02, `DocumentCompanion.onStoredChange`).
+    /// Notes are read from the companion, so the editor shows them by itself. From sync, settings
+    /// take the path of stored settings at open; the timer only changes when its stored values do,
+    /// so a running time goes on. From another window on the same PDF, the settings stay as this
+    /// window shows them. The page shown and everything that does not sync stay.
+    func applyStoredChange(from source: DocumentCompanion.ChangeSource, savesDrawings: Bool) {
+        if source == .sync {
+            let settings = companion.settings
+            var shownTimer = DocumentSettings()
+            shownTimer.storeTimer(of: timer)
+            applyStoredSettings(settings, appliesTimer: false)
+            timer.applySyncedTimer(from: settings, replacing: shownTimer)
+        }
         if savesDrawings {
             drawing.drawings.applySyncedPages(companion.drawings?.pages ?? [:])
         }

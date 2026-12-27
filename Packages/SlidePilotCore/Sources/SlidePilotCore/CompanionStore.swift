@@ -75,19 +75,10 @@ public actor CompanionStore {
     ///
     /// `owner` is the open document that holds the entry from now on, until it calls `release`.
     public func open(pdfAt url: URL, pageCount: Int, owner: (any CompanionEntryOwner)? = nil) async -> Opening? {
-        await open(pdfAt: url, pageCount: pageCount, owner: owner, saving: nil, ifStoredIs: nil).opening
-    }
-
-    /// `open`, after writing `entry` by compare-and-swap (`save(_:ifStoredIs:)`) in the same step,
-    /// so nothing is stored in between: a closed document that opens again. Returns whether it wrote.
-    func open(
-        pdfAt url: URL, pageCount: Int, owner: (any CompanionEntryOwner)?, saving entry: CompanionEntry?, ifStoredIs expected: CompanionEntry?
-    ) async -> (opening: Opening?, saved: Bool) {
         if let openHook { await openHook(.started) }
-        let saved = entry.map { save($0, ifStoredIs: expected) } ?? false
         let opening = openNow(pdfAt: url, pageCount: pageCount, owner: owner)
         if let openHook { await openHook(.opened) }
-        return (opening, saved)
+        return opening
     }
 
     /// Where `open` and `takeOver` await the test hook (`setOpenHook`).
@@ -197,7 +188,7 @@ public actor CompanionStore {
     }
 
     /// Remembers that the orphan should not be offered to `entry`'s PDF again (NOTES-12). Only
-    /// that changes in the stored entry, which another window may have changed (`save(_:owner:over:)`).
+    /// that changes in the stored entry, which another window may have changed (`save(_:over:owner:)`).
     public func decline(_ orphanID: UUID, for entry: CompanionEntry) -> CompanionEntry {
         _ = storedEntries()
         var entry = cache?[entry.id]?.entry ?? entry
@@ -231,40 +222,42 @@ public actor CompanionStore {
         write(entry)
     }
 
-    /// Writes `entry` for its open document `owner` if the stored entry is still `base`, what that
-    /// document last wrote or read. Otherwise returns the stored entry, to merge with: the same PDF
-    /// is open in another window, which wrote it. Writes nothing for an entry deleted in this run.
-    public func save(_ entry: CompanionEntry, owner: any CompanionEntryOwner, over base: CompanionEntry?) -> (written: Bool, stored: CompanionEntry?) {
-        _ = storedEntries()
-        if deletedIDs.contains(entry.id) { return (false, nil) }
-        if let stored = cache?[entry.id]?.entry, let base, stored != base { return (false, stored) }
-        save(entry, owner: owner)
-        return (true, nil)
+    /// What `save(_:over:owner:)` found.
+    public enum SaveResult: Sendable, Equatable {
+        case written
+        /// Not written: the stored entry is not the base (another window or sync wrote it), or,
+        /// for an entry never stored, this stored entry belongs to its PDF (an import, another
+        /// window, sync). The document merges its changes onto it and saves again.
+        case changed(CompanionEntry)
+        /// Not written: deleted in this run, and never written again (SET-07).
+        case deleted
     }
 
-    /// Writes `entry` only if the stored entry is still `expected` (nil: none is stored, neither
-    /// with its ID nor for its PDF), so a closed document never writes over a stored entry it did
-    /// not write. Returns whether it was written.
-    public func save(_ entry: CompanionEntry, ifStoredIs expected: CompanionEntry?) -> Bool {
+    /// Writes `entry` if the stored entry is still `base`, what its document last wrote or read, so
+    /// no document writes over what it did not see. `owner` is the open document that holds it,
+    /// `nil` for a closed one. One PDF never gets two entries.
+    public func save(_ entry: CompanionEntry, over base: CompanionEntry, owner: (any CompanionEntryOwner)?) -> SaveResult {
         let entries = storedEntries()
-        guard cache?[entry.id]?.entry == expected else { return false }
-        // Never stored: "none is stored" holds for the PDF, not only for this ID. An entry that
-        // belongs to the PDF meanwhile (an import, another window, sync) wins over this one.
-        if expected == nil, anotherEntry(belongsToPDFOf: entry, among: entries) { return false }
-        write(entry)
-        return true
+        if deletedIDs.contains(entry.id) { return .deleted }
+        if let stored = cache?[entry.id]?.entry {
+            guard stored == base else { return .changed(stored) }
+        } else if let other = storedEntry(ofPDFOf: entry, among: entries) {
+            return .changed(other)
+        }
+        save(entry, owner: owner)
+        return .written
     }
 
-    /// Whether a stored entry other than `entry` belongs to `entry`'s PDF, by the rule of
+    /// The stored entry other than `entry` that belongs to `entry`'s PDF, by the rule of
     /// `openNow`: the document identifier, else the bookmarks.
-    private func anotherEntry(belongsToPDFOf entry: CompanionEntry, among entries: [Stored]) -> Bool {
+    private func storedEntry(ofPDFOf entry: CompanionEntry, among entries: [Stored]) -> CompanionEntry? {
         let others = entries.lazy.map(\.entry).filter { $0.id != entry.id }
         if let documentIdentifier = entry.pdf.documentIdentifier,
-           others.contains(where: { $0.pdf.documentIdentifier == documentIdentifier }) {
-            return true
+           let other = others.first(where: { $0.pdf.documentIdentifier == documentIdentifier }) {
+            return other
         }
-        guard let url = locator.resolve(entry.pdf.bookmark)?.url else { return false }
-        return others.contains { other in
+        guard let url = locator.resolve(entry.pdf.bookmark)?.url else { return nil }
+        return others.first { other in
             locator.resolve(other.pdf.bookmark).map { locator.isSameFile($0.url, url) } ?? false
         }
     }
