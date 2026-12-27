@@ -141,19 +141,22 @@ public final class StoredDataOverview {
         // The data of an open document is deleted only through it, and only the entry the user
         // chose: one the document replaced meanwhile (a takeover, NOTES-12) is kept. An entry a
         // document holds without showing it yet (a takeover underway) is kept too.
+        // Every document showing it is cleared: the same PDF may be open in two windows.
         for id in ids.sorted(by: { $0.uuidString < $1.uuidString }) {
-            if let companion = openCompanion(showing: id) {
-                await companion.deleteStoredData(ofEntry: id)
-            } else if await !store.deleteUnlessHeld(id), let companion = openCompanion(showing: id) {
+            var showing = openCompanions(showing: id)
+            if showing.isEmpty, await !store.deleteUnlessHeld(id) {
                 // A document took it after the look above.
+                showing = openCompanions(showing: id)
+            }
+            for companion in showing {
                 await companion.deleteStoredData(ofEntry: id)
             }
         }
         await reload()
     }
 
-    private func openCompanion(showing id: UUID) -> DocumentCompanion? {
-        openCompanions().first { $0.entry?.id == id }
+    private func openCompanions(showing id: UUID) -> [DocumentCompanion] {
+        openCompanions().filter { $0.entry?.id == id }
     }
 
     /// The data of an entry as a `.slidepilot` file (NOTES-11). An open document's entry is
