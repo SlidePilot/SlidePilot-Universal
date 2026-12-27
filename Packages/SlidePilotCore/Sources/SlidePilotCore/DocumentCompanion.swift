@@ -485,8 +485,8 @@ public final class DocumentCompanion {
             guard lifecycle == .open, let store, let current = entry, current.id == id, applies(current),
                   let merged = await store.takeOver(orphanID, for: current, owner: self)
             else {
-                // Not taken over: the entry stays, and the superseded save is scheduled again.
-                if entry != nil, entry != written { scheduleSave() }
+                // Not taken over: the entry stays.
+                resumeSupersededSave()
                 return nil
             }
             // An edit made while the store took the orphan over: the orphan's data replaces it.
@@ -576,8 +576,7 @@ public final class DocumentCompanion {
     ) -> Task<Bool, Never> {
         enqueue(supersedingPendingSave: true) { [self] in
             guard let store, let current = entry, applies(current) else {
-                // Not deleted: the superseded save is scheduled again.
-                if entry != nil, entry != written { scheduleSave() }
+                resumeSupersededSave()
                 return false
             }
             // A save of an edit made after the request: the deletion empties the entry.
@@ -590,6 +589,17 @@ public final class DocumentCompanion {
             onStoredDataDeleted?()
             await store.delete(current.id, cause: cause)
             return true
+        }
+    }
+
+    /// A request that superseded a delayed save did nothing: the save is scheduled again, or, with
+    /// nothing left to write (edits returned the entry to what was written), the edit ends.
+    private func resumeSupersededSave() {
+        guard let entry else { return }
+        if entry != written {
+            scheduleSave()
+        } else {
+            isEdited = false
         }
     }
 
