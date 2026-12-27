@@ -33,6 +33,29 @@ public struct SyncPDF: Sendable, Equatable {
     }
 }
 
+/// A record as the server holds it, with what its payload says: decoded once, when it arrives or
+/// is loaded, and never again. Holds notes and names: never log it.
+struct SyncServerRecord: Sendable, Equatable {
+    let record: SyncFetchedRecord
+    let decoding: SyncRecordDecoding
+    let lineage: SyncLineage?
+
+    init(_ record: SyncFetchedRecord) {
+        self.record = record
+        decoding = SyncRecord.decode(record.payload)
+        lineage = SyncRecord.lineage(of: record.payload)
+    }
+
+    var name: String { record.name }
+
+    /// Its payload did not arrive (its asset was missing): not damaged, only not downloaded;
+    /// fetched again (`SyncEngine.scheduleAllPending`).
+    var isNotDownloaded: Bool { record.payload.isEmpty }
+
+    /// The rest follows from the record.
+    static func == (first: SyncServerRecord, second: SyncServerRecord) -> Bool { first.record == second.record }
+}
+
 /// One record in the sync state of an account, and the companion entry it is linked to (SYNC-02).
 /// Holds notes and names: never log it.
 struct SyncLink: Sendable, Equatable {
@@ -55,7 +78,7 @@ struct SyncLink: Sendable, Equatable {
     /// `nil` for a record whose PDF this device has not opened: it lives in the sync state only.
     var entryID: UUID?
     /// The record as last fetched or confirmed, also when this version cannot read it.
-    var fetched: SyncFetchedRecord?
+    var fetched: SyncServerRecord?
     /// What this device last had in common with iCloud, without drawings if it does not carry them.
     /// Like `local`, never with `SyncRecord.passThrough`: after an update that learns a setting, the
     /// base must not claim that this device held it, or the setting would read as removed here.
@@ -101,7 +124,7 @@ struct SyncLink: Sendable, Equatable {
     /// Fetches in a row that brought the record without its payload (`SyncEngine.isNotDownloaded`).
     var missingPayloadFetches = 0
 
-    init(name: String, entryID: UUID? = nil, fetched: SyncFetchedRecord? = nil) {
+    init(name: String, entryID: UUID? = nil, fetched: SyncServerRecord? = nil) {
         self.name = name
         self.entryID = entryID
         self.fetched = fetched
@@ -138,11 +161,41 @@ struct SyncLink: Sendable, Equatable {
         base = base?.withoutDrawings()
         local = local?.withoutDrawings()
         // A send may still become the base (its confirmation or a version descending from it).
-        unconfirmed = unconfirmed.map { SyncSentRecord(record: $0.record.withoutDrawings(), lineage: $0.lineage) }
+        unconfirmed = unconfirmed.compactMap { sent in
+            sent.record.flatMap { try? SyncSentRecord(record: $0.withoutDrawings(), lineage: sent.lineage) }
+        }
         if let apply {
             self.apply = Apply(base: apply.base?.withoutDrawings(), local: apply.local.withoutDrawings(), expected: apply.expected.withoutDrawings())
         }
     }
+}
+
+/// The links of an account by record name, with an index of the links of each entry that every
+/// change keeps in step.
+struct SyncLinks: Sendable, Equatable {
+    private(set) var byName: [String: SyncLink] = [:]
+    /// One name per entry, or several in state just loaded, until `SyncEngine.useLinks` ends all
+    /// but one.
+    private var namesByEntry: [UUID: Set<String>] = [:]
+
+    subscript(name: String) -> SyncLink? {
+        get { byName[name] }
+        set {
+            let (old, new) = (byName[name]?.entryID, newValue?.entryID)
+            byName[name] = newValue
+            guard old != new else { return }
+            if let old {
+                namesByEntry[old]?.remove(name)
+                if namesByEntry[old]?.isEmpty == true { namesByEntry[old] = nil }
+            }
+            if let new { namesByEntry[new, default: []].insert(name) }
+        }
+    }
+
+    var values: Dictionary<String, SyncLink>.Values { byName.values }
+
+    /// The names of the records linked to the entry.
+    func names(ofEntry id: UUID) -> Set<String> { namesByEntry[id] ?? [] }
 }
 
 /// The sync state of one iCloud account.
@@ -153,7 +206,7 @@ struct SyncAccountState: Sendable, Equatable {
     /// The user removed the app's data from iCloud in the system settings: sync waits until the
     /// app turns it on again.
     var isRemovedFromICloud = false
-    var links: [String: SyncLink] = [:]
+    var links = SyncLinks()
     /// Record files of a later app version: left untouched, their names are not used.
     var laterVersionFiles: Set<String> = []
     /// Record files that could not be read at launch; removed after the full fetch they cause.
@@ -605,14 +658,14 @@ public actor SyncStateStore {
             formatVersion = SyncStateStore.formatVersion
             name = link.name
             entryID = link.entryID
-            fetchedPayload = link.fetched?.payload
-            fetchedChangeTag = link.fetched?.changeTag
+            fetchedPayload = link.fetched?.record.payload
+            fetchedChangeTag = link.fetched?.record.changeTag
             base = try link.base.map { try $0.encoded() }
             local = try link.local.map { try $0.encoded() }
             ownPDF = link.ownPDF.map(PDFFile.init)
             syncedOwnPDF = link.syncedOwnPDF.map(PDFFile.init)
             sentOwnPDF = link.sentOwnPDF.map(PDFFile.init)
-            unconfirmed = try link.unconfirmed.map { try $0.record.encoded(lineage: $0.lineage) }
+            unconfirmed = link.unconfirmed.map(\.encoded)
             needsSend = link.due == .send
             needsDeletionMark = link.due == .deletionMark
             needsDeletion = link.due == .deletion
@@ -635,17 +688,17 @@ public actor SyncStateStore {
             }
             var link = SyncLink(name: name, entryID: entryID)
             if let fetchedPayload, let fetchedChangeTag {
-                link.fetched = SyncFetchedRecord(name: name, payload: fetchedPayload, changeTag: fetchedChangeTag)
+                link.fetched = SyncServerRecord(SyncFetchedRecord(name: name, payload: fetchedPayload, changeTag: fetchedChangeTag))
             }
             link.base = try base.map(record)
             link.local = try local.map(record)
             link.ownPDF = try ownPDF?.pdf()
             link.syncedOwnPDF = try syncedOwnPDF?.pdf()
             link.sentOwnPDF = try sentOwnPDF?.pdf()
-            // A stored send without its lineage (written before it had one) can tell nothing.
             link.unconfirmed = try (unconfirmed ?? []).compactMap { data in
-                let sent = try record(data)
-                return SyncRecord.lineage(of: data).map { SyncSentRecord(record: sent, lineage: $0) }
+                // As any other record of the link: one that cannot be read makes the file damaged.
+                _ = try record(data)
+                return SyncSentRecord(stored: data)
             }
             // The keys of the four flags of earlier versions; never more than one is set.
             link.due = needsDeletion ? .deletion : needsDeletionMark ? .deletionMark : needsExpiryCheck ? .expiryCheck : needsSend ? .send : nil
@@ -666,12 +719,31 @@ public actor SyncStateStore {
 /// entry held when it was built: without drawings if the device did not carry them then, even
 /// though the payload passed the record's strokes through, and without the settings it passed
 /// through (`SyncRecord.passThrough`). It may become the base.
+///
+/// Kept encoded, as the link's file holds it: it never changes after the send, is read only when
+/// the server's version turns out to descend from it, and would otherwise be encoded again with
+/// every save of its link.
 struct SyncSentRecord: Sendable, Equatable {
-    let record: SyncRecord
+    /// `SyncRecord.encoded(lineage:)`.
+    let encoded: Data
     let lineage: SyncLineage
 
-    init(record: SyncRecord, lineage: SyncLineage) {
-        self.record = record.withoutPassThrough()
+    init(record: SyncRecord, lineage: SyncLineage) throws {
+        encoded = try record.withoutPassThrough().encoded(lineage: lineage)
         self.lineage = lineage
+    }
+
+    /// From a link's file. `nil` for a send without its lineage (written before it had one): it
+    /// can tell nothing.
+    init?(stored: Data) {
+        guard let lineage = SyncRecord.lineage(of: stored) else { return nil }
+        encoded = stored
+        self.lineage = lineage
+    }
+
+    /// Decoded at every call. Never `nil` in practice; such a send is forgotten or ignored, so the
+    /// next merge treats it as unknown, which only keeps more.
+    var record: SyncRecord? {
+        if case .record(let record) = SyncRecord.decode(encoded) { record } else { nil }
     }
 }

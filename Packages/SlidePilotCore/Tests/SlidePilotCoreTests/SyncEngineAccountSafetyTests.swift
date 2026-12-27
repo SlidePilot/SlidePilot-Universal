@@ -267,7 +267,7 @@ struct SyncEngineAccountSafetyTests {
         let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
         await store.saveAccount(SyncAccountState(accountID: "B"))
         let fetched = SyncFetchedRecord(name: "other", payload: try #require(await cloud.records()[name]?.payload), changeTag: "x")
-        await store.save(SyncLink(name: "other", entryID: entry.id, fetched: fetched), accountID: "B")
+        await store.save(SyncLink(name: "other", entryID: entry.id, fetched: SyncServerRecord(fetched)), accountID: "B")
         await device.restart()
         await device.sync()
         let links = await store.loadState().accounts.flatMap { $0.links.values }.filter { $0.entryID == entry.id }

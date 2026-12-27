@@ -96,18 +96,19 @@ struct SyncEngineFreshFetchTests {
         #expect(await second.engine.status.state == .upToDate)
     }
 
-    /// A later fetch under way, such as one a push starts, holds back decisions but does not show
-    /// Syncing again.
-    @Test func aLaterFetchUnderWayStaysUpToDate() async throws {
+    /// A later fetch under way, such as one a push starts, holds back decisions, so it shows
+    /// Syncing until it finished.
+    @Test func aLaterFetchUnderWayShowsSyncing() async throws {
         let second = await deviceThatSyncedBefore()
         #expect(await second.engine.status.state == .upToDate)
         await second.transport.deliver(.fetched(changed: [], deleted: [], accountID: "A"))
         await second.settle()
-        #expect(await second.engine.status.state == .upToDate)
+        #expect(await second.engine.status.state == .syncing)
         #expect(await second.engine.status.canTakeOver == false, "Nothing is decided while the fetch runs")
         await second.transport.deliver(.fetchFinished(accountID: "A"))
         await second.settle()
         #expect(await second.engine.status.canTakeOver)
+        #expect(await second.engine.status.state == .upToDate)
     }
 
     /// The fetch state is not stored: an account file of an earlier version with it still loads.
@@ -118,7 +119,7 @@ struct SyncEngineFreshFetchTests {
         try Data(#"{"formatVersion": 1, "accountID": "A", "hasFetched": true, "isFetching": true, "declinesOtherAccountEntries": true}"#.utf8).write(to: file)
         let accounts = await SyncStateStore(directory: device.root.appending(path: "Sync")).loadState().accounts
         #expect(accounts.first?.declinesOtherAccountEntries == true)
-        #expect(accounts.first?.links.count == 1)
+        #expect(accounts.first?.links.byName.count == 1)
     }
 
     @Test func aFetchThatNeverFinishesUploadsAndLosesNothing() async throws {

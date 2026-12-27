@@ -30,8 +30,7 @@ import Testing
         )
         // The transport starts inactive; SyncEngine.start() switches it on before it starts it.
         await engine.start()
-        await eventually { backend.session != nil }
-        let session = try #require(backend.session)
+        let session = try await backend.firstSession()
         await eventually { await engine.status.state == .upToDate }
 
         // A deck setting makes the entry's synced content not empty: it gets a record.
@@ -81,6 +80,89 @@ import Testing
         #expect(await companions.entries().first?.settings.notesMode == .text)
         await eventually { await engine.status.state == .upToDate }
         await engine.stop()
+    }
+
+    /// Sends fail for lack of network, fetches work: a fetch that ends such a pause counts, so an
+    /// entry without a link gets its record without waiting for the retry of the send.
+    @Test func anEntryIsDecidedWhileOnlySendsFail() async throws {
+        let backend = FakeBackend(server: FakeServer())
+        let timer = ManualTimer()
+        let (engine, companions) = engine(backend: backend, timer: timer)
+        await engine.start()
+        let session = try await backend.firstSession()
+        await eventually { await engine.status.state == .upToDate }
+
+        session.setSendFailure(.network)
+        session.setHoldsFetches(true)
+        backend.signal(.network(isAvailable: false))
+        await eventually { await engine.status.state == .paused(.noNetwork) }
+        backend.signal(.network(isAvailable: true))
+        await eventually { session.isFetchHeld }
+        await eventually { timer.isWaiting }
+        await eventually { await engine.status.state == .paused(.noNetwork) }
+        try await addTalk(to: companions)
+        await engine.waitUntilIdle()
+        #expect(session.pending.isEmpty)
+
+        await session.releaseFetch()
+        await eventually("Decided with the fetch that ended the pause") { session.pending.count == 1 }
+        #expect(timer.isWaiting, "The retry of the send still waits")
+        #expect(session.fetches == 2)
+        await engine.stop()
+    }
+
+    /// The network path is gone for hours and a fetch still ends meanwhile: it does not end the
+    /// pause, and what it saw is old once the path is back. The next fetch decides.
+    @Test func aFetchThatFinishesDuringThePauseDecidesNothingAfterIt() async throws {
+        let backend = FakeBackend(server: FakeServer())
+        let (engine, companions) = engine(backend: backend, timer: ManualTimer())
+        await engine.start()
+        let session = try await backend.firstSession()
+        await eventually { await engine.status.state == .upToDate }
+
+        session.setHoldsFetches(true)
+        backend.signal(.network(isAvailable: false))
+        await eventually { await engine.status.state == .paused(.noNetwork) }
+        backend.signal(.network(isAvailable: true))
+        await eventually { session.isFetchHeld }
+        backend.signal(.network(isAvailable: false))
+        await eventually { await engine.status.state == .paused(.noNetwork) }
+        try await addTalk(to: companions)
+        await session.releaseFetch()
+        await settle()
+        await engine.waitUntilIdle()
+        #expect(await engine.status.state == .paused(.noNetwork))
+
+        backend.signal(.network(isAvailable: true))
+        await eventually("The path coming back fetches") { session.isFetchHeld }
+        await settle()
+        await engine.waitUntilIdle()
+        #expect(session.pending.isEmpty, "Not decided with the fetch of the pause")
+        await session.releaseFetch()
+        await eventually { session.pending.count == 1 }
+        await engine.stop()
+    }
+
+    private func engine(backend: FakeBackend, timer: ManualTimer) -> (SyncEngine, CompanionStore) {
+        let transport = CloudSyncTransport(
+            backend: backend, folder: folder.appending(path: "Transport"), options: CloudSyncTransportTests.options(timer: timer, clock: FakeClock())
+        )
+        let companions = CompanionStore(directory: folder.appending(path: "Documents"), locator: PathLocator())
+        let engine = SyncEngine(
+            companions: companions, state: SyncStateStore(directory: folder.appending(path: "Sync")), transport: transport,
+            isEnabled: true, carriesDrawings: true, joiningNotes: { first, _ in first },
+            fingerprints: { entry in
+                SyncPDF(fingerprint: DeckFingerprint(unreadAt: DeckLocation(fileName: entry.pdf.fileName), pageCount: entry.pdf.pageCount), modified: nil)
+            }
+        )
+        return (engine, companions)
+    }
+
+    private func addTalk(to companions: CompanionStore) async throws {
+        let opening = try #require(await companions.open(pdfAt: URL(filePath: "/decks/Talk.pdf"), pageCount: 3))
+        var entry = opening.entry
+        entry.settings.notesMode = .split
+        await companions.save(entry)
     }
 
     /// The synced settings are JSON values by name, in the setting's own encoding.

@@ -347,6 +347,8 @@ final class SyncWriteFailures: Sendable {
 
     /// Writes and removals of the file with this name so far.
     func writes(of file: String) -> Int { counts.withLock { $0[file] ?? 0 } }
+    /// Of any file.
+    var writes: Int { counts.withLock { $0.values.reduce(0, +) } }
 
     /// Every write fails, or with `file` set only the writes of the file with that name.
     var isOn: Bool {
@@ -497,7 +499,7 @@ final class SyncDevice: @unchecked Sendable {
             state: SyncStateStore(directory: root.appending(path: "Sync"), writeFails: { [writeFailures] in writeFailures.fails($0) }),
             transport: transport,
             isEnabled: isEnabled, carriesDrawings: carriesDrawings, joiningNotes: join,
-            fingerprints: { SyncPDF(fingerprint: pdfs[$0.pdf.fileName], modified: nil as Date?) },
+            fingerprints: { SyncPDF(fingerprint: await pdfs.read($0.pdf.fileName), modified: nil as Date?) },
             now: { [clock] in clock.now() }, checkpoint: { await crashes.check($0) }
         )
         await engine.start()
@@ -648,13 +650,65 @@ extension CompanionEntry {
     }
 }
 
-/// The fingerprints a device's `FingerprintSource` returns, by file name.
+/// The fingerprints a device's `FingerprintSource` returns, by file name. Counts what the engine
+/// asks for, and holds an answer back while the test wants it to.
 final class PDFFingerprints: Sendable {
-    private let fingerprints = Mutex<[String: DeckFingerprint]>([:])
+    private struct State {
+        var fingerprints: [String: DeckFingerprint] = [:]
+        var reads: [String: Int] = [:]
+        var held: Set<String> = []
+        var readers: [String: CheckedContinuation<Void, Never>] = [:]
+        /// Test waiting until the PDF of that name is being read.
+        var waiters: [String: CheckedContinuation<Void, Never>] = [:]
+    }
+
+    private let state = Mutex(State())
 
     subscript(name: String) -> DeckFingerprint {
-        get { fingerprints.withLock { $0[name] } ?? SyncSample.fingerprint(name) }
-        set { fingerprints.withLock { $0[name] = newValue } }
+        get { state.withLock { $0.fingerprints[name] } ?? SyncSample.fingerprint(name) }
+        set { state.withLock { $0.fingerprints[name] = newValue } }
+    }
+
+    /// How often the engine asked, by file name.
+    var reads: [String: Int] { state.withLock { $0.reads } }
+
+    /// Holds the next answer for `name` back until `release(_:)`.
+    func hold(_ name: String) { state.withLock { _ = $0.held.insert(name) } }
+
+    /// Returns once the engine waits for the held answer for `name`.
+    func waitUntilHeld(_ name: String) async {
+        await withCheckedContinuation { continuation in
+            let isThere = state.withLock { state in
+                if state.readers[name] != nil { return true }
+                state.waiters[name] = continuation
+                return false
+            }
+            if isThere { continuation.resume() }
+        }
+    }
+
+    func release(_ name: String) {
+        state.withLock { state in
+            state.held.remove(name)
+            return state.readers.removeValue(forKey: name)
+        }?.resume()
+    }
+
+    /// The answer of the source.
+    func read(_ name: String) async -> DeckFingerprint {
+        let isHeld = state.withLock { state in
+            state.reads[name, default: 0] += 1
+            return state.held.contains(name)
+        }
+        if isHeld {
+            await withCheckedContinuation { continuation in
+                state.withLock { state in
+                    state.readers[name] = continuation
+                    return state.waiters.removeValue(forKey: name)
+                }?.resume()
+            }
+        }
+        return self[name]
     }
 }
 

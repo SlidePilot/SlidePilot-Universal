@@ -184,7 +184,7 @@ import Testing
         let record = await server.put("r", payload: Data("p".utf8))
         let backend = FakeBackend(server: server)
         let (transport, delegate) = await started(backend)
-        await eventually { await delegate.fetchFinishedCount == 1 }
+        await delegate.firstFetchEnded()
         let session = try #require(backend.session)
 
         session.setRecordFetchFailure(.network)
@@ -218,7 +218,7 @@ import Testing
         await transport.setActive(true)
         await eventually { backend.sessions.count == 2 }
         await eventually { await fetchedUnder("A", delegate) }
-        #expect(backend.session?.recordFetches == [["r"]])
+        await eventually("By name after the zone") { backend.session?.recordFetches == [["r"]] }
         #expect(await delegate.events.contains(.fetched(changed: [record], deleted: [], accountID: "A")))
     }
 }

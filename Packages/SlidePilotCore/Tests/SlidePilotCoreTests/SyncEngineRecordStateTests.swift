@@ -93,7 +93,7 @@ struct SyncEngineRecordStateTests {
         let name = try #require(await cloud.records().keys.first)
         let accounts = await SyncStateStore(directory: y.root.appending(path: "Sync")).loadState().accounts
         let fetched = try #require(accounts.first { $0.accountID == "A" }?.links[name]?.fetched)
-        #expect(fetched == (await cloud.records()[name]))
+        #expect(fetched.record == (await cloud.records()[name]))
         await y.sync()
         #expect(await y.transport.notStoredCount == 1)
         #expect(await y.entry()?.note() == "two")

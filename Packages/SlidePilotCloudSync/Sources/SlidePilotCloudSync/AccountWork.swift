@@ -4,11 +4,10 @@ import SlidePilotCore
 /// What the transport has to do for the current account: replaced as a whole when the account
 /// changes or goes, or its zone is deleted, so nothing of one account reaches another.
 struct AccountWork {
-    /// What the next retry does, in this order: save the zone, fetch, then send.
+    /// What the next retry does besides its fetch and its send.
     struct NextAttempt: Equatable {
         /// A whole send failed for a missing zone: the zone is saved again, also with no save.
         var savesZone = false
-        var fetches = false
         /// Saves that wait for a fetch: a failure the server's record explains would only be
         /// refused again with the same change tag.
         var sendWaits: SendWait?

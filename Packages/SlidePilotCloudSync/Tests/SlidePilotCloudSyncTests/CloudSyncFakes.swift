@@ -91,6 +91,15 @@ final class FakeBackend: CloudSyncBackend {
     }
 }
 
+extension FakeBackend {
+    /// The newest session, once one was made: the available status is reported before that, so
+    /// a test that waited only for the status can come too early.
+    func firstSession(sourceLocation: SourceLocation = #_sourceLocation) async throws -> FakeSession {
+        await eventually("A session is made", sourceLocation: sourceLocation) { self.session != nil }
+        return try #require(session, sourceLocation: sourceLocation)
+    }
+}
+
 /// One at a time, in the order asked: `CKSyncEngine` sends one batch and reports its result
 /// before it asks for the next.
 final class SendTurns: Sendable {
@@ -138,6 +147,8 @@ final class FakeSession: CloudSession {
         var fetchGate: CheckedContinuation<Void, Never>?
         var sendFailure: CloudFailure?
         var lateFetchFailure: CloudFailure?
+        var sendsWhenAdded = false
+        var automaticSends = 0
         var recordFetches: [Set<String>] = []
         var recordFetchFailure: CloudFailure?
         var recordFetchHook: (@Sendable () async -> Void)?
@@ -183,7 +194,9 @@ final class FakeSession: CloudSession {
 
     var isFetchHeld: Bool { state.withLock { $0.fetchGate != nil } }
 
-    func releaseFetch() {
+    /// Waits until a fetch is held, so a release never comes too early and is lost.
+    func releaseFetch(sourceLocation: SourceLocation = #_sourceLocation) async {
+        await eventually("A fetch is held", sourceLocation: sourceLocation) { self.isFetchHeld }
         state.withLock { state in
             defer { state.fetchGate = nil }
             return state.fetchGate
@@ -198,6 +211,29 @@ final class FakeSession: CloudSession {
                 state.pending.append(change)
             }
         }
+        if state.withLock({ $0.sendsWhenAdded }) { Task { await sendAutomatically() } }
+    }
+
+    /// Every added change is sent at once, as `CKSyncEngine` does on its own: a failure for lack
+    /// of network arrives as an event and the changes stay pending.
+    func setSendsWhenAdded(_ sends: Bool) {
+        state.withLock { $0.sendsWhenAdded = sends }
+    }
+
+    var automaticSends: Int { state.withLock { $0.automaticSends } }
+
+    private func sendAutomatically() async {
+        state.withLock { $0.automaticSends += 1 }
+        guard state.withLock({ $0.sendFailure }) != nil else {
+            await send()
+            return
+        }
+        await report(.willSend)
+        let failed = pending.compactMap { change -> CloudSentChanges.Failed? in
+            if case .save(let name) = change { .init(name: name, failure: .network) } else { nil }
+        }
+        await report(.sent(CloudSentChanges(failedSaves: failed)))
+        await report(.didSend)
     }
 
     func remove(_ changes: [SyncPendingChange]) {
@@ -289,6 +325,15 @@ final class FakeSession: CloudSession {
     /// Sends wait in `sendPending` until `releaseSend()`.
     func setHoldsSends(_ holds: Bool) {
         state.withLock { $0.holdsSends = holds }
+    }
+
+    /// Fires the time limit until it ended this session: every event of a fetch or send still
+    /// running arms the limit again, so a single shot can hit a timer that was just replaced.
+    func timeOut(_ timer: ManualTimer, after limit: Duration, sourceLocation: SourceLocation = #_sourceLocation) async {
+        await eventually("The time limit ends the session", sourceLocation: sourceLocation) {
+            if !self.isEnded { timer.fire(limit) }
+            return self.isEnded
+        }
     }
 
     var isSendHeld: Bool { state.withLock { $0.sendGate != nil } }
@@ -442,6 +487,7 @@ actor RecordingDelegate: SyncTransportDelegate {
     }
 
     func transport(didReport event: SyncTransportEvent) async throws {
+        defer { handled.append(event) }
         try checkStop(event)
         if let failsToStoreAt, failsToStoreAt(event) {
             self.failsToStoreAt = nil
@@ -451,6 +497,9 @@ actor RecordingDelegate: SyncTransportDelegate {
         }
         events.append(event)
     }
+
+    /// Events whose delivery ended: only then does the transport go on.
+    private(set) var handled: [SyncTransportEvent] = []
 
     /// Events that threw `SyncEventNotStored`.
     private(set) var notStored: [SyncTransportEvent] = []
@@ -476,7 +525,16 @@ actor RecordingDelegate: SyncTransportDelegate {
     }
 
     func clear() {
+        handled = []
         events = []
+    }
+
+    /// Waits for the last event of an account's first fetch, which comes after its
+    /// `fetchFinished`: for tests that then compare or clear the events.
+    func firstFetchEnded(accountID: String = "A", sourceLocation: SourceLocation = #_sourceLocation) async {
+        await eventually("The first fetch ended", sourceLocation: sourceLocation) {
+            await self.handled.contains(.fullRefetchFinished(accountID: accountID))
+        }
     }
 }
 

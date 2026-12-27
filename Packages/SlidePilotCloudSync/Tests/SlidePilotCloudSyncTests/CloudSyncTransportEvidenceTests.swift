@@ -68,7 +68,7 @@ actor EditsWhileAsked: SyncTransportDelegate {
         let backend = FakeBackend(server: FakeServer())
         let delegate = RecordingDelegate()
         let transport = await started(backend, delegate: delegate, options: growingOptions)
-        await eventually { await delegate.fetchFinishedCount == 1 }
+        await delegate.firstFetchEnded()
         let session = try #require(backend.session)
         session.setLateFetchFailure(.other)
         await transport.schedule([.delete("d")], accountID: "A")
@@ -188,10 +188,12 @@ actor EditsWhileAsked: SyncTransportDelegate {
         backend.setNextSessionHoldsFetches(true)
         timer.fire(.seconds(1))
         await eventually { backend.sessions.count == 2 }
-        await backend.session?.report(.accountChange(currentAccountID: "B"))
+        let second = try #require(backend.session)
+        await eventually { second.isFetchHeld }
+        await second.report(.accountChange(currentAccountID: "B"))
         await eventually("The wait grows") { timer.isWaiting(for: .seconds(2)) }
         #expect(backend.sessions.count == 2)
-        backend.sessions.forEach { $0.releaseFetch() }
+        await second.releaseFetch()
     }
 
     /// C4: while the two disagree, a pause that ended is still told, though no session starts.
@@ -237,9 +239,7 @@ actor EditsWhileAsked: SyncTransportDelegate {
         timer.fire(.seconds(60))
         await eventually { await failing(delegate) == ["a"] }
         await session.report(.willSend)
-        await eventually { timer.isWaiting(for: .seconds(600)) }
-        timer.fire(.seconds(600))
-        await eventually { session.isEnded }
+        await session.timeOut(timer, after: .seconds(600))
         await eventually { timer.isWaiting }
         timer.fire()
         await eventually { backend.sessions.count == 2 }
@@ -303,16 +303,14 @@ actor EditsWhileAsked: SyncTransportDelegate {
         let first = try #require(backend.session)
         first.setHoldsFetches(true)
         await transport.schedule([.delete("d")], accountID: "A")
-        await eventually { timer.isWaiting(for: .seconds(120)) }
-        timer.fire(.seconds(120))
-        await eventually { first.isEnded }
-        first.releaseFetch()
+        await first.timeOut(timer, after: .seconds(120))
+        await first.releaseFetch()
         backend.setNextSessionHoldsFetches(true)
         await eventually { timer.isWaiting }
         timer.fire()
         await eventually { backend.sessions.count == 2 }
         await eventually { timer.isWaiting(for: .seconds(240)) }
-        backend.session?.releaseFetch()
+        await backend.session?.releaseFetch()
     }
 
     // MARK: - Third review: stuck or silent states
@@ -400,7 +398,7 @@ actor EditsWhileAsked: SyncTransportDelegate {
         await eventually { session.isFetchHeld }
         await settle()
         #expect(!session.pending.contains(.save("a")), "Not sent before the fetch")
-        session.releaseFetch()
+        await session.releaseFetch()
         await eventually { session.pending.contains(.save("a")) }
     }
 
@@ -416,17 +414,15 @@ actor EditsWhileAsked: SyncTransportDelegate {
         await first.report(.willSend)
         await transport.schedule([.delete("d")], accountID: "A")
         await eventually { first.isFetchHeld }
-        await eventually { timer.isWaiting(for: .seconds(600)) }
-        timer.fire(.seconds(600))
-        await eventually { first.isEnded }
-        first.releaseFetch()
+        await first.timeOut(timer, after: .seconds(600))
+        await first.releaseFetch()
         backend.setNextSessionHoldsFetches(true)
         await eventually { timer.isWaiting }
         timer.fire()
         await eventually { backend.sessions.count == 2 }
         await eventually { timer.isWaiting(for: .seconds(120)) }
         #expect(!timer.isWaiting(for: .seconds(240)))
-        backend.session?.releaseFetch()
+        await backend.session?.releaseFetch()
     }
 
     /// 4: a refused save keeps its hint and its clock across a new session, as long as the
@@ -437,8 +433,7 @@ actor EditsWhileAsked: SyncTransportDelegate {
         let transport = await started(backend, delegate: engine)
         await engine.attach(transport)
         await eventually { await engine.statuses == [.available(accountID: "A")] }
-        await eventually { backend.session != nil }
-        let first = try #require(backend.session)
+        let first = try await backend.firstSession()
         await eventually { await engine.fetchesFinished == 1 }
         await engine.edit("a", Data("a".utf8))
         await eventually { first.pending.contains(.save("a")) }
@@ -446,11 +441,7 @@ actor EditsWhileAsked: SyncTransportDelegate {
         await eventually { timer.isWaiting }
         clock.advance(by: .seconds(60))
         await first.report(.willSend)
-        // The send's time limit: fired until it ended the session, wherever its timer was set.
-        await eventually {
-            timer.fire(.seconds(600))
-            return first.isEnded
-        }
+        await first.timeOut(timer, after: .seconds(600))
         await eventually { timer.isWaiting }
         timer.fire()
         await eventually { backend.sessions.count == 2 }
