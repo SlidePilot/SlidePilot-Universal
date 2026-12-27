@@ -122,7 +122,7 @@ struct SyncEngineDeletionTests {
         let document = DocumentCompanion(store: second.companions, saveDelay: .milliseconds(10))
         await document.open(pdfAt: second.pdfURL, pageCount: 3)
         let gate = SyncGate()
-        document.acceptsSyncedChange = { gate.accepts() }
+        document.acceptsSyncedChange = { _ in gate.accepts() }
         try await delete(on: first)
         await first.sync()
         await second.sync()
@@ -136,6 +136,56 @@ struct SyncEngineDeletionTests {
         #expect(document.entry?.note() == "")
         #expect(document.hasDeletedStoredData)
         #expect(await second.companions.entries().isEmpty)
+    }
+
+    // During a talk only the deletion waits: a changed note still lands.
+    @MainActor
+    @Test func aDocumentCanRefuseOnlyTheDeletion() async throws {
+        let (first, second) = await twoDevices()
+        let document = DocumentCompanion(store: second.companions, saveDelay: .milliseconds(10))
+        await document.open(pdfAt: second.pdfURL, pageCount: 3)
+        var isTalkRunning = true
+        document.acceptsSyncedChange = { change in change == .newContent || !isTalkRunning }
+        await first.setNote("new")
+        await first.sync()
+        await second.sync()
+        #expect(document.entry?.note() == "new")
+
+        try await delete(on: first)
+        await first.sync()
+        await second.sync()
+        #expect(document.entry?.note() == "new")
+        #expect(!document.hasDeletedStoredData)
+
+        isTalkRunning = false
+        await document.syncedChangesMayFollow()
+        await second.settle()
+        #expect(document.entry?.note() == "")
+        #expect(await second.companions.entries().isEmpty)
+    }
+
+    /// What this device changed itself stays, and until the talk ends so does everything else.
+    @MainActor
+    @Test func anOwnChangeDuringTheTalkDoesNotLetTheDeletionThrough() async throws {
+        let (first, second) = await twoDevices()
+        let document = DocumentCompanion(store: second.companions, saveDelay: .milliseconds(10))
+        await document.open(pdfAt: second.pdfURL, pageCount: 3)
+        var isTalkRunning = true
+        document.acceptsSyncedChange = { change in change == .newContent || !isTalkRunning }
+        try await delete(on: first)
+        await first.sync()
+        await second.sync()
+        document.setNotes(CompanionNotes(format: .rtf, pages: [Data("one".utf8), Data("own".utf8)]))
+        await document.flush()
+        await second.sync()
+        #expect(document.entry?.note() == "one")
+        #expect(document.entry?.note(page: 1) == "own")
+
+        isTalkRunning = false
+        await document.syncedChangesMayFollow()
+        await second.settle()
+        #expect(document.entry?.note() == "")
+        #expect(document.entry?.note(page: 1) == "own")
     }
 
     /// The mark arrived while sync was on; the user turns sync off before the window lets go.

@@ -39,6 +39,22 @@ public struct PresentationTimer: Sendable, Equatable {
     /// and, until the end time has passed, Reset Time do nothing. `timerDuration` keeps the
     /// duration that was set last, which Reset Time falls back to after the end.
     public private(set) var endTime: Date?
+    /// A mode and set time from iCloud sync that wait for Reset Time, because the time had started
+    /// when they arrived (SYNC-02, `applySyncedTimer(from:)`). They are what the document stores
+    /// meanwhile (`DocumentSettings.storeTimer(of:)`).
+    public private(set) var waitingSetting: Setting?
+
+    /// What a timer is set to, apart from its end time (TIME-03, TIME-04).
+    public struct Setting: Sendable, Equatable {
+        public let mode: TimeMode
+        public let duration: Int
+
+        /// A timer without a set time cannot count down, so it is the stopwatch.
+        init(mode: TimeMode, duration: Int) {
+            self.mode = duration > 0 ? mode : .stopwatch
+            self.duration = duration
+        }
+    }
 
     /// Whether a "next slide" can still start the time, on any page or only on the first (TIME-05).
     public var startsOnNextSlide: Bool { autoStart != .off }
@@ -77,6 +93,10 @@ public struct PresentationTimer: Sendable, Equatable {
 
     /// A timer with an end time always runs (TIME-10).
     public var isRunning: Bool { runningSince != nil || endTime != nil }
+
+    /// Whether the time runs or was stopped after it had run: it does not show its start value.
+    /// `false` after Reset Time and until the first start.
+    public var hasStarted: Bool { isRunning || accumulated > 0 }
 
     /// Whether the end time has been reached (TIME-10): from then on Reset Time drops it.
     /// `false` without an end time.
@@ -181,11 +201,18 @@ public struct PresentationTimer: Sendable, Equatable {
     /// drops the end time, so the presenter is not left with a growing overtime: the timer
     /// falls back to the duration that was set last, stopped, or to the stopwatch if none
     /// was ever set.
+    ///
+    /// A timer from iCloud sync that waited for the time to end shows now (`waitingSetting`).
     public mutating func resetTime(at now: Date = Date()) {
         guard canResetTime(at: now) else { return }
         if endTime != nil {
             endTime = nil
             mode = timerDuration > 0 ? .timer : .stopwatch
+        }
+        if let waitingSetting {
+            mode = waitingSetting.mode
+            timerDuration = waitingSetting.duration
+            self.waitingSetting = nil
         }
         reset()
         autoStart = .onNextSlideFromFirstPage
@@ -207,6 +234,7 @@ public struct PresentationTimer: Sendable, Equatable {
             return
         }
         endTime = nil
+        waitingSetting = nil
         timerDuration = seconds
         mode = .timer
         reset()
@@ -218,6 +246,7 @@ public struct PresentationTimer: Sendable, Equatable {
     public mutating func turnOffTimer() {
         guard mode == .timer else { return }
         endTime = nil
+        waitingSetting = nil
         mode = .stopwatch
         reset()
     }
@@ -228,6 +257,7 @@ public struct PresentationTimer: Sendable, Equatable {
     /// produces one (`TimerEndTime.nextOccurrence`).
     public mutating func setEndTime(_ endTime: Date, at now: Date = Date()) {
         guard endTime > now else { return }
+        waitingSetting = nil
         self.endTime = endTime
         mode = .timer
         reset()
@@ -244,32 +274,38 @@ public struct PresentationTimer: Sendable, Equatable {
     /// down to it. One that has passed is dropped, so a document never opens deep in
     /// overtime; mode and set time then apply as above.
     public mutating func applyStoredTimer(from settings: DocumentSettings, at now: Date = Date()) {
-        let duration = settings.timerDuration.map { max($0, 0) } ?? timerDuration
+        let stored = setting(in: settings)
+        // Unchanged: the document stores the timer that waits.
+        if stored == waitingSetting, settings.timerEndTime == endTime { return }
+        waitingSetting = nil
         if let storedEndTime = settings.timerEndTime, storedEndTime > now {
-            timerDuration = duration
+            timerDuration = stored.duration
             if endTime != storedEndTime { setEndTime(storedEndTime, at: now) }
             return
         }
-        var newMode = settings.timerMode ?? mode
-        if newMode == .timer, duration == 0 { newMode = .stopwatch }
-        let shownTimeChanges = endTime != nil || newMode != mode || (newMode == .timer && duration != timerDuration)
+        let shownTimeChanges = endTime != nil || stored.mode != mode || (mode == .timer && stored.duration != timerDuration)
         endTime = nil
-        timerDuration = duration
-        mode = newMode
+        timerDuration = stored.duration
+        mode = stored.mode
         if shownTimeChanges { reset() }
     }
 
-    /// iCloud sync changed the stored settings from `previous` to `settings` while the document
-    /// is open (SYNC-02). Applied as at open only when the timer the two would give differs, so
-    /// a change of other settings never disturbs a running time, also not an end time that has
-    /// passed while the presenter is in overtime (TIME-10).
-    public mutating func applySyncedTimer(from settings: DocumentSettings, replacing previous: DocumentSettings, at now: Date = Date()) {
-        var before = PresentationTimer()
-        before.applyStoredTimer(from: previous, at: now)
-        var after = PresentationTimer()
-        after.applyStoredTimer(from: settings, at: now)
-        guard before != after else { return }
-        applyStoredTimer(from: settings, at: now)
+    /// iCloud sync changed the settings of the open document (SYNC-02). As at open while the time
+    /// has not started. Once it has, nothing changes the time the presenter sees, running, stopped
+    /// or in overtime: another mode or set time waits for Reset Time (`waitingSetting`).
+    public mutating func applySyncedTimer(from settings: DocumentSettings, at now: Date = Date()) {
+        guard hasStarted else { return applyStoredTimer(from: settings, at: now) }
+        let synced = setting(in: settings)
+        if endTime == nil, mode == .stopwatch, synced.mode == .stopwatch {
+            // Only what Set Timer offers next.
+            timerDuration = synced.duration
+        }
+        waitingSetting = synced == Setting(mode: mode, duration: timerDuration) ? nil : synced
+    }
+
+    /// The mode and set time stored in `settings`; what they do not name stays as it is.
+    private func setting(in settings: DocumentSettings) -> Setting {
+        Setting(mode: settings.timerMode ?? mode, duration: settings.timerDuration.map { max($0, 0) } ?? timerDuration)
     }
 
     private mutating func start(at now: Date) {

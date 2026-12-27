@@ -9,6 +9,7 @@ import UIKit
 /// browser's host goes away when a document opens in its window.
 struct AccountQuestionLaunchHost: View {
     @Environment(SyncService.self) private var sync: SyncService?
+    @Environment(SessionRegistry.self) private var registry: SessionRegistry?
     @State private var hostID = UUID()
     /// The alert on screen and the question it asks, so a changed question replaces it instead
     /// of stacking a second one, and never leaves one whose answer would do nothing.
@@ -16,8 +17,7 @@ struct AccountQuestionLaunchHost: View {
     @State private var shownQuestion: SyncAccountQuestion?
 
     private var question: SyncAccountQuestion? {
-        guard let sync, sync.accountQuestionHosts.shows(hostID) else { return nil }
-        return sync.accountQuestion
+        sync?.accountQuestion(for: hostID, sessions: registry)
     }
 
     var body: some View {

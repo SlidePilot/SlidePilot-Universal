@@ -231,7 +231,7 @@ struct SyncEngineRuleTests {
         let document = DocumentCompanion(store: second.companions, saveDelay: .milliseconds(10))
         await document.open(pdfAt: second.pdfURL, pageCount: 3)
         let gate = SyncGate()
-        document.acceptsSyncedChange = { gate.accepts() }
+        document.acceptsSyncedChange = { _ in gate.accepts() }
         var refreshes = 0
         document.onStoredChange = { _ in refreshes += 1 }
 
@@ -262,7 +262,7 @@ struct SyncEngineRuleTests {
         let (_, second) = await twoDevices()
         let document = DocumentCompanion(store: second.companions, saveDelay: .milliseconds(10))
         await document.open(pdfAt: second.pdfURL, pageCount: 3)
-        document.acceptsSyncedChange = { true }
+        document.acceptsSyncedChange = { _ in true }
         await second.settle()
         let pending = await second.transport.pending
         await document.syncedChangesMayFollow()

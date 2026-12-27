@@ -70,9 +70,6 @@ enum DeckPageText {
 
     /// The first 8 bytes of SHA-256 in hex: the same on every device and launch, unlike `Hasher`.
     private static func hash(of text: String) -> String {
-        SHA256.hash(data: Data(text.utf8)).prefix(8).map { byte in
-            let hex = String(byte, radix: 16)
-            return byte < 16 ? "0" + hex : hex
-        }.joined()
+        SHA256.hash(data: Data(text.utf8)).prefix(8).hexString
     }
 }

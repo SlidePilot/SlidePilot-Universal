@@ -50,11 +50,11 @@ enum AccountQuestionText {
 private struct AccountQuestionAlert: ViewModifier {
     /// Missing in snapshots and previews, which then never ask.
     @Environment(SyncService.self) private var sync: SyncService?
+    @Environment(SessionRegistry.self) private var registry: SessionRegistry?
     @State private var hostID = UUID()
 
     private var question: SyncAccountQuestion? {
-        guard let sync, sync.accountQuestionHosts.shows(hostID) else { return nil }
-        return sync.accountQuestion
+        sync?.accountQuestion(for: hostID, sessions: registry)
     }
 
     func body(content: Content) -> some View {

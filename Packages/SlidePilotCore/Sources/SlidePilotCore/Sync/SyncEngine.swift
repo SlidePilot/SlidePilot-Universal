@@ -782,7 +782,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// Every entry without a link is decided again, as a record without an entry arrived,
     /// changed or went away. Cheap: the decisions use kept fingerprints.
     private func markUnlinkedEntries() async {
-        for id in await companions.syncEntryIDs().sorted(by: { $0.uuidString < $1.uuidString }) where ref(ofEntry: id) == nil {
+        for id in await companions.syncEntryIDs().sorted() where ref(ofEntry: id) == nil {
             mark(entry: id)
         }
     }
@@ -841,7 +841,7 @@ public actor SyncEngine: SyncTransportDelegate {
         // Linked in an account whose file cannot be read: they belong to that account, which is
         // not known until it signs in again; until then they count as another account's.
         if !isUnlinkedStateOfLaterVersion {
-            for id in loaded.entriesOfUnknownAccounts.sorted(by: { $0.uuidString < $1.uuidString })
+            for id in loaded.entriesOfUnknownAccounts.sorted()
             where entryIDs.contains(id) && account(of: id) == .noAccount {
                 released[id] = Self.unknownAccount
             }
@@ -1408,7 +1408,7 @@ public actor SyncEngine: SyncTransportDelegate {
             return
         }
         if result.content != current {
-            guard await write(result.content, toEntry: id, expected: current, owner: target.owner) else { return }
+            guard await write(result.content, toEntry: id, expected: current, owner: target.owner, change: .deletion) else { return }
         }
         try await pass(.entryWritten)
         // Without a link again: its fingerprint decides its next record, in this account only
@@ -1537,7 +1537,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// went away.
     private func recordTaken(_ ref: LinkRef) {
         guard ref.account == currentAccountID else { return }
-        for (id, waits) in waiting.sorted(by: { $0.key.uuidString < $1.key.uuidString }) where waits.recordName == ref.name {
+        for (id, waits) in waiting.sorted(by: { $0.key < $1.key }) where waits.recordName == ref.name {
             mark(entry: id)
         }
     }
@@ -1795,7 +1795,7 @@ public actor SyncEngine: SyncTransportDelegate {
 
     /// Entries without a link that a takeover released for an account other than `accountID`.
     private func releasedEntries(otherThan accountID: String) -> [UUID] {
-        released.keys.filter { if case .stamped(let stamp) = account(of: $0) { stamp != accountID } else { false } }.sorted { $0.uuidString < $1.uuidString }
+        released.keys.filter { if case .stamped(let stamp) = account(of: $0) { stamp != accountID } else { false } }.sorted()
     }
 
     /// A no is about the PDF (SYNC-04): when its entry gives way in a takeover (NOTES-12), the
@@ -1844,7 +1844,7 @@ public actor SyncEngine: SyncTransportDelegate {
     private func currentQuestions() -> [SyncJoinQuestion] {
         guard isActive, let accountID = currentAccountID else { return [] }
         let declined = accounts[accountID]?.declined ?? []
-        return waiting.sorted { $0.key.uuidString < $1.key.uuidString }.compactMap { id, waits in
+        return waiting.sorted { $0.key < $1.key }.compactMap { id, waits in
             guard waits.isOpen, mayDecide(id, in: accountID), link(LinkRef(account: accountID, name: waits.recordName)).flatMap(Self.freeRecord(of:)) != nil,
                   !declined.contains(SyncDeclinedPair(entryID: id, recordName: waits.recordName))
             else { return nil }
@@ -1944,7 +1944,7 @@ public actor SyncEngine: SyncTransportDelegate {
             link.apply = SyncLink.Apply(base: base, local: result.local, expected: current)
             await save(link, ref)
             try await pass(.applyNoted)
-            guard await write(result.local.content, toEntry: id, expected: current, owner: target.owner) else {
+            guard await write(result.local.content, toEntry: id, expected: current, owner: target.owner, change: .newContent) else {
                 // Changed meanwhile: its write or release marks the link again.
                 link.apply = nil
                 await save(link, ref)
@@ -1996,9 +1996,11 @@ public actor SyncEngine: SyncTransportDelegate {
     }
 
     /// Writes `deck` through the entry's owner, by compare-and-swap against `expected`.
-    private func write(_ deck: SyncedDeck, toEntry id: UUID, expected: SyncedDeck, owner: (any CompanionEntryOwner)?) async -> Bool {
+    private func write(
+        _ deck: SyncedDeck, toEntry id: UUID, expected: SyncedDeck, owner: (any CompanionEntryOwner)?, change: DocumentCompanion.SyncedChange
+    ) async -> Bool {
         if let owner {
-            return await owner.applySynced(deck, toEntry: id, expected: expected, includingDrawings: carriesDrawings)
+            return await owner.applySynced(deck, toEntry: id, expected: expected, includingDrawings: carriesDrawings, change: change)
         }
         // `held`: a document opened meanwhile; its open marks the link again.
         return await companions.applySynced(deck, to: id, expected: expected, includingDrawings: carriesDrawings) == .applied

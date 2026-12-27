@@ -128,7 +128,7 @@ struct SlidePilotApp: App {
         WindowGroup(Text("Presentation"), id: PresentationScene.id, for: PresentationSession.ID.self) { $id in
             PresentationWindowContent(id: id)
                 // The display stays awake while the window is open, also during a break (SET-04).
-                .keepsDisplayAwake(audienceScreens)
+                .reportsAudienceScreen(to: audienceScreens)
                 .appServices(services)
         }
         .windowStyle(.hiddenTitleBar)

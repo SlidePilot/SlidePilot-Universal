@@ -112,6 +112,31 @@ struct DisplayAwakeDuringPresentationTests {
         withExtendedLifetime(keeper) {}
     }
 
+    // SYNC-02: a talk goes on while its presentation moves to another display.
+    @Test func aScreenThatComesBackInTimeNeverStopsShowing() async {
+        let (ends, end) = AsyncStream.makeStream(of: Void.self)
+        let screens = AudienceScreens(grace: .seconds(10)) { duration in
+            #expect(duration == .seconds(10))
+            for await _ in ends { return }
+        }
+        #expect(!screens.isShowing)
+        screens.show("a")
+        screens.hide("a")
+        #expect(screens.isShowing)
+        screens.show("b")
+        await letTheKeeperRun()
+        #expect(screens.isShowing)
+
+        screens.hide("a")
+        #expect(screens.isShowing, "Another screen still shows it")
+        end.finish()
+        await letTheKeeperRun()
+        #expect(screens.isShowing)
+        screens.hide("b")
+        await settle { !screens.isShowing }
+        #expect(!screens.isShowing)
+    }
+
     // The setting still decides the rest of the time, also while a screen shows.
     @Test func settingAndAudienceTogether() async {
         let blocker = FakeAudienceBlocker()

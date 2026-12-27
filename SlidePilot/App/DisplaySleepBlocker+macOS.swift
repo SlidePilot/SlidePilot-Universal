@@ -37,21 +37,4 @@ final class DisplaySleepBlocker: DisplaySleepBlocking {
         release()
     }
 }
-extension View {
-    /// Reports this presentation window to `screens` while it is open (SET-04).
-    func keepsDisplayAwake(_ screens: AudienceScreens) -> some View {
-        modifier(AudienceScreenReport(screens: screens))
-    }
-}
-
-private struct AudienceScreenReport: ViewModifier {
-    let screens: AudienceScreens
-    @State private var id = UUID().uuidString
-
-    func body(content: Content) -> some View {
-        content
-            .onAppear { screens.show(id) }
-            .onDisappear { screens.hide(id) }
-    }
-}
 #endif

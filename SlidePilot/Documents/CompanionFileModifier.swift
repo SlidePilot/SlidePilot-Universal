@@ -96,6 +96,8 @@ private struct CompanionFileModifier: ViewModifier {
                 } else {
                     // Text notes stay in view over embedded ones (NOTES-15).
                     session.applyStoredNotesDisplay(mode: nil, position: nil)
+                    // Shown again after its window closed during a talk: nothing saw the talk end.
+                    session.talkEnded()
                 }
                 session.layout.onChange = { [companion] layout in
                     companion.updateSettings { $0.layout = layout }
@@ -137,7 +139,13 @@ private struct CompanionFileModifier: ViewModifier {
             .onChange(of: session.timer.mode) { storeTimer() }
             .onChange(of: session.timer.timerDuration) { storeTimer() }
             .onChange(of: session.timer.endTime) { storeTimer() }
-            .queuedPresentation(Binding(get: { companion.orphan != nil }, set: { _ in })) { view, isPresented in
+            // Set Timer to the time already shown, instead of the synced one that waited.
+            .onChange(of: session.timer.waitingSetting) { storeTimer() }
+            .onChange(of: session.isTalkRunning) { _, isRunning in
+                if !isRunning { session.talkEnded() }
+            }
+            // With sync the offer can come late; it waits like the questions of sync.
+            .queuedPresentation(Binding(get: { companion.orphan != nil && session.mayAskQuestions }, set: { _ in })) { view, isPresented in
                 view.alert(
                     Text("Use Data from a Missing PDF?"),
                     isPresented: isPresented,
@@ -195,8 +203,8 @@ private struct CompanionFileModifier: ViewModifier {
         companion.onStoredChange = { [weak session, settings] source in
             session?.applyStoredChange(from: source, savesDrawings: settings?.savesDrawings ?? false)
         }
-        companion.acceptsSyncedChange = { [weak session] in
-            session?.acceptsSyncedChange ?? true
+        companion.acceptsSyncedChange = { [weak session] change in
+            session?.acceptsSyncedChange(change) ?? true
         }
         session.onCompanionReleased = { [sync] id in
             await sync.documentDidClose(entry: id)
@@ -282,8 +290,8 @@ private final class WindowReference {
 }
 #endif
 
-/// Tries a change that iCloud sync could not make during a stroke or marked text again once
-/// that ends, also when the stroke is cancelled (SYNC-02). A leaf of its own: the stroke in
+/// Tries a change that iCloud sync could not make during a stroke, marked text or the talk again
+/// once that ends, also when the stroke is cancelled (SYNC-02). A leaf of its own: the stroke in
 /// progress changes with every point, which must not rebuild the document's modifier.
 private struct SyncedChangeRetry: View {
     let session: PresentationSession
@@ -292,10 +300,13 @@ private struct SyncedChangeRetry: View {
         Color.clear
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-            .onChange(of: session.acceptsSyncedChange) { _, accepts in
-                guard accepts else { return }
-                let companion = session.companion
-                Task { await companion.syncedChangesMayFollow() }
-            }
+            .onChange(of: session.acceptsSyncedChange(.newContent)) { _, accepts in retry(if: accepts) }
+            .onChange(of: session.acceptsSyncedChange(.deletion)) { _, accepts in retry(if: accepts) }
+    }
+
+    private func retry(if accepts: Bool) {
+        guard accepts else { return }
+        let companion = session.companion
+        Task { await companion.syncedChangesMayFollow() }
     }
 }

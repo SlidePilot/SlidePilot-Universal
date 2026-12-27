@@ -162,37 +162,149 @@ struct TimerPerDocumentTests {
 
     // MARK: - iCloud sync (SYNC-02)
 
-    // A synced change of other settings leaves the timer's stored values as they are: a
-    // running time goes on, also in overtime after its end time passed.
-    @Test func syncedChangeOfOtherSettingsKeepsTheTime() {
+    // A time that has not started shows the synced timer at once, like at open.
+    @Test func syncedTimerAppliesBeforeTheStart() {
         var timer = PresentationTimer()
-        timer.setEndTime(at(600), at: at(0))
-        var stored = DocumentSettings()
-        stored.storeTimer(of: timer)
-        var changed = stored
-        changed.groupsBuildSteps = true
-        let before = timer
-        // In overtime: applied as at open, this would drop the passed end time.
-        timer.applySyncedTimer(from: changed, replacing: stored, at: at(700))
-        #expect(timer == before)
-        #expect(timer.displayedSeconds(at: at(700)) == -100)
-
-        var stopwatch = PresentationTimer()
-        stopwatch.toggle(at: at(0))
-        let running = stopwatch
-        stopwatch.applySyncedTimer(from: changed, replacing: stored, at: at(10))
-        #expect(stopwatch == running)
+        timer.applySyncedTimer(from: settings(mode: .timer, duration: 1_200), at: at(0))
+        #expect(timer.displayedSeconds(at: at(5)) == 1_200)
+        #expect(timer.waitingSetting == nil)
+        #expect(timer.autoStart == .onAnyNextSlide)
     }
 
-    // A synced new set time applies as an import does.
-    @Test func syncedNewSetTimeApplies() {
+    // Once the time has started, running or stopped, a synced timer waits for Reset Time.
+    @Test(arguments: [TimeMode.timer, .stopwatch], [true, false])
+    func syncedTimerNeverChangesAStartedTime(mode: TimeMode, isRunning: Bool) {
+        var timer = PresentationTimer()
+        if mode == .timer { timer.setTimer(seconds: 900) }
+        timer.toggle(at: at(0))
+        if !isRunning { timer.toggle(at: at(60)) }
+        let shown = timer.displayedSeconds(at: at(60))
+
+        timer.applySyncedTimer(from: settings(mode: .timer, duration: 1_200), at: at(60))
+        #expect(timer.isRunning == isRunning)
+        #expect(timer.mode == mode)
+        #expect(timer.displayedSeconds(at: at(60)) == shown)
+
+        timer.resetTime(at: at(70))
+        #expect(timer.mode == .timer)
+        #expect(!timer.hasStarted)
+        #expect(timer.displayedSeconds(at: at(80)) == 1_200)
+        #expect(timer.waitingSetting == nil)
+    }
+
+    // Turned off on the other device: the running timer goes on, Reset Time shows the stopwatch.
+    @Test func syncedStopwatchWaitsToo() {
         var timer = PresentationTimer()
         timer.setTimer(seconds: 900)
         timer.toggle(at: at(0))
-        let previous = settings(mode: .timer, duration: 900)
-        timer.applySyncedTimer(from: settings(mode: .timer, duration: 1_200), replacing: previous, at: at(5))
-        #expect(!timer.isRunning)
-        #expect(timer.displayedSeconds(at: at(10)) == 1_200)
+        timer.applySyncedTimer(from: settings(mode: .stopwatch, duration: 900), at: at(10))
+        #expect(timer.displayedSeconds(at: at(10)) == 890)
+        timer.resetTime(at: at(20))
+        #expect(timer.mode == .stopwatch)
+        #expect(timer.displayedSeconds(at: at(30)) == 0)
+    }
+
+    // A synced change of other settings, or one back to the time shown, leaves nothing waiting.
+    @Test func syncedChangeToTheShownTimerWaitsForNothing() {
+        var timer = PresentationTimer()
+        timer.setTimer(seconds: 900)
+        timer.toggle(at: at(0))
+        let running = timer
+        timer.applySyncedTimer(from: settings(mode: .timer, duration: 900), at: at(5))
+        #expect(timer == running)
+        timer.applySyncedTimer(from: settings(mode: .timer, duration: 1_200), at: at(10))
+        #expect(timer.waitingSetting != nil)
+        timer.applySyncedTimer(from: settings(mode: .timer, duration: 900), at: at(20))
+        #expect(timer == running)
+    }
+
+    // The end time is this device's (TIME-10): it goes on, also in overtime, and Reset Time after
+    // it shows the synced timer.
+    @Test func syncedTimerKeepsAnEndTime() {
+        var timer = PresentationTimer()
+        timer.setEndTime(at(600), at: at(0))
+        let before = timer
+        var unchanged = DocumentSettings()
+        unchanged.storeTimer(of: timer)
+        unchanged.groupsBuildSteps = true
+        timer.applySyncedTimer(from: unchanged, at: at(700))
+        #expect(timer == before)
+
+        timer.applySyncedTimer(from: settings(mode: .timer, duration: 1_200), at: at(700))
+        #expect(timer.displayedSeconds(at: at(700)) == -100)
+        timer.resetTime(at: at(710))
+        #expect(timer.endTime == nil)
+        #expect(timer.displayedSeconds(at: at(720)) == 1_200)
+    }
+
+    // Another set time while the stopwatch shows disturbs nothing: Set Timer offers it.
+    @Test func syncedSetTimeOfTheStopwatchApplies() {
+        var timer = PresentationTimer()
+        timer.toggle(at: at(0))
+        timer.applySyncedTimer(from: settings(mode: .stopwatch, duration: 300), at: at(5))
+        #expect(timer.timerDuration == 300)
+        #expect(timer.displayedSeconds(at: at(10)) == 10)
+        #expect(timer.waitingSetting == nil)
+    }
+
+    // The timer that waits stays stored, so it is neither lost nor synced back as the old one.
+    @Test func waitingTimerStaysStored() {
+        var timer = PresentationTimer()
+        timer.toggle(at: at(0))
+        let synced = settings(mode: .timer, duration: 1_200)
+        timer.applySyncedTimer(from: synced, at: at(5))
+        var stored = DocumentSettings()
+        stored.storeTimer(of: timer)
+        #expect(stored == synced)
+        // Applying what is stored again, as an import of notes does, keeps the running time.
+        let running = timer
+        timer.applyStoredTimer(from: stored, at: at(10))
+        #expect(timer == running)
+    }
+
+    // The presenter's own choice replaces the one that waits, also to the time already shown.
+    @Test func ownChoiceReplacesTheWaitingTimer() {
+        var timer = PresentationTimer()
+        timer.setTimer(seconds: 900)
+        timer.toggle(at: at(0))
+        timer.applySyncedTimer(from: settings(mode: .timer, duration: 1_200), at: at(5))
+        var changed = timer
+        changed.setTimer(seconds: 900)
+        #expect(changed.waitingSetting == nil)
+        #expect(changed.displayedSeconds(at: at(10)) == 900)
+        changed = timer
+        changed.turnOffTimer()
+        #expect(changed.waitingSetting == nil)
+        #expect(changed.mode == .stopwatch)
+        changed = timer
+        changed.setEndTime(at(600), at: at(10))
+        #expect(changed.waitingSetting == nil)
+        changed.resetTime(at: at(700))
+        #expect(changed.displayedSeconds(at: at(700)) == 900)
+    }
+
+    /// A takeover (NOTES-12) can bring an entry with an end time (TIME-10) after the first next slide.
+    @Test func anEndTimeStoredWithAWaitingTimerStays() {
+        var stored = settings(mode: .timer, duration: 1_200)
+        stored.timerEndTime = at(3_600)
+        var timer = PresentationTimer()
+        timer.toggle(at: at(0))
+        timer.applySyncedTimer(from: stored, at: at(5))
+        #expect(timer.waitingSetting != nil)
+        let before = stored
+        stored.storeTimer(of: timer)
+        #expect(stored == before)
+    }
+
+    @Test func aTimeHasStartedUntilItIsReset() {
+        var timer = PresentationTimer()
+        #expect(!timer.hasStarted)
+        timer.nextSlideCommandWasUsed(fromPage: 0, at: at(0))
+        #expect(timer.hasStarted)
+        timer.toggle(at: at(10))
+        #expect(!timer.isRunning && timer.hasStarted)
+        timer.resetTime(at: at(20))
+        #expect(!timer.hasStarted)
     }
 
     // MARK: - SlidePilot files (NOTES-11)

@@ -132,6 +132,8 @@ final class ExternalDisplaySceneDelegate: NSObject, UIWindowSceneDelegate {
     func sceneDidDisconnect(_ scene: UIScene) {
         AppDelegate.current?.externalDisplays.disconnect(scene.session.persistentIdentifier)
         AppDelegate.current?.audienceTrial.disconnect(scene.session.persistentIdentifier)
+        // Now, not when UIKit releases the window: the views report that they are gone.
+        window?.rootViewController = nil
         window = nil
     }
 }
@@ -157,6 +159,7 @@ struct ExternalDisplayView: View {
         }
         // Banner, end and Pro status of the trial (PRO-03); the ready screen counts too.
         .audienceTrial(trial)
+        .reportsAudienceScreen(to: session?.audience)
         .persistentSystemOverlays(.hidden)
     }
 }

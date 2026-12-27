@@ -37,6 +37,18 @@ You can work on a deck on several devices, also offline. When the devices sync:
 - **Drawings** are joined: strokes drawn on either device are kept, and a stroke erased on one device is gone on both. Erasing never removes strokes that the device had not received yet.
 - For a **setting** changed on both devices, the later change wins.
 
+## During a talk
+
+Sync never interrupts your talk. A talk is running while the audience sees your presentation and the time has started. Your first **Next Slide** starts it; a timer with an end time runs right away.
+
+- **Notes and drawings** still arrive at once, so a change you made on another device shortly before is there. A drawing for the current slide then appears on it.
+- **Settings of the PDF**, such as the notes mode or the pointer, wait until the talk is over.
+- **Questions** wait too. So does the deletion of a PDF's data on another device.
+
+The talk is over a few seconds after you end the presentation or disconnect the display, or when you choose **Reset Time** or close the PDF.
+
+The **time** is protected even without a presentation: once it has started, sync never changes it. If you set another timer on a different device, it shows after **Reset Time** or when you open the PDF again.
+
 ## Turning it off and on
 
 Turn sync off or on with **iCloud sync** in the **iCloud** section of the settings: on the Mac in **Settings ▸ General**, on iPad and iPhone below Stored Document Data. Turning it off deletes nothing, neither on the device nor in iCloud; your data keeps working on the device. Turning it on again syncs your changes from the time it was off.

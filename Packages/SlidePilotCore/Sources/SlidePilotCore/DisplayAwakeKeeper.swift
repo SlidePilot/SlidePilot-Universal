@@ -16,24 +16,53 @@ public protocol AudienceShowing: AnyObject, Sendable {
     var isShowing: Bool { get }
 }
 
-/// The audience screens that show a presentation right now (SET-04): the Mac's presentation
-/// windows, also during a break. Each reports itself by an ID while it is shown.
+/// The audience screens that show a presentation right now, also during a break: all of the Mac's
+/// presentation windows (SET-04), or those of one document (SYNC-02). Each reports itself by an ID
+/// while it is shown.
 @MainActor
 @Observable
 public final class AudienceScreens: AudienceShowing {
-    private var shown: Set<String> = []
+    /// `true` while at least one audience screen shows the presentation, and for the grace period
+    /// after the last one went away.
+    public private(set) var isShowing = false
 
-    public init() {}
+    @ObservationIgnored private var shown: Set<String> = []
+    @ObservationIgnored private let grace: Duration
+    @ObservationIgnored private let sleep: @MainActor (Duration) async throws -> Void
+    /// Ends the grace period.
+    @ObservationIgnored private var graceTask: Task<Void, Never>?
 
-    /// `true` while at least one audience screen shows the presentation.
-    public var isShowing: Bool { !shown.isEmpty }
+    /// - Parameters:
+    ///   - grace: how long the presentation still counts as shown without a screen, so moving it
+    ///     to another display or a short dropout of AirPlay does not end it.
+    ///   - sleep: waits; tests pass a fake one.
+    public init(grace: Duration = .zero, sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+        self.grace = grace
+        self.sleep = sleep
+    }
+
+    isolated deinit {
+        graceTask?.cancel()
+    }
 
     public func show(_ id: String) {
+        graceTask?.cancel()
+        graceTask = nil
         shown.insert(id)
+        if !isShowing { isShowing = true }
     }
 
     public func hide(_ id: String) {
-        shown.remove(id)
+        guard shown.remove(id) != nil, shown.isEmpty else { return }
+        guard grace > .zero else {
+            isShowing = false
+            return
+        }
+        graceTask = Task { [weak self, grace, sleep] in
+            try? await sleep(grace)
+            guard !Task.isCancelled else { return }
+            self?.isShowing = false
+        }
     }
 }
 
