@@ -306,6 +306,38 @@ struct DocumentCompanionTakeoverTests {
         #expect(!document.isEdited)
     }
 
+    /// A settings edit made while the store takes over an orphan whose notes sync cannot merge
+    /// (another format): only the edited setting replaces the orphan's, its notes stay.
+    @MainActor
+    @Test func anUnmergeableEditDuringATakeoverKeepsTheOrphansNotes() async throws {
+        let device = await SyncDevice(cloud: cloud, clock: clock)
+        let original = device.locator.add("talk.pdf")
+        let first = DocumentCompanion(store: device.companions, saveDelay: .zero)
+        await first.open(pdfAt: original, pageCount: 3)
+        let notes = CompanionNotes(format: CompanionNotes.Format(rawValue: "future"), pages: [Data("orphan".utf8)])
+        first.setNotes(notes)
+        await first.close()
+        device.locator.files["talk.pdf"] = nil
+        let copy = device.locator.add("talk.pdf", id: "copy")
+        let document = DocumentCompanion(store: device.companions, saveDelay: .zero)
+        await document.open(pdfAt: copy, pageCount: 3)
+        let orphanID = try #require(document.orphan?.id)
+
+        let gate = StoreOpenGate()
+        await gate.hold(at: .tookOver, in: device.companions)
+        let taking = try #require(document.requestTakeOver(orphanID))
+        await gate.waitForArrivals(1)
+        document.updateSettings { $0.notesMode = .split }
+        gate.releaseFirst()
+        _ = await taking.value
+        await document.waitUntilSaved()
+        let stored = try #require(await device.companions.entry(withID: orphanID))
+        for entry in [try #require(document.entry), stored] {
+            #expect(entry.notes == notes)
+            #expect(entry.settings.notesMode == .split)
+        }
+    }
+
     /// An entry never takes itself over: the store would delete it (review 3).
     @Test func anEntryDoesNotTakeItselfOver() async throws {
         let device = await SyncDevice(cloud: cloud, clock: clock)
