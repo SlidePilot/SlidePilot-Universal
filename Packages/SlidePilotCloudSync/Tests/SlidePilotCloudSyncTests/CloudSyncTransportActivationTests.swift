@@ -49,6 +49,30 @@ import Testing
         await eventually("The backoff goes on, not from the start") { timer.isWaiting(for: .seconds(2)) }
     }
 
+    /// An activation too early for the retry is not dropped: the retry runs when the interval
+    /// ends, before the backoff's own wait.
+    @Test func anActivationTooEarlyForTheRetryRetriesWhenTheIntervalEnds() async throws {
+        var options = CloudSyncTransportTests.options(timer: timer, clock: clock)
+        options.retryDelays = [.seconds(100)]
+        let backend = FakeBackend()
+        let (_, delegate) = await started(backend, options: options)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        session.setFetchFailure(.other)
+        clock.advance(by: .seconds(30))
+        backend.signal(.appBecameActive)
+        await eventually("The activation fetch failed") { timer.isWaiting(for: .seconds(100)) }
+        let fetches = session.fetches
+
+        clock.advance(by: .seconds(10))
+        backend.signal(.appBecameActive)
+        await eventually("Waits for the rest of the interval") { timer.isWaiting(for: .seconds(20)) }
+        #expect(session.fetches == fetches)
+        clock.advance(by: .seconds(20))
+        timer.fire(.seconds(20))
+        await eventually { session.fetches == fetches + 1 }
+    }
+
     /// A save CloudKit keeps retrying: the activation retries it and still fetches, after the
     /// account check, so other devices' changes do not wait for a push.
     @Test func anActivationWithAThrottledSaveStillFetches() async throws {
@@ -105,22 +129,22 @@ import Testing
         #expect(backend.session?.fetches == 1)
     }
 
-    @Test func anActivationAfterARemovalFromICloudWaitsUntilSyncIsTurnedOnAgain() async throws {
+    /// The purge itself fetches nothing, which waits for the user. An activation still fetches,
+    /// as after a relaunch: the engine keeps what it cannot use yet.
+    @Test func aRemovalFromICloudFetchesOnlyOnActivation() async throws {
         let backend = FakeBackend()
         let (transport, delegate) = await started(backend)
         await eventually { await delegate.fetchFinishedCount == 1 }
         let session = try #require(backend.session)
         await session.report(.zoneDeleted(.purged))
-        clock.advance(by: .seconds(30))
-        backend.signal(.appBecameActive)
         await settle()
         #expect(session.fetches == 1)
-
-        // Turned on again by the engine: the fetch it asks for, and later activations fetch.
-        await transport.setActive(true)
-        await eventually { session.fetches == 2 }
         clock.advance(by: .seconds(30))
         backend.signal(.appBecameActive)
+        await eventually { session.fetches == 2 }
+
+        // Turned on again by the engine: the fetch it asks for.
+        await transport.setActive(true)
         await eventually { session.fetches == 3 }
     }
 }

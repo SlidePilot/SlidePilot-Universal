@@ -27,13 +27,14 @@ import Observation
 /// | `notLoaded`        | Load: the store opens the entry for this document, `open`. No bookmark: stays, returns `nil`. | `closed`, holds nothing. |
 /// | `open`             | Renamed or moved PDF: changes saved, the PDF reference and open date taken over; another entry the store finds is released. Stays `open`, returns `nil`. | Changes saved, entry released, `closed`. |
 /// | `closed`, no entry | Load, as from `notLoaded`.                                | Nothing.                    |
-/// | `closed`, stored   | Reopen: changes saved by compare-and-swap over `written`, the store opens the entry again, `take` decides between it and the local one, `open`. No bookmark: stays `closed`. | Nothing. |
-/// | `closed`, never stored | Reopen: changes saved by compare-and-swap over "no entry for this PDF"; the store opens the PDF's entry: a new one takes the local content, a stored one this document does not know wins as a whole (`take`), `open`. No bookmark: stays `closed`. | Nothing. |
+/// | `closed`, with entry | Reopen: the store opens the PDF's entry and holds it for this document, `take` merges the local changes onto it (the write rule), `open`. No bookmark: stays `closed`. | Nothing. |
 ///
-/// Saves write as the entry's owner while `open`, and nothing while `notLoaded`. While `closed`
-/// they write only by compare-and-swap: over `written`, or, if this document never stored its
-/// entry, only while no entry belongs to the PDF. A closed document never writes over a stored
-/// entry it did not write.
+/// One write rule, open or closed (`write`): a document writes over what it last wrote or read
+/// (`written`). If the store holds something else (another window, sync, an import, or another
+/// entry that belongs to the PDF of one never stored), what this document changed since `written`
+/// is merged onto it and written, and the document takes its ID. If its entry was deleted, it
+/// continues with a new entry that keeps only what changed since `written`. Saves write as the
+/// entry's owner while `open`, without one while `closed`, and nothing while `notLoaded`.
 ///
 /// Invariants once the chain is idle (`invariantViolations()`, asserted in debug builds after
 /// every lifecycle link): `open` means the store holds the entry for this document (or does not
@@ -73,16 +74,25 @@ public final class DocumentCompanion {
     /// window also drops what it keeps itself, such as the drawings (DRAW-07). Changes it
     /// makes then go to the empty entry and are not written back.
     @ObservationIgnored public var onStoredDataDeleted: (@MainActor () -> Void)?
-    /// Asked first when iCloud sync changes or deletes the entry (SYNC-02): `false` while the
-    /// document must not change under the user, e.g. during a stroke or while an input method
-    /// has marked text. A refused change is what a changed entry is to sync. Once that state
-    /// ends, the app calls `syncedChangesMayFollow()`, so the change is tried again.
+    /// Asked first when iCloud sync changes or deletes the entry (SYNC-02), and when a delayed
+    /// save finds it changed or deleted elsewhere: `false` while the document must not change
+    /// under the user, e.g. during a stroke or while an input method has marked text. A refused
+    /// change is what a changed entry is to sync. Once that state ends, the app calls
+    /// `syncedChangesMayFollow()`, so the change is tried again.
     @ObservationIgnored public var acceptsSyncedChange: (@MainActor () -> Bool)?
     /// A synced change was refused since the last `syncedChangesMayFollow()`.
     @ObservationIgnored private var hasRefusedSyncedChange = false
-    /// Called after iCloud sync changed the entry (SYNC-02), so the window takes over the new
-    /// notes, drawings and settings.
-    @ObservationIgnored public var onSyncedChange: (@MainActor () -> Void)?
+    /// Called after the entry changed elsewhere (SYNC-02), so the window shows the change.
+    @ObservationIgnored public var onStoredChange: (@MainActor (ChangeSource) -> Void)?
+    /// Where a change of the entry that this document did not make comes from.
+    public enum ChangeSource: Sendable {
+        /// iCloud sync, or the store while the document was closed: the window takes the notes,
+        /// drawings and settings.
+        case sync
+        /// Another window on the same PDF: the window takes only the notes and drawings. Its
+        /// layout, navigator, pointer, notes display and timer stay as it shows them.
+        case otherWindow
+    }
     /// Where the document is in its lifecycle (see the type's documentation).
     enum Lifecycle: Equatable {
         /// No entry yet, and the store holds nothing for this document.
@@ -106,15 +116,21 @@ public final class DocumentCompanion {
     @ObservationIgnored private var written: CompanionEntry?
     /// Settings changes made before the entry was loaded; applied to it when it arrives.
     @ObservationIgnored private var changesBeforeLoad: [(inout DocumentSettings) -> Void] = []
-    /// With iCloud sync on, the app sets this before `open`: the store's NOTES-12 candidate is
-    /// held back until `applySyncOutcome(_:)` tells what sync found for the PDF.
+    /// While documents connect to sync (also in builds that cannot sync), the app sets this before
+    /// `open`: the store's NOTES-12 candidate is held back until `applySyncOutcome(_:)` tells what
+    /// sync found for the PDF.
     @ObservationIgnored public var holdsOrphanOfferForSync = false
     /// The store's NOTES-12 candidate while it is held back.
     @ObservationIgnored private var heldOrphan: CompanionEntry?
 
-    public init(store: CompanionStore?, saveDelay: Duration = .milliseconds(500)) {
+    /// Joins two texts of a page's notes when an edit is merged (`TextNotes.joined` of
+    /// SlidePilotRendering); without it, a page both sides changed cannot be merged.
+    @ObservationIgnored private let joinNotes: SyncMerge.JoinNotes
+
+    public init(store: CompanionStore?, saveDelay: Duration = .milliseconds(500), joiningNotes: SyncMerge.JoinNotes? = nil) {
         self.store = store
         self.saveDelay = saveDelay
+        joinNotes = joiningNotes ?? { _, _ in nil }
     }
 
     public var settings: DocumentSettings { entry?.settings ?? DocumentSettings() }
@@ -216,10 +232,8 @@ public final class DocumentCompanion {
               let opening = await store.open(pdfAt: url, pageCount: pageCount, owner: self)
         else { return }
         if opening.entry.id == current.id, entry?.id == current.id {
-            entry?.pdf = opening.entry.pdf
-            entry?.lastOpened = opening.entry.lastOpened
-            // Nothing else wrote the entry meanwhile: the saves wait behind this link.
-            written = opening.entry
+            // Another window on the PDF may have stored the entry since the save.
+            take(opening, isDeleted: false, from: .otherWindow)
         } else if opening.entry.id != current.id {
             // Another entry for this PDF: not this document's. The store keeps another
             // document's hold, so this releases only what the open held for this one.
@@ -227,75 +241,37 @@ public final class DocumentCompanion {
         }
     }
 
-    /// Opens the entry of a closed document again. The saves before it have written, so
-    /// `written` is what the store holds of this document.
+    /// Opens the entry of a closed document again: the store holds it for this document first,
+    /// then `take` merges what changed here since `written` onto what it opened.
     private func reopen(pdfAt url: URL, pageCount: Int, from store: CompanionStore) async -> DocumentSettings? {
-        // A change made while closed is written only over what this document wrote.
-        await save()
-        guard let opening = await store.open(pdfAt: url, pageCount: pageCount, owner: self) else { return nil }
-        take(opening)
+        guard let id = entry?.id,
+              let opening = await store.open(pdfAt: url, pageCount: pageCount, owner: self)
+        else { return nil }
+        // Asked after the open, and only for another ID: an entry the open holds is not deleted.
+        let isDeleted = opening.entry.id != id ? await store.isDeleted(id) : false
+        take(opening, isDeleted: isDeleted, from: .sync)
         lifecycle = .open
         defer { hasUnappliedSettings = false }
         return hasUnappliedSettings ? entry?.settings : nil
     }
 
-    /// Takes the entry the store opened again after `close()`. While the document was closed,
-    /// the store owned the entry: a closed document never writes over a stored entry it did not
-    /// write, so on reopen a stored entry it does not know wins as a whole.
-    ///
-    /// | Store opened                 | Document had stored it | Result                                              |
-    /// |------------------------------|------------------------|-----------------------------------------------------|
-    /// | the same entry, only opened  | yes                    | Local edits kept; PDF reference and open date taken. |
-    /// | the same entry, changed      | yes                    | The stored entry wins (sync changed it).            |
-    /// | a new, unstored entry        | no                     | It takes what the document has.                     |
-    /// | a new, unstored entry        | yes                    | Deleted while closed: continues with the new entry. |
-    /// | another stored entry         | yes                    | Deleted while closed: continues with that entry.    |
-    /// | another stored entry         | no                     | That entry wins as a whole (import, window, sync).  |
-    private func take(_ opening: CompanionStore.Opening) {
+    /// Takes the entry the store opened (a reopen, a renamed PDF) by the write rule (see the type's
+    /// documentation): what this document changed since `written` is merged onto it. A stored
+    /// entry that is merely not found for the PDF any more keeps all of its content in the new one.
+    /// Only an entry the store deleted counts as deleted.
+    private func take(_ opening: CompanionStore.Opening, isDeleted: Bool, from source: ChangeSource) {
         guard let local = entry else { return }
-        let stored = opening.entry
-        let lastWritten = written
-        let wasStored = isStored
-        written = stored
+        let lastWritten = written ?? local
+        if isDeleted {
+            continueAfterDeletion(of: local, keepingChangesSince: lastWritten, onto: opening.entry, from: source)
+            isStored = opening.isStored
+            return
+        }
+        let base = isStored && !opening.isStored ? CompanionEntry(pdf: local.pdf, lastOpened: local.lastOpened) : lastWritten
+        show(merge(local, since: base, onto: opening.entry), over: local, from: source)
+        written = opening.entry
         isStored = opening.isStored
-        guard stored.id == local.id else {
-            if !wasStored {
-                if opening.isStored {
-                    takeStored(stored, over: local, dropsLocalChanges: local.hasStoredData)
-                } else {
-                    entry = stored.withContent(of: local)
-                    if entry != stored { scheduleSave() }
-                }
-                return
-            }
-            // Deleted while closed (SET-07, or by sync): as in `deleteStoredData()`, the document
-            // continues with the PDF's entry.
-            entry = stored
-            editCount += 1
-            isEdited = false
-            hasDeletedStoredData = true
-            onStoredDataDeleted?()
-            return
-        }
-        if let lastWritten, stored.isOpened(lastWritten) {
-            entry?.pdf = stored.pdf
-            entry?.lastOpened = stored.lastOpened
-            if entry != stored { scheduleSave() }
-            return
-        }
-        takeStored(stored, over: local, dropsLocalChanges: local != lastWritten)
-    }
-
-    /// The stored entry replaces the local one, as a synced change does.
-    private func takeStored(_ stored: CompanionEntry, over local: CompanionEntry, dropsLocalChanges: Bool) {
-        if dropsLocalChanges {
-            companionLog.info("A change made while a closed document opened again was not kept: the stored entry changed")
-        }
-        isEdited = false
-        guard stored != local else { return }
-        let changed = SyncedDeck(stored, includingDrawings: true) != SyncedDeck(local, includingDrawings: true)
-        entry = stored
-        if changed { onSyncedChange?() }
+        resumeSupersededSave()
     }
 
     /// What breaks the invariants of the type's documentation; empty while they hold. Only
@@ -313,9 +289,8 @@ public final class DocumentCompanion {
             let ownership = await store.ownership(of: id, by: self)
             var violations: [String] = []
             if ownership.isDeleted { violations.append("open with a deleted entry") }
-            // Another open document may hold it: the same PDF in two windows, e.g. under two URL
-            // forms of one file (`SlidePilotFileView` looks for that case too). Then both save
-            // the entry; which of them should hold it is not decided here.
+            // Another open document may hold it: the same PDF in two windows, e.g. under two paths
+            // of one file. Then both save the entry, each merging what the other stored (`write`).
             if ownership.isKnown, !ownership.isHeld, !ownership.isHeldByAnother {
                 violations.append("open without holding its entry")
             }
@@ -485,23 +460,28 @@ public final class DocumentCompanion {
             guard lifecycle == .open, let store, let current = entry, current.id == id, applies(current),
                   let merged = await store.takeOver(orphanID, for: current, owner: self)
             else {
-                // Not taken over: the entry stays, and the superseded save is scheduled again.
-                if entry != nil, entry != written { scheduleSave() }
+                // Not taken over: the entry stays.
+                resumeSupersededSave()
                 return nil
             }
-            // An edit made while the store took the orphan over: the orphan's data replaces it.
             endPendingSave(replaced: true)
-            if entry?.hasStoredData == true || current.hasStoredData {
+            if current.hasStoredData {
                 companionLog.info("A change made before an orphan was taken over was not kept: the orphan's data replaces the entry")
             }
-            entry = merged
+            // What the user changed while the store took the orphan over is merged over its data.
+            let taken = merge(entry ?? current, since: current, onto: merged)
+            entry = taken
             written = merged
             isStored = true
-            // Nothing left to save: an edit before it was superseded with the replaced entry.
+            // An edit before it was superseded with the replaced entry; one merged in is saved.
             editCount += 1
-            isEdited = false
+            if taken == merged {
+                isEdited = false
+            } else {
+                scheduleSave()
+            }
             await assertInvariants()
-            return merged.settings
+            return taken.settings
         }
     }
 
@@ -514,9 +494,10 @@ public final class DocumentCompanion {
             guard lifecycle == .open, let store, let current = entry else { return false }
             let updated = await store.decline(orphan.id, for: current)
             guard entry?.id == current.id else { return false }
-            // Only the decline is taken over; changes made meanwhile stay.
+            // Only the decline is taken over; changes made meanwhile stay. What another window
+            // stored is not in `written`, so the next save merges it (`write`).
             entry?.declinedOrphans = updated.declinedOrphans
-            written = updated
+            written = (written ?? updated).with { $0.declinedOrphans = updated.declinedOrphans }
             isStored = true
             return true
         }.value
@@ -533,7 +514,7 @@ public final class DocumentCompanion {
             let updated = await store.pdfDidChange(current, at: url, pageCount: pageCount, isStored: isStored)
             // Changes made while the store worked win over the snapshot it updated.
             entry?.pdf = updated.pdf
-            if isStored { written = updated }
+            written = written?.with { $0.pdf = updated.pdf }
         }.value
     }
 
@@ -576,20 +557,66 @@ public final class DocumentCompanion {
     ) -> Task<Bool, Never> {
         enqueue(supersedingPendingSave: true) { [self] in
             guard let store, let current = entry, applies(current) else {
-                // Not deleted: the superseded save is scheduled again.
-                if entry != nil, entry != written { scheduleSave() }
+                resumeSupersededSave()
                 return false
             }
             // A save of an edit made after the request: the deletion empties the entry.
             endPendingSave(replaced: true)
-            entry = CompanionEntry(pdf: current.pdf, lastOpened: current.lastOpened)
-            isStored = false
-            editCount += 1
-            isEdited = false
-            hasDeletedStoredData = true
-            onStoredDataDeleted?()
+            continueAfterDeletion(of: current, from: .sync)
             await store.delete(current.id, cause: cause)
             return true
+        }
+    }
+
+    /// The stored data of `current` is deleted: the document continues with `fresh`, by default an
+    /// empty entry that is not stored (SET-07). With `base`, what changed from it to `current` was
+    /// made after what was deleted and stays, and is then saved.
+    private func continueAfterDeletion(
+        of current: CompanionEntry, keepingChangesSince base: CompanionEntry? = nil, onto fresh: CompanionEntry? = nil, from source: ChangeSource
+    ) {
+        let fresh = fresh ?? CompanionEntry(pdf: current.pdf, lastOpened: current.lastOpened)
+        let kept = base.map { merge(current, since: $0, onto: fresh) } ?? fresh
+        entry = kept
+        written = fresh
+        isStored = false
+        editCount += 1
+        isEdited = false
+        hasDeletedStoredData = true
+        onStoredDataDeleted?()
+        if kept.hasStoredData { onStoredChange?(source) }
+        if kept != fresh {
+            isEdited = true
+            scheduleSave()
+        }
+    }
+
+    /// `target` with what changed from `base` to `edited` (`merging`). Where they cannot be merged
+    /// (data sync cannot hold), each of the notes, drawings, settings and declined orphans that
+    /// `edited` changed replaces `target`'s, so this document keeps its change and nothing else goes.
+    private func merge(_ edited: CompanionEntry, since base: CompanionEntry, onto target: CompanionEntry) -> CompanionEntry {
+        guard edited != base else { return target }
+        if let merged = target.merging(changesFrom: base, to: edited, joiningNotes: joinNotes) { return merged }
+        companionLog.info("A change could not be merged with the stored entry: what this document changed replaces it")
+        return target.replacingChanges(from: base, to: edited)
+    }
+
+    /// Shows `merged` in place of `shown`, what the document held when it asked the store; an edit
+    /// made since is merged over it. Tells the window when more than the PDF reference changed.
+    private func show(_ merged: CompanionEntry, over shown: CompanionEntry, from source: ChangeSource) {
+        guard merged != shown, let current = entry, current.id == shown.id else { return }
+        let updated = merge(current, since: shown, onto: merged)
+        entry = updated
+        if !updated.isOpened(current) { onStoredChange?(source) }
+    }
+
+    /// A request that superseded a delayed save did nothing: the save is scheduled again, or, with
+    /// nothing left to write (edits returned the entry to what was written), the edit ends.
+    private func resumeSupersededSave() {
+        guard let entry else { return }
+        if entry != written {
+            scheduleSave()
+        } else {
+            isEdited = false
         }
     }
 
@@ -622,7 +649,7 @@ public final class DocumentCompanion {
                 await pending.wait.value
                 if pending.isSuperseded { return }
             }
-            await save()
+            await save(delayed: pending != nil)
         }
     }
 
@@ -667,29 +694,60 @@ public final class DocumentCompanion {
         return link
     }
 
-    private func save() async {
+    /// `delayed`: a scheduled save, which waits while the window refuses changes (`write`).
+    private func save(delayed: Bool = false) async {
         guard let store, let entry else { return }
         let savedEdits = editCount
         // A PDF without any stored data gets no file, e.g. when its window just closes.
         if lifecycle != .notLoaded, entry.hasStoredData || isStored {
-            if lifecycle == .closed {
-                // Closed: sync may have changed the stored entry since this document wrote it.
-                guard await store.save(entry, ifStoredIs: isStored ? written : nil) else {
-                    companionLog.info("A change of a closed document was not saved: its stored entry changed, or another entry belongs to its PDF")
-                    return
-                }
-            } else {
-                await store.save(entry, owner: self)
-            }
-            written = entry
-            // Not when the stored data was deleted during the write (SET-07).
-            if self.entry?.id == entry.id {
-                isStored = true
-            }
+            guard await write(entry, to: store, delayed: delayed) else { return }
         }
         if editCount == savedEdits {
             isEdited = false
         }
+    }
+
+    /// Writes `entry` by the write rule (see the type's documentation), open or closed. A delayed
+    /// save that finds the stored entry changed or deleted while the window refuses changes
+    /// (`acceptsSyncedChange`) writes nothing: `syncedChangesMayFollow()` saves again. Returns
+    /// whether it wrote.
+    private func write(_ entry: CompanionEntry, to store: CompanionStore, delayed: Bool) async -> Bool {
+        let isOpen = lifecycle == .open
+        // While open, the store holds the entry for this document: only another window writes it.
+        // Closed, it may write over an entry another window holds, which merges at its next save.
+        let source: ChangeSource = isOpen ? .otherWindow : .sync
+        var (saving, base) = (entry, written ?? entry)
+        var wrote = false
+        while true {
+            let result = await store.save(saving, over: base, owner: isOpen ? self : nil)
+            if result == .written {
+                wrote = true
+                break
+            }
+            // Refused, the document may stay on a deleted entry until a later save.
+            if delayed, isOpen, !acceptsSynced() { break }
+            guard case .changed(let stored) = result else {
+                if let current = self.entry, current.id == entry.id {
+                    continueAfterDeletion(of: current, keepingChangesSince: written ?? entry, from: source)
+                }
+                break
+            }
+            (saving, base) = (merge(saving, since: base, onto: stored), stored)
+        }
+        if wrote {
+            written = saving
+            // Not when the stored data was deleted during the write (SET-07).
+            if self.entry?.id == entry.id {
+                isStored = true
+                show(saving, over: entry, from: source)
+            }
+        }
+        // Merged into the entry that belongs to the PDF: the one never stored goes once the
+        // document left it, also when that entry was deleted meanwhile.
+        if isOpen, saving.id != entry.id, self.entry?.id != entry.id {
+            await store.release(entry.id, owner: self, replacedBy: saving.id)
+        }
+        return wrote
     }
 }
 
@@ -701,7 +759,7 @@ extension DocumentCompanion: CompanionEntryOwner {
         let updated = deck.applied(to: current)
         if updated != current {
             entry = updated
-            onSyncedChange?()
+            onStoredChange?(.sync)
         }
         // Saved before sync commits, so a crash cannot leave the state ahead of the entry.
         await flush()
@@ -743,6 +801,30 @@ extension DocumentCompanion: CompanionEntryOwner {
 }
 
 private extension CompanionEntry {
+    func with(_ change: (inout CompanionEntry) -> Void) -> CompanionEntry {
+        var entry = self
+        change(&entry)
+        return entry
+    }
+
+    /// This entry with what changed from `base` to `edited`, by the three-way merge of sync
+    /// (`SyncMerge`, ADR 0025): a unit only `edited` changed takes its value, one both changed the
+    /// edit's, and a page's notes both changed keep both texts, the edit's first. `nil` if an entry
+    /// holds what sync cannot (`SyncedDeck`) or such notes cannot be joined.
+    func merging(changesFrom base: CompanionEntry, to edited: CompanionEntry, joiningNotes join: SyncMerge.JoinNotes) -> CompanionEntry? {
+        let fingerprint = DeckFingerprint(unreadAt: DeckLocation(fileName: ""))
+        func record(_ entry: CompanionEntry) -> SyncRecord? {
+            SyncedDeck(entry, includingDrawings: true).map { SyncRecord(fingerprint: fingerprint, pdfModified: nil, content: $0, dates: SyncChangeDates()) }
+        }
+        // Without dates, the remote side wins where both changed: the edit.
+        guard let baseRecord = record(base), let own = record(self), let edit = record(edited),
+              let merged = try? SyncMerge.merge(base: baseRecord, local: own, remote: edit, joiningNotes: join)
+        else { return nil }
+        var result = merged.record.content.applied(to: self)
+        result.settings = result.settings.mergingUnsynced(from: base.settings, to: edited.settings)
+        return result
+    }
+
     /// Whether this is `entry` as opening its PDF stores it: only the PDF reference and the open
     /// date may differ.
     func isOpened(_ entry: CompanionEntry) -> Bool {
@@ -752,13 +834,14 @@ private extension CompanionEntry {
         return opened == self
     }
 
-    /// This entry with the settings, notes, drawings and declined orphans of `other`.
-    func withContent(of other: CompanionEntry) -> CompanionEntry {
+    /// This entry with each of the settings, notes, drawings and declined orphans that differ
+    /// between `base` and `edited` taken from `edited`.
+    func replacingChanges(from base: CompanionEntry, to edited: CompanionEntry) -> CompanionEntry {
         var entry = self
-        entry.settings = other.settings
-        entry.notes = other.notes
-        entry.drawings = other.drawings
-        entry.declinedOrphans = other.declinedOrphans
+        if base.settings != edited.settings { entry.settings = edited.settings }
+        if base.notes != edited.notes { entry.notes = edited.notes }
+        if base.drawings != edited.drawings { entry.drawings = edited.drawings }
+        if base.declinedOrphans != edited.declinedOrphans { entry.declinedOrphans = edited.declinedOrphans }
         return entry
     }
 }

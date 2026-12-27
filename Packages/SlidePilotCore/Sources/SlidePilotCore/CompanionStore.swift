@@ -32,14 +32,15 @@ public actor CompanionStore {
     private let now: @Sendable () -> Date
     /// Loaded from disk on first use. The store is the only writer of its directory.
     private var cache: [UUID: Stored]?
-    /// Entries deleted in this run. They are never written again, so a document that still
-    /// holds a deleted entry (it was loading or closing during the delete) cannot bring the
-    /// deleted data back (SET-07).
-    private var deletedIDs: Set<UUID> = []
-    /// Why each entry of `deletedIDs` was deleted, for iCloud sync.
-    private var deletionCauses: [UUID: CompanionDeletionCause] = [:]
-    /// Entries never stored whose document let them go in this run, for iCloud sync.
-    private var releasedUnstored: Set<UUID> = []
+    /// The entries gone in this run, and what iCloud sync learns about them (`goneReport`).
+    private var gone: [UUID: Gone] = [:]
+    private enum Gone {
+        /// Never written again, so a document that still holds it (it was loading or closing
+        /// during the delete) cannot bring the deleted data back (SET-07).
+        case deleted(CompanionGoneReport?)
+        /// Never stored, and released or taken over: a later write stores it after all.
+        case unstored(CompanionGoneReport)
+    }
     /// The open documents that hold entries in memory (SYNC-02): while a document is open, its
     /// entry may only be changed through it.
     private var owners: [UUID: Owner] = [:]
@@ -75,25 +76,26 @@ public actor CompanionStore {
     ///
     /// `owner` is the open document that holds the entry from now on, until it calls `release`.
     public func open(pdfAt url: URL, pageCount: Int, owner: (any CompanionEntryOwner)? = nil) async -> Opening? {
-        guard let openHook else { return openNow(pdfAt: url, pageCount: pageCount, owner: owner) }
-        await openHook(.started)
+        if let openHook { await openHook(.started) }
         let opening = openNow(pdfAt: url, pageCount: pageCount, owner: owner)
-        await openHook(.opened)
+        if let openHook { await openHook(.opened) }
         return opening
     }
 
-    /// Where `open` awaits the test hook (`setOpenHook`).
+    /// Where `open` and `takeOver` await the test hook (`setOpenHook`).
     enum OpenStep: Sendable {
         /// Before the store looks at its entries.
         case started
         /// After the entry was opened and held, before it is returned.
         case opened
+        /// In `takeOver`, after the orphan was taken over, before it is returned.
+        case tookOver
     }
 
     /// For tests: `hook` is awaited inside every `open`, before and after the store opens the entry,
-    /// so a test can act at a fixed point while an open is under way. Other calls of the store
-    /// run meanwhile. Without a hook (the app), `open` never suspends and stays atomic with
-    /// `applySynced`.
+    /// and at the end of every `takeOver`, so a test can act at a fixed point while one is under
+    /// way. Other calls of the store run meanwhile. Without a hook (the app), neither suspends, and
+    /// `open` stays atomic with `applySynced`.
     func setOpenHook(_ hook: (@Sendable (OpenStep) async -> Void)?) {
         openHook = hook
     }
@@ -161,7 +163,7 @@ public actor CompanionStore {
     /// for it: that document would sit on a deleted entry, and its edits would be lost.
     public func takeOver(
         _ orphanID: UUID, for entry: CompanionEntry, owner asking: (any CompanionEntryOwner)? = nil
-    ) -> CompanionEntry? {
+    ) async -> CompanionEntry? {
         // An entry never takes itself over: the takeover would delete it.
         guard orphanID != entry.id, var orphan = cache?[orphanID]?.entry else { return nil }
         if let holder = owners[entry.id]?.owner, holder !== asking { return nil }
@@ -176,19 +178,21 @@ public actor CompanionStore {
         } else if unstored.removeValue(forKey: entry.id) != nil {
             // Never stored, so no deletion; the cause still tells sync that the orphan took its
             // PDF over (`goneReport`), so what it kept about the PDF passes on.
-            deletionCauses[entry.id] = .replaced(by: orphanID)
+            gone[entry.id] = .unstored(.deleted(.replaced(by: orphanID)))
             observer?(.released(entry.id))
         }
-        if let owner = owner?.owner {
-            hold(orphanID, by: owner)
-        }
+        // Also when the replaced entry was not held yet (new after a deletion): the asking document holds it.
+        hold(orphanID, by: owner?.owner ?? asking)
         write(orphan)
+        if let openHook { await openHook(.tookOver) }
         return orphan
     }
 
-    /// Remembers that the orphan should not be offered to `entry`'s PDF again (NOTES-12).
+    /// Remembers that the orphan should not be offered to `entry`'s PDF again (NOTES-12). Only
+    /// that changes in the stored entry, which another window may have changed (`save(_:over:owner:)`).
     public func decline(_ orphanID: UUID, for entry: CompanionEntry) -> CompanionEntry {
-        var entry = entry
+        _ = storedEntries()
+        var entry = cache?[entry.id]?.entry ?? entry
         entry.declinedOrphans.insert(orphanID)
         write(entry)
         return entry
@@ -196,8 +200,10 @@ public actor CompanionStore {
 
     /// Creates the bookmark of `entry`'s PDF again after a reload replaced the file
     /// (DOC-08, ADR 0013), and stores the new page count. Returns the updated entry.
+    /// Only the PDF reference changes in a stored entry, which another window may have changed.
     public func pdfDidChange(_ entry: CompanionEntry, at url: URL, pageCount: Int, isStored: Bool) -> CompanionEntry {
-        var entry = entry
+        _ = storedEntries()
+        var entry = isStored ? cache?[entry.id]?.entry ?? entry : entry
         if let bookmark = try? locator.bookmark(for: url) {
             entry.pdf.bookmark = bookmark
         }
@@ -217,29 +223,42 @@ public actor CompanionStore {
         write(entry)
     }
 
-    /// Writes `entry` only if the stored entry is still `expected` (nil: none is stored, neither
-    /// with its ID nor for its PDF), so a closed document never writes over a stored entry it did
-    /// not write. Returns whether it was written.
-    public func save(_ entry: CompanionEntry, ifStoredIs expected: CompanionEntry?) -> Bool {
-        let entries = storedEntries()
-        guard cache?[entry.id]?.entry == expected else { return false }
-        // Never stored: "none is stored" holds for the PDF, not only for this ID. An entry that
-        // belongs to the PDF meanwhile (an import, another window, sync) wins over this one.
-        if expected == nil, anotherEntry(belongsToPDFOf: entry, among: entries) { return false }
-        write(entry)
-        return true
+    /// What `save(_:over:owner:)` found.
+    public enum SaveResult: Sendable, Equatable {
+        case written
+        /// Not written: the stored entry is not the base (another window or sync wrote it), or,
+        /// for an entry never stored, this stored entry belongs to its PDF (an import, another
+        /// window, sync). The document merges its changes onto it and saves again.
+        case changed(CompanionEntry)
+        /// Not written: deleted in this run, and never written again (SET-07).
+        case deleted
     }
 
-    /// Whether a stored entry other than `entry` belongs to `entry`'s PDF, by the rule of
+    /// Writes `entry` if the stored entry is still `base`, what its document last wrote or read, so
+    /// no document writes over what it did not see. `owner` is the open document that holds it,
+    /// `nil` for a closed one. One PDF never gets two entries.
+    public func save(_ entry: CompanionEntry, over base: CompanionEntry, owner: (any CompanionEntryOwner)?) -> SaveResult {
+        let entries = storedEntries()
+        if isDeleted(entry.id) { return .deleted }
+        if let stored = cache?[entry.id]?.entry {
+            guard stored == base else { return .changed(stored) }
+        } else if let other = storedEntry(ofPDFOf: entry, among: entries) {
+            return .changed(other)
+        }
+        save(entry, owner: owner)
+        return .written
+    }
+
+    /// The stored entry other than `entry` that belongs to `entry`'s PDF, by the rule of
     /// `openNow`: the document identifier, else the bookmarks.
-    private func anotherEntry(belongsToPDFOf entry: CompanionEntry, among entries: [Stored]) -> Bool {
+    private func storedEntry(ofPDFOf entry: CompanionEntry, among entries: [Stored]) -> CompanionEntry? {
         let others = entries.lazy.map(\.entry).filter { $0.id != entry.id }
         if let documentIdentifier = entry.pdf.documentIdentifier,
-           others.contains(where: { $0.pdf.documentIdentifier == documentIdentifier }) {
-            return true
+           let other = others.first(where: { $0.pdf.documentIdentifier == documentIdentifier }) {
+            return other
         }
-        guard let url = locator.resolve(entry.pdf.bookmark)?.url else { return false }
-        return others.contains { other in
+        guard let url = locator.resolve(entry.pdf.bookmark)?.url else { return nil }
+        return others.first { other in
             locator.resolve(other.pdf.bookmark).map { locator.isSameFile($0.url, url) } ?? false
         }
     }
@@ -253,7 +272,7 @@ public actor CompanionStore {
     /// `nil` when the entry was deleted meanwhile (SET-07).
     public func importFile(_ file: SlidePilotFile, into entry: CompanionEntry, includingDrawings: Bool) -> CompanionEntry? {
         _ = storedEntries()
-        guard !deletedIDs.contains(entry.id) else { return nil }
+        guard !isDeleted(entry.id) else { return nil }
         var entry = cache?[entry.id]?.entry ?? entry
         entry.importFile(file, includingDrawings: includingDrawings)
         write(entry)
@@ -285,15 +304,10 @@ public actor CompanionStore {
     /// Deletes the entry. `cause` tells iCloud sync whether to delete its record too (SYNC-02).
     public func delete(_ id: UUID, cause: CompanionDeletionCause = .user) {
         _ = storedEntries()
-        deletedIDs.insert(id)
-        if cache?[id] != nil {
-            deletionCauses[id] = cause
-        }
         owners[id] = nil
-        if unstored.removeValue(forKey: id) != nil {
-            releasedUnstored.insert(id)
-        }
+        let wasUnstored = unstored.removeValue(forKey: id) != nil
         let wasStored = cache?.removeValue(forKey: id) != nil
+        gone[id] = .deleted(wasStored ? .deleted(cause) : wasUnstored ? .released : goneReport(of: id))
         try? FileManager.default.removeItem(at: fileURL(of: id))
         if wasStored {
             observer?(.deleted(id, cause: cause))
@@ -357,17 +371,27 @@ public actor CompanionStore {
     /// What the store reported about the entry if it is gone in this run; `nil` while it exists
     /// or if it is merely not found (`CompanionGoneReport`).
     func goneReport(of id: UUID) -> CompanionGoneReport? {
-        if let cause = deletionCauses[id] { return .deleted(cause) }
-        return releasedUnstored.contains(id) ? .released : nil
+        switch gone[id] {
+        case .deleted(let report): report
+        case .unstored(let report): report
+        case nil: nil
+        }
     }
 
-    /// The document `owner` closed: the store owns its entry again.
-    public func release(_ id: UUID, owner: any CompanionEntryOwner) {
+    /// Whether the entry was deleted in this run: never written again (SET-07).
+    func isDeleted(_ id: UUID) -> Bool {
+        if case .deleted = gone[id] { true } else { false }
+    }
+
+    /// The document `owner` closed: the store owns its entry again. With `successor`, the document
+    /// merged the entry, never stored, into the entry that belongs to its PDF; sync passes on what
+    /// it kept about the PDF, as after a takeover.
+    public func release(_ id: UUID, owner: any CompanionEntryOwner, replacedBy successor: UUID? = nil) {
         guard owners[id]?.owner === owner else { return }
         owners[id] = nil
         // Never stored: it does not exist for sync any more.
         if unstored.removeValue(forKey: id) != nil {
-            releasedUnstored.insert(id)
+            gone[id] = .unstored(successor.map { .deleted(.replaced(by: $0)) } ?? .released)
         }
         observer?(.released(id))
     }
@@ -432,7 +456,7 @@ public actor CompanionStore {
     /// Another live document's hold is kept: a document only releases what it holds itself,
     /// so an open that found another document's entry never takes that document's hold.
     private func hold(_ id: UUID, by owner: (any CompanionEntryOwner)?) {
-        guard let owner, !deletedIDs.contains(id) else { return }
+        guard let owner, !isDeleted(id) else { return }
         if let holder = owners[id]?.owner, holder !== owner { return }
         owners[id] = Owner(owner: owner)
     }
@@ -443,7 +467,7 @@ public actor CompanionStore {
     func ownership(of id: UUID, by owner: any CompanionEntryOwner) -> (isHeld: Bool, isHeldByAnother: Bool, isKnown: Bool, isDeleted: Bool) {
         _ = storedEntries()
         let holder = owners[id]?.owner
-        return (holder === owner, holder != nil && holder !== owner, cache?[id] != nil || unstored[id] != nil, deletedIDs.contains(id))
+        return (holder === owner, holder != nil && holder !== owner, cache?[id] != nil || unstored[id] != nil, isDeleted(id))
     }
 
     // MARK: - Files
@@ -465,7 +489,7 @@ public actor CompanionStore {
 
     private func write(_ entry: CompanionEntry) {
         _ = storedEntries()
-        guard !deletedIDs.contains(entry.id) else { return }
+        guard !isDeleted(entry.id) else { return }
         if cache?[entry.id]?.isReadOnly == true {
             cache?[entry.id]?.entry = entry
             return
@@ -473,8 +497,7 @@ public actor CompanionStore {
         cache?[entry.id] = Stored(entry: entry, isReadOnly: false)
         unstored[entry.id] = nil
         // Stored after all (never a deleted one, see above): it exists for sync again.
-        releasedUnstored.remove(entry.id)
-        deletionCauses[entry.id] = nil
+        gone[entry.id] = nil
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try CompanionFileFormat.encode(entry).write(to: fileURL(of: entry.id), options: .atomic)

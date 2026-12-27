@@ -45,6 +45,13 @@ extension DocumentSettings {
         return merging(DocumentSettings(canonicalValues: values), keys: changed, replacingMissing: true)
     }
 
+    /// These settings with every setting that never syncs taken from `edited` where it differs
+    /// from `base`: the three-way rule of a merge (`SyncMerge`) for the settings it leaves out.
+    func mergingUnsynced(from base: DocumentSettings, to edited: DocumentSettings) -> DocumentSettings {
+        let changed = Set(Key.allCases.map(\.rawValue)).subtracting(Self.syncedKeys).filter { base.only($0) != edited.only($0) }
+        return changed.isEmpty ? self : merging(edited, keys: changed, replacingMissing: true)
+    }
+
     // MARK: - `.slidepilot` files
 
     /// The names of the settings that `.slidepilot` files hold.

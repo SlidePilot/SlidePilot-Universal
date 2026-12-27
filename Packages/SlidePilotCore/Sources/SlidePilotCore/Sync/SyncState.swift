@@ -76,14 +76,20 @@ struct SyncLink: Sendable, Equatable {
     /// confirmation (the app ended right after a send) the server may hold any of them; a fetched
     /// version whose lineage holds one tells (`SyncEngine.adoptSentAncestor`).
     var unconfirmed: [SyncSentRecord] = []
-    var needsSend = false
-    /// The user deleted the entry (SET-07): a deletion mark goes up, or, if iCloud holds changes
-    /// this device never saw, those alone. The link keeps its base and the fetched record for it.
-    var needsDeletionMark = false
-    /// The entry and the record expired (SET-03): the record is deleted plainly.
-    var needsDeletion = false
-    /// The entry expired; the record is deleted only if it is expired too after a fetch.
-    var needsExpiryCheck = false
+    /// What iCloud still has to get or lose for this link. One at a time: a send only for a
+    /// linked entry, the others only for a link whose entry is gone.
+    enum Due: Sendable, Equatable {
+        case send
+        /// The user deleted the entry (SET-07): a deletion mark goes up, or, if iCloud holds
+        /// changes this device never saw, those alone. The link keeps its base and the fetched
+        /// record for it.
+        case deletionMark
+        /// The entry and the record expired (SET-03): the record is deleted plainly.
+        case deletion
+        /// The entry expired; the record is deleted only if it is expired too after a fetch.
+        case expiryCheck
+    }
+    var due: Due?
     /// A changed fingerprint alone may be sent (the document closed or the app left the foreground).
     var isFingerprintDue = false
     /// Created by this device as a new record and not confirmed by the server yet. A version of the
@@ -110,7 +116,7 @@ struct SyncLink: Sendable, Equatable {
         syncedOwnPDF = nil
         sentOwnPDF = nil
         unconfirmed = []
-        needsSend = false
+        if due == .send { due = nil }
         isFingerprintDue = false
         isNew = false
         apply = nil
@@ -124,7 +130,7 @@ struct SyncLink: Sendable, Equatable {
         self.base = base
         self.fetched = fetched
         self.unconfirmed = unconfirmed
-        needsDeletionMark = true
+        due = .deletionMark
     }
 
     /// The same as a device that does not carry drawings has it (DRAW-06).
@@ -140,19 +146,13 @@ struct SyncLink: Sendable, Equatable {
 }
 
 /// The sync state of one iCloud account.
-struct SyncAccountState: Sendable {
+struct SyncAccountState: Sendable, Equatable {
     let accountID: String
-    /// Whether a fetch of this account reached the server's state once. Before that, entries get
-    /// no new records, because the record of their deck may not be known yet.
-    var hasFetched = false
     /// Written by a later app version: left untouched, and this account does not sync.
     var isFromLaterVersion = false
     /// The user removed the app's data from iCloud in the system settings: sync waits until the
     /// app turns it on again.
     var isRemovedFromICloud = false
-    /// From the first fetched change of a fetch until it finished: entries without a link wait,
-    /// because a partial set of records could turn an ambiguous match into a wrong single one.
-    var isFetching = false
     var links: [String: SyncLink] = [:]
     /// Record files of a later app version: left untouched, their names are not used.
     var laterVersionFiles: Set<String> = []
@@ -218,10 +218,6 @@ public actor SyncStateStore {
 
     // MARK: - Reading
 
-    func loadAccounts() -> [SyncAccountState] {
-        loadState().accounts
-    }
-
     /// Every account whose account file can be read; those of them in which a record file could
     /// not be read, whose state is incomplete (`SyncEngine` fetches all their records again); and
     /// the entries linked in a folder whose account file cannot be read, so its account is not
@@ -282,8 +278,7 @@ public actor SyncStateStore {
               folder.lastPathComponent == Self.folderName(of: file.accountID)
         else { return nil }
         var account = SyncAccountState(
-            accountID: file.accountID, hasFetched: file.hasFetched, isRemovedFromICloud: file.isRemovedFromICloud ?? false,
-            isFetching: file.isFetching ?? false, declined: Set(file.declined ?? []),
+            accountID: file.accountID, isRemovedFromICloud: file.isRemovedFromICloud ?? false, declined: Set(file.declined ?? []),
             declinesOtherAccountEntries: file.declinesOtherAccountEntries ?? false
         )
         let damage = loadLinks(into: &account, from: folder)
@@ -348,8 +343,7 @@ public actor SyncStateStore {
     func saveAccount(_ account: SyncAccountState) -> Bool {
         guard !account.isFromLaterVersion else { return true }
         let file = AccountFile(
-            formatVersion: Self.formatVersion, accountID: account.accountID, hasFetched: account.hasFetched,
-            isRemovedFromICloud: account.isRemovedFromICloud, isFetching: account.isFetching,
+            formatVersion: Self.formatVersion, accountID: account.accountID, isRemovedFromICloud: account.isRemovedFromICloud,
             declined: account.declined.sorted { ($0.entryID.uuidString, $0.recordName) < ($1.entryID.uuidString, $1.recordName) },
             declinesOtherAccountEntries: account.declinesOtherAccountEntries ? true : nil
         )
@@ -454,7 +448,7 @@ public actor SyncStateStore {
         return try? JSONDecoder().decode(UnlinkedPDFsFile.self, from: data)
     }
 
-    /// A file, not a folder, so `loadAccounts()` passes over it.
+    /// A file, not a folder, so `loadState()` passes over it.
     private var unlinkedPDFsURL: URL { directory.appending(path: "unlinked-pdfs.json", directoryHint: .notDirectory) }
 
     private static func encode(_ value: some Encodable) throws -> Data {
@@ -542,9 +536,9 @@ public actor SyncStateStore {
     private struct AccountFile: Codable {
         var formatVersion: Int
         var accountID: String
-        var hasFetched: Bool
+        // `hasFetched` and `isFetching` of earlier versions are read past: the fetch state is
+        // held in memory only (`SyncEngine.fetches`).
         var isRemovedFromICloud: Bool?
-        var isFetching: Bool?
         var declined: [SyncDeclinedPair]?
         var declinesOtherAccountEntries: Bool?
     }
@@ -619,10 +613,10 @@ public actor SyncStateStore {
             syncedOwnPDF = link.syncedOwnPDF.map(PDFFile.init)
             sentOwnPDF = link.sentOwnPDF.map(PDFFile.init)
             unconfirmed = try link.unconfirmed.map { try $0.record.encoded(lineage: $0.lineage) }
-            needsSend = link.needsSend
-            needsDeletionMark = link.needsDeletionMark
-            needsDeletion = link.needsDeletion
-            needsExpiryCheck = link.needsExpiryCheck
+            needsSend = link.due == .send
+            needsDeletionMark = link.due == .deletionMark
+            needsDeletion = link.due == .deletion
+            needsExpiryCheck = link.due == .expiryCheck
             isFingerprintDue = link.isFingerprintDue
             isNew = link.isNew ? true : nil
             missingPayloadFetches = link.missingPayloadFetches == 0 ? nil : link.missingPayloadFetches
@@ -653,10 +647,8 @@ public actor SyncStateStore {
                 let sent = try record(data)
                 return SyncRecord.lineage(of: data).map { SyncSentRecord(record: sent, lineage: $0) }
             }
-            link.needsSend = needsSend
-            link.needsDeletionMark = needsDeletionMark
-            link.needsDeletion = needsDeletion
-            link.needsExpiryCheck = needsExpiryCheck
+            // The keys of the four flags of earlier versions; never more than one is set.
+            link.due = needsDeletion ? .deletion : needsDeletionMark ? .deletionMark : needsExpiryCheck ? .expiryCheck : needsSend ? .send : nil
             link.isFingerprintDue = isFingerprintDue
             link.isNew = isNew ?? false
             link.missingPayloadFetches = missingPayloadFetches ?? 0

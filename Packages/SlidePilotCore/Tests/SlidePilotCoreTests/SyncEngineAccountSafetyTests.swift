@@ -164,8 +164,52 @@ struct SyncEngineAccountSafetyTests {
         #expect(await cloud.records().count == 1)
         #expect(await cloud.records(account: "B").isEmpty)
         #expect(await device.engine.status.otherAccountEntryIDs.isEmpty)
-        let accounts = await SyncStateStore(directory: device.root.appending(path: "Sync")).loadAccounts()
+        let accounts = await SyncStateStore(directory: device.root.appending(path: "Sync")).loadState().accounts
         #expect(accounts.first { $0.accountID == "A" }?.links[name]?.entryID == entry.id)
+    }
+
+    /// An apply cut short by a crash in an account whose file could not be read at the next
+    /// launch is finished when the account comes back, as at a launch: its link syncs again in
+    /// the same run.
+    @Test func aRecoveredAccountFinishesAnApplyCutShortByACrash() async throws {
+        let (first, second) = await twoDevicesInA()
+        await first.setNote("remote")
+        await first.sync()
+        second.crashes.crash(at: .entryWritten)
+        await second.fetch()
+        #expect(second.crashes.didCrash)
+        try Data("{".utf8).write(to: try accountFolder(of: second).appending(path: "account.json"))
+        await second.transport.setStatus(.available(accountID: "B"))
+        await second.restart()
+        for _ in 0..<2 { await second.sync() }
+
+        await second.setStatus(.available(accountID: "A"))
+        for _ in 0..<2 { await second.sync() }
+        await second.setNote("local")
+        await second.sync()
+        await first.sync()
+        #expect(await first.entry()?.note() == "local")
+        #expect(await notes(inAccount: "A") == ["local"])
+    }
+
+    /// A deletion by the user while the account's file could not be read reaches iCloud once
+    /// the account signs in again: its link is not ended as one whose entry is merely missing.
+    @Test func aDeletionWhileTheAccountFileCouldNotBeReadSendsItsMark() async throws {
+        let device = await device()
+        let entry = await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        let name = try #require(await cloud.records().keys.first)
+        await device.engine.stop()
+        try Data("{".utf8).write(to: try accountFolder(of: device).appending(path: "account.json"))
+        await device.transport.setStatus(.available(accountID: "B"))
+        await device.restart()
+        for _ in 0..<2 { await device.sync() }
+        await device.companions.delete(entry.id)
+        await device.settle()
+
+        await device.setStatus(.available(accountID: "A"))
+        for _ in 0..<2 { await device.sync() }
+        #expect(await cloud.marks() == [name])
     }
 
     /// The same account signs in again: its links are loaded, and every record is fetched again.
@@ -190,6 +234,29 @@ struct SyncEngineAccountSafetyTests {
         #expect(await device.transport.refetchAllRequests == ["A"], "Rebuilt: no full fetch at the next launch")
     }
 
+    /// Recovered with its links, the account's entries are its own again at once: a removal from
+    /// iCloud before the first fetch does not leave them stamped for an unknown account, so they
+    /// are not offered for a takeover in their own account (issue 453).
+    @Test func aRecoveredAccountTakesBackTheUnknownStampOfItsEntries() async throws {
+        let device = await device()
+        let entry = await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        let folder = try accountFolder(of: device)
+        await device.engine.stop()
+        try Data("{".utf8).write(to: folder.appending(path: "account.json"))
+        await device.restart()
+        await device.settle()
+        await cloud.removeAll(account: "A")
+        await device.transport.deliver(.removedFromICloud(accountID: "A"))
+        await device.settle()
+        await device.restart()
+        await device.setEnabled(true)
+        for _ in 0..<2 { await device.sync() }
+        #expect(await device.engine.status.otherAccountEntryIDs.isEmpty)
+        #expect(await device.engine.links().values.compactMap { $0 } == [entry.id])
+        #expect(await notes(inAccount: "A") == ["one"])
+    }
+
     /// Two links of one entry (left by such a file): one stays, the other keeps its record.
     @Test func twoLinksOfOneEntryBecomeOne() async throws {
         let device = await device()
@@ -198,14 +265,14 @@ struct SyncEngineAccountSafetyTests {
         let name = try #require(await cloud.records().keys.first)
         await device.engine.stop()
         let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
-        await store.saveAccount(SyncAccountState(accountID: "B", hasFetched: true))
+        await store.saveAccount(SyncAccountState(accountID: "B"))
         let fetched = SyncFetchedRecord(name: "other", payload: try #require(await cloud.records()[name]?.payload), changeTag: "x")
         await store.save(SyncLink(name: "other", entryID: entry.id, fetched: fetched), accountID: "B")
         await device.restart()
         await device.sync()
-        let links = await store.loadAccounts().flatMap { $0.links.values }.filter { $0.entryID == entry.id }
+        let links = await store.loadState().accounts.flatMap { $0.links.values }.filter { $0.entryID == entry.id }
         #expect(links.count == 1)
-        #expect(await store.loadAccounts().first { $0.accountID == "B" }?.links["other"] != nil)
+        #expect(await store.loadState().accounts.first { $0.accountID == "B" }?.links["other"] != nil)
         #expect(await device.engine.links() == [name: entry.id])
         #expect(await cloud.records(account: "B").isEmpty)
     }
@@ -221,7 +288,7 @@ struct SyncEngineAccountSafetyTests {
         await device.engine.stop()
         let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
         var kept: [UUID: SyncPDF] = [:]
-        for state in await store.loadAccounts() {
+        for state in await store.loadState().accounts {
             for link in state.links.values where link.entryID == entry.id {
                 kept[entry.id] = link.ownPDF
             }
@@ -285,7 +352,7 @@ struct SyncEngineAccountSafetyTests {
         await first.transport.deliver(.removedFromICloud(accountID: "A"))
         await first.settle()
         let store = SyncStateStore(directory: first.root.appending(path: "Sync"))
-        #expect(await store.loadAccounts().first { $0.accountID == "A" }?.links.values.contains { $0.entryID == id } == true)
+        #expect(await store.loadState().accounts.first { $0.accountID == "A" }?.links.values.contains { $0.entryID == id } == true)
         if restarts { await first.restart() }
         first.writeFailures.isOn = false
 
@@ -295,7 +362,7 @@ struct SyncEngineAccountSafetyTests {
         #expect(await first.engine.status.otherAccountEntryIDs == [id])
         #expect(await first.entry()?.note() == "one")
         if !restarts {
-            #expect(await store.loadAccounts().first { $0.accountID == "A" }?.links.values.contains { $0.entryID == id } == false)
+            #expect(await store.loadState().accounts.first { $0.accountID == "A" }?.links.values.contains { $0.entryID == id } == false)
         }
     }
 
@@ -303,7 +370,7 @@ struct SyncEngineAccountSafetyTests {
     /// an account always has a link or a stamp on disk").
     private func isKeptOnDisk(_ id: UUID, of device: SyncDevice) async -> Bool {
         let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
-        if await store.loadAccounts().contains(where: { $0.links.values.contains { $0.entryID == id } }) { return true }
+        if await store.loadState().accounts.contains(where: { $0.links.values.contains { $0.entryID == id } }) { return true }
         return await store.loadReleasedAccounts()?[id] != nil
     }
 
@@ -316,7 +383,7 @@ struct SyncEngineAccountSafetyTests {
         // Released for B and not decided there yet, as a takeover leaves it.
         await device.engine.stop()
         let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
-        for state in await store.loadAccounts() {
+        for state in await store.loadState().accounts {
             for var link in state.links.values where link.entryID == entry.id {
                 await store.saveUnlinkedPDFs([entry.id: try #require(link.ownPDF)], releasedFor: [entry.id: "B"])
                 link.unlink()
@@ -397,7 +464,7 @@ struct SyncEngineAccountSafetyTests {
         await device.settle()
         #expect(await device.engine.links() == [name: second.id])
         let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
-        #expect(await store.loadAccounts().first { $0.accountID == "A" }?.links[name]?.entryID == second.id)
+        #expect(await store.loadState().accounts.first { $0.accountID == "A" }?.links[name]?.entryID == second.id)
         #expect(await store.loadReleasedAccounts()?[second.id] == nil)
     }
 
@@ -563,7 +630,7 @@ struct SyncEngineAccountSafetyTests {
     @Test func onlyStillDamagedLinkFilesAreRemoved() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let store = SyncStateStore(directory: directory)
-        await store.saveAccount(SyncAccountState(accountID: "A", hasFetched: true))
+        await store.saveAccount(SyncAccountState(accountID: "A"))
         await store.save(SyncLink(name: "good", entryID: UUID()), accountID: "A")
         let records = directory.appending(path: SyncStateStore.folderName(of: "A")).appending(path: "records")
         try Data("{".utf8).write(to: records.appending(path: "damaged.json"))
@@ -585,7 +652,7 @@ struct SyncEngineAccountSafetyTests {
         failures.file = good + ".json"
         failures.isOn = true
         let store = SyncStateStore(directory: directory, writeFails: { failures.fails($0) })
-        await store.saveAccount(SyncAccountState(accountID: "A", hasFetched: true))
+        await store.saveAccount(SyncAccountState(accountID: "A"))
         let records = directory.appending(path: SyncStateStore.folderName(of: "A")).appending(path: "records")
         try FileManager.default.createDirectory(at: records, withIntermediateDirectories: true)
         let file = records.appending(path: good + ".json")
@@ -609,7 +676,7 @@ struct SyncEngineAccountSafetyTests {
         await device.settle()
         await device.setStatus(.available(accountID: "B"))
         await device.setEnabled(true)
-        let accounts = await SyncStateStore(directory: device.root.appending(path: "Sync")).loadAccounts()
+        let accounts = await SyncStateStore(directory: device.root.appending(path: "Sync")).loadState().accounts
         #expect(accounts.first { $0.accountID == "A" }?.isRemovedFromICloud == true)
         await device.setStatus(.available(accountID: "A"))
         #expect(await device.engine.status.state == .paused(.removedFromICloud))
@@ -670,7 +737,7 @@ struct SyncEngineAccountSafetyTests {
         // Released for B and not decided there yet, as a takeover stopped by a crash leaves it.
         await device.engine.stop()
         let store = SyncStateStore(directory: device.root.appending(path: "Sync"))
-        for state in await store.loadAccounts() {
+        for state in await store.loadState().accounts {
             for var link in state.links.values where link.entryID == entry.id {
                 await store.saveUnlinkedPDFs([entry.id: try #require(link.ownPDF)], releasedFor: [entry.id: "B"])
                 link.unlink()

@@ -24,7 +24,9 @@ import Testing
 
     // MARK: - Refetch by name
 
-    @Test func namedRecordsAreFetchedAgainWithTheNextFetchOnly() async throws {
+    /// Outside a fetch, a refetch starts one at once: the zone first, then the names, each
+    /// asked for once.
+    @Test func aRefetchOutsideAFetchStartsOne() async throws {
         let server = FakeServer()
         let record = await server.put("r", payload: Data("p".utf8))
         let backend = FakeBackend(server: server)
@@ -35,13 +37,9 @@ import Testing
 
         await transport.refetch(["r", "gone"], accountID: "A")
         await transport.refetch(["other"], accountID: "B")
-        await settle()
-        #expect(session.recordFetches.isEmpty, "No fetch of its own")
-        #expect(session.fetches == 1)
-
-        await transport.setActive(true)
         await eventually { await delegate.fetchFinishedCount == 1 }
-        #expect(session.recordFetches == [["r", "gone"]])
+        #expect(session.fetches == 2)
+        #expect(session.recordFetches == [["r", "gone"]], "Another account's names are ignored")
         #expect(await delegate.events == [
             .fetched(changed: [record], deleted: ["gone"], accountID: "A"),
             .fetchFinished(accountID: "A"),
@@ -51,6 +49,76 @@ import Testing
         await transport.setActive(true)
         await eventually { await delegate.fetchFinishedCount == 2 }
         #expect(session.recordFetches.count == 1)
+    }
+
+    /// The zone comes first: a fetch by name that hangs does not hold it back.
+    @Test func aHangingFetchByNameDoesNotHoldBackTheZone() async throws {
+        let server = FakeServer()
+        let backend = FakeBackend(server: server)
+        let (transport, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        let gate = SendTurns()
+        await gate.take()
+        session.setRecordFetchHook { await gate.take() }
+        let record = await server.put("new", payload: Data("n".utf8))
+
+        await transport.refetch(["r"], accountID: "A")
+        await eventually("The zone was fetched") { await delegate.events.contains(.fetched(changed: [record], deleted: [], accountID: "A")) }
+        // The request by name follows the zone after its account check.
+        await eventually { session.recordFetches == [["r"]] }
+        #expect(await delegate.fetchFinishedCount == 1, "Finished only after the names")
+        gate.give()
+        await eventually { await delegate.fetchFinishedCount == 2 }
+    }
+
+    /// Names a fetch could not get are fetched again on the backoff, without a hint.
+    @Test func namesStillOpenAtTheEndOfAFetchAreRetriedWithoutAHint() async throws {
+        let server = FakeServer()
+        let record = await server.put("r", payload: Data("p".utf8))
+        let backend = FakeBackend(server: server)
+        let (transport, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        session.setRecordFetchFailure(.other)
+        await delegate.clear()
+
+        await transport.refetch(["r"], accountID: "A")
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        await eventually("Retried on the backoff") { timer.isWaiting }
+        #expect(!(await delegate.events.contains { if case .health(let health) = $0 { health != .fine } else { false } }))
+
+        session.setRecordFetchFailure(nil)
+        timer.fire()
+        await eventually { await delegate.events.contains(.fetched(changed: [record], deleted: [], accountID: "A")) }
+        #expect(session.recordFetches == [["r"], ["r"]])
+    }
+
+    /// Names that keep failing are no arrival, so the engine's limit never ends them: the
+    /// backoff grows as for any failure, still without a hint.
+    @Test func namesThatKeepFailingWaitLongerEachTime() async throws {
+        let server = FakeServer()
+        await server.put("r", payload: Data("p".utf8))
+        let backend = FakeBackend(server: server)
+        let options = CloudSyncTransport.Options(
+            retryDelays: [.seconds(1), .seconds(2)], storageRetryDelay: .seconds(1), hintDelay: .seconds(60),
+            accountCheckLimit: .seconds(30), fetchLimit: .seconds(120), sendLimit: .seconds(600), sleep: timer.sleep, now: clock.now
+        )
+        let transport = CloudSyncTransport(backend: backend, folder: folder, options: options)
+        keeper.keep(transport)
+        await transport.setActive(true)
+        let delegate = RecordingDelegate()
+        await transport.start(delegate: delegate)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        session.setRecordFetchFailure(.other)
+
+        await transport.refetch(["r"], accountID: "A")
+        await eventually("First wait") { timer.isWaiting(for: .seconds(1)) }
+        timer.fire(.seconds(1))
+        await eventually("Second wait, longer") { timer.isWaiting(for: .seconds(2)) }
+        #expect(session.recordFetches == [["r"], ["r"]])
+        #expect(!(await delegate.events.contains { if case .health(let health) = $0 { health != .fine } else { false } }))
     }
 
     // MARK: - Refetch everything
@@ -95,9 +163,74 @@ import Testing
         #expect(later.session?.initialState == Data("new".utf8))
     }
 
-    @Test func refetchAllWithAFlagThatCannotBeWrittenStillStartsFromNoStateAfterARelaunch() async throws {
+    @Test func aFullRefetchIsReportedFinishedOnce() async throws {
+        let backend = FakeBackend()
+        let (transport, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        await delegate.clear()
+        await transport.refetchAll(accountID: "A")
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        await transport.setActive(true)
+        await eventually { await delegate.fetchFinishedCount == 2 }
+        let finished = await delegate.events.count { $0 == .fullRefetchFinished(accountID: "A") }
+        #expect(finished == 1)
+    }
+
+    /// A full refetch is a fact of the account: one whose session ended midway goes on from
+    /// the partial state and is still reported finished, without a relaunch.
+    @Test func aFullRefetchCutShortIsReportedWhenItsResumedFetchFinishes() async throws {
+        let backend = FakeBackend()
+        backend.setNextSessionHoldsFetches(true)
+        let (_, delegate) = await started(backend)
+        await eventually { backend.session != nil }
+        let first = try #require(backend.session)
+        #expect(first.initialState == nil)
+        await first.report(.stateUpdate(Data("partial".utf8)))
+
+        await eventually { timer.isWaiting(for: .seconds(120)) }
+        timer.fire(.seconds(120))
+        await eventually { first.isEnded }
+        await eventually("Retried on the backoff") { timer.isWaiting }
+        timer.fire()
+        await eventually { backend.sessions.count == 2 }
+        let resumed = try #require(backend.session)
+        #expect(resumed.initialState == Data("partial".utf8))
+        resumed.releaseFetch()
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        await eventually { await delegate.events.contains(.fullRefetchFinished(accountID: "A")) }
+    }
+
+    /// A report of the full refetch the engine could not store is made again by the next fetch.
+    @Test func aFullRefetchReportNotStoredIsReportedAgain() async throws {
+        let backend = FakeBackend()
+        backend.setNextSessionHoldsFetches(true)
+        let (_, delegate) = await started(backend)
+        await eventually { backend.session != nil }
+        let first = try #require(backend.session)
+        await first.report(.stateUpdate(Data("partial".utf8)))
+        await delegate.failToStore { $0 == .fullRefetchFinished(accountID: "A") }
+        first.releaseFetch()
+        await eventually { first.isEnded }
+        await delegate.clear()
+
+        await eventually("Retried on the backoff") { timer.isWaiting }
+        timer.fire()
+        await eventually { backend.sessions.count == 2 }
+        let resumed = try #require(backend.session)
+        #expect(resumed.initialState != nil)
+        resumed.releaseFetch()
+        await eventually { await delegate.events.contains(.fullRefetchFinished(accountID: "A")) }
+    }
+
+    /// A state the disk refuses is tried once per event, not twice.
+    @Test func aStateThatCannotBeWrittenIsTriedOnce() async throws {
+        let attempts = Mutex(0)
         var store = TransportStateStore(folder: folder)
-        store.refusesWrite = { $0.lastPathComponent == "refetch-all" }
+        store.refusesWrite = { url in
+            guard url.lastPathComponent == "engine-state" else { return false }
+            attempts.withLock { $0 += 1 }
+            return true
+        }
         let backend = FakeBackend()
         let transport = CloudSyncTransport(
             backend: backend, store: store, options: CloudSyncTransportTests.options(timer: timer, clock: clock)
@@ -107,20 +240,10 @@ import Testing
         let delegate = RecordingDelegate()
         await transport.start(delegate: delegate)
         await eventually { await delegate.fetchFinishedCount == 1 }
-        await backend.session?.report(.stateUpdate(Data("old".utf8)))
-        #expect(TransportStateStore(folder: folder).engineState(accountID: "A") == Data("old".utf8))
-
-        await transport.refetchAll(accountID: "A")
-        #expect(!TransportStateStore(folder: folder).needsFullRefetch(accountID: "A"))
-        await eventually { backend.sessions.count == 2 }
-        #expect(backend.session?.initialState == nil)
-
-        // A relaunch before the fresh session wrote a state cannot resume from the old token.
-        let relaunched = FakeBackend()
-        relaunched.setNextSessionHoldsFetches(true)
-        keeper.keep(await started(relaunched).1)
-        await eventually { relaunched.session != nil }
-        #expect(relaunched.session?.initialState == nil)
+        let session = try #require(backend.session)
+        attempts.withLock { $0 = 0 }
+        await session.report(.stateUpdate(Data("s".utf8)))
+        #expect(attempts.withLock { $0 } == 1)
     }
 
     @Test func aPendingSaveArrivesInTheFreshSessionAfterRefetchAll() async throws {

@@ -205,7 +205,7 @@ struct SyncEngineRuleTests {
         notes.pages = [Data("one".utf8), Data("unsaved".utf8)]
         document.setNotes(notes)
         var refreshes = 0
-        document.onSyncedChange = { refreshes += 1 }
+        document.onStoredChange = { _ in refreshes += 1 }
 
         await first.setNote("remote", page: 2)
         await first.sync()
@@ -233,7 +233,7 @@ struct SyncEngineRuleTests {
         let gate = SyncGate()
         document.acceptsSyncedChange = { gate.accepts() }
         var refreshes = 0
-        document.onSyncedChange = { refreshes += 1 }
+        document.onStoredChange = { _ in refreshes += 1 }
 
         await first.setNote("remote")
         await first.sync()

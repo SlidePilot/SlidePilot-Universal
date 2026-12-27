@@ -77,10 +77,11 @@ private struct CompanionFileModifier: ViewModifier {
             .task(id: fileURL) {
                 guard let fileURL else { return }
                 if sync == nil { MissingService.report(SyncService.self, in: CompanionFileModifier.self) }
-                // The engine observes the store before the entry opens. With sync on, the
-                // NOTES-12 offer waits for what sync finds for the PDF.
+                // The engine observes the store before the entry opens. While documents connect,
+                // the NOTES-12 offer waits for what the engine finds for the PDF (a strong
+                // fingerprint match is taken over without asking), also in builds that cannot sync.
                 await sync?.ready()
-                companion.holdsOrphanOfferForSync = sync?.reachesOtherDevices == true
+                companion.holdsOrphanOfferForSync = sync?.connectsDocuments == true
                 connectToSync()
                 let settings = await companion.open(pdfAt: fileURL, pageCount: session.cache.info.pageCount)
                 guard !Task.isCancelled else { return }
@@ -190,8 +191,8 @@ private struct CompanionFileModifier: ViewModifier {
         if settings == nil { MissingService.report(AppSettings.self, in: CompanionFileModifier.self) }
         // Without the settings the drawings on screen stay as they are; nothing stores them
         // then either (`savedDrawings(_:)`), so the synced ones are not overwritten.
-        companion.onSyncedChange = { [weak session, settings] in
-            session?.applySyncedChange(savesDrawings: settings?.savesDrawings ?? false)
+        companion.onStoredChange = { [weak session, settings] source in
+            session?.applyStoredChange(from: source, savesDrawings: settings?.savesDrawings ?? false)
         }
         companion.acceptsSyncedChange = { [weak session] in
             session?.acceptsSyncedChange ?? true

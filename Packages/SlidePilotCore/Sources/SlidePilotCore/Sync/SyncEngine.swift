@@ -1,83 +1,5 @@
 import Foundation
 
-/// What the Settings row of iCloud sync shows (SYNC-02, #402).
-public struct SyncStatus: Sendable, Equatable {
-    public enum State: Sendable, Equatable {
-        case upToDate
-        case syncing
-        /// iCloud has not answered for a while (`SyncTransportHealth.notResponding`); sync keeps
-        /// trying and is not paused (ADR 0025, "Status").
-        case notResponding
-        case paused(SyncPauseReason)
-    }
-
-    public var state: State
-    /// Entries that do not sync like the rest, for Stored Document Data (SYNC-08). Empty while
-    /// sync is off or paused as a whole: that reason concerns every entry.
-    public var exceptions: [UUID: SyncEntryException] = [:]
-    /// The number of entries of another iCloud account when the user is to be asked once whether
-    /// they sync with this account (SYNC-08); 0 when no question is due. Entries this account
-    /// could not take (held as data a record cannot hold) do not count.
-    public var otherAccountQuestionCount = 0
-    /// The current iCloud account, opaque: an answer to the question or a takeover names it, so
-    /// it never applies to another account signed in meanwhile.
-    public var accountID: String?
-    /// The entries of another account that the current one could take (SYNC-08): those of
-    /// `otherAccountEntryIDs` that hold only data a record can hold (`SyncEngine.isTakeable`).
-    public var takeableEntryIDs: Set<UUID> = []
-    /// Entries that were synced with another iCloud account, or released for one by a takeover,
-    /// and do not sync with this one: deleting one deletes it on this device only (SET-07), as
-    /// its account is not signed in here.
-    public var otherAccountEntryIDs: Set<UUID> = []
-    /// Entries of the current account whose record is damaged and that Sync as New Copy can
-    /// release now (`SyncEngine.syncAsNewCopy`); empty while the account cannot decide.
-    public var newCopyEntryIDs: Set<UUID> = []
-    /// Whether `SyncEngine.takeOverOtherAccountEntries` works now: sync on and not paused, and a
-    /// fetch finished since sync became able to run.
-    public var canTakeOver = false
-    /// Deletions of this device that did not reach iCloud and wait (SYNC-03): their entries are
-    /// gone, so they have no row in Stored Document Data. Counted by why they wait.
-    public var heldDeletions: [SyncDeletionHold: Int] = [:]
-    /// Entries whose deletion sends a deletion mark that removes their synced data on the other
-    /// devices (SET-07): linked to a record iCloud may hold, in the current account, or in any
-    /// account while none is signed in. Deleting any other entry deletes it on this device only.
-    public var markedOnDeletionEntryIDs: Set<UUID> = []
-
-    public init(state: State) {
-        self.state = state
-    }
-
-    init(
-        state: State, exceptions: [UUID: SyncEntryException], otherAccountQuestionCount: Int, accountID: String?,
-        takeableEntryIDs: Set<UUID>, otherAccountEntryIDs: Set<UUID>, newCopyEntryIDs: Set<UUID>, canTakeOver: Bool,
-        heldDeletions: [SyncDeletionHold: Int], markedOnDeletionEntryIDs: Set<UUID>
-    ) {
-        self.state = state
-        self.exceptions = exceptions
-        self.otherAccountQuestionCount = otherAccountQuestionCount
-        self.accountID = accountID
-        self.takeableEntryIDs = takeableEntryIDs
-        self.otherAccountEntryIDs = otherAccountEntryIDs
-        self.newCopyEntryIDs = newCopyEntryIDs
-        self.canTakeOver = canTakeOver
-        self.heldDeletions = heldDeletions
-        self.markedOnDeletionEntryIDs = markedOnDeletionEntryIDs
-    }
-}
-
-/// Why a deletion of this device waits before it reaches the other devices (SYNC-03).
-public enum SyncDeletionHold: Sendable, Hashable, CaseIterable {
-    /// A later version of the app saved the record; this one never overwrites it.
-    case recordOfLaterVersion
-    /// The record in iCloud cannot be read; it is left as it is.
-    case damagedRecord
-    /// Another device changed the notes of a page the deletion removes; they could not be joined.
-    case notesNotJoined
-    /// The deletion could not be encoded for iCloud.
-    case notEncodable
-}
-
-
 /// Keeps the companion entries of this device and their iCloud records in step (SYNC-02,
 /// ADR 0025).
 ///
@@ -157,14 +79,29 @@ public actor SyncEngine: SyncTransportDelegate {
         }
     }
 
-    /// Why the fetched record of `link` cannot be read here, or `nil` if it can (a record or a mark).
-    private static func unreadableReason(of link: SyncLink) -> HoldReason? {
-        guard let fetched = link.fetched else { return nil }
+    /// The fetched record of a link as this version reads it.
+    private enum Fetched {
+        case nothing
+        case record(SyncRecord)
+        case deletionMark
+        /// Kept and never overwritten.
+        case unreadable(HoldReason)
+    }
+
+    private static func fetched(of link: SyncLink) -> Fetched {
+        guard let fetched = link.fetched else { return .nothing }
         return switch SyncRecord.decode(fetched.payload) {
-        case .record, .deletionMark: nil
-        case .laterVersion: .unreadableRecord(isLaterVersion: true)
-        case .damaged: isNotDownloaded(link) ? .notDownloaded : .unreadableRecord(isLaterVersion: false)
+        case .record(let record): .record(record)
+        case .deletionMark: .deletionMark
+        case .laterVersion: .unreadable(.unreadableRecord(isLaterVersion: true))
+        case .damaged: .unreadable(isNotDownloaded(link) ? .notDownloaded : .unreadableRecord(isLaterVersion: false))
         }
+    }
+
+    /// An entry as a record holds it, or why it cannot sync.
+    private enum EntryDeck {
+        case deck(SyncedDeck)
+        case blocked(SyncEntryBlock)
     }
 
     /// The page a failed merge names (`SyncMergeError`).
@@ -213,25 +150,21 @@ public actor SyncEngine: SyncTransportDelegate {
     // MARK: - State
 
     private var accounts: [String: SyncAccountState] = [:]
-    private var transportStatus = SyncTransportStatus.paused(.unavailable, accountID: nil)
-    /// Until the transport's first status the engine shows that it is syncing (the launch).
-    private var hasTransportStatus = false
+    /// `nil` until the transport's first status: the engine shows that it is syncing (the launch).
+    private var transportStatus: SyncTransportStatus?
     private var transportHealth = SyncTransportHealth.fine
-    /// The records of the last fetch the engine reported as not stored (`SyncEventNotStored`): the
-    /// transport delivers it again, and that is no new attempt to fetch a missing payload.
-    private var unstoredArrivals: [LinkRef: SyncFetchedRecord] = [:]
     /// Records whose save keeps failing, by account (`SyncTransportEvent.recordsFailing`).
     private var failingRecords: [String: Set<String>] = [:]
     private var isEnabled: Bool
     private var carriesDrawings: Bool
     private var isStarted = false
     private var isStopped = false
-    /// Fingerprints of entries without a link in this run: from `pdfDidOpen`, or from the
-    /// `FingerprintSource`, which is asked at most once per entry and run.
-    private var ownPDFs: [UUID: SyncPDF] = [:]
-    /// Full fingerprints of entries without a link from earlier runs, kept in the sync state.
-    private var keptPDFs: [UUID: SyncPDF] = [:]
-    /// The account a takeover released an entry for (SYNC-08), stored with `keptPDFs`: written
+    /// Fingerprints of entries without a link: from `pdfDidOpen`, from an ended link, or from the
+    /// `FingerprintSource`, which is asked at most once per entry and run. The full ones are kept
+    /// in the sync state for later runs (`SyncStateStore.saveUnlinkedPDFs` drops those of names
+    /// only), and one of names only never replaces a full one (`noteUnlinked`).
+    private var unlinkedPDFs: [UUID: SyncPDF] = [:]
+    /// The account a takeover released an entry for (SYNC-08), stored with `unlinkedPDFs`: written
     /// before the link is released, and gone once the entry has a link. Such an entry is decided
     /// only in that account and counts as an entry of another account everywhere else, exactly
     /// as a linked one. While the entry still has its old link, the link wins.
@@ -239,7 +172,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// The damaged link files whose hidden entries were stamped at a launch (`load`), stored with
     /// `released`: each stamps once, so an entry created later is not taken for one it hid.
     private var stampedDamagedFiles: Set<String> = []
-    /// The file of `keptPDFs` and `released` is of a later version: never written, sync paused.
+    /// The file of `unlinkedPDFs` and `released` is of a later version: never written, sync paused.
     private var isUnlinkedStateOfLaterVersion = false
     /// Entries without a link that wait for an answer (SYNC-04).
     private var waiting: [UUID: Waiting] = [:]
@@ -257,11 +190,15 @@ public actor SyncEngine: SyncTransportDelegate {
     /// Links `endLink` kept because the stamp of their entry could not be written, with that
     /// entry: if the link belongs to another one by then, the end is not for it.
     private var deferredEndLinks: [LinkRef: (entry: UUID, stamp: StampAfterLink, record: RecordAfterLink, isEntryGone: Bool)] = [:]
-    /// Accounts with a fetch finished since sync last became able to run in this process: only
-    /// they decide entries without a link. Not stored, so the record list of an earlier run, or
-    /// of the time before a pause, never decides one; records other devices created meanwhile
-    /// arrive first.
-    private var freshlyFetched: Set<String> = []
+    /// Per account, whether a fetch finished since sync last became able to run in this process,
+    /// and whether one is under way (from its first change until it finished). Entries without a
+    /// link are decided only when one finished and none runs: the record list of an earlier run,
+    /// of the time before a pause, or a partial one could turn an ambiguous match into a wrong
+    /// single one. Not stored: records other devices created meanwhile arrive first.
+    private var fetches: [String: (hasFinished: Bool, isRunning: Bool)] = [:]
+    /// State that could not be written yet: kept in memory and tried again at every step, and until
+    /// then the status is never Up to Date.
+    private var hasUnstoredState = false
     /// In the order they were marked, so a run can be repeated.
     private var dirtyLinks: [LinkRef] = []
     private var dirtyEntries: [UUID] = []
@@ -357,14 +294,12 @@ public actor SyncEngine: SyncTransportDelegate {
             let removed = self.currentAccountID.flatMap { self.accounts[$0] }.map { [$0] }?.filter(\.isRemovedFromICloud) ?? []
             guard self.isEnabled != isEnabled || (isEnabled && !removed.isEmpty) else { return }
             if isEnabled {
-                for var account in removed {
-                    account.isRemovedFromICloud = false
-                    self.accounts[account.accountID]?.isRemovedFromICloud = false
-                    await self.stateStore.saveAccount(account)
+                for account in removed {
+                    await self.updateAccount(account.accountID) { $0.isRemovedFromICloud = false }
                 }
             }
             self.isEnabled = isEnabled
-            if isEnabled { self.freshlyFetched = [] }
+            if isEnabled { self.fetches = [:] }
             await self.transport.setActive(isEnabled)
             await self.markEverything()
             await self.scheduleAllPending()
@@ -405,7 +340,7 @@ public actor SyncEngine: SyncTransportDelegate {
     public func pdfDidOpen(entry id: UUID, pdf: SyncPDF) async -> SyncOpenOutcome {
         var outcome = SyncOpenOutcome.none
         await perform {
-            if let ref = self.ref(ofEntry: id), var link = self.link(ref) {
+            if case .linked(let ref) = self.account(of: id), var link = self.link(ref) {
                 if link.ownPDF != pdf {
                     link.ownPDF = pdf
                     await self.save(link, ref)
@@ -415,8 +350,7 @@ public actor SyncEngine: SyncTransportDelegate {
                 outcome = self.openOutcome(of: id)
                 return
             }
-            self.ownPDFs[id] = pdf
-            await self.keep(pdf, for: id)
+            if self.noteUnlinked(pdf, for: id) { await self.saveUnlinked() }
             self.lostMatches.remove(id)
             let mayDecide = self.decidingAccount() != nil
             let lost = await self.matchLostEntries(for: id, pdf: pdf)
@@ -448,10 +382,8 @@ public actor SyncEngine: SyncTransportDelegate {
             self.waiting[id] = nil
             if use {
                 await self.attach(entry: id, toRecord: LinkRef(account: accountID, name: question.recordName))
-            } else if var account = self.accounts[accountID] {
-                account.declined.insert(SyncDeclinedPair(entryID: id, recordName: question.recordName))
-                self.accounts[accountID] = account
-                await self.stateStore.saveAccount(account)
+            } else if self.accounts[accountID] != nil {
+                await self.updateAccount(accountID) { $0.declined.insert(SyncDeclinedPair(entryID: id, recordName: question.recordName)) }
                 // Stored, so the PDF keeps this entry and the no holds after the document closes.
                 if let target = await self.companions.syncTarget(id), !target.isStored, let owner = target.owner {
                     _ = await owner.storeEntry(id)
@@ -581,11 +513,7 @@ public actor SyncEngine: SyncTransportDelegate {
             !account.isFromLaterVersion && account.links.values.contains { $0.entryID == id && LinkRef(account: accountID, name: $0.name) != ref }
         }
         if !isEntryGone, let own = link.ownPDF, !isLinkedElsewhere {
-            ownPDFs[id] = own
-            if own.fingerprint.isContentRead, keptPDFs[id] != own {
-                keptPDFs[id] = own
-                isChanged = true
-            }
+            if noteUnlinked(own, for: id) { isChanged = true }
         }
         let isOnDisk = isChanged ? await saveUnlinked() : !isUnlinkedStateOfLaterVersion
         if released[id] != nil, !isOnDisk {
@@ -616,12 +544,8 @@ public actor SyncEngine: SyncTransportDelegate {
     /// `accountID` is the one where the user was asked; nothing is stored if another is current.
     public func declineOtherAccountEntries(in accountID: String) async {
         await perform {
-            guard accountID == self.currentAccountID, var account = self.accounts[accountID], !account.isFromLaterVersion,
-                  !account.declinesOtherAccountEntries
-            else { return }
-            account.declinesOtherAccountEntries = true
-            self.accounts[accountID] = account
-            await self.stateStore.saveAccount(account)
+            guard accountID == self.currentAccountID else { return }
+            await self.updateAccount(accountID) { $0.declinesOtherAccountEntries = true }
         }
     }
 
@@ -682,9 +606,6 @@ public actor SyncEngine: SyncTransportDelegate {
             // Kept in memory and written again at the next step, but not on disk now: a launch
             // would not know the event, so the transport must not count it as stored.
             isStored = !(await self.stateStore.hasFailedWrites)
-            if !isStored, case .fetched(let changed, _, let accountID) = event {
-                self.unstoredArrivals = Dictionary(changed.map { (LinkRef(account: accountID, name: $0.name), $0) }) { $1 }
-            }
         }
         guard isHandled else { throw SyncEngineStopped() }
         if !isStored { throw SyncEventNotStored() }
@@ -698,7 +619,7 @@ public actor SyncEngine: SyncTransportDelegate {
         let isHandled = await perform {
             guard accountID == self.currentAccountID, self.isActive else { return }
             let ref = LinkRef(account: accountID, name: name)
-            guard var link = self.link(ref), link.needsDeletion else { return }
+            guard var link = self.link(ref), link.due == .deletion else { return }
             let decoded = link.fetched.map { SyncRecord.decode($0.payload) }
             if case .record(let record) = decoded, Self.isExpired(record, at: self.now()) {
                 shouldDelete = true
@@ -708,7 +629,7 @@ public actor SyncEngine: SyncTransportDelegate {
                 await self.remove(ref)
                 return
             }
-            link.needsDeletion = false
+            link.due = nil
             await self.save(link, ref)
         }
         guard isHandled else { throw SyncEngineStopped() }
@@ -720,7 +641,7 @@ public actor SyncEngine: SyncTransportDelegate {
         let isHandled = await perform {
             guard accountID == self.currentAccountID, self.isActive else { return }
             let ref = LinkRef(account: accountID, name: name)
-            if self.link(ref)?.needsDeletionMark == true {
+            if self.link(ref)?.due == .deletionMark {
                 outgoing = await self.deletionPayload(ref)
                 return
             }
@@ -774,6 +695,7 @@ public actor SyncEngine: SyncTransportDelegate {
             await halt()
             return false
         }
+        hasUnstoredState = await stateStore.hasFailedWrites
         publishStatus()
         publishQuestions()
         return true
@@ -858,55 +780,30 @@ public actor SyncEngine: SyncTransportDelegate {
             }
         }
         let entryIDs = Set(await companions.entries().map(\.id))
-        keptPDFs = await stateStore.loadUnlinkedPDFs()
+        unlinkedPDFs = await stateStore.loadUnlinkedPDFs()
         if let stamps = await stateStore.loadReleasedAccounts() {
             released = stamps
             stampedDamagedFiles = await stateStore.loadStampedDamagedFiles()
         } else {
             isUnlinkedStateOfLaterVersion = true
         }
-        for account in accounts.keys.sorted() {
-            for ref in refs(inAccount: account) {
-                guard var link = self.link(ref) else { continue }
-                if link.apply != nil {
-                    await recoverApply(&link)
-                    await save(link, ref)
-                }
-                // Missing without a deletion notice: never a deletion, the record only loses its link.
-                if let id = link.entryID, !entryIDs.contains(id) {
-                    await endLink(ref, link: link, entry: id, stamp: .none, record: .kept)
-                    continue
-                }
-                // A mark that was applied before a crash: nothing left to do with it.
-                if link.entryID == nil, !link.needsDeletionMark, let fetched = link.fetched,
-                   case .deletionMark = SyncRecord.decode(fetched.payload) {
-                    await remove(ref)
-                }
-            }
-        }
-        await unlinkDuplicates()
-        let (keptBefore, releasedBefore, stampedBefore) = (keptPDFs, released, stampedDamagedFiles)
+        await useLinks(of: accounts.keys.sorted(), entries: entryIDs)
+        let (keptBefore, releasedBefore, stampedBefore) = (unlinkedPDFs, released, stampedDamagedFiles)
         // Linked in an account whose file cannot be read: they belong to that account, which is
         // not known until it signs in again; until then they count as another account's.
         if !isUnlinkedStateOfLaterVersion {
             for id in loaded.entriesOfUnknownAccounts.sorted(by: { $0.uuidString < $1.uuidString })
-            where entryIDs.contains(id) && ref(ofEntry: id) == nil && released[id] == nil {
+            where entryIDs.contains(id) && account(of: id) == .noAccount {
                 released[id] = Self.unknownAccount
             }
             stampDamagedFiles(loaded.damagedFiles, entries: entryIDs)
         }
-        keptPDFs = keptPDFs.filter { entryIDs.contains($0.key) && ref(ofEntry: $0.key) == nil }
+        unlinkedPDFs = unlinkedPDFs.filter { entryIDs.contains($0.key) && ref(ofEntry: $0.key) == nil }
         // A stamp stays while the old link does: the link wins until the release (`reconcile`).
         released = released.filter { entryIDs.contains($0.key) }
-        if keptPDFs != keptBefore || released != releasedBefore || stampedDamagedFiles != stampedBefore { await saveUnlinked() }
+        if unlinkedPDFs != keptBefore || released != releasedBefore || stampedDamagedFiles != stampedBefore { await saveUnlinked() }
         // A no whose entry was never stored (a crash between the two writes) answers nothing.
-        for (accountID, var account) in accounts where !account.isFromLaterVersion {
-            let declined = account.declined.filter { entryIDs.contains($0.entryID) }
-            guard declined != account.declined else { continue }
-            account.declined = declined
-            accounts[accountID] = account
-            await stateStore.saveAccount(account)
-        }
+        await updateEveryAccount { $0.declined = $0.declined.filter { entryIDs.contains($0.entryID) } }
         await markEverything()
         try await drain()
     }
@@ -927,25 +824,48 @@ public actor SyncEngine: SyncTransportDelegate {
         let new = damaged.filter { !stampedDamagedFiles.contains($0.id) }
         guard let first = new.first else { return }
         let stamp = new.allSatisfy({ $0.accountID == first.accountID }) ? first.accountID ?? Self.unknownAccount : Self.unknownAccount
-        for id in entryIDs where ref(ofEntry: id) == nil && released[id] == nil {
+        for id in entryIDs where account(of: id) == .noAccount {
             released[id] = stamp
         }
         stampedDamagedFiles.formUnion(new.map(\.id))
     }
 
-    /// An entry has at most one link. Two can come from state that could not be read once (an
-    /// account file, `SyncStateStore.recoverAccount`): the first by account and record name
-    /// stays, the others lose the entry and keep their record (`endLink`).
-    /// With `recovered`, the links loaded before stay (a takeover made meanwhile is the user's
-    /// choice), and only that account's duplicates go.
-    private func unlinkDuplicates(recovered: String? = nil) async {
-        var linked: Set<UUID> = []
-        let order = accounts.keys.sorted().filter { $0 != recovered } + (recovered.map { [$0] } ?? [])
-        for accountID in order {
-            for ref in refs(inAccount: accountID) {
-                guard let link = self.link(ref), let id = link.entryID, !linked.insert(id).inserted else { continue }
-                await endLink(ref, link: link, entry: id, stamp: .none, record: .kept)
+    /// Takes links loaded from disk into use: at launch, and for an account whose file could not
+    /// be read then once it signs in again (`recovered`, `SyncStateStore.recoverAccount`).
+    private func useLinks(of accountIDs: [String], entries entryIDs: Set<UUID>, recovered: Bool = false) async {
+        for ref in accountIDs.flatMap(refs(inAccount:)) {
+            guard var link = self.link(ref) else { continue }
+            if link.apply != nil {
+                await recoverApply(&link)
+                await save(link, ref)
             }
+            // Missing without a deletion notice: never a deletion, the record only loses its link.
+            // One the store reports gone (deleted earlier in this run while the link was not
+            // loaded) is left to the reconcile step, which handles it with its cause.
+            if let id = link.entryID, !entryIDs.contains(id), await companions.goneReport(of: id) == nil {
+                await endLink(ref, link: link, entry: id, stamp: .none, record: .kept)
+                continue
+            }
+            // A mark that was applied before a crash: nothing left to do with it.
+            if link.entryID == nil, link.due != .deletionMark, let fetched = link.fetched,
+               case .deletionMark = SyncRecord.decode(fetched.payload) {
+                await remove(ref)
+            }
+        }
+        // An entry has at most one link; two can come from state that could not be read once.
+        // The first by account and record name stays, the others lose the entry and keep their
+        // record. Links loaded before a recovered account stay (a takeover made meanwhile is the
+        // user's choice), so only its duplicates go.
+        var linked: Set<UUID> = []
+        let order = accounts.keys.sorted().filter { !recovered || !accountIDs.contains($0) } + (recovered ? accountIDs : [])
+        for ref in order.flatMap(refs(inAccount:)) {
+            guard let link = self.link(ref), let id = link.entryID, !linked.insert(id).inserted else { continue }
+            await endLink(ref, link: link, entry: id, stamp: .none, record: .kept)
+        }
+        // Linked entries stamped for an unknown account (its file could not be read) are its own again.
+        for ref in accountIDs.flatMap(refs(inAccount:)) {
+            guard let entry = link(ref)?.entryID, released[entry] == Self.unknownAccount else { continue }
+            await endStamp(of: entry, linkedAt: ref)
         }
     }
 
@@ -1002,9 +922,8 @@ public actor SyncEngine: SyncTransportDelegate {
         switch event {
         case .status(let status):
             // Available again, or another account: entries without a link wait for the next fetch.
-            if status != transportStatus { freshlyFetched = [] }
+            if status != transportStatus { fetches = [:] }
             transportStatus = status
-            hasTransportStatus = true
             if let id = status.accountID, accounts[id] == nil {
                 if let recovered = await stateStore.recoverAccount(id) {
                     // Its account file could not be read at launch: the links are loaded now,
@@ -1013,7 +932,7 @@ public actor SyncEngine: SyncTransportDelegate {
                     accounts[id] = recovered
                     if !recovered.isFromLaterVersion { needsFullFetch.insert(id) }
                     await stateStore.saveAccount(recovered)
-                    await unlinkDuplicates(recovered: id)
+                    await useLinks(of: [id], entries: Set(await companions.entries().map(\.id)), recovered: true)
                 } else {
                     let account = SyncAccountState(accountID: id)
                     accounts[id] = account
@@ -1024,17 +943,9 @@ public actor SyncEngine: SyncTransportDelegate {
             await scheduleAllPending()
 
         case .fetched(let changed, let deleted, let accountID):
-            let redelivered = unstoredArrivals
-            unstoredArrivals = [:]
-            guard accountID == currentAccountID, var account = accounts[accountID] else { return }
+            guard accountID == currentAccountID, let account = accounts[accountID] else { return }
             let isRemoved = account.isRemovedFromICloud
-            // Entries without a link wait until the fetch finished: a partial set of records could
-            // turn an ambiguous match into a wrong single one.
-            if !account.isFetching {
-                account.isFetching = true
-                accounts[accountID] = account
-                await stateStore.saveAccount(account)
-            }
+            fetches[accountID, default: (false, false)].isRunning = true
             // While paused after a removal from iCloud, records that other devices upload again are
             // only kept, with no entry, so they can be linked once sync is on again (the transport
             // does not fetch them a second time).
@@ -1050,26 +961,18 @@ public actor SyncEngine: SyncTransportDelegate {
                     if isMark { await remove(ref) } else { await save(SyncLink(name: record.name, fetched: record), ref) }
                     continue
                 }
-                if var link = self.link(ref) {
-                    if isMark, link.entryID == nil {
+                if let known = self.link(ref) {
+                    if isMark, known.entryID == nil {
                         // Nothing on this device to delete; the mark stays in iCloud.
                         await remove(ref)
                         continue
                     }
-                    if link.isNew, link.entryID != nil, !Self.descendsFromSend(record, of: link) {
-                        // Another device created a record of the same name first.
-                        guard await matchFirstConflict(ref, link: link, server: record) else { continue }
-                    }
-                    link.isNew = false
-                    let isAttempt = redelivered[ref] != record
-                    link.missingPayloadFetches = Self.isNotDownloaded(record) ? link.missingPayloadFetches + (isAttempt ? 1 : 0) : 0
-                    link.fetched = record
-                    adoptSentAncestor(&link)
+                    guard var link = await take(record, into: known, at: ref) else { continue }
                     // A pending expiry deletion of a record that got content or was opened stops
                     // here already, not only when the transport asks (rule 4).
-                    if link.needsDeletion, case .record(let fetched) = SyncRecord.decode(record.payload),
+                    if link.due == .deletion, case .record(let fetched) = SyncRecord.decode(record.payload),
                        !Self.isExpired(fetched, at: now()) {
-                        link.needsDeletion = false
+                        link.due = nil
                     }
                     await save(link, ref)
                     mark(ref)
@@ -1082,13 +985,7 @@ public actor SyncEngine: SyncTransportDelegate {
                 if Self.isNotDownloaded(record) { free.missingPayloadFetches = 1 }
                 await save(free, ref)
             }
-            let notDownloaded = Set(changed.map { LinkRef(account: accountID, name: $0.name) }.filter {
-                self.link($0).map(Self.isNotDownloaded) == true
-            }.map(\.name))
-            if !notDownloaded.isEmpty, isActive {
-                // Asked for once per arrival: the transport fetches them with its next fetch.
-                await transport.refetch(notDownloaded, accountID: accountID)
-            }
+            await askForPayloads(of: changed, in: accountID)
             for name in deleted {
                 if isRemoved {
                     guard self.link(LinkRef(account: accountID, name: name))?.entryID == nil else { continue }
@@ -1106,16 +1003,10 @@ public actor SyncEngine: SyncTransportDelegate {
             accounts[accountID] = account
 
         case .fetchFinished(let accountID):
-            guard accountID == currentAccountID, var account = accounts[accountID] else { return }
-            let before = (account.hasFetched, account.isFetching)
-            account.isFetching = false
-            if !account.isRemovedFromICloud { account.hasFetched = true }
-            if (account.hasFetched, account.isFetching) != before {
-                accounts[accountID] = account
-                await stateStore.saveAccount(account)
-            }
+            guard accountID == currentAccountID, let account = accounts[accountID] else { return }
+            fetches[accountID, default: (false, false)].isRunning = false
             guard !account.isRemovedFromICloud else { return }
-            freshlyFetched.insert(accountID)
+            fetches[accountID]?.hasFinished = true
             await checkExpiredRecords(in: accountID)
             await markEverything()
 
@@ -1123,7 +1014,7 @@ public actor SyncEngine: SyncTransportDelegate {
             for record in records {
                 let ref = LinkRef(account: accountID, name: record.name)
                 guard var link = self.link(ref) else { continue }
-                if link.needsDeletionMark {
+                if link.due == .deletionMark {
                     let decoded = SyncRecord.decode(record.payload)
                     if case .deletionMark = decoded {
                         // The mark is in iCloud: this device is done with the record.
@@ -1161,7 +1052,7 @@ public actor SyncEngine: SyncTransportDelegate {
                 } else {
                     link.unconfirmed = []
                 }
-                link.needsSend = false
+                if link.due == .send { link.due = nil }
                 await save(link, ref)
                 mark(ref)
             }
@@ -1169,19 +1060,14 @@ public actor SyncEngine: SyncTransportDelegate {
         case .saveConflicts(let records, let accountID):
             for record in records {
                 let ref = LinkRef(account: accountID, name: record.name)
-                guard var link = self.link(ref) else { continue }
+                guard let known = self.link(ref) else { continue }
                 if case .deletionMark = SyncRecord.decode(record.payload) { markedNames.insert(ref) }
-                if link.isNew, link.entryID != nil, !Self.descendsFromSend(record, of: link) {
-                    // A refused first save: matched as if the record had just arrived.
-                    guard await matchFirstConflict(ref, link: link, server: record) else { continue }
-                }
-                link.isNew = false
-                link.fetched = record
+                guard var link = await take(record, into: known, at: ref) else { continue }
                 link.sentOwnPDF = nil
-                adoptSentAncestor(&link)
                 await save(link, ref)
                 mark(ref)
             }
+            await askForPayloads(of: records, in: accountID)
 
         case .savedRecordsMissing(let names, let accountID):
             for name in names {
@@ -1204,7 +1090,7 @@ public actor SyncEngine: SyncTransportDelegate {
         case .deleted(let names, let accountID):
             for name in names {
                 let ref = LinkRef(account: accountID, name: name)
-                guard let link = self.link(ref), link.needsDeletion else { continue }
+                guard let link = self.link(ref), link.due == .deletion else { continue }
                 await remove(ref)
             }
         }
@@ -1217,7 +1103,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// meets the record another device uploaded first, and nothing of it goes into another
     /// account without a takeover.
     private func recordsWentAway(in accountID: String, isRemovedByUser: Bool) async {
-        guard var account = accounts[accountID], !account.isFromLaterVersion else { return }
+        guard let account = accounts[accountID], !account.isFromLaterVersion else { return }
         for ref in refs(inAccount: accountID) {
             guard let link = self.link(ref) else { continue }
             if let id = link.entryID {
@@ -1226,13 +1112,10 @@ public actor SyncEngine: SyncTransportDelegate {
                 await remove(ref)
             }
         }
-        account = accounts[accountID] ?? account
-        if isRemovedByUser { account.isRemovedFromICloud = true }
-        // Entries wait for the first full fetch again, so records another device uploads first
-        // are linked instead of uploaded twice.
-        account.hasFetched = false
-        accounts[accountID] = account
-        await stateStore.saveAccount(account)
+        if isRemovedByUser { await updateAccount(accountID) { $0.isRemovedFromICloud = true } }
+        // Entries wait for the next full fetch, so records another device uploads first are
+        // linked instead of uploaded twice.
+        fetches[accountID]?.hasFinished = false
         await markEverything()
     }
 
@@ -1250,6 +1133,7 @@ public actor SyncEngine: SyncTransportDelegate {
     private func entryDeleted(_ id: UUID, cause: CompanionDeletionCause) async throws {
         if case .replaced(let successor) = cause {
             await passDeclined(from: id, to: successor)
+            await passPDF(from: id, to: successor)
         }
         await forgetUnlinked(id)
         guard cause != .sync, let ref = self.ref(ofEntry: id), var link = self.link(ref) else { return }
@@ -1273,7 +1157,7 @@ public actor SyncEngine: SyncTransportDelegate {
         case .expired:
             // The record is deleted only if it expired too after the next fetch (SET-03).
             link.unlink()
-            link.needsExpiryCheck = true
+            link.due = .expiryCheck
             await save(link, ref)
         case .user, .replaced, .sync:
             // With the switch off, after a take-over or for any other reason the entry is gone:
@@ -1301,7 +1185,7 @@ public actor SyncEngine: SyncTransportDelegate {
             }
         case nil:
             waiting[id] = nil
-            noteTakeable(id, target: nil)
+            noteTakeable(id, nil)
         }
     }
 
@@ -1311,11 +1195,11 @@ public actor SyncEngine: SyncTransportDelegate {
         let date = now()
         var deletions: [SyncPendingChange] = []
         for ref in refs(inAccount: accountID) {
-            guard var link = self.link(ref), link.needsExpiryCheck else { continue }
-            link.needsExpiryCheck = false
+            guard var link = self.link(ref), link.due == .expiryCheck else { continue }
+            link.due = nil
             if let fetched = link.fetched, case .record(let record) = SyncRecord.decode(fetched.payload),
                Self.isExpired(record, at: date) {
-                link.needsDeletion = true
+                link.due = .deletion
                 deletions.append(.delete(ref.name))
             }
             await save(link, ref)
@@ -1341,7 +1225,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// everything) instead of splitting the deck into several.
     private func recordDisappeared(_ ref: LinkRef) async {
         guard var link = self.link(ref) else { return }
-        guard link.entryID != nil, !link.needsDeletionMark, !link.needsDeletion else {
+        guard link.entryID != nil, link.due != .deletionMark, link.due != .deletion else {
             await remove(ref)
             return
         }
@@ -1374,8 +1258,8 @@ public actor SyncEngine: SyncTransportDelegate {
             lineage: SyncLineage.replacing(link.fetched.flatMap { SyncRecord.lineage(of: $0.payload) })
         )
         let remote: SyncRecord
-        switch link.fetched.map({ SyncRecord.decode($0.payload) }) {
-        case nil:
+        switch Self.fetched(of: link) {
+        case .nothing:
             // Sent but never confirmed: the mark; if the server holds a version, it refuses the
             // save and the deletion is computed again with that one.
             guard let markPayload else {
@@ -1386,9 +1270,9 @@ public actor SyncEngine: SyncTransportDelegate {
         case .deletionMark:
             await remove(ref)
             return nil
-        case .laterVersion, .damaged:
+        case .unreadable(let reason):
             // Never overwritten; waits for a readable version.
-            held[ref] = Self.unreadableReason(of: link)
+            held[ref] = reason
             return nil
         case .record(let record):
             remote = record
@@ -1487,20 +1371,19 @@ public actor SyncEngine: SyncTransportDelegate {
     /// Decides which record an entry without a link belongs to (ADR 0025, "How a match is carried
     /// out"): one decision of `SyncMatching` among the records without an entry, carried out here.
     private func considerUnlinked(_ id: UUID) async throws {
-        guard ref(ofEntry: id) == nil else { return }
+        if case .linked = account(of: id) { return }
         guard let target = await companions.syncTarget(id) else {
             try await entryNotFound(id)
             return
         }
-        noteTakeable(id, target: target)
-        if let stamp = released[id], stamp != currentAccountID {
+        let entryDeck = deck(of: target)
+        noteTakeable(id, entryDeck)
+        guard mayDecide(id, in: currentAccountID) else {
             // Released for another account: decided only there.
             waiting[id] = nil
             return
         }
-        guard let accountID = decidingAccount(), !target.isReadOnly,
-              let deck = SyncedDeck(target.entry, includingDrawings: carriesDrawings)
-        else { return }
+        guard let accountID = decidingAccount(), case .deck(let deck) = entryDeck else { return }
         if lostMatches.contains(id) {
             // NOTES-12 decides while the document is open and the entry holds nothing.
             if target.owner != nil, !target.entry.hasStoredData { return }
@@ -1542,8 +1425,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// The account in which entries without a link may be decided now: sync on, a fetch finished
     /// since sync last became able to run in this process, and no fetch under way.
     private func decidingAccount() -> String? {
-        guard isActive, let accountID = currentAccountID, let account = accounts[accountID],
-              account.hasFetched, !account.isFetching, freshlyFetched.contains(accountID)
+        guard isActive, let accountID = currentAccountID, let fetch = fetches[accountID], fetch.hasFinished, !fetch.isRunning
         else { return nil }
         return accountID
     }
@@ -1559,9 +1441,7 @@ public actor SyncEngine: SyncTransportDelegate {
     }
 
     private func freeRecord(_ ref: LinkRef) -> SyncRecord? {
-        guard let link = self.link(ref), link.entryID == nil, !link.needsDeletion, !link.needsExpiryCheck, !link.needsDeletionMark,
-              let fetched = link.fetched, case .record(let record) = SyncRecord.decode(fetched.payload)
-        else { return nil }
+        guard let link = self.link(ref), link.isFree, case .record(let record) = Self.fetched(of: link) else { return nil }
         return record
     }
 
@@ -1570,18 +1450,14 @@ public actor SyncEngine: SyncTransportDelegate {
     /// fingerprint, only by its name. A damaged record is not joined: the entry would only wait
     /// for Sync as New Copy, which a new record under another name does without asking.
     private func isUnreadableFreeRecord(_ ref: LinkRef) -> Bool {
-        guard let link = self.link(ref), link.entryID == nil, !link.needsDeletion, !link.needsExpiryCheck,
-              !link.needsDeletionMark, let fetched = link.fetched
-        else { return false }
-        if Self.isNotDownloaded(link) { return true }
-        if case .laterVersion = SyncRecord.decode(fetched.payload) { return true }
-        return false
+        guard let link = self.link(ref), link.isFree, case .unreadable(let reason) = Self.fetched(of: link) else { return false }
+        return reason != .unreadableRecord(isLaterVersion: false)
     }
 
     /// A deletion mark that is not needed any more: nothing this device saw is left in iCloud,
     /// or it cannot tell what it saw. The link keeps the record without a base or local side.
     private static func endDeletionMark(_ link: inout SyncLink) {
-        link.needsDeletionMark = false
+        link.due = nil
         link.base = nil
         link.local = nil
     }
@@ -1623,8 +1499,36 @@ public actor SyncEngine: SyncTransportDelegate {
     /// not keep the name from a new record. Should that send have arrived after all, the save
     /// of the new record is refused and merged as a first conflict (`matchFirstConflict`).
     private static func holdsNothing(_ link: SyncLink) -> Bool {
-        link.entryID == nil && !link.mayBeInICloud && !link.needsSend
-            && !link.needsDeletionMark && !link.needsDeletion && !link.needsExpiryCheck
+        link.isFree && !link.mayBeInICloud
+    }
+
+    /// A version of the server, fetched or in a refused save, becomes the link's fetched record.
+    /// `nil` if it is another device's first record under the name of this device's new one and
+    /// the entry gave the name up (`matchFirstConflict`).
+    private func take(_ record: SyncFetchedRecord, into link: SyncLink, at ref: LinkRef) async -> SyncLink? {
+        var link = link
+        // A delivery again after `SyncEventNotStored` counts too: one refetch less is fine.
+        link.missingPayloadFetches = Self.isNotDownloaded(record) ? link.missingPayloadFetches + 1 : 0
+        if link.isNew, link.entryID != nil, !Self.descendsFromSend(record, of: link) {
+            // Not matched without the server's version: it stays new until its payload arrives.
+            guard !Self.isNotDownloaded(record) else {
+                link.fetched = record
+                return link
+            }
+            guard await matchFirstConflict(ref, link: link, server: record) else { return nil }
+        }
+        link.isNew = false
+        link.fetched = record
+        adoptSentAncestor(&link)
+        return link
+    }
+
+    /// Records that arrived without their payload, fetched or with a conflict, are fetched again:
+    /// asked for once per arrival, within the limit (`isNotDownloaded`).
+    private func askForPayloads(of records: [SyncFetchedRecord], in accountID: String) async {
+        let names = Set(records.map(\.name).filter { self.link(LinkRef(account: accountID, name: $0)).map(Self.isNotDownloaded) == true })
+        guard !names.isEmpty, isActive else { return }
+        await transport.refetch(names, accountID: accountID)
     }
 
     /// A version of the server under the name of a new record that this device did not send:
@@ -1723,14 +1627,15 @@ public actor SyncEngine: SyncTransportDelegate {
     }
 
     /// The fingerprint of an entry whose PDF is not found: of its link's own PDF, else of its
-    /// record, else the kept one. `nil` if there is none: NOTES-12 then works by name and pages.
+    /// record, else a full one kept for it. `nil` if there is none: NOTES-12 then works by name
+    /// and pages.
     private func lostFingerprint(of id: UUID) -> DeckFingerprint? {
         if let ref = ref(ofEntry: id), let link = link(ref) {
             if let own = link.ownPDF { return own.fingerprint }
             if let base = link.base { return base.fingerprint }
             if let fetched = link.fetched, case .record(let record) = SyncRecord.decode(fetched.payload) { return record.fingerprint }
         }
-        return keptPDFs[id]?.fingerprint
+        return unlinkedPDFs[id].map(\.fingerprint).flatMap { $0.isContentRead ? $0 : nil }
     }
 
     /// What the document of an entry that just opened has to do about NOTES-12.
@@ -1744,20 +1649,21 @@ public actor SyncEngine: SyncTransportDelegate {
 
     // MARK: - Fingerprints of entries without a link
 
-    /// The one of `pdfDidOpen` in this run, else a kept one, else the `FingerprintSource`'s.
+    /// The one noted for the entry, else the `FingerprintSource`'s.
     private func unlinkedPDF(of entry: CompanionEntry) async -> SyncPDF {
-        if let pdf = ownPDFs[entry.id] ?? keptPDFs[entry.id] { return pdf }
+        if let pdf = unlinkedPDFs[entry.id] { return pdf }
         let pdf = await fingerprints(entry)
-        ownPDFs[entry.id] = pdf
-        await keep(pdf, for: entry.id)
+        if noteUnlinked(pdf, for: entry.id) { await saveUnlinked() }
         return pdf
     }
 
-    /// Keeps a full fingerprint of an entry without a link for later runs; never one of names only.
-    private func keep(_ pdf: SyncPDF, for id: UUID) async {
-        guard pdf.fingerprint.isContentRead, keptPDFs[id] != pdf else { return }
-        keptPDFs[id] = pdf
-        await saveUnlinked()
+    /// Notes the fingerprint of an entry without a link, unless it is of names only and a full
+    /// one is known. Returns whether the stamps and fingerprints have to be written.
+    private func noteUnlinked(_ pdf: SyncPDF, for id: UUID) -> Bool {
+        guard unlinkedPDFs[id] != pdf, pdf.fingerprint.isContentRead || unlinkedPDFs[id]?.fingerprint.isContentRead != true
+        else { return false }
+        unlinkedPDFs[id] = pdf
+        return pdf.fingerprint.isContentRead
     }
 
     /// Whether the stamps and fingerprints are on disk now.
@@ -1765,7 +1671,7 @@ public actor SyncEngine: SyncTransportDelegate {
     private func saveUnlinked() async -> Bool {
         // A later version's file keeps its stamps: overwriting it would free its entries.
         guard !isUnlinkedStateOfLaterVersion else { return false }
-        return await stateStore.saveUnlinkedPDFs(keptPDFs, releasedFor: released, stampedFor: stampedDamagedFiles)
+        return await stateStore.saveUnlinkedPDFs(unlinkedPDFs, releasedFor: released, stampedFor: stampedDamagedFiles)
     }
 
     /// Ends the links whose stamp could not be written before, once nothing waits for a write.
@@ -1781,45 +1687,55 @@ public actor SyncEngine: SyncTransportDelegate {
 
     /// Entries without a link that a takeover released for an account other than `accountID`.
     private func releasedEntries(otherThan accountID: String) -> [UUID] {
-        released.filter { $0.value != accountID && ref(ofEntry: $0.key) == nil }.keys.sorted { $0.uuidString < $1.uuidString }
+        released.keys.filter { if case .stamped(let stamp) = account(of: $0) { stamp != accountID } else { false } }.sorted { $0.uuidString < $1.uuidString }
     }
 
     /// The fingerprint for the link the entry gets now; it is no longer kept apart.
     private func takePDF(of id: UUID) async -> SyncPDF? {
-        let pdf = ownPDFs.removeValue(forKey: id) ?? keptPDFs[id]
-        if keptPDFs.removeValue(forKey: id) != nil {
-            await saveUnlinked()
-        }
+        let pdf = unlinkedPDFs.removeValue(forKey: id)
+        if pdf?.fingerprint.isContentRead == true { await saveUnlinked() }
         return pdf
     }
 
     /// A no is about the PDF (SYNC-04): when its entry gives way in a takeover (NOTES-12), the
     /// entry that took the PDF over keeps it, in every account and before the old one is forgotten.
     private func passDeclined(from id: UUID, to successor: UUID) async {
-        for (accountID, var account) in accounts where !account.isFromLaterVersion && account.declined.contains(where: { $0.entryID == id }) {
+        await updateEveryAccount { account in
             let passed = account.declined.filter { $0.entryID == id }.map { SyncDeclinedPair(entryID: successor, recordName: $0.recordName) }
             account.declined = account.declined.filter { $0.entryID != id }.union(passed)
-            accounts[accountID] = account
-            await stateStore.saveAccount(account)
+        }
+    }
+
+    /// The PDF of an entry that gives way in a takeover (NOTES-12) is now the successor's: its
+    /// fingerprint passes on as `pdfDidOpen` for the successor sets it, also when the window closed
+    /// first, unless the successor has one of the same place that is not older.
+    private func passPDF(from id: UUID, to successor: UUID) async {
+        guard let pdf = ref(ofEntry: id).flatMap({ link($0)?.ownPDF }) ?? unlinkedPDFs[id] else { return }
+        func keeps(_ own: SyncPDF?) -> Bool {
+            guard let own else { return false }
+            return own.fingerprint.location == pdf.fingerprint.location && !pdf.modified.isLater(than: own.modified)
+        }
+        if let ref = ref(ofEntry: successor), var link = link(ref) {
+            guard !keeps(link.ownPDF) else { return }
+            link.ownPDF = pdf
+            await save(link, ref)
+            mark(ref)
+        } else if !keeps(unlinkedPDFs[successor]), noteUnlinked(pdf, for: successor) {
+            await saveUnlinked()
         }
     }
 
     /// The entry is gone, as the store reported (`entryDeleted`, `entryNotFound`): everything
     /// kept for it goes too.
     private func forgetUnlinked(_ id: UUID) async {
-        ownPDFs[id] = nil
         waiting[id] = nil
         lostMatches.remove(id)
         notTakeable.remove(id)
         let isStamped = released.removeValue(forKey: id) != nil
-        if keptPDFs.removeValue(forKey: id) != nil || isStamped {
+        if unlinkedPDFs.removeValue(forKey: id)?.fingerprint.isContentRead == true || isStamped {
             await saveUnlinked()
         }
-        for (accountID, var account) in accounts where !account.isFromLaterVersion && account.declined.contains(where: { $0.entryID == id }) {
-            account.declined = account.declined.filter { $0.entryID != id }
-            accounts[accountID] = account
-            await stateStore.saveAccount(account)
-        }
+        await updateEveryAccount { $0.declined = $0.declined.filter { $0.entryID != id } }
     }
 
     // MARK: - Questions (SYNC-04)
@@ -1830,7 +1746,7 @@ public actor SyncEngine: SyncTransportDelegate {
         guard isActive, let accountID = currentAccountID else { return [] }
         let declined = accounts[accountID]?.declined ?? []
         return waiting.sorted { $0.key.uuidString < $1.key.uuidString }.compactMap { id, waits in
-            guard waits.isOpen, ref(ofEntry: id) == nil, released[id].map({ $0 == accountID }) ?? true, freeRecord(LinkRef(account: accountID, name: waits.recordName)) != nil,
+            guard waits.isOpen, mayDecide(id, in: accountID), freeRecord(LinkRef(account: accountID, name: waits.recordName)) != nil,
                   !declined.contains(SyncDeclinedPair(entryID: id, recordName: waits.recordName))
             else { return nil }
             return SyncJoinQuestion(entryID: id, recordName: waits.recordName, fileName: waits.fileName, joinsData: waits.joinsData)
@@ -1848,11 +1764,11 @@ public actor SyncEngine: SyncTransportDelegate {
 
     /// Reconciles one link. Returns the record to send if it has to be sent.
     private func reconcile(_ ref: LinkRef, forPayload: Bool) async throws -> SyncRecord? {
-        if link(ref)?.needsDeletionMark == true {
+        if link(ref)?.due == .deletionMark {
             if !forPayload { await scheduleSave(ref) }
             return nil
         }
-        guard var link = self.link(ref), let id = link.entryID, link.apply == nil, !link.needsDeletion
+        guard var link = self.link(ref), let id = link.entryID, link.apply == nil, link.due != .deletion
         else { return nil }
         if let stamp = released[id], let deciding = decidingAccount() {
             if deciding == ref.account {
@@ -1870,24 +1786,20 @@ public actor SyncEngine: SyncTransportDelegate {
             try await entryNotFound(id)
             return nil
         }
-        noteTakeable(id, target: target)
-        if let block = block(of: target) {
+        let entryDeck = deck(of: target)
+        noteTakeable(id, entryDeck)
+        let current: SyncedDeck
+        switch entryDeck {
+        case .deck(let deck): current = deck
+        case .blocked(let block):
             held[ref] = .cannotSync(block)
             return nil
         }
-        guard let current = SyncedDeck(target.entry, includingDrawings: carriesDrawings) else { return nil }
 
         // 2. A record this version cannot read is kept and never overwritten.
-        var remote: SyncRecord?
-        var isDeletionMark = false
-        let unreadable = Self.unreadableReason(of: link)
-        if let fetched = link.fetched {
-            switch SyncRecord.decode(fetched.payload) {
-            case .record(let record): remote = record
-            case .deletionMark: isDeletionMark = true
-            case .laterVersion, .damaged: break
-            }
-        }
+        let fetched = Self.fetched(of: link)
+        let remote: SyncRecord? = if case .record(let record) = fetched { record } else { nil }
+        let unreadable: HoldReason? = if case .unreadable(let reason) = fetched { reason } else { nil }
 
         // 3. Date the changes, in every state.
         let dates = link.local.map { $0.dates.stamped(from: $0.content, to: current, at: now()) } ?? SyncChangeDates()
@@ -1903,7 +1815,7 @@ public actor SyncEngine: SyncTransportDelegate {
             if link != previous { await save(link, ref) }
             return nil
         }
-        if isDeletionMark {
+        if case .deletionMark = fetched {
             try await applyDeletionMark(ref, link: link, entryID: id, target: target, current: current, local: local)
             return nil
         }
@@ -1911,7 +1823,7 @@ public actor SyncEngine: SyncTransportDelegate {
         // 5. Without a record on the server yet, the local side is the record.
         guard let remote else {
             held[ref] = nil
-            link.needsSend = true
+            link.due = .send
             if link != previous { await save(link, ref) }
             if !forPayload { await scheduleSave(ref) }
             return local
@@ -1951,7 +1863,7 @@ public actor SyncEngine: SyncTransportDelegate {
 
         // 7. Mark a send, unless only small or deferred things differ.
         let needsSend = result.needsSend && !Self.isDeferrable(result.record, remote: remote, isFingerprintDue: link.isFingerprintDue)
-        link.needsSend = needsSend
+        link.due = needsSend ? .send : nil
         if link != previous { await save(link, ref) }
         if result.needsApply { try await pass(.committed) }
         if needsSend, !forPayload { await scheduleSave(ref) }
@@ -1977,7 +1889,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// so it becomes the base, and it and every older send are done. A send that no fetched version
     /// descends from stays unconfirmed and changes nothing (it may still be on its way, or refused).
     private func adoptSentAncestor(_ link: inout SyncLink) {
-        guard link.entryID != nil || link.needsDeletionMark, let fetched = link.fetched,
+        guard link.entryID != nil || link.due == .deletionMark, let fetched = link.fetched,
               let lineage = SyncRecord.lineage(of: fetched.payload),
               let index = link.unconfirmed.lastIndex(where: { lineage.descends(from: $0.lineage.revision) })
         else { return }
@@ -2033,10 +1945,10 @@ public actor SyncEngine: SyncTransportDelegate {
 
     // MARK: - Transport
 
-    private var currentAccountID: String? { transportStatus.accountID }
+    private var currentAccountID: String? { transportStatus?.accountID }
 
     private var isActive: Bool {
-        guard isEnabled, case .available(let id) = transportStatus, !hasLaterVersionState else { return false }
+        guard isEnabled, case .available(let id)? = transportStatus, !hasLaterVersionState else { return false }
         return accounts[id]?.isFromLaterVersion == false && accounts[id]?.isRemovedFromICloud == false
     }
 
@@ -2058,9 +1970,11 @@ public actor SyncEngine: SyncTransportDelegate {
         guard isActive, let accountID = currentAccountID else { return }
         let changes = refs(inAccount: accountID).compactMap { ref -> SyncPendingChange? in
             guard let link = self.link(ref) else { return nil }
-            if link.needsDeletion { return .delete(ref.name) }
-            if link.needsDeletionMark { return .save(ref.name) }
-            return link.needsSend ? .save(ref.name) : nil
+            switch link.due {
+            case .deletion: return .delete(ref.name)
+            case .deletionMark, .send: return .save(ref.name)
+            case .expiryCheck, nil: return nil
+            }
         }
         if !changes.isEmpty {
             await transport.schedule(changes, accountID: accountID)
@@ -2102,18 +2016,19 @@ public actor SyncEngine: SyncTransportDelegate {
         return account.links.keys.sorted().map { LinkRef(account: accountID, name: $0) }
     }
 
-    /// Why an entry cannot sync: it is of a later companion version, or holds data a record
-    /// cannot hold; `nil` if it can.
-    private func block(of target: SyncTarget) -> SyncEntryBlock? {
-        if target.isReadOnly { return .laterAppVersion }
-        guard SyncedDeck(target.entry, includingDrawings: carriesDrawings) == nil else { return nil }
+    /// The entry as a record holds it, unless it is of a later companion version or holds data a
+    /// record cannot hold.
+    private func deck(of target: SyncTarget) -> EntryDeck {
+        if target.isReadOnly { return .blocked(.laterAppVersion) }
+        if let deck = SyncedDeck(target.entry, includingDrawings: carriesDrawings) { return .deck(deck) }
         // A later version wrote the entry, or its notes in a format this one does not sync.
-        return target.entry.notes.map { $0.format != .rtf } == true ? .laterAppVersion : .unsupportedData
+        return .blocked(target.entry.notes.map { $0.format != .rtf } == true ? .laterAppVersion : .unsupportedData)
     }
 
-    /// Notes for `isTakeable` whether the entry could be decided as an entry without a link.
-    private func noteTakeable(_ id: UUID, target: SyncTarget?) {
-        if let target, block(of: target) == nil {
+    /// Notes for `isTakeable` whether the entry could be decided as an entry without a link: it
+    /// exists for sync (`deck` is not `nil`) and is not blocked.
+    private func noteTakeable(_ id: UUID, _ deck: EntryDeck?) {
+        if case .deck? = deck {
             notTakeable.remove(id)
         } else {
             notTakeable.insert(id)
@@ -2128,7 +2043,7 @@ public actor SyncEngine: SyncTransportDelegate {
 
     /// `isTakeable`, read from the entry as it is now.
     private func refreshTakeable(_ id: UUID) async -> Bool {
-        noteTakeable(id, target: await companions.syncTarget(id))
+        noteTakeable(id, await companions.syncTarget(id).map(deck(of:)))
         return isTakeable(id)
     }
 
@@ -2137,7 +2052,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// the action.
     private func newCopyEntry(of ref: LinkRef) -> UUID? {
         guard held[ref] == .unreadableRecord(isLaterVersion: false), let link = link(ref), let id = link.entryID,
-              !link.needsDeletionMark, isTakeable(id)
+              link.due != .deletionMark, isTakeable(id)
         else { return nil }
         return id
     }
@@ -2148,6 +2063,29 @@ public actor SyncEngine: SyncTransportDelegate {
         accounts.keys.sorted().filter { $0 != accountID }.flatMap { refs(inAccount: $0) }
     }
 
+    /// Which account an entry belongs to (ADR 0025, "Account changes").
+    private enum EntryAccount: Equatable {
+        /// Also when it is stamped too: the link wins until the release (`reconcile`).
+        case linked(LinkRef)
+        /// Released for that account by a takeover, or for an unknown one (`unknownAccount`).
+        case stamped(String)
+        case noAccount
+    }
+
+    private func account(of id: UUID) -> EntryAccount {
+        if let ref = ref(ofEntry: id) { return .linked(ref) }
+        return released[id].map(EntryAccount.stamped) ?? .noAccount
+    }
+
+    /// Whether the entry is one without a link that may be decided in `accountID`.
+    private func mayDecide(_ id: UUID, in accountID: String?) -> Bool {
+        switch account(of: id) {
+        case .linked: false
+        case .stamped(let stamp): stamp == accountID
+        case .noAccount: true
+        }
+    }
+
     /// The link of an entry, in whichever account it is.
     private func ref(ofEntry id: UUID) -> LinkRef? {
         for (accountID, account) in accounts where !account.isFromLaterVersion {
@@ -2156,6 +2094,23 @@ public actor SyncEngine: SyncTransportDelegate {
             }
         }
         return nil
+    }
+
+    /// The one way the state of an account this version can read changes: in memory and, if it
+    /// changed, on disk.
+    private func updateAccount(_ accountID: String, _ change: (inout SyncAccountState) -> Void) async {
+        guard var account = accounts[accountID], !account.isFromLaterVersion else { return }
+        let before = account
+        change(&account)
+        guard account != before else { return }
+        accounts[accountID] = account
+        await stateStore.saveAccount(account)
+    }
+
+    private func updateEveryAccount(_ change: (inout SyncAccountState) -> Void) async {
+        for accountID in accounts.keys.sorted() {
+            await updateAccount(accountID, change)
+        }
     }
 
     private func save(_ link: SyncLink, _ ref: LinkRef) async {
@@ -2191,10 +2146,7 @@ public actor SyncEngine: SyncTransportDelegate {
         let isNotResponding = transportHealth == .notResponding
         if !isEnabled {
             state = .paused(.switchedOff)
-        } else if !hasTransportStatus {
-            // The launch: until the first account status, unless the check does not answer.
-            state = isNotResponding ? .notResponding : .syncing
-        } else {
+        } else if let transportStatus {
             switch transportStatus {
             case .paused(let reason, _):
                 switch reason {
@@ -2211,7 +2163,7 @@ public actor SyncEngine: SyncTransportDelegate {
                 let waitsToSend = links.contains { name, link in
                     let reason = held[LinkRef(account: id, name: name)]
                     return reason == .notDownloaded
-                        || ((link.needsSend || link.needsDeletion || link.needsDeletionMark) && reason == nil)
+                        || (link.due != nil && link.due != .expiryCheck && reason == nil)
                 }
                 // A record whose save keeps failing is retried; once that has gone on for a while
                 // (`recordsFailing`) the account shows that iCloud does not take it, as for any
@@ -2223,13 +2175,16 @@ public actor SyncEngine: SyncTransportDelegate {
                     state = .paused(.removedFromICloud)
                 } else if isNotResponding || recordsFail {
                     state = .notResponding
-                } else if accounts[id]?.hasFetched != true || !freshlyFetched.contains(id) || waitsToSend
+                } else if fetches[id]?.hasFinished != true || waitsToSend || hasUnstoredState
                     || transportHealth == .retrying {
                     state = .syncing
                 } else {
                     state = .upToDate
                 }
             }
+        } else {
+            // The launch: until the first account status, unless the check does not answer.
+            state = isNotResponding ? .notResponding : .syncing
         }
         var otherAccountEntries: [UUID] = []
         var takeableEntries: Set<UUID> = []
@@ -2245,7 +2200,7 @@ public actor SyncEngine: SyncTransportDelegate {
             }
         }
         let waitingEntries = waiting.filter { id, waits in
-            waits.hasSyncedContent && ref(ofEntry: id) == nil && released[id].map { $0 == currentAccountID } ?? true
+            waits.hasSyncedContent && mayDecide(id, in: currentAccountID)
         }.keys
         // Every entry that does not sync like the rest, with its reason (SYNC-08): the iCloud
         // section counts these, Stored Document Data shows a note for each (`SyncEntryNote`).
@@ -2263,7 +2218,7 @@ public actor SyncEngine: SyncTransportDelegate {
         var heldDeletions: [SyncDeletionHold: Int] = [:]
         if isActive, let current = currentAccountID {
             for (ref, reason) in held where ref.account == current {
-                guard let link = link(ref), link.entryID == nil, link.needsDeletionMark, let hold = reason.deletionHold else { continue }
+                guard let link = link(ref), link.entryID == nil, link.due == .deletionMark, let hold = reason.deletionHold else { continue }
                 heldDeletions[hold, default: 0] += 1
             }
         }
@@ -2308,6 +2263,10 @@ extension SyncLink {
     /// The account may hold something of it: a version was fetched, or a send may have arrived.
     /// Otherwise it was never sent.
     var mayBeInICloud: Bool { fetched != nil || !unconfirmed.isEmpty }
+
+    /// Without an entry and nothing due: its record may be matched (`freeRecord`,
+    /// `isUnreadableFreeRecord`), or it holds nothing (`holdsNothing`).
+    var isFree: Bool { entryID == nil && due == nil }
 }
 
 extension SyncedDeck {
@@ -2327,48 +2286,5 @@ extension SyncedDeck {
 
     func with(lastOpened: SyncTimestamp) -> SyncedDeck {
         SyncedDeck(settings: settings, notes: notes, drawings: drawings, lastOpened: lastOpened)
-    }
-}
-
-/// Tells after a crash whether an apply reached the entry, by the units it changes.
-enum SyncApplyCheck {
-    enum State: Equatable {
-        case applied
-        case notApplied
-        /// Some units have neither value: the entry changed after the apply.
-        case unknown
-    }
-
-    static func state(of content: SyncedDeck, expected: SyncedDeck, applied: SyncedDeck) -> State {
-        let units = changedUnits(expected, applied)
-        if units.allSatisfy({ !$0.differs(content, applied) }) { return .applied }
-        if units.allSatisfy({ !$0.differs(content, expected) }) { return .notApplied }
-        return .unknown
-    }
-
-    private enum Unit {
-        case lastOpened
-        case setting(String)
-        case notes(Int)
-        case drawing(Int)
-
-        func differs(_ first: SyncedDeck, _ second: SyncedDeck) -> Bool {
-            switch self {
-            case .setting(let key): first.settings[key] != second.settings[key]
-            case .lastOpened: first.lastOpened != second.lastOpened
-            case .notes(let page): first.notes[page] != second.notes[page]
-            case .drawing(let page): first.drawings?[page] != second.drawings?[page]
-            }
-        }
-    }
-
-    private static func changedUnits(_ expected: SyncedDeck, _ applied: SyncedDeck) -> [Unit] {
-        var units: [Unit] = [.lastOpened]
-        units += Set(expected.settings.keys).union(applied.settings.keys).sorted().map(Unit.setting)
-        units += Set(expected.notes.keys).union(applied.notes.keys).sorted().map(Unit.notes)
-        if let new = applied.drawings, let old = expected.drawings {
-            units += Set(old.keys).union(new.keys).sorted().map(Unit.drawing)
-        }
-        return units.filter { $0.differs(expected, applied) }
     }
 }

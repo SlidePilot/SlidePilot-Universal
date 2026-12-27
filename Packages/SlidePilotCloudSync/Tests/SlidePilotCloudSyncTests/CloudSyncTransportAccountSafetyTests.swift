@@ -26,6 +26,46 @@ import Testing
         await delegate.events.contains { if case .fetched(_, _, let id) = $0 { id == accountID } else { false } }
     }
 
+    // MARK: - Refused batches
+
+    /// A batch refused because CloudKit named another account for a moment: the refresh finds the
+    /// same account again and starts no send, so the send is retried on the backoff.
+    @Test func aBatchRefusedForAnotherAccountIsSentOnTheRetry() async throws {
+        let server = FakeServer()
+        let backend = FakeBackend(server: server)
+        let (transport, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        await delegate.setPayload(Data("a".utf8), for: "a")
+        await transport.schedule([.save("a")], accountID: "A")
+        backend.answerNextChecks([.available(accountID: "B")])
+        await session.send()
+        #expect(await server.allRecords.isEmpty)
+        await eventually("Retried on the backoff") { timer.isWaiting }
+        timer.fire()
+        await eventually { await server.record("a") != nil }
+        #expect(backend.sessions.count == 1)
+    }
+
+    /// A batch whose check failed for lack of network shows no network, as a refresh would.
+    @Test func aBatchCheckWithoutNetworkShowsNoNetwork() async throws {
+        let server = FakeServer()
+        let backend = FakeBackend(server: server)
+        let (transport, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        await delegate.setPayload(Data("a".utf8), for: "a")
+        await transport.schedule([.save("a")], accountID: "A")
+        backend.answerNextChecks([.checkFailed(isNetwork: true)])
+        await session.send()
+        await eventually { await delegate.statuses.last == .paused(.noNetwork, accountID: "A") }
+        #expect(await server.allRecords.isEmpty)
+        await eventually { timer.isWaiting }
+        timer.fire()
+        await eventually { await server.record("a") != nil }
+        await eventually { await delegate.statuses.last == .available(accountID: "A") }
+    }
+
     @Test func anActivationAfterASilentAccountSwitchFetchesNothingByNameForTheOldAccount() async throws {
         let server = FakeServer()
         await server.put("r", payload: Data("p".utf8))
@@ -33,11 +73,11 @@ import Testing
         let (transport, delegate) = await started(backend)
         await eventually { await delegate.fetchFinishedCount == 1 }
         let first = try #require(backend.session)
-        await transport.refetch(["r"], accountID: "A")
         await delegate.clear()
 
         clock.advance(by: .seconds(30))
         backend.account = .available(accountID: "B")
+        await transport.refetch(["r"], accountID: "A")
         backend.signal(.appBecameActive)
         await eventually { await delegate.statuses.last == .available(accountID: "B") }
         await settle()
@@ -52,12 +92,11 @@ import Testing
         let (transport, delegate) = await started(backend)
         await eventually { await delegate.fetchFinishedCount == 1 }
         let first = try #require(backend.session)
-        await transport.refetch(["r"], accountID: "A")
         await delegate.clear()
 
         // Changed without a signal yet: the cached status still says A.
         backend.account = .available(accountID: "B")
-        await transport.setActive(true)
+        await transport.refetch(["r"], accountID: "A")
         await eventually("The refresh learns the new account") { await delegate.statuses.last == .available(accountID: "B") }
         await settle()
         #expect(first.recordFetches.isEmpty)
@@ -71,11 +110,10 @@ import Testing
         let (transport, delegate) = await started(backend)
         await eventually { await delegate.fetchFinishedCount == 1 }
         let session = try #require(backend.session)
-        await transport.refetch(["r"], accountID: "A")
         await delegate.clear()
 
         session.setRecordFetchHook { backend.account = .couldNotDetermine }
-        await transport.setActive(true)
+        await transport.refetch(["r"], accountID: "A")
         await eventually { await delegate.fetchFinishedCount == 1 }
         #expect(session.recordFetches == [["r"]])
         #expect(!(await fetchedUnder("A", delegate)))
@@ -123,7 +161,6 @@ import Testing
         let (transport, delegate) = await started(backend)
         await eventually { await delegate.fetchFinishedCount == 1 }
         let session = try #require(backend.session)
-        await transport.refetch(["r"], accountID: "A")
         await delegate.clear()
 
         if afterTheRequest {
@@ -131,7 +168,7 @@ import Testing
         } else {
             backend.account = .couldNotDetermine
         }
-        await transport.setActive(true)
+        await transport.refetch(["r"], accountID: "A")
         await eventually { await delegate.fetchFinishedCount == 1 }
         #expect(!(await fetchedUnder("A", delegate)))
         await eventually("A retry is scheduled") { timer.isWaiting(for: timer.retry) }
@@ -149,10 +186,9 @@ import Testing
         let (transport, delegate) = await started(backend)
         await eventually { await delegate.fetchFinishedCount == 1 }
         let session = try #require(backend.session)
-        await transport.refetch(["r"], accountID: "A")
 
         session.setRecordFetchFailure(.network)
-        await transport.setActive(true)
+        await transport.refetch(["r"], accountID: "A")
         await eventually("The zone fetch still runs") { await delegate.fetchFinishedCount == 2 }
         #expect(session.fetches == 2)
 
@@ -170,11 +206,10 @@ import Testing
         let (transport, delegate) = await started(backend)
         await eventually { await delegate.fetchFinishedCount == 1 }
         let first = try #require(backend.session)
-        await transport.refetch(["r"], accountID: "A")
         await delegate.clear()
 
         first.setRecordFetchHook { await transport.setActive(false) }
-        await transport.setActive(true)
+        await transport.refetch(["r"], accountID: "A")
         await eventually { first.isEnded }
         await settle()
         #expect(first.recordFetches == [["r"]])

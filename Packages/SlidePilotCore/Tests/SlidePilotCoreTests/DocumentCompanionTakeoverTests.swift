@@ -241,6 +241,103 @@ struct DocumentCompanionTakeoverTests {
         #expect(entries.first { $0.id == orphanID }?.note() == "orphan")
     }
 
+    /// Taken over right after a deletion: the store never held the document's new entry, and it
+    /// still holds the orphan for the document that asks (issue 453).
+    @MainActor
+    @Test func aTakeoverRightAfterADeletionHoldsTheOrphanForTheDocument() async throws {
+        let (device, document, orphanID, _, _) = try await documentOfferingAnOrphan(saveDelay: .zero)
+        await document.deleteStoredData()
+        let entry = try #require(document.entry)
+        #expect(await device.companions.takeOver(orphanID, for: entry, owner: document) != nil)
+        #expect(await device.companions.syncTarget(orphanID)?.owner === document)
+    }
+
+    /// Edits that left the entry as it was written, then a takeover and a deletion that do nothing:
+    /// nothing is left to save, so the document is not edited (issue 453).
+    @MainActor
+    @Test(arguments: [false, true])
+    func aRequestThatDoesNothingEndsAnEditThatChangedNothing(deletes: Bool) async throws {
+        let (_, document, _, _, _) = try await documentOfferingAnOrphan(saveDelay: .seconds(3600))
+        document.markEdited()
+        if deletes {
+            #expect(await document.requestDeleteStoredData(ofEntry: UUID()).value == false)
+        } else {
+            let taking = try #require(document.requestTakeOver(UUID()))
+            #expect(await taking.value == nil)
+        }
+        #expect(!document.isEdited)
+    }
+
+    /// An edit made while the store takes the orphan over is merged over the orphan's data: an edit
+    /// of a page the orphan has notes on keeps both texts, another page its edit (issue 453).
+    @MainActor
+    @Test func anEditDuringTheStoreStepOfATakeoverIsKept() async throws {
+        let device = await SyncDevice(cloud: cloud, clock: clock)
+        let original = device.locator.add("talk.pdf")
+        let first = DocumentCompanion(store: device.companions, saveDelay: .zero)
+        await first.open(pdfAt: original, pageCount: 3)
+        first.setNote("orphan")
+        await first.close()
+        device.locator.files["talk.pdf"] = nil
+        let copy = device.locator.add("talk.pdf", id: "copy")
+        let document = DocumentCompanion(
+            store: device.companions, saveDelay: .zero, joiningNotes: { first, second in first + Data(" ".utf8) + second }
+        )
+        await document.open(pdfAt: copy, pageCount: 3)
+        let orphanID = try #require(document.orphan?.id)
+
+        let gate = StoreOpenGate()
+        await gate.hold(at: .tookOver, in: device.companions)
+        let taking = try #require(document.requestTakeOver(orphanID))
+        await gate.waitForArrivals(1)
+        var edited = try #require(document.entry)
+        edited.setNote("edit", page: 0)
+        edited.setNote("two", page: 1)
+        document.setNotes(try #require(edited.notes))
+        gate.releaseFirst()
+        #expect(await taking.value != nil)
+        await document.waitUntilSaved()
+        let stored = try #require(await device.companions.entry(withID: orphanID))
+        for entry in [try #require(document.entry), stored] {
+            #expect(entry.id == orphanID)
+            #expect(entry.note(page: 0) == "edit orphan")
+            #expect(entry.note(page: 1) == "two")
+        }
+        #expect(!document.isEdited)
+    }
+
+    /// A settings edit made while the store takes over an orphan whose notes sync cannot merge
+    /// (another format): only the edited setting replaces the orphan's, its notes stay.
+    @MainActor
+    @Test func anUnmergeableEditDuringATakeoverKeepsTheOrphansNotes() async throws {
+        let device = await SyncDevice(cloud: cloud, clock: clock)
+        let original = device.locator.add("talk.pdf")
+        let first = DocumentCompanion(store: device.companions, saveDelay: .zero)
+        await first.open(pdfAt: original, pageCount: 3)
+        let notes = CompanionNotes(format: CompanionNotes.Format(rawValue: "future"), pages: [Data("orphan".utf8)])
+        first.setNotes(notes)
+        await first.close()
+        device.locator.files["talk.pdf"] = nil
+        let copy = device.locator.add("talk.pdf", id: "copy")
+        let document = DocumentCompanion(store: device.companions, saveDelay: .zero)
+        await document.open(pdfAt: copy, pageCount: 3)
+        let orphanID = try #require(document.orphan?.id)
+
+        let gate = StoreOpenGate()
+        await gate.hold(at: .tookOver, in: device.companions)
+        let taking = try #require(document.requestTakeOver(orphanID))
+        await gate.waitForArrivals(1)
+        document.updateSettings { $0.notesMode = .split }
+        gate.releaseFirst()
+        _ = await taking.value
+        await document.waitUntilSaved()
+        let stored = try #require(await device.companions.entry(withID: orphanID))
+        for entry in [try #require(document.entry), stored] {
+            #expect(entry.notes == notes)
+            #expect(entry.settings.notesMode == .split)
+        }
+    }
+
     /// An entry never takes itself over: the store would delete it (review 3).
     @Test func anEntryDoesNotTakeItselfOver() async throws {
         let device = await SyncDevice(cloud: cloud, clock: clock)

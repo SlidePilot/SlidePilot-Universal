@@ -43,6 +43,23 @@ struct SyncEngineMatchingTests {
         await cloud.decodedRecords().map { Set(String(decoding: $0.content.notes[0]?.text ?? Data(), as: UTF8.self).split(separator: "|").map(String.init)) }
     }
 
+    /// A fingerprint of names only, as when the PDF could not be read at a later open, does not
+    /// replace the full one of an entry without a link: its decision still has the full one.
+    @Test func aFingerprintOfNamesOnlyDoesNotReplaceAFullOne() async throws {
+        let first = await device()
+        await first.createEntry { $0.setNote("one") }
+        await first.sync()
+        let second = await device()
+        await second.transport.setFailsFetches(true)
+        let entry = await second.createEntry()
+        _ = await second.engine.pdfDidOpen(entry: entry.id, pdf: MatchingPDF.pdf(MatchingPDF.original))
+        _ = await second.engine.pdfDidOpen(entry: entry.id, pdf: MatchingPDF.pdf(MatchingPDF.namesOnly))
+        await second.transport.setFailsFetches(false)
+        await second.sync()
+        #expect(await second.engine.links().values.contains(entry.id))
+        #expect(await notes(second) == ["one"])
+    }
+
     // MARK: - One device
 
     @Test func twoIdenticalPDFsOnOneDeviceKeepTheirOwnRecords() async {
@@ -709,6 +726,39 @@ struct SyncEngineMatchingTests {
         withExtendedLifetime(owner) {}
     }
 
+    /// The window closes between the takeover and the `pdfDidOpen` of the entry that took the PDF
+    /// over: that entry still gets the PDF's fingerprint, from the replaced entry, unless it has a
+    /// newer one of the same PDF already (issue 453).
+    @MainActor
+    @Test(arguments: [false, true])
+    func theFingerprintPassesToTheEntryThatTakesThePDFOver(successorOpenedFirst: Bool) async throws {
+        let (second, _, id, lostID) = try await declinedHandoutAndLostEntry()
+        let handout = "Optics handout.pdf"
+        let owner = RefusingOwner()
+        let url = try #require(second.locator.files[handout]?.url)
+        let opening = try #require(await second.companions.open(pdfAt: url, pageCount: 3, owner: owner))
+        let pdf = MatchingPDF.pdf(second.pdfs[handout])
+        #expect(await second.engine.pdfDidOpen(entry: id, pdf: pdf) == .takeOver(lostID))
+        await second.settle()
+        let newer = SyncPDF(fingerprint: pdf.fingerprint, modified: Date(timeIntervalSince1970: 1_900_000_000))
+        if successorOpenedFirst {
+            await second.engine.pdfDidOpen(entry: lostID, pdf: newer)
+        }
+        #expect(await second.companions.takeOver(lostID, for: opening.entry, owner: owner) != nil)
+        await second.companions.release(lostID, owner: owner)
+        await second.settle()
+        await second.sync()
+        let name = try #require(await second.engine.links().first { $0.value == lostID }?.key)
+        let payload = try #require(await cloud.records()[name]?.payload)
+        guard case .record(let record) = SyncRecord.decode(payload) else {
+            Issue.record("No record")
+            return
+        }
+        #expect(record.fingerprint == pdf.fingerprint)
+        #expect(record.pdfModified == (successorOpenedFirst ? newer.modified : nil))
+        withExtendedLifetime(owner) {}
+    }
+
     /// An entry the store does not find but never reported gone (its document went away without
     /// releasing it) is not taken for deleted: it keeps its no and fingerprint, and is not asked
     /// again once it is back.
@@ -862,8 +912,8 @@ struct SyncEngineMatchingTests {
 extension CompanionStore {
     /// A document's queued save and its takeover in one step of the store, so the engine reads
     /// the store only once both changes are made: the order a serial chain can produce.
-    func saveThenTakeOver(_ entry: CompanionEntry, owner: any CompanionEntryOwner, orphan orphanID: UUID) -> CompanionEntry? {
+    func saveThenTakeOver(_ entry: CompanionEntry, owner: any CompanionEntryOwner, orphan orphanID: UUID) async -> CompanionEntry? {
         save(entry, owner: owner)
-        return takeOver(orphanID, for: entry, owner: owner)
+        return await takeOver(orphanID, for: entry, owner: owner)
     }
 }
