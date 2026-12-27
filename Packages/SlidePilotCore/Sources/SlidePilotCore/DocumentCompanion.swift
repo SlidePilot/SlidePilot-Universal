@@ -248,7 +248,7 @@ public final class DocumentCompanion {
     private func reopen(pdfAt url: URL, pageCount: Int, from store: CompanionStore) async -> DocumentSettings? {
         guard let id = entry?.id else { return nil }
         // Asked before the open: a deletion after it only keeps more (`take`).
-        let isDeleted = if case .deleted = await store.goneReport(of: id) { true } else { false }
+        let isDeleted = await store.isDeleted(id)
         guard let opening = await store.open(pdfAt: url, pageCount: pageCount, owner: self) else { return nil }
         take(opening, isDeleted: isDeleted)
         lifecycle = .open
