@@ -111,6 +111,43 @@ import Testing
         await engine.stop()
     }
 
+    /// A refused zone save ends such a pause too, at once: a fetch that finishes before the account
+    /// check after it has answered counts.
+    @Test func aFetchRightAfterARefusalEndedThePauseCounts() async throws {
+        let backend = FakeBackend(server: FakeServer())
+        let timer = ManualTimer()
+        let (engine, companions) = engine(backend: backend, timer: timer)
+        await engine.start()
+        let session = try await backend.firstSession()
+        await eventually { await engine.status.state == .upToDate }
+
+        session.setSendFailure(.network)
+        session.setHoldsFetches(true)
+        backend.signal(.network(isAvailable: false))
+        await eventually { await engine.status.state == .paused(.noNetwork) }
+        backend.signal(.network(isAvailable: true))
+        await eventually { session.isFetchHeld }
+        await eventually { timer.isWaiting }
+        await eventually { await engine.status.state == .paused(.noNetwork) }
+        try await addTalk(to: companions)
+        await settle()
+        await engine.waitUntilIdle()
+        #expect(session.pending.isEmpty)
+
+        backend.setHoldsAccountChecks(true)
+        await session.report(.zoneSaveFailed(.refused))
+        await eventually { backend.heldAccountChecks == 1 }
+        await session.releaseFetch()
+        await settle()
+        await engine.waitUntilIdle()
+        backend.setHoldsAccountChecks(false)
+        backend.releaseAccountChecks()
+        await eventually("Decided with the fetch that finished meanwhile") { session.pending.count == 1 }
+        #expect(timer.isWaiting, "The retry still waits")
+        #expect(session.fetches == 2)
+        await engine.stop()
+    }
+
     /// The network path is gone for hours and a fetch still ends meanwhile: it does not end the
     /// pause, and what it saw is old once the path is back. The next fetch decides.
     @Test func aFetchThatFinishesDuringThePauseDecidesNothingAfterIt() async throws {
@@ -143,14 +180,39 @@ import Testing
         await engine.stop()
     }
 
-    private func engine(backend: FakeBackend, timer: ManualTimer) -> (SyncEngine, CompanionStore) {
+    /// Launched offline, or with sync off and then turned on, while no account check answers: what
+    /// was known before gives way to Retrying once that lasted a minute.
+    @Test(arguments: [SyncPauseReason.noNetwork, .switchedOff])
+    func checksThatNeverAnswerEndAnOldPause(reason: SyncPauseReason) async throws {
+        let backend = FakeBackend(account: .checkFailed(isNetwork: true))
+        let timer = ManualTimer()
+        let clock = FakeClock()
+        let (engine, _) = engine(backend: backend, timer: timer, clock: clock, isEnabled: reason != .switchedOff)
+        await engine.start()
+        await eventually { await engine.status.state == .paused(reason) }
+        // With the switch off the engine shows it before the transport reports it.
+        await settle()
+        backend.account = .couldNotDetermine
+        if reason == .switchedOff { await engine.setEnabled(true) } else { backend.signal(.network(isAvailable: true)) }
+        await eventually { timer.isWaiting(for: .seconds(60)) }
+        #expect(await engine.status.state == .paused(reason))
+        clock.advance(by: .seconds(60))
+        timer.fire(.seconds(60))
+        await eventually { await engine.status.state == .notResponding }
+        #expect(backend.sessions.isEmpty)
+        await engine.stop()
+    }
+
+    private func engine(
+        backend: FakeBackend, timer: ManualTimer, clock: FakeClock = FakeClock(), isEnabled: Bool = true
+    ) -> (SyncEngine, CompanionStore) {
         let transport = CloudSyncTransport(
-            backend: backend, folder: folder.appending(path: "Transport"), options: CloudSyncTransportTests.options(timer: timer, clock: FakeClock())
+            backend: backend, folder: folder.appending(path: "Transport"), options: CloudSyncTransportTests.options(timer: timer, clock: clock)
         )
         let companions = CompanionStore(directory: folder.appending(path: "Documents"), locator: PathLocator())
         let engine = SyncEngine(
             companions: companions, state: SyncStateStore(directory: folder.appending(path: "Sync")), transport: transport,
-            isEnabled: true, carriesDrawings: true, joiningNotes: { first, _ in first },
+            isEnabled: isEnabled, carriesDrawings: true, joiningNotes: { first, _ in first },
             fingerprints: { entry in
                 SyncPDF(fingerprint: DeckFingerprint(unreadAt: DeckLocation(fileName: entry.pdf.fileName), pageCount: entry.pdf.pageCount), modified: nil)
             }

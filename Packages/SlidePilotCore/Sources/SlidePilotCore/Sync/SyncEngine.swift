@@ -2196,10 +2196,11 @@ public actor SyncEngine: SyncTransportDelegate {
             switch transportStatus {
             case .paused(let reason, _):
                 switch reason {
-                // An account status from before checks that fail: nothing is known now.
-                case .signedOut, .accountNeedsConfirmation, .restricted:
+                // Known before attempts that fail now, so no longer the cause: while there is no
+                // network, the transport reports no other failure.
+                case .signedOut, .accountNeedsConfirmation, .restricted, .switchedOff, .noNetwork:
                     state = isNotResponding ? .notResponding : .paused(reason)
-                case .switchedOff, .noNetwork, .storageFull, .unavailable, .needsNewerVersion, .removedFromICloud:
+                case .storageFull, .unavailable, .needsNewerVersion, .removedFromICloud:
                     state = .paused(reason)
                 }
             case .available(let id):

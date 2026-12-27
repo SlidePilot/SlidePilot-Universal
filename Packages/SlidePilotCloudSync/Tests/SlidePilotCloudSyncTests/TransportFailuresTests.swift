@@ -68,9 +68,11 @@ import Testing
         failures.show(.fetch)
         failures.show(.send)
         failures.show(.account)
+        failures.network = true
         failures.accountDisagrees = true
         failures.fetchTimeouts = 2
         failures.accountLeft()
+        #expect(!failures.network)
         #expect(!failures.isShown(.fetch))
         #expect(!failures.isShown(.send))
         #expect(failures.isShown(.account))

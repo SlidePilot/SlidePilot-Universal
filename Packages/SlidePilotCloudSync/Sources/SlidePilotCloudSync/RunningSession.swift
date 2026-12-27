@@ -3,11 +3,6 @@ import Foundation
 /// What lives as long as one `CKSyncEngine` session of the transport: starting a session makes
 /// one value, ending it drops the value with its tasks.
 struct RunningSession {
-    enum FetchFailure {
-        case network
-        case other
-    }
-
     let id: UUID
     let session: any CloudSession
     let accountID: String
@@ -33,7 +28,7 @@ struct RunningSession {
     var fetchTask: Task<Void, Never>?
     var fetchAgain = false
     /// The failure the zone stage of the transport's own fetch reported.
-    var ownFetchFailure: FetchFailure?
+    var ownFetchFailure: CloudFailure?
     var sendTask: Task<Void, Never>?
     var sendAgain = false
     /// Sends of this session that ended, for `sendNow`.
