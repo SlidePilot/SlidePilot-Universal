@@ -43,6 +43,23 @@ struct SyncEngineMatchingTests {
         await cloud.decodedRecords().map { Set(String(decoding: $0.content.notes[0]?.text ?? Data(), as: UTF8.self).split(separator: "|").map(String.init)) }
     }
 
+    /// A fingerprint of names only, as when the PDF could not be read at a later open, does not
+    /// replace the full one of an entry without a link: its decision still has the full one.
+    @Test func aFingerprintOfNamesOnlyDoesNotReplaceAFullOne() async throws {
+        let first = await device()
+        await first.createEntry { $0.setNote("one") }
+        await first.sync()
+        let second = await device()
+        await second.transport.setFailsFetches(true)
+        let entry = await second.createEntry()
+        _ = await second.engine.pdfDidOpen(entry: entry.id, pdf: MatchingPDF.pdf(MatchingPDF.original))
+        _ = await second.engine.pdfDidOpen(entry: entry.id, pdf: MatchingPDF.pdf(MatchingPDF.namesOnly))
+        await second.transport.setFailsFetches(false)
+        await second.sync()
+        #expect(await second.engine.links().values.contains(entry.id))
+        #expect(await notes(second) == ["one"])
+    }
+
     // MARK: - One device
 
     @Test func twoIdenticalPDFsOnOneDeviceKeepTheirOwnRecords() async {

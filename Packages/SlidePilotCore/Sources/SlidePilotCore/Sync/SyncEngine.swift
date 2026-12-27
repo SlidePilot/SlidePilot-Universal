@@ -144,12 +144,12 @@ public actor SyncEngine: SyncTransportDelegate {
     private var carriesDrawings: Bool
     private var isStarted = false
     private var isStopped = false
-    /// Fingerprints of entries without a link in this run: from `pdfDidOpen`, or from the
-    /// `FingerprintSource`, which is asked at most once per entry and run.
-    private var ownPDFs: [UUID: SyncPDF] = [:]
-    /// Full fingerprints of entries without a link from earlier runs, kept in the sync state.
-    private var keptPDFs: [UUID: SyncPDF] = [:]
-    /// The account a takeover released an entry for (SYNC-08), stored with `keptPDFs`: written
+    /// Fingerprints of entries without a link: from `pdfDidOpen`, from an ended link, or from the
+    /// `FingerprintSource`, which is asked at most once per entry and run. The full ones are kept
+    /// in the sync state for later runs (`SyncStateStore.saveUnlinkedPDFs` drops those of names
+    /// only), and one of names only never replaces a full one (`noteUnlinked`).
+    private var unlinkedPDFs: [UUID: SyncPDF] = [:]
+    /// The account a takeover released an entry for (SYNC-08), stored with `unlinkedPDFs`: written
     /// before the link is released, and gone once the entry has a link. Such an entry is decided
     /// only in that account and counts as an entry of another account everywhere else, exactly
     /// as a linked one. While the entry still has its old link, the link wins.
@@ -157,7 +157,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// The damaged link files whose hidden entries were stamped at a launch (`load`), stored with
     /// `released`: each stamps once, so an entry created later is not taken for one it hid.
     private var stampedDamagedFiles: Set<String> = []
-    /// The file of `keptPDFs` and `released` is of a later version: never written, sync paused.
+    /// The file of `unlinkedPDFs` and `released` is of a later version: never written, sync paused.
     private var isUnlinkedStateOfLaterVersion = false
     /// Entries without a link that wait for an answer (SYNC-04).
     private var waiting: [UUID: Waiting] = [:]
@@ -335,8 +335,7 @@ public actor SyncEngine: SyncTransportDelegate {
                 outcome = self.openOutcome(of: id)
                 return
             }
-            self.ownPDFs[id] = pdf
-            await self.keep(pdf, for: id)
+            if self.noteUnlinked(pdf, for: id) { await self.saveUnlinked() }
             self.lostMatches.remove(id)
             let mayDecide = self.decidingAccount() != nil
             let lost = await self.matchLostEntries(for: id, pdf: pdf)
@@ -499,11 +498,7 @@ public actor SyncEngine: SyncTransportDelegate {
             !account.isFromLaterVersion && account.links.values.contains { $0.entryID == id && LinkRef(account: accountID, name: $0.name) != ref }
         }
         if !isEntryGone, let own = link.ownPDF, !isLinkedElsewhere {
-            ownPDFs[id] = own
-            if own.fingerprint.isContentRead, keptPDFs[id] != own {
-                keptPDFs[id] = own
-                isChanged = true
-            }
+            if noteUnlinked(own, for: id) { isChanged = true }
         }
         let isOnDisk = isChanged ? await saveUnlinked() : !isUnlinkedStateOfLaterVersion
         if released[id] != nil, !isOnDisk {
@@ -770,7 +765,7 @@ public actor SyncEngine: SyncTransportDelegate {
             }
         }
         let entryIDs = Set(await companions.entries().map(\.id))
-        keptPDFs = await stateStore.loadUnlinkedPDFs()
+        unlinkedPDFs = await stateStore.loadUnlinkedPDFs()
         if let stamps = await stateStore.loadReleasedAccounts() {
             released = stamps
             stampedDamagedFiles = await stateStore.loadStampedDamagedFiles()
@@ -778,7 +773,7 @@ public actor SyncEngine: SyncTransportDelegate {
             isUnlinkedStateOfLaterVersion = true
         }
         await useLinks(of: accounts.keys.sorted(), entries: entryIDs)
-        let (keptBefore, releasedBefore, stampedBefore) = (keptPDFs, released, stampedDamagedFiles)
+        let (keptBefore, releasedBefore, stampedBefore) = (unlinkedPDFs, released, stampedDamagedFiles)
         // Linked in an account whose file cannot be read: they belong to that account, which is
         // not known until it signs in again; until then they count as another account's.
         if !isUnlinkedStateOfLaterVersion {
@@ -788,10 +783,10 @@ public actor SyncEngine: SyncTransportDelegate {
             }
             stampDamagedFiles(loaded.damagedFiles, entries: entryIDs)
         }
-        keptPDFs = keptPDFs.filter { entryIDs.contains($0.key) && ref(ofEntry: $0.key) == nil }
+        unlinkedPDFs = unlinkedPDFs.filter { entryIDs.contains($0.key) && ref(ofEntry: $0.key) == nil }
         // A stamp stays while the old link does: the link wins until the release (`reconcile`).
         released = released.filter { entryIDs.contains($0.key) }
-        if keptPDFs != keptBefore || released != releasedBefore || stampedDamagedFiles != stampedBefore { await saveUnlinked() }
+        if unlinkedPDFs != keptBefore || released != releasedBefore || stampedDamagedFiles != stampedBefore { await saveUnlinked() }
         // A no whose entry was never stored (a crash between the two writes) answers nothing.
         await updateEveryAccount { $0.declined = $0.declined.filter { entryIDs.contains($0.entryID) } }
         await markEverything()
@@ -1611,14 +1606,15 @@ public actor SyncEngine: SyncTransportDelegate {
     }
 
     /// The fingerprint of an entry whose PDF is not found: of its link's own PDF, else of its
-    /// record, else the kept one. `nil` if there is none: NOTES-12 then works by name and pages.
+    /// record, else a full one kept for it. `nil` if there is none: NOTES-12 then works by name
+    /// and pages.
     private func lostFingerprint(of id: UUID) -> DeckFingerprint? {
         if let ref = ref(ofEntry: id), let link = link(ref) {
             if let own = link.ownPDF { return own.fingerprint }
             if let base = link.base { return base.fingerprint }
             if let fetched = link.fetched, case .record(let record) = SyncRecord.decode(fetched.payload) { return record.fingerprint }
         }
-        return keptPDFs[id]?.fingerprint
+        return unlinkedPDFs[id].map(\.fingerprint).flatMap { $0.isContentRead ? $0 : nil }
     }
 
     /// What the document of an entry that just opened has to do about NOTES-12.
@@ -1632,20 +1628,21 @@ public actor SyncEngine: SyncTransportDelegate {
 
     // MARK: - Fingerprints of entries without a link
 
-    /// The one of `pdfDidOpen` in this run, else a kept one, else the `FingerprintSource`'s.
+    /// The one noted for the entry, else the `FingerprintSource`'s.
     private func unlinkedPDF(of entry: CompanionEntry) async -> SyncPDF {
-        if let pdf = ownPDFs[entry.id] ?? keptPDFs[entry.id] { return pdf }
+        if let pdf = unlinkedPDFs[entry.id] { return pdf }
         let pdf = await fingerprints(entry)
-        ownPDFs[entry.id] = pdf
-        await keep(pdf, for: entry.id)
+        if noteUnlinked(pdf, for: entry.id) { await saveUnlinked() }
         return pdf
     }
 
-    /// Keeps a full fingerprint of an entry without a link for later runs; never one of names only.
-    private func keep(_ pdf: SyncPDF, for id: UUID) async {
-        guard pdf.fingerprint.isContentRead, keptPDFs[id] != pdf else { return }
-        keptPDFs[id] = pdf
-        await saveUnlinked()
+    /// Notes the fingerprint of an entry without a link, unless it is of names only and a full
+    /// one is known. Returns whether the stamps and fingerprints have to be written.
+    private func noteUnlinked(_ pdf: SyncPDF, for id: UUID) -> Bool {
+        guard unlinkedPDFs[id] != pdf, pdf.fingerprint.isContentRead || unlinkedPDFs[id]?.fingerprint.isContentRead != true
+        else { return false }
+        unlinkedPDFs[id] = pdf
+        return pdf.fingerprint.isContentRead
     }
 
     /// Whether the stamps and fingerprints are on disk now.
@@ -1653,7 +1650,7 @@ public actor SyncEngine: SyncTransportDelegate {
     private func saveUnlinked() async -> Bool {
         // A later version's file keeps its stamps: overwriting it would free its entries.
         guard !isUnlinkedStateOfLaterVersion else { return false }
-        return await stateStore.saveUnlinkedPDFs(keptPDFs, releasedFor: released, stampedFor: stampedDamagedFiles)
+        return await stateStore.saveUnlinkedPDFs(unlinkedPDFs, releasedFor: released, stampedFor: stampedDamagedFiles)
     }
 
     /// Ends the links whose stamp could not be written before, once nothing waits for a write.
@@ -1674,10 +1671,8 @@ public actor SyncEngine: SyncTransportDelegate {
 
     /// The fingerprint for the link the entry gets now; it is no longer kept apart.
     private func takePDF(of id: UUID) async -> SyncPDF? {
-        let pdf = ownPDFs.removeValue(forKey: id) ?? keptPDFs[id]
-        if keptPDFs.removeValue(forKey: id) != nil {
-            await saveUnlinked()
-        }
+        let pdf = unlinkedPDFs.removeValue(forKey: id)
+        if pdf?.fingerprint.isContentRead == true { await saveUnlinked() }
         return pdf
     }
 
@@ -1694,7 +1689,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// fingerprint passes on as `pdfDidOpen` for the successor sets it, also when the window closed
     /// first, unless the successor has one of the same place that is not older.
     private func passPDF(from id: UUID, to successor: UUID) async {
-        guard let pdf = ref(ofEntry: id).flatMap({ link($0)?.ownPDF }) ?? ownPDFs[id] ?? keptPDFs[id] else { return }
+        guard let pdf = ref(ofEntry: id).flatMap({ link($0)?.ownPDF }) ?? unlinkedPDFs[id] else { return }
         func keeps(_ own: SyncPDF?) -> Bool {
             guard let own else { return false }
             return own.fingerprint.location == pdf.fingerprint.location && !pdf.modified.isLater(than: own.modified)
@@ -1704,21 +1699,19 @@ public actor SyncEngine: SyncTransportDelegate {
             link.ownPDF = pdf
             await save(link, ref)
             mark(ref)
-        } else if !keeps(ownPDFs[successor] ?? keptPDFs[successor]) {
-            ownPDFs[successor] = pdf
-            await keep(pdf, for: successor)
+        } else if !keeps(unlinkedPDFs[successor]), noteUnlinked(pdf, for: successor) {
+            await saveUnlinked()
         }
     }
 
     /// The entry is gone, as the store reported (`entryDeleted`, `entryNotFound`): everything
     /// kept for it goes too.
     private func forgetUnlinked(_ id: UUID) async {
-        ownPDFs[id] = nil
         waiting[id] = nil
         lostMatches.remove(id)
         notTakeable.remove(id)
         let isStamped = released.removeValue(forKey: id) != nil
-        if keptPDFs.removeValue(forKey: id) != nil || isStamped {
+        if unlinkedPDFs.removeValue(forKey: id)?.fingerprint.isContentRead == true || isStamped {
             await saveUnlinked()
         }
         await updateEveryAccount { $0.declined = $0.declined.filter { $0.entryID != id } }
