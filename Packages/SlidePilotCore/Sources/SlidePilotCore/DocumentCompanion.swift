@@ -27,8 +27,8 @@ import Observation
 /// | `notLoaded`        | Load: the store opens the entry for this document, `open`. No bookmark: stays, returns `nil`. | `closed`, holds nothing. |
 /// | `open`             | Renamed or moved PDF: changes saved, the PDF reference and open date taken over; another entry the store finds is released. Stays `open`, returns `nil`. | Changes saved, entry released, `closed`. |
 /// | `closed`, no entry | Load, as from `notLoaded`.                                | Nothing.                    |
-/// | `closed`, stored   | Reopen: changes saved by compare-and-swap over `written`, the store opens the entry again, `take` decides between it and the local one, `open`. No bookmark: stays `closed`. | Nothing. |
-/// | `closed`, never stored | Reopen: changes saved by compare-and-swap over "no entry for this PDF"; the store opens the PDF's entry: a new one takes the local content, a stored one this document does not know wins as a whole (`take`), `open`. No bookmark: stays `closed`. | Nothing. |
+/// | `closed`, stored   | Reopen: in one step of the store, changes saved by compare-and-swap over `written` and the entry opened again; `take` decides between it and the local one, `open`. No bookmark: stays `closed`. | Nothing. |
+/// | `closed`, never stored | Reopen: in one step of the store, changes saved by compare-and-swap over "no entry for this PDF" and the PDF's entry opened: a new one takes the local content, a stored one this document does not know wins as a whole (`take`), `open`. No bookmark: stays `closed`. | Nothing. |
 ///
 /// Saves write as the entry's owner while `open`, and nothing while `notLoaded`. While `closed`
 /// they write only by compare-and-swap: over `written`, or, if this document never stored its
@@ -230,9 +230,21 @@ public final class DocumentCompanion {
     /// Opens the entry of a closed document again. The saves before it have written, so
     /// `written` is what the store holds of this document.
     private func reopen(pdfAt url: URL, pageCount: Int, from store: CompanionStore) async -> DocumentSettings? {
-        // A change made while closed is written only over what this document wrote.
-        await save()
-        guard let opening = await store.open(pdfAt: url, pageCount: pageCount, owner: self) else { return nil }
+        // A change made while closed is written as `save()` does, only over what this document
+        // wrote, and in the same step of the store as the open: nothing is stored in between.
+        let saving = entry.flatMap { $0.hasStoredData || isStored ? $0 : nil }
+        let savedEdits = editCount
+        let (opening, saved) = await store.open(
+            pdfAt: url, pageCount: pageCount, owner: self, saving: saving, ifStoredIs: isStored ? written : nil
+        )
+        if let saving, saved {
+            written = saving
+            if entry?.id == saving.id { isStored = true }
+        } else if saving != nil {
+            companionLog.info("A change of a closed document was not saved: its stored entry changed, or another entry belongs to its PDF")
+        }
+        if saving == nil || saved, editCount == savedEdits { isEdited = false }
+        guard let opening else { return nil }
         take(opening)
         lifecycle = .open
         defer { hasUnappliedSettings = false }
