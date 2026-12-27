@@ -190,6 +190,29 @@ struct SyncEngineAccountSafetyTests {
         #expect(await device.transport.refetchAllRequests == ["A"], "Rebuilt: no full fetch at the next launch")
     }
 
+    /// Recovered with its links, the account's entries are its own again at once: a removal from
+    /// iCloud before the first fetch does not leave them stamped for an unknown account, so they
+    /// are not offered for a takeover in their own account (issue 453).
+    @Test func aRecoveredAccountTakesBackTheUnknownStampOfItsEntries() async throws {
+        let device = await device()
+        let entry = await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        let folder = try accountFolder(of: device)
+        await device.engine.stop()
+        try Data("{".utf8).write(to: folder.appending(path: "account.json"))
+        await device.restart()
+        await device.settle()
+        await cloud.removeAll(account: "A")
+        await device.transport.deliver(.removedFromICloud(accountID: "A"))
+        await device.settle()
+        await device.restart()
+        await device.setEnabled(true)
+        for _ in 0..<2 { await device.sync() }
+        #expect(await device.engine.status.otherAccountEntryIDs.isEmpty)
+        #expect(await device.engine.links().values.compactMap { $0 } == [entry.id])
+        #expect(await notes(inAccount: "A") == ["one"])
+    }
+
     /// Two links of one entry (left by such a file): one stays, the other keeps its record.
     @Test func twoLinksOfOneEntryBecomeOne() async throws {
         let device = await device()

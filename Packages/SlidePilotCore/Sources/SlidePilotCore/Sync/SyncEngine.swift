@@ -1014,6 +1014,11 @@ public actor SyncEngine: SyncTransportDelegate {
                     if !recovered.isFromLaterVersion { needsFullFetch.insert(id) }
                     await stateStore.saveAccount(recovered)
                     await unlinkDuplicates(recovered: id)
+                    // Its linked entries, stamped for an unknown account at launch, are its own again.
+                    for ref in refs(inAccount: id) {
+                        guard let entry = link(ref)?.entryID, released[entry] == Self.unknownAccount else { continue }
+                        await endStamp(of: entry, linkedAt: ref)
+                    }
                 } else {
                     let account = SyncAccountState(accountID: id)
                     accounts[id] = account
