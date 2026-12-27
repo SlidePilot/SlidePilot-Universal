@@ -972,17 +972,24 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
                 addSaves(saves.sorted { "\($0)" < "\($1)" })
                 requestSend()
             }
-        case .network?:
-            work.next.fetches = true
-            await networkFailedNow(after: .fetch)
-        case .other?:
-            work.next.fetches = true
-            failures.show(.fetch)
-            await noteFailure(of: .fetch)
+        case let failure?:
+            await fetchFailed(failure)
         }
         if running?.fetchAgain == true, running?.id == sessionID {
             running?.fetchAgain = false
             requestFetch()
+        }
+    }
+
+    /// The fetch is tried again: a network failure shows no network, any other one the fetch.
+    private func fetchFailed(_ failure: FetchFailure) async {
+        work.next.fetches = true
+        switch failure {
+        case .network:
+            await networkFailedNow(after: .fetch)
+        case .other:
+            failures.show(.fetch)
+            await noteFailure(of: .fetch)
         }
     }
 
@@ -1304,33 +1311,15 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
                 running?.zoneFetchWorked = true
             case .zonePurged?:
                 await zoneDeleted(.purged, sessionID: id)
-            case .network?:
+            case let failure?:
+                let kind: FetchFailure = failure == .network ? .network : .other
                 running?.zoneFetchFailed = true
-                running?.ownFetchFailure = .network
-                // A fetch CKSyncEngine started on its own: nobody else handles its failure.
-                if running?.fetchTask == nil {
-                    work.next.fetches = true
-                    await networkFailedNow(after: .fetch)
-                }
-            case .account?:
-                running?.zoneFetchFailed = true
-                running?.ownFetchFailure = .other
+                running?.ownFetchFailure = kind
                 // The account check tells the user why; if the account is fine, it is retried
                 // and shown as any other failure.
-                commandSink.yield(.refresh(force: false))
-                if running?.fetchTask == nil {
-                    work.next.fetches = true
-                    failures.show(.fetch)
-                    await noteFailure(of: .fetch)
-                }
-            case .some:
-                running?.zoneFetchFailed = true
-                running?.ownFetchFailure = .other
-                if running?.fetchTask == nil {
-                    work.next.fetches = true
-                    failures.show(.fetch)
-                    await noteFailure(of: .fetch)
-                }
+                if failure == .account { commandSink.yield(.refresh(force: false)) }
+                // A fetch CKSyncEngine started on its own: nobody else handles its failure.
+                if running?.fetchTask == nil { await fetchFailed(kind) }
             }
 
         case .didFetch:
