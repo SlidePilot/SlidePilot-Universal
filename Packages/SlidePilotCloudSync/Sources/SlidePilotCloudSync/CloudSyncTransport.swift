@@ -239,15 +239,12 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     deinit {
         worker?.cancel()
         listener?.cancel()
-        running?.fetchTask?.cancel()
-        running?.sendTask?.cancel()
         retryTask?.cancel()
         lateActivation?.cancel()
         hintTask?.cancel()
-        running?.watchdog?.cancel()
         pushFallback?.cancel()
         commandSink.finish()
-        running?.session.end()
+        running?.end()
     }
 
     // MARK: - SyncTransport

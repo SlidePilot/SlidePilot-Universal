@@ -233,9 +233,7 @@ final class CloudKitSession: CloudSession, CKSyncEngineDelegate {
     // MARK: - CKSyncEngineDelegate
 
     func handleEvent(_ event: CKSyncEngine.Event, syncEngine: CKSyncEngine) async {
-        guard handler(for: syncEngine) != nil, let mapped = await map(event) else { return }
-        // Read again: fetching a conflict's server record can outlast the session.
-        guard let handler = handler(for: syncEngine) else { return }
+        guard let handler = handler(for: syncEngine), let mapped = map(event) else { return }
         await handler.session(id, didReport: mapped)
     }
 
@@ -274,7 +272,7 @@ final class CloudKitSession: CloudSession, CKSyncEngineDelegate {
         return CKSyncEngine.RecordZoneChangeBatch(recordsToSave: records, recordIDsToDelete: batch.deletions.map(DeckRecordMapping.recordID))
     }
 
-    private func map(_ event: CKSyncEngine.Event) async -> CloudSessionEvent? {
+    private func map(_ event: CKSyncEngine.Event) -> CloudSessionEvent? {
         let zoneID = DeckRecordMapping.zoneID
         switch event {
         case .stateUpdate(let update):
