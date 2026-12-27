@@ -138,16 +138,22 @@ public final class StoredDataOverview {
         guard let store, !ids.isEmpty else { return }
         // Shown as gone at once; the reload confirms it.
         items?.removeAll { ids.contains($0.id) }
-        var remaining = ids
-        for companion in openCompanions() {
-            guard let id = companion.entry?.id, remaining.contains(id) else { continue }
-            await companion.deleteStoredData()
-            remaining.remove(id)
-        }
-        for id in remaining {
-            await store.delete(id)
+        // The data of an open document is deleted only through it, and only the entry the user
+        // chose: one the document replaced meanwhile (a takeover, NOTES-12) is kept. An entry a
+        // document holds without showing it yet (a takeover underway) is kept too.
+        for id in ids.sorted(by: { $0.uuidString < $1.uuidString }) {
+            if let companion = openCompanion(showing: id) {
+                await companion.deleteStoredData(ofEntry: id)
+            } else if await !store.deleteUnlessHeld(id), let companion = openCompanion(showing: id) {
+                // A document took it after the look above.
+                await companion.deleteStoredData(ofEntry: id)
+            }
         }
         await reload()
+    }
+
+    private func openCompanion(showing id: UUID) -> DocumentCompanion? {
+        openCompanions().first { $0.entry?.id == id }
     }
 
     /// The data of an entry as a `.slidepilot` file (NOTES-11). An open document's entry is

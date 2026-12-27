@@ -541,9 +541,22 @@ public final class DocumentCompanion {
         _ = await requestDeleteStoredData().value
     }
 
+    /// Deletes the stored data of the entry with this ID, if the document still shows it when
+    /// the request runs: the overview's choice (SET-07), never an entry that replaced it
+    /// meanwhile (a takeover). Returns whether it deleted.
+    @discardableResult
+    public func deleteStoredData(ofEntry id: UUID) async -> Bool {
+        await requestDeleteStoredData(ofEntry: id).value
+    }
+
     /// Appends `deleteStoredData()` to the chain; tests call it to place requests in a fixed order.
     func requestDeleteStoredData() -> Task<Bool, Never> {
         requestClear(cause: .user)
+    }
+
+    /// Appends `deleteStoredData(ofEntry:)` to the chain.
+    func requestDeleteStoredData(ofEntry id: UUID) -> Task<Bool, Never> {
+        requestClear(cause: .user) { $0.id == id }
     }
 
     /// Empties the entry and deletes the stored one, as a link of the chain, if `applies` still

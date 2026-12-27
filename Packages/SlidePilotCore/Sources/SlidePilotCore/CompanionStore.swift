@@ -294,6 +294,15 @@ public actor CompanionStore {
         }
     }
 
+    /// Deletes the entry for the stored data overview (SET-07), unless an open document holds
+    /// it: its data is deleted only through that document (`DocumentCompanion`). Returns `false`
+    /// then, and deletes nothing.
+    public func deleteUnlessHeld(_ id: UUID) -> Bool {
+        if owners[id]?.owner != nil { return false }
+        delete(id)
+        return true
+    }
+
     /// Removes the drawings of every entry, when "Save drawings" is turned off (DRAW-06).
     /// Entries from a later app version are left alone. Returns the IDs of the changed entries.
     /// With sync, call `SyncEngine.setCarriesDrawings(false)` instead: it strips the sync bases

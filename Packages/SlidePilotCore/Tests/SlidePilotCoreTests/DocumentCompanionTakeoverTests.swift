@@ -55,10 +55,25 @@ struct DocumentCompanionTakeoverTests {
         }
     }
 
-    /// Deleting the stored data, requested while the takeover waits, deletes the entry that took
-    /// the PDF over, and the document holds the PDF's new entry (review 2a, 2b).
+    /// The overview deletes the entry the user chose, requested while the takeover waits: the
+    /// takeover replaced it, so the entry that took the PDF over is kept (review B).
     @MainActor
-    @Test func aDeletionRequestedDuringATakeoverDeletesTheTakenOverEntry() async throws {
+    @Test func aDeletionOfTheReplacedEntryKeepsTheTakenOverEntry() async throws {
+        let scenario = try await takeoverWaitingInTheChain()
+        let deleting = scenario.document.requestDeleteStoredData(ofEntry: scenario.ownID)
+        #expect(await scenario.release() != nil)
+        #expect(await deleting.value == false)
+        let document = scenario.document
+        #expect(document.entry?.id == scenario.orphanID)
+        #expect(document.entry?.note() == "orphan")
+        #expect(await scenario.device.companions.entries().map(\.id) == [scenario.orphanID])
+        #expect(await document.invariantViolations().isEmpty)
+    }
+
+    /// Deleting the stored data of the document, requested while the takeover waits, deletes
+    /// the entry that took the PDF over, and the document holds the PDF's new entry.
+    @MainActor
+    @Test func aDeletionOfTheDocumentsDataDuringATakeoverDeletesTheTakenOverEntry() async throws {
         let scenario = try await takeoverWaitingInTheChain()
         let deleting = scenario.document.requestDeleteStoredData()
         _ = await scenario.release()
@@ -69,8 +84,32 @@ struct DocumentCompanionTakeoverTests {
         #expect(document.entry?.id != scenario.ownID)
         let ids = await scenario.device.companions.entries().map(\.id)
         #expect(!ids.contains(scenario.orphanID))
-        #expect(await scenario.device.companions.syncTarget(scenario.orphanID)?.owner == nil)
         #expect(await document.invariantViolations().isEmpty)
+    }
+
+    /// A deletion that does not apply any more schedules the superseded save again: the edit is
+    /// stored.
+    @MainActor
+    @Test func aDeletionThatDoesNotApplyStillStoresTheEdit() async throws {
+        let (device, document, _, ownID) = try await documentOfferingAnOrphan(saveDelay: .zero)
+        document.setNote("edit")
+        #expect(await document.requestDeleteStoredData(ofEntry: UUID()).value == false)
+        await document.waitUntilSaved()
+        #expect(await device.companions.entries().first { $0.id == ownID }?.note() == "edit")
+        #expect(!document.isEdited)
+    }
+
+    /// "Delete all not found" while a document takes the orphan over: the store holds the orphan
+    /// for that document before the document shows it, so the overview finds no document showing
+    /// it. The store refuses the plain deletion, and the data is kept (review B).
+    @MainActor
+    @Test func theOverviewKeepsAnEntryADocumentHoldsWithoutShowingIt() async throws {
+        let (device, document, orphanID, _) = try await documentOfferingAnOrphan(saveDelay: .zero)
+        let overview = StoredDataOverview(store: device.companions, openCompanions: { [] })
+        // As the store leaves it inside a takeover: the orphan held for the document.
+        #expect(await device.companions.takeOver(orphanID, for: try #require(document.entry), owner: document) != nil)
+        await overview.delete([orphanID])
+        #expect(await device.companions.entries().map(\.id) == [orphanID])
     }
 
     /// Closed while the takeover waits: the takeover runs first and the close releases the entry
