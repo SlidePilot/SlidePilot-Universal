@@ -862,8 +862,8 @@ struct SyncEngineMatchingTests {
 extension CompanionStore {
     /// A document's queued save and its takeover in one step of the store, so the engine reads
     /// the store only once both changes are made: the order a serial chain can produce.
-    func saveThenTakeOver(_ entry: CompanionEntry, owner: any CompanionEntryOwner, orphan orphanID: UUID) -> CompanionEntry? {
+    func saveThenTakeOver(_ entry: CompanionEntry, owner: any CompanionEntryOwner, orphan orphanID: UUID) async -> CompanionEntry? {
         save(entry, owner: owner)
-        return takeOver(orphanID, for: entry, owner: owner)
+        return await takeOver(orphanID, for: entry, owner: owner)
     }
 }

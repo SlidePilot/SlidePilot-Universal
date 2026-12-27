@@ -268,6 +268,44 @@ struct DocumentCompanionTakeoverTests {
         #expect(!document.isEdited)
     }
 
+    /// An edit made while the store takes the orphan over is merged over the orphan's data: an edit
+    /// of a page the orphan has notes on keeps both texts, another page its edit (issue 453).
+    @MainActor
+    @Test func anEditDuringTheStoreStepOfATakeoverIsKept() async throws {
+        let device = await SyncDevice(cloud: cloud, clock: clock)
+        let original = device.locator.add("talk.pdf")
+        let first = DocumentCompanion(store: device.companions, saveDelay: .zero)
+        await first.open(pdfAt: original, pageCount: 3)
+        first.setNote("orphan")
+        await first.close()
+        device.locator.files["talk.pdf"] = nil
+        let copy = device.locator.add("talk.pdf", id: "copy")
+        let document = DocumentCompanion(
+            store: device.companions, saveDelay: .zero, joiningNotes: { first, second in first + Data(" ".utf8) + second }
+        )
+        await document.open(pdfAt: copy, pageCount: 3)
+        let orphanID = try #require(document.orphan?.id)
+
+        let gate = StoreOpenGate()
+        await gate.hold(at: .tookOver, in: device.companions)
+        let taking = try #require(document.requestTakeOver(orphanID))
+        await gate.waitForArrivals(1)
+        var edited = try #require(document.entry)
+        edited.setNote("edit", page: 0)
+        edited.setNote("two", page: 1)
+        document.setNotes(try #require(edited.notes))
+        gate.releaseFirst()
+        #expect(await taking.value != nil)
+        await document.waitUntilSaved()
+        let stored = try #require(await device.companions.entry(withID: orphanID))
+        for entry in [try #require(document.entry), stored] {
+            #expect(entry.id == orphanID)
+            #expect(entry.note(page: 0) == "edit orphan")
+            #expect(entry.note(page: 1) == "two")
+        }
+        #expect(!document.isEdited)
+    }
+
     /// An entry never takes itself over: the store would delete it (review 3).
     @Test func anEntryDoesNotTakeItselfOver() async throws {
         let device = await SyncDevice(cloud: cloud, clock: clock)

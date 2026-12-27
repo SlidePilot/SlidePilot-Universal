@@ -112,9 +112,14 @@ public final class DocumentCompanion {
     /// The store's NOTES-12 candidate while it is held back.
     @ObservationIgnored private var heldOrphan: CompanionEntry?
 
-    public init(store: CompanionStore?, saveDelay: Duration = .milliseconds(500)) {
+    /// Joins two texts of a page's notes when an edit is merged (`TextNotes.joined` of
+    /// SlidePilotRendering); without it, a page both sides changed cannot be merged.
+    @ObservationIgnored private let joinNotes: SyncMerge.JoinNotes
+
+    public init(store: CompanionStore?, saveDelay: Duration = .milliseconds(500), joiningNotes: SyncMerge.JoinNotes? = nil) {
         self.store = store
         self.saveDelay = saveDelay
+        joinNotes = joiningNotes ?? { _, _ in nil }
     }
 
     public var settings: DocumentSettings { entry?.settings ?? DocumentSettings() }
@@ -501,19 +506,31 @@ public final class DocumentCompanion {
                 resumeSupersededSave()
                 return nil
             }
-            // An edit made while the store took the orphan over: the orphan's data replaces it.
             endPendingSave(replaced: true)
-            if entry?.hasStoredData == true || current.hasStoredData {
+            if current.hasStoredData {
                 companionLog.info("A change made before an orphan was taken over was not kept: the orphan's data replaces the entry")
             }
-            entry = merged
+            // What the user changed while the store took the orphan over is merged over its data.
+            var taken = merged
+            if let edited = entry, edited != current {
+                if let kept = merged.merging(changesFrom: current, to: edited, joiningNotes: joinNotes) {
+                    taken = kept
+                } else {
+                    companionLog.info("A change made while an orphan was taken over could not be merged: the orphan's data replaces it")
+                }
+            }
+            entry = taken
             written = merged
             isStored = true
-            // Nothing left to save: an edit before it was superseded with the replaced entry.
+            // An edit before it was superseded with the replaced entry; one merged in is saved.
             editCount += 1
-            isEdited = false
+            if taken == merged {
+                isEdited = false
+            } else {
+                scheduleSave()
+            }
             await assertInvariants()
-            return merged.settings
+            return taken.settings
         }
     }
 
@@ -765,6 +782,22 @@ extension DocumentCompanion: CompanionEntryOwner {
 }
 
 private extension CompanionEntry {
+    /// This entry with what changed from `base` to `edited`, by the three-way merge of sync
+    /// (`SyncMerge`, ADR 0025): a unit only `edited` changed takes its value, one both changed the
+    /// edit's, and a page's notes both changed keep both texts, the edit's first. `nil` if an entry
+    /// holds what sync cannot (`SyncedDeck`) or such notes cannot be joined.
+    func merging(changesFrom base: CompanionEntry, to edited: CompanionEntry, joiningNotes join: SyncMerge.JoinNotes) -> CompanionEntry? {
+        let fingerprint = DeckFingerprint(unreadAt: DeckLocation(fileName: ""))
+        func record(_ entry: CompanionEntry) -> SyncRecord? {
+            SyncedDeck(entry, includingDrawings: true).map { SyncRecord(fingerprint: fingerprint, pdfModified: nil, content: $0, dates: SyncChangeDates()) }
+        }
+        // Without dates, the remote side wins where both changed: the edit.
+        guard let base = record(base), let own = record(self), let edit = record(edited),
+              let merged = try? SyncMerge.merge(base: base, local: own, remote: edit, joiningNotes: join)
+        else { return nil }
+        return merged.record.content.applied(to: self)
+    }
+
     /// Whether this is `entry` as opening its PDF stores it: only the PDF reference and the open
     /// date may differ.
     func isOpened(_ entry: CompanionEntry) -> Bool {

@@ -90,18 +90,20 @@ public actor CompanionStore {
         return (opening, saved)
     }
 
-    /// Where `open` awaits the test hook (`setOpenHook`).
+    /// Where `open` and `takeOver` await the test hook (`setOpenHook`).
     enum OpenStep: Sendable {
         /// Before the store looks at its entries.
         case started
         /// After the entry was opened and held, before it is returned.
         case opened
+        /// In `takeOver`, after the orphan was taken over, before it is returned.
+        case tookOver
     }
 
     /// For tests: `hook` is awaited inside every `open`, before and after the store opens the entry,
-    /// so a test can act at a fixed point while an open is under way. Other calls of the store
-    /// run meanwhile. Without a hook (the app), `open` never suspends and stays atomic with
-    /// `applySynced`.
+    /// and at the end of every `takeOver`, so a test can act at a fixed point while one is under
+    /// way. Other calls of the store run meanwhile. Without a hook (the app), neither suspends, and
+    /// `open` stays atomic with `applySynced`.
     func setOpenHook(_ hook: (@Sendable (OpenStep) async -> Void)?) {
         openHook = hook
     }
@@ -169,7 +171,7 @@ public actor CompanionStore {
     /// for it: that document would sit on a deleted entry, and its edits would be lost.
     public func takeOver(
         _ orphanID: UUID, for entry: CompanionEntry, owner asking: (any CompanionEntryOwner)? = nil
-    ) -> CompanionEntry? {
+    ) async -> CompanionEntry? {
         // An entry never takes itself over: the takeover would delete it.
         guard orphanID != entry.id, var orphan = cache?[orphanID]?.entry else { return nil }
         if let holder = owners[entry.id]?.owner, holder !== asking { return nil }
@@ -190,6 +192,7 @@ public actor CompanionStore {
         // Also when the replaced entry was not held yet (new after a deletion): the asking document holds it.
         hold(orphanID, by: owner?.owner ?? asking)
         write(orphan)
+        if let openHook { await openHook(.tookOver) }
         return orphan
     }
 

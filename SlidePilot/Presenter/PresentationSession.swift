@@ -138,7 +138,7 @@ final class PresentationSession: Identifiable {
         initialTitle = title
         linkedFiles = LinkedFiles(folderStore: folderAccessStore)
         layout = PresenterLayoutModel(store: layoutStore)
-        companion = DocumentCompanion(store: companionStore)
+        companion = DocumentCompanion(store: companionStore, joiningNotes: { TextNotes.joined(first: $0, second: $1) })
         notes = NotesModel(companion: companion)
         // Cheap to create: the cache opens the PDF on its first render.
         cache = RenderCache(data: data, info: info, embeddedFiles: embeddedFiles)
