@@ -199,6 +199,28 @@ import Testing
         await eventually { await delegate.events.contains(.fullRefetchFinished(accountID: "A")) }
     }
 
+    /// A report of the full refetch the engine could not store is made again by the next fetch.
+    @Test func aFullRefetchReportNotStoredIsReportedAgain() async throws {
+        let backend = FakeBackend()
+        backend.setNextSessionHoldsFetches(true)
+        let (_, delegate) = await started(backend)
+        await eventually { backend.session != nil }
+        let first = try #require(backend.session)
+        await first.report(.stateUpdate(Data("partial".utf8)))
+        await delegate.failToStore { $0 == .fullRefetchFinished(accountID: "A") }
+        first.releaseFetch()
+        await eventually { first.isEnded }
+        await delegate.clear()
+
+        await eventually("Retried on the backoff") { timer.isWaiting }
+        timer.fire()
+        await eventually { backend.sessions.count == 2 }
+        let resumed = try #require(backend.session)
+        #expect(resumed.initialState != nil)
+        resumed.releaseFetch()
+        await eventually { await delegate.events.contains(.fullRefetchFinished(accountID: "A")) }
+    }
+
     /// A state the disk refuses is tried once per event, not twice.
     @Test func aStateThatCannotBeWrittenIsTriedOnce() async throws {
         let attempts = Mutex(0)

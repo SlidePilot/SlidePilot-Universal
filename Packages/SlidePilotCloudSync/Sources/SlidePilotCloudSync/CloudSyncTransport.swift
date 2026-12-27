@@ -955,7 +955,12 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
                 // Every record arrived again: what came before a session ended was delivered
                 // before its state was written.
                 work.isFullRefetch = false
-                guard await deliver(.fullRefetchFinished(accountID: finished.accountID)), running?.id == sessionID else { return }
+                guard await deliver(.fullRefetchFinished(accountID: finished.accountID)) else {
+                    // Not delivered: the next fetch that finishes reports it.
+                    work.isFullRefetch = true
+                    return
+                }
+                guard running?.id == sessionID else { return }
             }
             await fetchWorked()
             guard running?.id == sessionID else { return }
