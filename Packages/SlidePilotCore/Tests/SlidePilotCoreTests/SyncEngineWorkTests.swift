@@ -179,6 +179,7 @@ struct SyncEngineWorkTests {
         device.pdfs.release(first)
         await device.settle()
         #expect(device.pdfs.reads == [first: 1])
+        #expect(await device.engine.status.state != .upToDate)
         #expect(await cloud.records().count == 1)
 
         switch interruption {

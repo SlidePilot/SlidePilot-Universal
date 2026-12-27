@@ -2221,7 +2221,7 @@ public actor SyncEngine: SyncTransportDelegate {
                     state = .paused(.removedFromICloud)
                 } else if isNotResponding || recordsFail {
                     state = .notResponding
-                } else if fetches[id]?.hasFinished != true || waitsToSend || hasUnstoredState || !unreadPDFs.isEmpty
+                } else if decidingAccount() == nil || waitsToSend || hasUnstoredState || !unreadPDFs.isEmpty
                     || transportHealth == .retrying {
                     state = .syncing
                 } else {

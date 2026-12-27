@@ -96,18 +96,19 @@ struct SyncEngineFreshFetchTests {
         #expect(await second.engine.status.state == .upToDate)
     }
 
-    /// A later fetch under way, such as one a push starts, holds back decisions but does not show
-    /// Syncing again.
-    @Test func aLaterFetchUnderWayStaysUpToDate() async throws {
+    /// A later fetch under way, such as one a push starts, holds back decisions, so it shows
+    /// Syncing until it finished.
+    @Test func aLaterFetchUnderWayShowsSyncing() async throws {
         let second = await deviceThatSyncedBefore()
         #expect(await second.engine.status.state == .upToDate)
         await second.transport.deliver(.fetched(changed: [], deleted: [], accountID: "A"))
         await second.settle()
-        #expect(await second.engine.status.state == .upToDate)
+        #expect(await second.engine.status.state == .syncing)
         #expect(await second.engine.status.canTakeOver == false, "Nothing is decided while the fetch runs")
         await second.transport.deliver(.fetchFinished(accountID: "A"))
         await second.settle()
         #expect(await second.engine.status.canTakeOver)
+        #expect(await second.engine.status.state == .upToDate)
     }
 
     /// The fetch state is not stored: an account file of an earlier version with it still loads.

@@ -191,7 +191,7 @@ Decided by the lead developer on 2026-12-22 for #400; the product owner confirms
   | Status row | True cause | Text below the status | Ends |
   |---|---|---|---|
   | Up to date | the last fetch succeeded, nothing waits to be sent (apart from held and failing records), no fingerprint is missing for a decision, all sync state is written, health fine | – | – |
-  | Syncing… | no account status yet at launch; no fetch finished yet in this run; a send waits; a fingerprint is being read; sync state not written yet; a failure under 60 s | – | success, or Retrying… after 60 s |
+  | Syncing… | no account status yet at launch; no fetch finished yet in this run; a fetch brings changes, or did and has not finished yet; a send waits; a fingerprint is being read; sync state not written yet; a failure under 60 s | – | success, or Retrying… after 60 s |
   | Retrying… | no success for 60 s: the account check fails or times out, a fetch or zone save fails or times out, a send times out, a record or a deletion keeps failing | – | the first success |
   | Paused: signed out | no account (the system also reports this when iCloud is off for SlidePilot) | Sign in to iCloud, or turn on iCloud for SlidePilot in (System) Settings. | account change |
   | Paused: account needs confirming | account temporarily unavailable | Confirm your Apple Account under iCloud in (System) Settings. | account change, app active |

@@ -148,4 +148,35 @@ struct SyncEngineStatusTests {
         #expect(settings.notSynced == nil)
         #expect(await cloud.records()[name]?.payload == later, "Never overwritten")
     }
+
+    /// Entries without a link wait while a fetch brings changes.
+    @Test func neverUpToDateWhileAFetchBringsChanges() async {
+        let device = await SyncDevice(cloud: cloud, clock: clock)
+        await device.createEntry { $0.setNote("note") }
+        await device.sync()
+        #expect(await device.engine.status.state == .upToDate)
+
+        await device.transport.deliver(.fetched(changed: [], deleted: ["other"], accountID: "A"))
+        #expect(await device.engine.status.state == .syncing)
+        await device.transport.deliver(.fetchFinished(accountID: "A"))
+        #expect(await device.engine.status.state == .upToDate)
+    }
+
+    @Test func neverUpToDateAfterAFetchThatFailedMidway() async {
+        let device = await SyncDevice(cloud: cloud, clock: clock)
+        await device.createEntry { $0.setNote("note") }
+        await device.sync()
+
+        await device.transport.deliver(.fetched(changed: [], deleted: ["other"], accountID: "A"))
+        #expect(await device.engine.status.state == .syncing)
+        await device.transport.deliver(.health(.retrying))
+        #expect(await device.engine.status.state == .syncing)
+        await device.transport.deliver(.health(.notResponding))
+        #expect(await device.engine.status.state == .notResponding)
+        // Another operation works again, the fetch is still to be repeated.
+        await device.transport.deliver(.health(.fine))
+        #expect(await device.engine.status.state == .syncing)
+        await device.sync()
+        #expect(await device.engine.status.state == .upToDate)
+    }
 }
