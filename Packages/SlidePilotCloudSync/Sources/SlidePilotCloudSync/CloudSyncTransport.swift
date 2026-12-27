@@ -944,7 +944,9 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         switch thrown ?? running?.ownFetchFailure {
         case nil:
             // Names still open (refused, not answered, or asked for again during their own
-            // stage) are fetched again on the backoff, without a hint: the engine's limit ends it.
+            // stage) are fetched again on the backoff, without a hint. The engine's limit ends only
+            // records that arrive without their payload; a request that keeps failing waits longer
+            // each time, because the fetch has not worked for the backoff while names are open.
             work.next.fetches = !work.refetchNames.isEmpty
             if work.next.fetches { scheduleRetry(after: .fetch) }
             // Finished only once `fetch()` returned without throwing: a failure before the zone
@@ -1144,6 +1146,11 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     private func worked(_ kind: Kind) {
         // Other records going out prove nothing for one that keeps failing.
         if kind == .send, !work.retryLater.isEmpty || !work.failingRecords.isEmpty || !work.failingDeletions.isEmpty { return }
+        // Nor does the zone for names still open; what the fetch showed ends all the same.
+        if kind == .fetch, !work.refetchNames.isEmpty {
+            failures.stopShowing(.fetch)
+            return
+        }
         failures.worked(kind)
     }
 

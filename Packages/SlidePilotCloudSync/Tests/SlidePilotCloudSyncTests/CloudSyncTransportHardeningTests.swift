@@ -93,6 +93,33 @@ import Testing
         #expect(session.recordFetches == [["r"], ["r"]])
     }
 
+    /// Names that keep failing are no arrival, so the engine's limit never ends them: the
+    /// backoff grows as for any failure, still without a hint.
+    @Test func namesThatKeepFailingWaitLongerEachTime() async throws {
+        let server = FakeServer()
+        await server.put("r", payload: Data("p".utf8))
+        let backend = FakeBackend(server: server)
+        let options = CloudSyncTransport.Options(
+            retryDelays: [.seconds(1), .seconds(2)], storageRetryDelay: .seconds(1), hintDelay: .seconds(60),
+            accountCheckLimit: .seconds(30), fetchLimit: .seconds(120), sendLimit: .seconds(600), sleep: timer.sleep, now: clock.now
+        )
+        let transport = CloudSyncTransport(backend: backend, folder: folder, options: options)
+        keeper.keep(transport)
+        await transport.setActive(true)
+        let delegate = RecordingDelegate()
+        await transport.start(delegate: delegate)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        session.setRecordFetchFailure(.other)
+
+        await transport.refetch(["r"], accountID: "A")
+        await eventually("First wait") { timer.isWaiting(for: .seconds(1)) }
+        timer.fire(.seconds(1))
+        await eventually("Second wait, longer") { timer.isWaiting(for: .seconds(2)) }
+        #expect(session.recordFetches == [["r"], ["r"]])
+        #expect(!(await delegate.events.contains { if case .health(let health) = $0 { health != .fine } else { false } }))
+    }
+
     // MARK: - Refetch everything
 
     @Test func refetchAllStartsFromNoStateUntilAFetchFinished() async throws {
