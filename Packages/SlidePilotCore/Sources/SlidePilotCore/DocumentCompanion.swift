@@ -543,9 +543,10 @@ public final class DocumentCompanion {
             guard lifecycle == .open, let store, let current = entry else { return false }
             let updated = await store.decline(orphan.id, for: current)
             guard entry?.id == current.id else { return false }
-            // Only the decline is taken over; changes made meanwhile stay.
+            // Only the decline is taken over; changes made meanwhile stay. What another window
+            // stored is not in `written`, so the next save merges it (`saveOpen`).
             entry?.declinedOrphans = updated.declinedOrphans
-            written = updated
+            written = (written ?? updated).with { $0.declinedOrphans = updated.declinedOrphans }
             isStored = true
             return true
         }.value
@@ -562,7 +563,7 @@ public final class DocumentCompanion {
             let updated = await store.pdfDidChange(current, at: url, pageCount: pageCount, isStored: isStored)
             // Changes made while the store worked win over the snapshot it updated.
             entry?.pdf = updated.pdf
-            if isStored { written = updated }
+            if isStored { written = written?.with { $0.pdf = updated.pdf } }
         }.value
     }
 
@@ -775,7 +776,13 @@ public final class DocumentCompanion {
         }
         if saving != entry, let current = self.entry, current.id == entry.id {
             // An edit made during the write is kept over what was merged.
-            self.entry = current == entry ? saving : saving.merging(changesFrom: entry, to: current, joiningNotes: joinNotes) ?? current
+            if current == entry {
+                self.entry = saving
+            } else if let kept = saving.merging(changesFrom: entry, to: current, joiningNotes: joinNotes) {
+                self.entry = kept
+            } else {
+                companionLog.info("A change of another window could not be merged with an edit made during the save: the edit replaces it")
+            }
             onSyncedChange?()
         }
         return saving
@@ -832,6 +839,12 @@ extension DocumentCompanion: CompanionEntryOwner {
 }
 
 private extension CompanionEntry {
+    func with(_ change: (inout CompanionEntry) -> Void) -> CompanionEntry {
+        var entry = self
+        change(&entry)
+        return entry
+    }
+
     /// This entry with what changed from `base` to `edited`, by the three-way merge of sync
     /// (`SyncMerge`, ADR 0025): a unit only `edited` changed takes its value, one both changed the
     /// edit's, and a page's notes both changed keep both texts, the edit's first. `nil` if an entry
