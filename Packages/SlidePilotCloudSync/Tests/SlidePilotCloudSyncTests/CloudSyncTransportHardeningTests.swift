@@ -123,6 +123,43 @@ import Testing
         #expect(relaunched.session?.initialState == nil)
     }
 
+    /// The engine learns once that every record came back, not with every fetch of the session.
+    @Test func aFullRefetchIsReportedFinishedOnce() async throws {
+        let backend = FakeBackend()
+        let (transport, delegate) = await started(backend)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        await transport.refetchAll(accountID: "A")
+        await eventually { await delegate.fetchFinishedCount == 2 }
+        await transport.setActive(true)
+        await eventually { await delegate.fetchFinishedCount == 3 }
+        let finished = await delegate.events.count { $0 == .fullRefetchFinished(accountID: "A") }
+        #expect(finished == 1)
+    }
+
+    /// A state the disk refuses is tried once per event, not twice.
+    @Test func aStateThatCannotBeWrittenIsTriedOnce() async throws {
+        let attempts = Mutex(0)
+        var store = TransportStateStore(folder: folder)
+        store.refusesWrite = { url in
+            guard url.lastPathComponent == "engine-state" else { return false }
+            attempts.withLock { $0 += 1 }
+            return true
+        }
+        let backend = FakeBackend()
+        let transport = CloudSyncTransport(
+            backend: backend, store: store, options: CloudSyncTransportTests.options(timer: timer, clock: clock)
+        )
+        keeper.keep(transport)
+        await transport.setActive(true)
+        let delegate = RecordingDelegate()
+        await transport.start(delegate: delegate)
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        let session = try #require(backend.session)
+        attempts.withLock { $0 = 0 }
+        await session.report(.stateUpdate(Data("s".utf8)))
+        #expect(attempts.withLock { $0 } == 1)
+    }
+
     @Test func aPendingSaveArrivesInTheFreshSessionAfterRefetchAll() async throws {
         let backend = FakeBackend()
         let transport = CloudSyncTransport(

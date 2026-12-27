@@ -133,7 +133,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         var hasZone = false
         var didRecreateZone = false
         /// Started from no state (`refetchAll`): its first finished fetch ends the request.
-        let isFullRefetch: Bool
+        var isFullRefetch: Bool
     }
 
     private enum FetchFailure {
@@ -839,13 +839,11 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     }
 
     private func persistCandidate() {
-        guard let running, let state = candidateState else {
-            writeUnwrittenStates()
-            return
+        if let running, let state = candidateState {
+            candidateState = nil
+            // Newer than an unwritten one of the account, which it replaces.
+            unwrittenStates[running.accountID] = state
         }
-        candidateState = nil
-        // Newer than an unwritten one of the account, which it replaces; the next call logs it.
-        unwrittenStates[running.accountID] = store.saveEngineState(state, accountID: running.accountID) ? nil : state
         writeUnwrittenStates()
     }
 
@@ -1061,6 +1059,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
                 // Every record arrived again. A flag that cannot be removed only refetches once more.
                 fullRefetchAccounts.remove(finished.accountID)
                 store.setNeedsFullRefetch(false, accountID: finished.accountID)
+                running?.isFullRefetch = false
                 guard await deliver(.fullRefetchFinished(accountID: finished.accountID)), running?.id == sessionID else { return }
             }
             await fetchWorked()
