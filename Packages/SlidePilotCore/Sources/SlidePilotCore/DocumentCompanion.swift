@@ -30,7 +30,8 @@ import Observation
 /// | `closed`, stored   | Reopen: in one step of the store, changes saved by compare-and-swap over `written` and the entry opened again; `take` decides between it and the local one, `open`. No bookmark: stays `closed`. | Nothing. |
 /// | `closed`, never stored | Reopen: in one step of the store, changes saved by compare-and-swap over "no entry for this PDF" and the PDF's entry opened: a new one takes the local content, a stored one this document does not know wins as a whole (`take`), `open`. No bookmark: stays `closed`. | Nothing. |
 ///
-/// Saves write as the entry's owner while `open`, and nothing while `notLoaded`. While `closed`
+/// Saves write as the entry's owner while `open`, over what this document last wrote or read
+/// (another window on the same PDF may have stored it: `saveOpen` merges), and nothing while `notLoaded`. While `closed`
 /// they write only by compare-and-swap: over `written`, or, if this document never stored its
 /// entry, only while no entry belongs to the PDF. A closed document never writes over a stored
 /// entry it did not write.
