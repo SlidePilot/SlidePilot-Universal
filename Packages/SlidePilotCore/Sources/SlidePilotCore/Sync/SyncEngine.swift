@@ -90,7 +90,7 @@ public actor SyncEngine: SyncTransportDelegate {
 
     private static func fetched(of link: SyncLink) -> Fetched {
         guard let fetched = link.fetched else { return .nothing }
-        return switch SyncRecord.decode(fetched.payload) {
+        return switch fetched.decoding {
         case .record(let record): .record(record)
         case .deletionMark: .deletionMark
         case .laterVersion: .unreadable(.unreadableRecord(isLaterVersion: true))
@@ -472,7 +472,7 @@ public actor SyncEngine: SyncTransportDelegate {
         /// The account holds nothing of it any more: the link goes.
         case dropped
         /// This version of the server replaces it, without an entry.
-        case replaced(by: SyncFetchedRecord)
+        case replaced(by: SyncServerRecord)
     }
 
     /// Which account an entry that loses its link is stamped for (`released`).
@@ -620,7 +620,7 @@ public actor SyncEngine: SyncTransportDelegate {
             guard accountID == self.currentAccountID, self.isActive else { return }
             let ref = LinkRef(account: accountID, name: name)
             guard var link = self.link(ref), link.due == .deletion else { return }
-            let decoded = link.fetched.map { SyncRecord.decode($0.payload) }
+            let decoded = link.fetched?.decoding
             if case .record(let record) = decoded, Self.isExpired(record, at: self.now()) {
                 shouldDelete = true
                 return
@@ -648,7 +648,7 @@ public actor SyncEngine: SyncTransportDelegate {
             // Built by the same step from the current state, never from a stored snapshot, and
             // only after its content was applied to the entry.
             guard let record = try await self.reconcile(ref, forPayload: true), var link = self.link(ref) else { return }
-            let lineage = SyncLineage.replacing(link.fetched.flatMap { SyncRecord.lineage(of: $0.payload) })
+            let lineage = SyncLineage.replacing(link.fetched?.lineage)
             guard let payload = try? record.encoded(lineage: lineage) else {
                 // Nothing goes out and nothing is lost: the link still needs its send, and every
                 // later reconcile tries again.
@@ -661,7 +661,7 @@ public actor SyncEngine: SyncTransportDelegate {
             let sent = SyncSentRecord(record: self.carriesDrawings ? record : record.withoutDrawings(), lineage: lineage)
             link.unconfirmed = Array((link.unconfirmed + [sent]).suffix(Self.unconfirmedLimit))
             await self.save(link, ref)
-            outgoing = SyncOutgoingRecord(name: name, payload: payload, changeTag: link.fetched?.changeTag)
+            outgoing = SyncOutgoingRecord(name: name, payload: payload, changeTag: link.fetched?.record.changeTag)
         }
         guard isHandled else { throw SyncEngineStopped() }
         return outgoing
@@ -847,8 +847,7 @@ public actor SyncEngine: SyncTransportDelegate {
                 continue
             }
             // A mark that was applied before a crash: nothing left to do with it.
-            if link.entryID == nil, link.due != .deletionMark, let fetched = link.fetched,
-               case .deletionMark = SyncRecord.decode(fetched.payload) {
+            if link.entryID == nil, link.due != .deletionMark, case .deletionMark? = link.fetched?.decoding {
                 await remove(ref)
             }
         }
@@ -949,9 +948,9 @@ public actor SyncEngine: SyncTransportDelegate {
             // While paused after a removal from iCloud, records that other devices upload again are
             // only kept, with no entry, so they can be linked once sync is on again (the transport
             // does not fetch them a second time).
-            for record in changed {
+            for record in changed.lazy.map(SyncServerRecord.init) {
                 let ref = LinkRef(account: accountID, name: record.name)
-                let isMark = if case .deletionMark = SyncRecord.decode(record.payload) { true } else { false }
+                let isMark = if case .deletionMark = record.decoding { true } else { false }
                 if isMark { markedNames.insert(ref) }
                 if isRemoved {
                     // A link that still has its entry: its end waited for the stamp of that
@@ -970,7 +969,7 @@ public actor SyncEngine: SyncTransportDelegate {
                     guard var link = await take(record, into: known, at: ref) else { continue }
                     // A pending expiry deletion of a record that got content or was opened stops
                     // here already, not only when the transport asks (rule 4).
-                    if link.due == .deletion, case .record(let fetched) = SyncRecord.decode(record.payload),
+                    if link.due == .deletion, case .record(let fetched) = record.decoding,
                        !Self.isExpired(fetched, at: now()) {
                         link.due = nil
                     }
@@ -982,7 +981,7 @@ public actor SyncEngine: SyncTransportDelegate {
                 guard !isMark else { continue }
                 // Entries without a link are decided again once the fetch finished.
                 var free = SyncLink(name: record.name, fetched: record)
-                if Self.isNotDownloaded(record) { free.missingPayloadFetches = 1 }
+                if record.isNotDownloaded { free.missingPayloadFetches = 1 }
                 await save(free, ref)
             }
             await askForPayloads(of: changed, in: accountID)
@@ -1011,21 +1010,20 @@ public actor SyncEngine: SyncTransportDelegate {
             await markEverything()
 
         case .saved(let records, let accountID):
-            for record in records {
+            for record in records.lazy.map(SyncServerRecord.init) {
                 let ref = LinkRef(account: accountID, name: record.name)
                 guard var link = self.link(ref) else { continue }
                 if link.due == .deletionMark {
-                    let decoded = SyncRecord.decode(record.payload)
-                    if case .deletionMark = decoded {
+                    if case .deletionMark = record.decoding {
                         // The mark is in iCloud: this device is done with the record.
                         await remove(ref)
                         continue
                     }
-                    guard case .record(let confirmed) = decoded, confirmed.withoutPassThrough() == link.local else {
+                    guard case .record(let confirmed) = record.decoding, confirmed.withoutPassThrough() == link.local else {
                         // A send from before the deletion: this device knows it, so it is the base
                         // of what the deletion removes; the mark is still to go.
-                        if case .record(let sent) = decoded {
-                            link.base = confirmedBase(sent, payload: record.payload, of: link)
+                        if case .record(let sent) = record.decoding {
+                            link.base = confirmedBase(sent, lineage: record.lineage, of: link)
                         }
                         link.fetched = record
                         link.unconfirmed = []
@@ -1040,13 +1038,13 @@ public actor SyncEngine: SyncTransportDelegate {
                 link.isNew = false
                 // What the server confirmed is what this device has in common with it now; sends
                 // made after it stay unconfirmed.
-                if case .record(let confirmed) = SyncRecord.decode(record.payload), link.entryID != nil {
-                    link.base = confirmedBase(confirmed, payload: record.payload, of: link)
+                if case .record(let confirmed) = record.decoding, link.entryID != nil {
+                    link.base = confirmedBase(confirmed, lineage: record.lineage, of: link)
                     link.syncedOwnPDF = link.sentOwnPDF ?? link.syncedOwnPDF
                     link.isFingerprintDue = false
                 }
                 link.sentOwnPDF = nil
-                if let revision = SyncRecord.lineage(of: record.payload)?.revision,
+                if let revision = record.lineage?.revision,
                    let index = link.unconfirmed.lastIndex(where: { $0.lineage.revision == revision }) {
                     link.unconfirmed.removeFirst(index + 1)
                 } else {
@@ -1058,10 +1056,10 @@ public actor SyncEngine: SyncTransportDelegate {
             }
 
         case .saveConflicts(let records, let accountID):
-            for record in records {
+            for record in records.lazy.map(SyncServerRecord.init) {
                 let ref = LinkRef(account: accountID, name: record.name)
                 guard let known = self.link(ref) else { continue }
-                if case .deletionMark = SyncRecord.decode(record.payload) { markedNames.insert(ref) }
+                if case .deletionMark = record.decoding { markedNames.insert(ref) }
                 guard var link = await take(record, into: known, at: ref) else { continue }
                 link.sentOwnPDF = nil
                 await save(link, ref)
@@ -1197,8 +1195,7 @@ public actor SyncEngine: SyncTransportDelegate {
         for ref in refs(inAccount: accountID) {
             guard var link = self.link(ref), link.due == .expiryCheck else { continue }
             link.due = nil
-            if let fetched = link.fetched, case .record(let record) = SyncRecord.decode(fetched.payload),
-               Self.isExpired(record, at: date) {
+            if case .record(let record)? = link.fetched?.decoding, Self.isExpired(record, at: date) {
                 link.due = .deletion
                 deletions.append(.delete(ref.name))
             }
@@ -1255,7 +1252,7 @@ public actor SyncEngine: SyncTransportDelegate {
         guard var link = self.link(ref) else { return nil }
         let markPayload = try? SyncRecord.deletionMark(
             deletedAt: SyncTimestamp(now()),
-            lineage: SyncLineage.replacing(link.fetched.flatMap { SyncRecord.lineage(of: $0.payload) })
+            lineage: SyncLineage.replacing(link.fetched?.lineage)
         )
         let remote: SyncRecord
         switch Self.fetched(of: link) {
@@ -1278,7 +1275,7 @@ public actor SyncEngine: SyncTransportDelegate {
             remote = record
         }
         held[ref] = nil
-        let changeTag = link.fetched?.changeTag
+        let changeTag = link.fetched?.record.changeTag
         if remote.withoutPassThrough() == link.local {
             // What this device sent for the deletion is in iCloud (its confirmation was lost).
             Self.endDeletionMark(&link)
@@ -1313,7 +1310,7 @@ public actor SyncEngine: SyncTransportDelegate {
             }
             return SyncOutgoingRecord(name: ref.name, payload: markPayload, changeTag: changeTag)
         }
-        let lineage = SyncLineage.replacing(link.fetched.flatMap { SyncRecord.lineage(of: $0.payload) })
+        let lineage = SyncLineage.replacing(link.fetched?.lineage)
         guard let payload = try? result.record.encoded(lineage: lineage) else {
             held[ref] = .notEncodable
             return nil
@@ -1505,13 +1502,13 @@ public actor SyncEngine: SyncTransportDelegate {
     /// A version of the server, fetched or in a refused save, becomes the link's fetched record.
     /// `nil` if it is another device's first record under the name of this device's new one and
     /// the entry gave the name up (`matchFirstConflict`).
-    private func take(_ record: SyncFetchedRecord, into link: SyncLink, at ref: LinkRef) async -> SyncLink? {
+    private func take(_ record: SyncServerRecord, into link: SyncLink, at ref: LinkRef) async -> SyncLink? {
         var link = link
         // A delivery again after `SyncEventNotStored` counts too: one refetch less is fine.
-        link.missingPayloadFetches = Self.isNotDownloaded(record) ? link.missingPayloadFetches + 1 : 0
+        link.missingPayloadFetches = record.isNotDownloaded ? link.missingPayloadFetches + 1 : 0
         if link.isNew, link.entryID != nil, !Self.descendsFromSend(record, of: link) {
             // Not matched without the server's version: it stays new until its payload arrives.
-            guard !Self.isNotDownloaded(record) else {
+            guard !record.isNotDownloaded else {
                 link.fetched = record
                 return link
             }
@@ -1537,10 +1534,9 @@ public actor SyncEngine: SyncTransportDelegate {
     /// whether the entry keeps the name and merges as usual; otherwise the entry gives the name up,
     /// the record stays without an entry here, and the entry is decided again. The name is taken
     /// then, so this cannot repeat. A version this app cannot read keeps the name and the link.
-    private func matchFirstConflict(_ ref: LinkRef, link: SyncLink, server record: SyncFetchedRecord) async -> Bool {
+    private func matchFirstConflict(_ ref: LinkRef, link: SyncLink, server record: SyncServerRecord) async -> Bool {
         guard let id = link.entryID else { return true }
-        let decoded = SyncRecord.decode(record.payload)
-        switch decoded {
+        switch record.decoding {
         case .laterVersion, .damaged:
             // The same name is the same file. Kept as any unreadable record of a linked entry:
             // held, nothing sent or overwritten; a readable version later merges as usual.
@@ -1548,7 +1544,7 @@ public actor SyncEngine: SyncTransportDelegate {
         case .record, .deletionMark:
             break
         }
-        if case .record(let remote) = decoded,
+        if case .record(let remote) = record.decoding,
            !(accounts[ref.account]?.declined.contains(SyncDeclinedPair(entryID: id, recordName: ref.name)) ?? false) {
             let target = await companions.syncTarget(id)
             let content = target.flatMap { SyncedDeck($0.entry, includingDrawings: carriesDrawings) } ?? link.local?.content
@@ -1561,7 +1557,7 @@ public actor SyncEngine: SyncTransportDelegate {
                 if decision?.decision == .attach { return true }
             }
         }
-        if case .deletionMark = decoded {
+        if case .deletionMark = record.decoding {
             // As a mark without a base: nothing is removed, the link goes.
             markedNames.insert(ref)
             await endLink(ref, link: link, entry: id, stamp: .ownUnlessStamped(ref.account), record: .dropped)
@@ -1572,8 +1568,8 @@ public actor SyncEngine: SyncTransportDelegate {
     }
 
     /// Whether a version of the server holds one of this device's unconfirmed sends.
-    private static func descendsFromSend(_ record: SyncFetchedRecord, of link: SyncLink) -> Bool {
-        guard let lineage = SyncRecord.lineage(of: record.payload) else { return false }
+    private static func descendsFromSend(_ record: SyncServerRecord, of link: SyncLink) -> Bool {
+        guard let lineage = record.lineage else { return false }
         return link.unconfirmed.contains { lineage.descends(from: $0.lineage.revision) }
     }
 
@@ -1633,15 +1629,14 @@ public actor SyncEngine: SyncTransportDelegate {
         if let ref = ref(ofEntry: id), let link = link(ref) {
             if let own = link.ownPDF { return own.fingerprint }
             if let base = link.base { return base.fingerprint }
-            if let fetched = link.fetched, case .record(let record) = SyncRecord.decode(fetched.payload) { return record.fingerprint }
+            if case .record(let record)? = link.fetched?.decoding { return record.fingerprint }
         }
         return unlinkedPDFs[id].map(\.fingerprint).flatMap { $0.isContentRead ? $0 : nil }
     }
 
     /// What the document of an entry that just opened has to do about NOTES-12.
     private func openOutcome(of id: UUID) -> SyncOpenOutcome {
-        if let ref = ref(ofEntry: id), let fetched = link(ref)?.fetched,
-           case .record(let record) = SyncRecord.decode(fetched.payload), record.content.hasSyncedContent {
+        if let ref = ref(ofEntry: id), case .record(let record)? = link(ref)?.fetched?.decoding, record.content.hasSyncedContent {
             return .synced
         }
         return currentQuestions().contains { $0.entryID == id } ? .synced : .none
@@ -1876,9 +1871,8 @@ public actor SyncEngine: SyncTransportDelegate {
     /// The base after the server confirmed `confirmed`: the send as this device keeps it, which
     /// lost its drawings if Save drawings was turned off since. Without that send its drawings
     /// are left out, so they merge as a first merge and are never taken as removed here.
-    private func confirmedBase(_ confirmed: SyncRecord, payload: Data, of link: SyncLink) -> SyncRecord {
-        let revision = SyncRecord.lineage(of: payload)?.revision
-        if let sent = link.unconfirmed.last(where: { $0.lineage.revision == revision }) {
+    private func confirmedBase(_ confirmed: SyncRecord, lineage: SyncLineage?, of link: SyncLink) -> SyncRecord {
+        if let sent = link.unconfirmed.last(where: { $0.lineage.revision == lineage?.revision }) {
             return carriesDrawings ? sent.record : sent.record.withoutDrawings()
         }
         return confirmed.withoutDrawings()
@@ -1889,8 +1883,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// so it becomes the base, and it and every older send are done. A send that no fetched version
     /// descends from stays unconfirmed and changes nothing (it may still be on its way, or refused).
     private func adoptSentAncestor(_ link: inout SyncLink) {
-        guard link.entryID != nil || link.due == .deletionMark, let fetched = link.fetched,
-              let lineage = SyncRecord.lineage(of: fetched.payload),
+        guard link.entryID != nil || link.due == .deletionMark, let lineage = link.fetched?.lineage,
               let index = link.unconfirmed.lastIndex(where: { lineage.descends(from: $0.lineage.revision) })
         else { return }
         let sent = link.unconfirmed[index].record
@@ -1987,15 +1980,11 @@ public actor SyncEngine: SyncTransportDelegate {
         // Also those past the refetch limit, which count as damaged: once more at each launch and
         // whenever the account becomes available, not after each answer (`.fetched`). A payload
         // that arrives heals the record.
-        let notDownloaded = refs(inAccount: accountID).filter { self.link($0)?.fetched.map(Self.isNotDownloaded) == true }
+        let notDownloaded = refs(inAccount: accountID).filter { self.link($0)?.fetched?.isNotDownloaded == true }
         if !notDownloaded.isEmpty {
             await transport.refetch(Set(notDownloaded.map(\.name)), accountID: accountID)
         }
     }
-
-    /// A record whose payload did not arrive (its asset was missing): not damaged, only not
-    /// downloaded; fetched again (`scheduleAllPending`).
-    private static func isNotDownloaded(_ record: SyncFetchedRecord) -> Bool { record.payload.isEmpty }
 
     /// How many refetches of a record without its payload are asked for before it counts as
     /// damaged (the note and Sync as New Copy), so it never shows Syncing for good.
@@ -2003,8 +1992,7 @@ public actor SyncEngine: SyncTransportDelegate {
 
     /// The link's record is not downloaded yet and is fetched again: within the limit.
     private static func isNotDownloaded(_ link: SyncLink) -> Bool {
-        guard let fetched = link.fetched, isNotDownloaded(fetched) else { return false }
-        return link.missingPayloadFetches <= notDownloadedRefetchLimit
+        link.fetched?.isNotDownloaded == true && link.missingPayloadFetches <= notDownloadedRefetchLimit
     }
 
     // MARK: - State access

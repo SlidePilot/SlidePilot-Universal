@@ -33,6 +33,29 @@ public struct SyncPDF: Sendable, Equatable {
     }
 }
 
+/// A record as the server holds it, with what its payload says: decoded once, when it arrives or
+/// is loaded, and never again. Holds notes and names: never log it.
+struct SyncServerRecord: Sendable, Equatable {
+    let record: SyncFetchedRecord
+    let decoding: SyncRecordDecoding
+    let lineage: SyncLineage?
+
+    init(_ record: SyncFetchedRecord) {
+        self.record = record
+        decoding = SyncRecord.decode(record.payload)
+        lineage = SyncRecord.lineage(of: record.payload)
+    }
+
+    var name: String { record.name }
+
+    /// Its payload did not arrive (its asset was missing): not damaged, only not downloaded;
+    /// fetched again (`SyncEngine.scheduleAllPending`).
+    var isNotDownloaded: Bool { record.payload.isEmpty }
+
+    /// The rest follows from the record.
+    static func == (first: SyncServerRecord, second: SyncServerRecord) -> Bool { first.record == second.record }
+}
+
 /// One record in the sync state of an account, and the companion entry it is linked to (SYNC-02).
 /// Holds notes and names: never log it.
 struct SyncLink: Sendable, Equatable {
@@ -55,7 +78,7 @@ struct SyncLink: Sendable, Equatable {
     /// `nil` for a record whose PDF this device has not opened: it lives in the sync state only.
     var entryID: UUID?
     /// The record as last fetched or confirmed, also when this version cannot read it.
-    var fetched: SyncFetchedRecord?
+    var fetched: SyncServerRecord?
     /// What this device last had in common with iCloud, without drawings if it does not carry them.
     /// Like `local`, never with `SyncRecord.passThrough`: after an update that learns a setting, the
     /// base must not claim that this device held it, or the setting would read as removed here.
@@ -101,7 +124,7 @@ struct SyncLink: Sendable, Equatable {
     /// Fetches in a row that brought the record without its payload (`SyncEngine.isNotDownloaded`).
     var missingPayloadFetches = 0
 
-    init(name: String, entryID: UUID? = nil, fetched: SyncFetchedRecord? = nil) {
+    init(name: String, entryID: UUID? = nil, fetched: SyncServerRecord? = nil) {
         self.name = name
         self.entryID = entryID
         self.fetched = fetched
@@ -605,8 +628,8 @@ public actor SyncStateStore {
             formatVersion = SyncStateStore.formatVersion
             name = link.name
             entryID = link.entryID
-            fetchedPayload = link.fetched?.payload
-            fetchedChangeTag = link.fetched?.changeTag
+            fetchedPayload = link.fetched?.record.payload
+            fetchedChangeTag = link.fetched?.record.changeTag
             base = try link.base.map { try $0.encoded() }
             local = try link.local.map { try $0.encoded() }
             ownPDF = link.ownPDF.map(PDFFile.init)
@@ -635,7 +658,7 @@ public actor SyncStateStore {
             }
             var link = SyncLink(name: name, entryID: entryID)
             if let fetchedPayload, let fetchedChangeTag {
-                link.fetched = SyncFetchedRecord(name: name, payload: fetchedPayload, changeTag: fetchedChangeTag)
+                link.fetched = SyncServerRecord(SyncFetchedRecord(name: name, payload: fetchedPayload, changeTag: fetchedChangeTag))
             }
             link.base = try base.map(record)
             link.local = try local.map(record)
