@@ -80,6 +80,39 @@ extension DeckFingerprint {
     /// Compares two fingerprints with the matrix of ADR 0025. Symmetric. The only place that
     /// decides between strong, weak and none.
     public func match(with other: DeckFingerprint) -> DeckMatch {
+        sharesMatchKey(with: other) ? matrixMatch(with: other) : .none
+    }
+
+    /// Every sign that can lead to a match in the matrix: the file, its text, the text of a page,
+    /// the name and the title, each as a number, sorted. Two decks without a common one never
+    /// match, which is far cheaper to see than to compare them: every PDF without a record is
+    /// compared with every record without a PDF after each fetch.
+    func makeMatchKeys() -> [Int] {
+        func key(_ kind: Int, _ text: String) -> Int {
+            var hasher = Hasher()
+            hasher.combine(kind)
+            hasher.combine(text)
+            return hasher.finalize()
+        }
+        var keys: Set = [key(0, nameKey)]
+        if let titleKey { keys.insert(key(1, titleKey)) }
+        if let fileHash { keys.insert(key(2, fileHash)) }
+        if let textHash { keys.insert(key(3, textHash)) }
+        for case let hash? in pageHashes.variants.joined() { keys.insert(key(4, hash)) }
+        return keys.sorted()
+    }
+
+    private func sharesMatchKey(with other: DeckFingerprint) -> Bool {
+        var (own, others) = (matchKeys[...], other.matchKeys[...])
+        while let first = own.first, let second = others.first {
+            if first == second { return true }
+            if first < second { own.removeFirst() } else { others.removeFirst() }
+        }
+        return false
+    }
+
+    /// The matrix itself. Internal for the test that `match(with:)` always says the same.
+    func matrixMatch(with other: DeckFingerprint) -> DeckMatch {
         let place = placeMatch(with: other)
         return DeckMatchRules.match(
             content: contentMatch(with: other), place: place,

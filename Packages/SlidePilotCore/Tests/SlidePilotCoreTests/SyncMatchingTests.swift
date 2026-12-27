@@ -54,6 +54,32 @@ struct SyncMatchingTests {
         #expect(MatchingPDF.budget.match(with: MatchingPDF.original) == .none)
     }
 
+    /// Decks without a common match key are never compared with the matrix; it would say the same.
+    @Test func theMatchKeysNeverHideAMatch() {
+        var random = SyncGenerator(state: 7)
+        let words = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta", "Iota", "Kappa"]
+        func fingerprint() -> DeckFingerprint {
+            let name = ["Optics.pdf", "optics.PDF", "main.pdf", "Budget.pdf", "Waves v2.pdf"].randomElement(using: &random)!
+            let location = Bool.random(using: &random)
+                ? DeckLocation(fileName: name, storage: MatchingPDF.place.storage, folderNames: MatchingPDF.place.folders) : DeckLocation(fileName: name)
+            let title = [nil, "Optics I", "OPTICS  I", "Presentation"].randomElement(using: &random)!
+            let count = Int.random(in: 0...8, using: &random)
+            if Int.random(in: 0..<5, using: &random) == 0 { return DeckFingerprint(unreadAt: location, title: title, pageCount: count) }
+            let shift = [0, 0, 5].randomElement(using: &random)!
+            return DeckFingerprint(
+                location: location, title: title, fileHash: [nil, "h1", "h2", "h3"].randomElement(using: &random)!,
+                pageTexts: (0..<count).map { "\(words[($0 + shift) % words.count]) page" }
+            )
+        }
+        var counts: [DeckMatch: Int] = [:]
+        for _ in 0..<5000 {
+            let (first, second) = (fingerprint(), fingerprint())
+            #expect(first.match(with: second) == first.matrixMatch(with: second))
+            counts[first.match(with: second), default: 0] += 1
+        }
+        #expect(counts.count == 3 && counts.values.allSatisfy { $0 > 200 }, "\(counts)")
+    }
+
     @Test func noCandidateOrNoMatchIsNoMatch() {
         #expect(decide(MatchingPDF.original, notes: true, []) == nil)
         #expect(decide(MatchingPDF.original, notes: true, [Candidate(id: "b", fingerprint: MatchingPDF.budget, hasNotesOrDrawings: true)]) == nil)

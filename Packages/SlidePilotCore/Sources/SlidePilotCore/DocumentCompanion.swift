@@ -389,7 +389,10 @@ public final class DocumentCompanion {
     public func applySyncOutcome(_ outcome: SyncOpenOutcome) async -> DocumentSettings? {
         // A closed document takes over nothing: its entry is the store's again.
         guard lifecycle == .open else { return nil }
-        let held = heldOrphan
+        // An outcome can arrive long after the open. Data the user has entered meanwhile is not
+        // offered to be replaced: as in the store, an offer is only for an entry without any.
+        let canOffer = !isEdited && entry?.holdsUserContent != true
+        let held = canOffer ? heldOrphan : nil
         heldOrphan = nil
         let settings: DocumentSettings?
         switch outcome {
@@ -401,7 +404,7 @@ public final class DocumentCompanion {
             settings = nil
         case .offer(let id):
             // A declined orphan is not offered again; the store's candidate is then offered.
-            if let current = entry, !current.declinedOrphans.contains(id), let store,
+            if canOffer, let current = entry, !current.declinedOrphans.contains(id), let store,
                let offered = await store.entry(withID: id), lifecycle == .open, entry?.id == current.id {
                 setOrphan(offered)
             } else {

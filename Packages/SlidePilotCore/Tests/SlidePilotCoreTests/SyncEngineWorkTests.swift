@@ -66,6 +66,164 @@ struct SyncEngineWorkTests {
         #expect(await device.engine.status.state == .upToDate)
     }
 
+    /// The file of the kept fingerprints holds those of every entry: it is written once for all
+    /// PDFs that are read in a row, not once per PDF.
+    @Test func readingManyPDFsWritesTheirFingerprintsOnce() async {
+        await uploadOther()
+        let device = await SyncDevice(cloud: cloud, clock: clock)
+        for number in 0..<100 { await device.createEntry(named: "Deck \(number).pdf") }
+        await device.sync()
+        #expect(await keptPDFs(of: device).count == 100)
+        #expect(device.writeFailures.writes(of: "unlinked-pdfs.json") == 1)
+
+        // Each gets a record now; its fingerprint goes from this file to its link.
+        for number in 0..<100 { await device.edit(named: "Deck \(number).pdf") { $0.setNote("note \(number)") } }
+        await device.sync()
+        #expect(await keptPDFs(of: device).isEmpty)
+        #expect(await cloud.records().count == 101)
+    }
+
+    /// The app may end in the background: what was read so far is kept.
+    @Test func whatWasReadIsKeptWhenTheAppLeavesTheForeground() async throws {
+        await uploadOther()
+        let device = await SyncDevice(cloud: cloud, clock: clock)
+        var entries: [CompanionEntry] = []
+        for number in 0..<5 { entries.append(await device.createEntry(named: "Deck \(number).pdf")) }
+        let last = try #require(entries.max { $0.id.uuidString < $1.id.uuidString }).pdf.fileName
+        device.pdfs.hold(last)
+        await device.transport.fetch()
+        await device.pdfs.waitUntilHeld(last)
+        #expect(await keptPDFs(of: device).isEmpty)
+        await device.engine.appDidEnterBackground()
+        #expect(await keptPDFs(of: device).count == 4)
+        device.pdfs.release(last)
+        await device.settle()
+        #expect(await keptPDFs(of: device).count == 5)
+    }
+
+    // MARK: - The launch
+
+    /// Starts `device` again and runs `body` while documents may open but the state is not loaded.
+    private func restart(_ device: SyncDevice, whileLoading body: () async throws -> Void) async rethrows {
+        device.crashes.pause(at: .observing)
+        async let restarted: Void = device.restart()
+        await device.crashes.waitUntilPaused()
+        await device.engine.waitUntilObserving()
+        do {
+            try await body()
+        } catch {
+            device.crashes.resume()
+            await restarted
+            throw error
+        }
+        device.crashes.resume()
+        await restarted
+    }
+
+    /// Documents do not wait for the sync state, and nothing they do before it is loaded is lost.
+    @Test func whatHappensWhileTheStateLoadsIsSynced() async throws {
+        let (first, second) = await SyncDevice.pair(cloud: cloud, clock: clock)
+        await first.createEntry(named: "Gone.pdf") { $0.setNote("gone") }
+        await first.sync()
+        await second.createEntry(named: "Gone.pdf")
+        await second.sync()
+        #expect(await second.entry(named: "Gone.pdf")?.note() == "gone")
+
+        try await restart(first) {
+            var talk = try #require(await first.companions.open(pdfAt: first.pdfURL, pageCount: 3)).entry
+            talk.setNote("edited", page: 1)
+            await first.companions.save(talk)
+            var new = try #require(await first.companions.open(pdfAt: first.locator.add("New.pdf"), pageCount: 3)).entry
+            new.setNote("new")
+            await first.companions.save(new)
+            await first.companions.delete(try #require(await first.entry(named: "Gone.pdf")).id)
+        }
+        await first.sync()
+        await second.createEntry(named: "New.pdf")
+        await second.sync()
+        #expect(await second.entry()?.note() == "one")
+        #expect(await second.entry()?.note(page: 1) == "edited")
+        #expect(await second.entry(named: "New.pdf")?.note() == "new")
+        #expect(await second.entry(named: "Gone.pdf") == nil)
+        #expect(await first.engine.status.state == .upToDate)
+    }
+
+    /// The app ended inside a merge, and the user edits the deck before the engine finished it.
+    @Test(arguments: [SyncEngine.Checkpoint.applyNoted, .entryWritten, .committed], [0, 1])
+    func anEditBeforeAnInterruptedMergeIsFinishedKeepsBothSides(point: SyncEngine.Checkpoint, page: Int) async throws {
+        let (first, second) = await SyncDevice.pair(cloud: cloud, clock: clock)
+        await second.setNote("one and theirs")
+        await second.sync()
+        first.crashes.crash(at: point)
+        await first.transport.fetch()
+        #expect(first.crashes.didCrash)
+
+        try await restart(first) {
+            var entry = try #require(await first.companions.open(pdfAt: first.pdfURL, pageCount: 3)).entry
+            entry.setNote(entry.note(page: page) + " mine", page: page)
+            await first.companions.save(entry)
+        }
+        await first.sync()
+        await second.sync()
+        for device in [first, second] {
+            let notes = [await device.entry()?.note(), await device.entry()?.note(page: 1)].compactMap { $0 }.joined(separator: "|")
+            #expect(notes.contains("theirs") && notes.contains("mine"), "\(notes)")
+        }
+        #expect(await first.entry()?.notes == second.entry()?.notes)
+    }
+
+    /// Opening the deck, or deleting its data, before an interrupted merge is finished does not
+    /// cost the base: what the other device removed stays removed, and a deletion reaches it.
+    @Test(arguments: [SyncEngine.Checkpoint.applyNoted, .entryWritten], [false, true])
+    func openingBeforeAnInterruptedMergeIsFinishedKeepsTheBase(point: SyncEngine.Checkpoint, deletes: Bool) async throws {
+        let (first, second) = await SyncDevice.pair(cloud: cloud, clock: clock)
+        await first.editDrawing(adding: [1, 2])
+        await first.sync()
+        await second.sync()
+        // The other device opened the deck last, so the merge changes the date as well.
+        clock.advance(by: 60)
+        var theirs = try #require(await second.companions.open(pdfAt: second.pdfURL, pageCount: 3)).entry
+        theirs.setNote("")
+        await second.companions.save(theirs)
+        await second.editDrawing(removing: [1])
+        await second.sync()
+        first.crashes.crash(at: point)
+        await first.transport.fetch()
+        #expect(first.crashes.didCrash)
+
+        clock.advance(by: 60)
+        try await restart(first) {
+            let opened = try #require(await first.companions.open(pdfAt: first.pdfURL, pageCount: 3)).entry
+            await first.companions.save(opened)
+            if deletes { await first.companions.delete(opened.id) }
+        }
+        await first.sync()
+        await second.sync()
+        await first.sync()
+        for device in [first, second] {
+            if deletes {
+                #expect(await device.entry() == nil)
+            } else {
+                #expect(await device.entry()?.strokeNumbers() == [2])
+                #expect(await (device.entry()?.note() ?? "").isEmpty)
+            }
+        }
+    }
+
+    @Test func aStoppedEngineHoldsNoDocumentBack() async {
+        let device = await SyncDevice(cloud: cloud, clock: clock)
+        await device.engine.stop()
+        await device.engine.waitUntilObserving()
+        let neverStarted = SyncEngine(
+            companions: device.companions, state: SyncStateStore(directory: device.root.appending(path: "Sync")), transport: device.transport,
+            isEnabled: true, carriesDrawings: true, joiningNotes: SyncSample.join,
+            fingerprints: { _ in SyncPDF(fingerprint: SyncSample.fingerprint(), modified: nil as Date?) }
+        )
+        async let waiting: Void = neverStarted.waitUntilObserving()
+        await neverStarted.stop()
+        await waiting
+    }
+
     // MARK: - A PDF that is slow to read
 
     /// A device whose entry "Slow.pdf", with a note, waits for its fingerprint after a fetch.

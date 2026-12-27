@@ -40,6 +40,8 @@ extension SyncService {
             !Task.isCancelled && !companion.isReleased && companion.entry?.id == id
         }
         let pdf = await SyncFingerprints.openPDF(data: session.data, url: url, pageCount: session.cache.info.pageCount)
+        // Right after a launch the document is open before the engine is.
+        await ready()
         guard isCurrent(id) else { return }
         let outcome = await engine.pdfDidOpen(entry: id, pdf: pdf)
         guard isCurrent(id), let settings = await companion.applySyncOutcome(outcome) else { return }

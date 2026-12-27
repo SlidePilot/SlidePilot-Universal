@@ -394,7 +394,7 @@ extension MacSnapshots {
             await store.save(entry)
             ids.append(entry.id)
         }
-        // links.pdf is gone: Delete Not Found… is enabled.
+        // links.pdf is gone: Delete Data of Missing PDFs… is enabled.
         try FileManager.default.removeItem(at: pdfs.appending(path: "links.pdf"))
 
         let other: Set<UUID> = [ids[0], ids[1]]

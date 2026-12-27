@@ -52,19 +52,37 @@ struct DrawingCanvas: View {
     var zoom = SlideZoom()
 
     var body: some View {
+        StrokeCanvas(drawing: drawing, section: section, zoom: zoom)
+            .equatable()
+            // Above it, as the strokes in progress are above all finished ones.
+            .overlay {
+                if !liveStrokes.isEmpty {
+                    StrokeCanvas(drawing: PageDrawing(strokes: liveStrokes), section: section, zoom: zoom)
+                        // Finished strokes are in the layer below at once: nothing may fade.
+                        .transition(.identity)
+                }
+            }
+            // Strokes outside the visible part of a zoomed slide.
+            .clipped()
+    }
+}
+
+/// One layer of a drawing. The finished strokes have one of their own, so a new point of a stroke
+/// in progress does not draw all of them again.
+private struct StrokeCanvas: View, Equatable {
+    let drawing: PageDrawing
+    let section: RelativeRect
+    let zoom: SlideZoom
+
+    var body: some View {
         Canvas { context, size in
             let mapping = CanvasMapping(section: zoom.visiblePart(of: section), canvasWidth: size.width, canvasHeight: size.height)
             context.withCGContext { cgContext in
                 // The canvas has the frame of the unzoomed section, so its width is the slide
                 // width of DRAW-02 on every surface.
-                DrawingRenderer.draw(
-                    drawing, liveStrokes: liveStrokes, in: cgContext, mapping: mapping,
-                    slideWidth: size.width, scale: zoom.scale
-                )
+                DrawingRenderer.draw(drawing, in: cgContext, mapping: mapping, slideWidth: size.width, scale: zoom.scale)
             }
         }
-        // Strokes outside the visible part of a zoomed slide.
-        .clipped()
     }
 }
 

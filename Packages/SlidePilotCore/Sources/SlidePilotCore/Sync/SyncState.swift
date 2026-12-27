@@ -41,9 +41,13 @@ struct SyncServerRecord: Sendable, Equatable {
     let lineage: SyncLineage?
 
     init(_ record: SyncFetchedRecord) {
+        self.init(record, saying: SyncRecord.read(record.payload))
+    }
+
+    /// With what `SyncRecord.read(_:)` found in its payload.
+    init(_ record: SyncFetchedRecord, saying payload: (decoding: SyncRecordDecoding, lineage: SyncLineage?)) {
         self.record = record
-        decoding = SyncRecord.decode(record.payload)
-        lineage = SyncRecord.lineage(of: record.payload)
+        (decoding, lineage) = payload
     }
 
     var name: String { record.name }
@@ -101,7 +105,7 @@ struct SyncLink: Sendable, Equatable {
     var unconfirmed: [SyncSentRecord] = []
     /// What iCloud still has to get or lose for this link. One at a time: a send only for a
     /// linked entry, the others only for a link whose entry is gone.
-    enum Due: Sendable, Equatable {
+    enum Due: String, Sendable, Codable {
         case send
         /// The user deleted the entry (SET-07): a deletion mark goes up, or, if iCloud holds
         /// changes this device never saw, those alone. The link keeps its base and the fetched
@@ -161,9 +165,7 @@ struct SyncLink: Sendable, Equatable {
         base = base?.withoutDrawings()
         local = local?.withoutDrawings()
         // A send may still become the base (its confirmation or a version descending from it).
-        unconfirmed = unconfirmed.compactMap { sent in
-            sent.record.flatMap { try? SyncSentRecord(record: $0.withoutDrawings(), lineage: sent.lineage) }
-        }
+        unconfirmed = unconfirmed.compactMap { try? SyncSentRecord(record: $0.record.withoutDrawings(), lineage: $0.lineage) }
         if let apply {
             self.apply = Apply(base: apply.base?.withoutDrawings(), local: apply.local.withoutDrawings(), expected: apply.expected.withoutDrawings())
         }
@@ -238,7 +240,10 @@ struct SyncDeclinedPair: Sendable, Hashable, Codable {
 ///
 /// State that cannot be read is never fatal: its records simply have no links.
 public actor SyncStateStore {
+    /// Of the account files and the file of fingerprints and stamps.
     static let formatVersion = 1
+    /// Of the link files. 1 (before the first release) wrote every record of a link in full.
+    static let linkFormatVersion = 2
 
     private let directory: URL
     /// Tests make writes fail here, by the file's URL.
@@ -351,22 +356,38 @@ public actor SyncStateStore {
                 account.damagedFiles.insert(name)
                 damage.append("\(folder.lastPathComponent)/\(name)/\(data.map { Self.hash($0) } ?? "unreadable")")
             }
-            guard let data, let version = try? JSONDecoder().decode(VersionOnly.self, from: data).formatVersion else {
-                noteDamage()
-                continue
-            }
-            if version > Self.formatVersion {
+            switch data.map({ Self.readLink($0, fileName: name) }) ?? .damaged {
+            case .link(let link):
+                account.links[link.name] = link
+            case .laterVersion:
                 account.laterVersionFiles.insert(name)
-                continue
-            }
-            guard let link = try? JSONDecoder().decode(LinkFile.self, from: data).link(), name == Self.fileName(of: link.name) else {
+            case .damaged:
                 syncLog.error("A record of the sync state cannot be read; it is skipped")
                 noteDamage()
-                continue
             }
-            account.links[link.name] = link
         }
         return damage
+    }
+
+    private enum StoredLink {
+        case link(SyncLink)
+        case laterVersion
+        /// Also a link stored under another file name than its record's.
+        case damaged
+    }
+
+    private static func readLink(_ data: Data, fileName: String) -> StoredLink {
+        let decoder = JSONDecoder()
+        var file: LinkFile?
+        // First as what it nearly always is, so a file with many drawings is parsed once.
+        if let current = try? decoder.decode(LinkFile.self, from: data), current.formatVersion == linkFormatVersion {
+            file = current
+        } else if let version = try? decoder.decode(VersionOnly.self, from: data).formatVersion {
+            if version > linkFormatVersion { return .laterVersion }
+            if version == 1 { file = (try? decoder.decode(LinkFileVersion1.self, from: data))?.converted() }
+        }
+        guard let link = try? file?.link(), Self.fileName(of: link.name) == fileName else { return .damaged }
+        return .link(link)
     }
 
     // MARK: - Writing
@@ -381,13 +402,7 @@ public actor SyncStateStore {
         for name in names.sorted() {
             let url = records.appending(path: name + ".json")
             guard failedWrites[url] == nil, let data = try? Data(contentsOf: url) else { continue }
-            if let version = try? JSONDecoder().decode(VersionOnly.self, from: data).formatVersion {
-                guard version <= Self.formatVersion else { continue }
-                if let link = try? JSONDecoder().decode(LinkFile.self, from: data).link(), Self.fileName(of: link.name) == name {
-                    continue
-                }
-            }
-            _ = perform(.remove, at: url)
+            if case .damaged = Self.readLink(data, fileName: name) { perform(.remove, at: url) }
         }
     }
 
@@ -621,18 +636,150 @@ public actor SyncStateStore {
         }
     }
 
-    private struct ApplyFile: Codable {
-        var base: Data?
-        var local: Data
-        /// As a record with the fingerprint of `local`, so the record codec can store it.
-        var expected: Data
-    }
-
     private struct InvalidFile: Error {}
 
-    /// Records inside are `SyncRecord.encoded()`, so they share the checks of the record codec.
+    /// A link on disk. Its records are the states a merge compares: iCloud's, the last one both
+    /// sides had in common, this device's and the sends without a confirmation. Mostly they hold
+    /// the same, all of them once everything is synced, so `payloads` has each content once and the
+    /// records are indices into it; so are the PDFs into `pdfs`.
     private struct LinkFile: Codable {
-        var formatVersion: Int
+        struct Fetched: Codable {
+            var payload: Int
+            var changeTag: String
+        }
+
+        struct Apply: Codable {
+            var base: Int?
+            var local: Int
+            /// The content of a record; its fingerprint and dates say nothing.
+            var expected: Int
+        }
+
+        var formatVersion = SyncStateStore.linkFormatVersion
+        var name: String
+        var entryID: UUID?
+        /// The fetched payload and the sends byte for byte, then what else is needed as
+        /// `SyncRecord.encoded()`, so all share the checks of the record codec.
+        var payloads: [Data] = []
+        var fetched: Fetched?
+        var base: Int?
+        var local: Int?
+        var unconfirmed: [Int] = []
+        var apply: Apply?
+        var pdfs: [PDFFile] = []
+        var ownPDF: Int?
+        var syncedOwnPDF: Int?
+        var sentOwnPDF: Int?
+        var due: SyncLink.Due?
+        var isFingerprintDue = false
+        var isNew = false
+        var missingPayloadFetches = 0
+
+        init(name: String, entryID: UUID?) {
+            self.name = name
+            self.entryID = entryID
+        }
+
+        /// Throws if a record of the link cannot be encoded: a file without it would claim
+        /// another state (a missing base, say), so the link stays in memory instead.
+        init(_ link: SyncLink) throws {
+            self.init(name: link.name, entryID: link.entryID)
+            /// What each payload says; `nil` if no other record may be stored as that payload.
+            var records: [SyncRecord?] = []
+            func add(_ payload: Data, saying record: SyncRecord?) -> Int {
+                payloads.append(payload)
+                // The device's own records never hold a setting that only passes through. If they
+                // shared its payload, an update that learns the setting would read it as one this
+                // device held and removed (`SyncLink.base`).
+                records.append(record?.passThrough.isEmpty == true ? record : nil)
+                return payloads.count - 1
+            }
+            func index(where isStored: (SyncRecord) -> Bool, else record: () -> SyncRecord) throws -> Int {
+                if let index = records.firstIndex(where: { $0.map(isStored) ?? false }) { return index }
+                let record = record()
+                return add(try record.encoded(), saying: record)
+            }
+            func index(of record: SyncRecord) throws -> Int { try index(where: { $0 == record }, else: { record }) }
+
+            if let fetched = link.fetched {
+                let record: SyncRecord? = if case .record(let record) = fetched.decoding { record } else { nil }
+                self.fetched = Fetched(payload: add(fetched.record.payload, saying: record), changeTag: fetched.record.changeTag)
+            }
+            unconfirmed = link.unconfirmed.map { add($0.encoded, saying: $0.record) }
+            base = try link.base.map(index(of:))
+            local = try link.local.map(index(of:))
+            if let apply = link.apply {
+                self.apply = Apply(
+                    base: try apply.base.map(index(of:)), local: try index(of: apply.local),
+                    expected: try index(where: { $0.content == apply.expected }, else: {
+                        SyncRecord(fingerprint: apply.local.fingerprint, pdfModified: nil, content: apply.expected, dates: SyncChangeDates())
+                    })
+                )
+            }
+
+            var known: [SyncPDF] = []
+            func index(of pdf: SyncPDF) -> Int {
+                if let index = known.firstIndex(of: pdf) { return index }
+                known.append(pdf)
+                pdfs.append(PDFFile(pdf))
+                return known.count - 1
+            }
+            ownPDF = link.ownPDF.map(index(of:))
+            syncedOwnPDF = link.syncedOwnPDF.map(index(of:))
+            sentOwnPDF = link.sentOwnPDF.map(index(of:))
+            due = link.due
+            isFingerprintDue = link.isFingerprintDue
+            isNew = link.isNew
+            missingPayloadFetches = link.missingPayloadFetches
+        }
+
+        func link() throws -> SyncLink {
+            let read = payloads.map(SyncRecord.read)
+            func element<Element>(_ index: Int, of elements: [Element]) throws -> Element {
+                guard elements.indices.contains(index) else { throw InvalidFile() }
+                return elements[index]
+            }
+            func record(_ index: Int) throws -> SyncRecord {
+                guard case .record(let record) = try element(index, of: read).decoding else { throw InvalidFile() }
+                return record
+            }
+            let known = try pdfs.map { try $0.pdf() }
+
+            var link = SyncLink(name: name, entryID: entryID)
+            link.fetched = try fetched.map { fetched in
+                SyncServerRecord(
+                    SyncFetchedRecord(name: name, payload: try element(fetched.payload, of: payloads), changeTag: fetched.changeTag),
+                    saying: try element(fetched.payload, of: read)
+                )
+            }
+            link.base = try base.map(record)
+            link.local = try local.map(record)
+            link.unconfirmed = try unconfirmed.compactMap { index in
+                // As any other record of the link: one that cannot be read makes the file damaged.
+                SyncSentRecord(stored: try element(index, of: payloads), record: try record(index), lineage: try element(index, of: read).lineage)
+            }
+            link.apply = try apply.map { apply in
+                SyncLink.Apply(base: try apply.base.map(record), local: try record(apply.local), expected: try record(apply.expected).content)
+            }
+            link.ownPDF = try ownPDF.map { try element($0, of: known) }
+            link.syncedOwnPDF = try syncedOwnPDF.map { try element($0, of: known) }
+            link.sentOwnPDF = try sentOwnPDF.map { try element($0, of: known) }
+            link.due = due
+            link.isFingerprintDue = isFingerprintDue
+            link.isNew = isNew
+            link.missingPayloadFetches = missingPayloadFetches
+            return link
+        }
+    }
+
+    /// A link file as test versions before the first release wrote it; only read.
+    private struct LinkFileVersion1: Decodable {
+        struct Apply: Decodable {
+            var base: Data?
+            var local: Data
+            var expected: Data
+        }
+
         var name: String
         var entryID: UUID?
         var fetchedPayload: Data?
@@ -649,68 +796,35 @@ public actor SyncStateStore {
         var needsExpiryCheck: Bool
         var isFingerprintDue: Bool
         var isNew: Bool?
-        var apply: ApplyFile?
+        var apply: Apply?
         var missingPayloadFetches: Int?
 
-        /// Throws if a record of the link cannot be encoded: a file without it would claim
-        /// another state (a missing base, say), so the link stays in memory instead.
-        init(_ link: SyncLink) throws {
-            formatVersion = SyncStateStore.formatVersion
-            name = link.name
-            entryID = link.entryID
-            fetchedPayload = link.fetched?.record.payload
-            fetchedChangeTag = link.fetched?.record.changeTag
-            base = try link.base.map { try $0.encoded() }
-            local = try link.local.map { try $0.encoded() }
-            ownPDF = link.ownPDF.map(PDFFile.init)
-            syncedOwnPDF = link.syncedOwnPDF.map(PDFFile.init)
-            sentOwnPDF = link.sentOwnPDF.map(PDFFile.init)
-            unconfirmed = link.unconfirmed.map(\.encoded)
-            needsSend = link.due == .send
-            needsDeletionMark = link.due == .deletionMark
-            needsDeletion = link.due == .deletion
-            needsExpiryCheck = link.due == .expiryCheck
-            isFingerprintDue = link.isFingerprintDue
-            isNew = link.isNew ? true : nil
-            missingPayloadFetches = link.missingPayloadFetches == 0 ? nil : link.missingPayloadFetches
-            apply = try link.apply.map { apply in
-                let expected = SyncRecord(
-                    fingerprint: apply.local.fingerprint, pdfModified: nil, content: apply.expected, dates: SyncChangeDates()
-                )
-                return ApplyFile(base: try apply.base.map { try $0.encoded() }, local: try apply.local.encoded(), expected: try expected.encoded())
+        func converted() -> LinkFile {
+            var file = LinkFile(name: name, entryID: entryID)
+            func add(_ payload: Data) -> Int {
+                file.payloads.append(payload)
+                return file.payloads.count - 1
             }
-        }
-
-        func link() throws -> SyncLink {
-            func record(_ data: Data) throws -> SyncRecord {
-                guard case .record(let record) = SyncRecord.decode(data) else { throw InvalidFile() }
-                return record
+            func add(_ pdf: PDFFile) -> Int {
+                file.pdfs.append(pdf)
+                return file.pdfs.count - 1
             }
-            var link = SyncLink(name: name, entryID: entryID)
             if let fetchedPayload, let fetchedChangeTag {
-                link.fetched = SyncServerRecord(SyncFetchedRecord(name: name, payload: fetchedPayload, changeTag: fetchedChangeTag))
+                file.fetched = LinkFile.Fetched(payload: add(fetchedPayload), changeTag: fetchedChangeTag)
             }
-            link.base = try base.map(record)
-            link.local = try local.map(record)
-            link.ownPDF = try ownPDF?.pdf()
-            link.syncedOwnPDF = try syncedOwnPDF?.pdf()
-            link.sentOwnPDF = try sentOwnPDF?.pdf()
-            link.unconfirmed = try (unconfirmed ?? []).compactMap { data in
-                // As any other record of the link: one that cannot be read makes the file damaged.
-                _ = try record(data)
-                return SyncSentRecord(stored: data)
-            }
-            // The keys of the four flags of earlier versions; never more than one is set.
-            link.due = needsDeletion ? .deletion : needsDeletionMark ? .deletionMark : needsExpiryCheck ? .expiryCheck : needsSend ? .send : nil
-            link.isFingerprintDue = isFingerprintDue
-            link.isNew = isNew ?? false
-            link.missingPayloadFetches = missingPayloadFetches ?? 0
-            if let apply {
-                link.apply = SyncLink.Apply(
-                    base: try apply.base.map(record), local: try record(apply.local), expected: try record(apply.expected).content
-                )
-            }
-            return link
+            file.base = base.map(add)
+            file.local = local.map(add)
+            file.unconfirmed = (unconfirmed ?? []).map(add)
+            file.apply = apply.map { LinkFile.Apply(base: $0.base.map(add), local: add($0.local), expected: add($0.expected)) }
+            file.ownPDF = ownPDF.map(add)
+            file.syncedOwnPDF = syncedOwnPDF.map(add)
+            file.sentOwnPDF = sentOwnPDF.map(add)
+            // Never more than one was set.
+            file.due = needsDeletion ? .deletion : needsDeletionMark ? .deletionMark : needsExpiryCheck ? .expiryCheck : needsSend ? .send : nil
+            file.isFingerprintDue = isFingerprintDue
+            file.isNew = isNew ?? false
+            file.missingPayloadFetches = missingPayloadFetches ?? 0
+            return file
         }
     }
 }
@@ -719,31 +833,25 @@ public actor SyncStateStore {
 /// entry held when it was built: without drawings if the device did not carry them then, even
 /// though the payload passed the record's strokes through, and without the settings it passed
 /// through (`SyncRecord.passThrough`). It may become the base.
-///
-/// Kept encoded, as the link's file holds it: it never changes after the send, is read only when
-/// the server's version turns out to descend from it, and would otherwise be encoded again with
-/// every save of its link.
 struct SyncSentRecord: Sendable, Equatable {
-    /// `SyncRecord.encoded(lineage:)`.
-    let encoded: Data
+    let record: SyncRecord
     let lineage: SyncLineage
+    /// `SyncRecord.encoded(lineage:)`, as the link's file holds it: it never changes after the send
+    /// and would otherwise be encoded again with every save of its link.
+    let encoded: Data
 
     init(record: SyncRecord, lineage: SyncLineage) throws {
-        encoded = try record.withoutPassThrough().encoded(lineage: lineage)
+        self.record = record.withoutPassThrough()
         self.lineage = lineage
+        encoded = try self.record.encoded(lineage: lineage)
     }
 
-    /// From a link's file. `nil` for a send without its lineage (written before it had one): it
-    /// can tell nothing.
-    init?(stored: Data) {
-        guard let lineage = SyncRecord.lineage(of: stored) else { return nil }
+    /// From a link's file, already read. `nil` for a send without its lineage (written before it
+    /// had one): it can tell nothing.
+    init?(stored: Data, record: SyncRecord, lineage: SyncLineage?) {
+        guard let lineage else { return nil }
+        self.record = record.withoutPassThrough()
+        self.lineage = lineage
         encoded = stored
-        self.lineage = lineage
-    }
-
-    /// Decoded at every call. Never `nil` in practice; such a send is forgotten or ignored, so the
-    /// next merge treats it as unknown, which only keeps more.
-    var record: SyncRecord? {
-        if case .record(let record) = SyncRecord.decode(encoded) { record } else { nil }
     }
 }

@@ -269,6 +269,29 @@ struct SyncEngineMatchingTests {
         #expect(await device.companions.entries().map(\.id) == [entry.id])
     }
 
+    /// The outcome can arrive after the user has typed: replacing that is not offered.
+    @MainActor
+    @Test(arguments: [false, true])
+    func nothingIsOfferedOnceTheUserHasEnteredData(saved: Bool) async throws {
+        let device = await device()
+        let entry = await device.createEntry { $0.setNote("one") }
+        await device.sync()
+        device.locator.files[SyncDevice.pdfName] = nil
+        let url = device.locator.add(SyncDevice.pdfName, id: "downloaded again")
+        for outcome in [SyncOpenOutcome.none, .offer(entry.id)] {
+            let document = DocumentCompanion(store: device.companions, saveDelay: .seconds(60))
+            document.holdsOrphanOfferForSync = true
+            await document.open(pdfAt: url, pageCount: 3)
+            document.setNotes(CompanionNotes(format: .rtf, pages: [Data("typed".utf8)]))
+            if saved { await document.flush() }
+            _ = await document.applySyncOutcome(outcome)
+            #expect(document.orphan == nil)
+            #expect(document.entry?.note() == "typed")
+            await document.close()
+        }
+        #expect(await device.companions.entries().contains { $0.id == entry.id })
+    }
+
     @MainActor
     @Test func anAcceptedOfferKeepsTheRecord() async throws {
         let device = await device()

@@ -26,6 +26,8 @@ public struct DeckFingerprint: Sendable, Equatable {
     /// One hash over the text of all pages, with digits and repeated lines: tells whether two PDFs
     /// have exactly the same text. `nil` if there is no text.
     public private(set) var textHash: String?
+    /// See `DeckMatching.swift`. Follows from the rest; in memory only.
+    private(set) var matchKeys: [Int] = []
 
     /// A PDF that was read.
     init(
@@ -40,6 +42,7 @@ public struct DeckFingerprint: Sendable, Equatable {
         self.fileHash = fileHash
         self.pageHashes = pageHashes
         self.textHash = textHash
+        matchKeys = makeMatchKeys()
     }
 
     /// `pageTexts` has the text of every page as PDFKit reads it.
@@ -59,6 +62,7 @@ public struct DeckFingerprint: Sendable, Equatable {
         isContentRead = false
         self.pageCount = pageCount
         pageHashes = DeckPageHashes()
+        matchKeys = makeMatchKeys()
     }
 
     private static func nonBlank(_ title: String?) -> String? {
@@ -98,6 +102,7 @@ extension DeckFingerprint: Codable {
         )
         let hasContent = fileHash != nil || textHash != nil || pageHashes.variants.contains { !$0.isEmpty }
         try check(isContentRead || !hasContent, .isContentRead, "Content of a PDF that was not read")
+        matchKeys = makeMatchKeys()
     }
 
     public func encode(to encoder: any Encoder) throws {

@@ -44,6 +44,9 @@ extension StoredDataList {
     /// trailing end. Not `destructiveAction`: it shows one item only, and `primaryAction` shows
     /// none in a sheet.
     static let actionsPlacement = ToolbarItemPlacement.automatic
+    /// Titles only, as Done next to them: a sheet's buttons have no symbols, and the More menu
+    /// would show an ellipsis, its title and the pull-down arrow.
+    static let actionLabelStyle = TitleOnlyLabelStyle()
     /// Sync All with This Account (SYNC-08): in the More menu.
     static let showsTakeOverSection = false
     /// Confirmations are sheets of the window wherever they are attached; they stay on the

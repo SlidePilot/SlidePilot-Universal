@@ -209,6 +209,7 @@ struct StoredDataList: View {
         Button("Delete…", systemImage: "trash", role: .destructive) {
             confirm(.items(selection), from: .deleteButton)
         }
+        .labelStyle(Self.actionLabelStyle)
         .disabled(selection.isEmpty)
     }
 
@@ -289,9 +290,10 @@ struct StoredDataList: View {
 
 
     /// Every action besides Delete…, in a fixed order; also reachable from the keyboard, unlike
-    /// the context menu. Shown with only Delete Not Found…, too, so the bar keeps its two items.
+    /// the context menu. Shown with only Delete Data of Missing PDFs…, too, so the bar keeps
+    /// its two items.
     private var moreMenu: some View {
-        Menu("More", systemImage: "ellipsis") {
+        Menu {
             if takeableCount > 0 {
                 Button("Sync with This Account", systemImage: "icloud.and.arrow.up") {
                     sync?.takeOverEntries(takeableSelection)
@@ -310,10 +312,13 @@ struct StoredDataList: View {
             if takeableCount > 0 || !newCopyIDs.isEmpty {
                 Divider()
             }
-            Button("Delete Not Found…", systemImage: "trash", role: .destructive) {
+            Button("Delete Data of Missing PDFs…", systemImage: "trash", role: .destructive) {
                 confirm(.notFound, from: .moreMenu)
             }
             .disabled(overview?.notFoundItems.isEmpty ?? true)
+        } label: {
+            Label("More", systemImage: "ellipsis")
+                .labelStyle(Self.actionLabelStyle)
         }
         // From the bottom bar the system would put the first item next to the button, last.
         .menuOrder(.fixed)

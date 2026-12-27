@@ -124,9 +124,23 @@ extension SyncRecord {
         return try encoder.encode(payload)
     }
 
+    public static func decode(_ data: Data) -> SyncRecordDecoding { read(data).decoding }
+
     /// The lineage of a record's or a mark's payload; `nil` for a payload without one or of a later
-    /// format version. Reads only these fields, not the content.
-    public static func lineage(of data: Data) -> SyncLineage? {
+    /// format version.
+    public static func lineage(of data: Data) -> SyncLineage? { read(data).lineage }
+
+    /// What a payload says and where it comes from. A record is parsed once: with drawings that
+    /// takes most of the time of a launch or a fetch. Anything else is small or rare.
+    static func read(_ data: Data) -> (decoding: SyncRecordDecoding, lineage: SyncLineage?) {
+        if let payload = try? JSONDecoder().decode(Payload.self, from: data),
+           payload.formatVersion >= 1, payload.formatVersion <= formatVersion, let record = try? payload.record() {
+            return (.record(record), payload.revision.map { SyncLineage(revision: $0, ancestors: payload.ancestors ?? []) })
+        }
+        return (decodingWithoutRecord(data), lineageAlone(data))
+    }
+
+    private static func lineageAlone(_ data: Data) -> SyncLineage? {
         guard let fields = try? JSONDecoder().decode(LineageOnly.self, from: data),
               fields.formatVersion >= 1, fields.formatVersion <= formatVersion, let revision = fields.revision
         else { return nil }
@@ -149,13 +163,11 @@ extension SyncRecord {
         ))
     }
 
-    public static func decode(_ data: Data) -> SyncRecordDecoding {
+    /// For data that is no record of this version.
+    private static func decodingWithoutRecord(_ data: Data) -> SyncRecordDecoding {
         let decoder = JSONDecoder()
         guard let version = try? decoder.decode(VersionOnly.self, from: data).formatVersion, version >= 1 else { return .damaged }
         guard version <= formatVersion else { return .laterVersion(version, data: data) }
-        if let record = try? decoder.decode(Payload.self, from: data).record() {
-            return .record(record)
-        }
         if let mark = try? decoder.decode(DeletionMark.self, from: data), let date = SyncTimestamp(milliseconds: mark.deleted) {
             return .deletionMark(deleted: date)
         }
