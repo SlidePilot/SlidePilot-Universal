@@ -252,6 +252,22 @@ struct DocumentCompanionTakeoverTests {
         #expect(await device.companions.syncTarget(orphanID)?.owner === document)
     }
 
+    /// Edits that left the entry as it was written, then a takeover and a deletion that do nothing:
+    /// nothing is left to save, so the document is not edited (issue 453).
+    @MainActor
+    @Test(arguments: [false, true])
+    func aRequestThatDoesNothingEndsAnEditThatChangedNothing(deletes: Bool) async throws {
+        let (_, document, _, _, _) = try await documentOfferingAnOrphan(saveDelay: .seconds(3600))
+        document.markEdited()
+        if deletes {
+            #expect(await document.requestDeleteStoredData(ofEntry: UUID()).value == false)
+        } else {
+            let taking = try #require(document.requestTakeOver(UUID()))
+            #expect(await taking.value == nil)
+        }
+        #expect(!document.isEdited)
+    }
+
     /// An entry never takes itself over: the store would delete it (review 3).
     @Test func anEntryDoesNotTakeItselfOver() async throws {
         let device = await SyncDevice(cloud: cloud, clock: clock)
