@@ -945,21 +945,15 @@ public actor SyncEngine: SyncTransportDelegate {
                     if isMark { await remove(ref) } else { await save(SyncLink(name: record.name, fetched: record), ref) }
                     continue
                 }
-                if var link = self.link(ref) {
-                    if isMark, link.entryID == nil {
+                if let known = self.link(ref) {
+                    if isMark, known.entryID == nil {
                         // Nothing on this device to delete; the mark stays in iCloud.
                         await remove(ref)
                         continue
                     }
-                    if link.isNew, link.entryID != nil, !Self.descendsFromSend(record, of: link) {
-                        // Another device created a record of the same name first.
-                        guard await matchFirstConflict(ref, link: link, server: record) else { continue }
-                    }
-                    link.isNew = false
+                    guard var link = await take(record, into: known, at: ref) else { continue }
                     // A delivery again after `SyncEventNotStored` counts too: one refetch less is fine.
                     link.missingPayloadFetches = Self.isNotDownloaded(record) ? link.missingPayloadFetches + 1 : 0
-                    link.fetched = record
-                    adoptSentAncestor(&link)
                     // A pending expiry deletion of a record that got content or was opened stops
                     // here already, not only when the transport asks (rule 4).
                     if link.due == .deletion, case .record(let fetched) = SyncRecord.decode(record.payload),
@@ -1058,16 +1052,10 @@ public actor SyncEngine: SyncTransportDelegate {
         case .saveConflicts(let records, let accountID):
             for record in records {
                 let ref = LinkRef(account: accountID, name: record.name)
-                guard var link = self.link(ref) else { continue }
+                guard let known = self.link(ref) else { continue }
                 if case .deletionMark = SyncRecord.decode(record.payload) { markedNames.insert(ref) }
-                if link.isNew, link.entryID != nil, !Self.descendsFromSend(record, of: link) {
-                    // A refused first save: matched as if the record had just arrived.
-                    guard await matchFirstConflict(ref, link: link, server: record) else { continue }
-                }
-                link.isNew = false
-                link.fetched = record
+                guard var link = await take(record, into: known, at: ref) else { continue }
                 link.sentOwnPDF = nil
-                adoptSentAncestor(&link)
                 await save(link, ref)
                 mark(ref)
             }
@@ -1507,6 +1495,20 @@ public actor SyncEngine: SyncTransportDelegate {
     /// of the new record is refused and merged as a first conflict (`matchFirstConflict`).
     private static func holdsNothing(_ link: SyncLink) -> Bool {
         link.isFree && !link.mayBeInICloud
+    }
+
+    /// A version of the server, fetched or in a refused save, becomes the link's fetched record.
+    /// `nil` if it is another device's first record under the name of this device's new one and
+    /// the entry gave the name up (`matchFirstConflict`).
+    private func take(_ record: SyncFetchedRecord, into link: SyncLink, at ref: LinkRef) async -> SyncLink? {
+        if link.isNew, link.entryID != nil, !Self.descendsFromSend(record, of: link) {
+            guard await matchFirstConflict(ref, link: link, server: record) else { return nil }
+        }
+        var link = link
+        link.isNew = false
+        link.fetched = record
+        adoptSentAncestor(&link)
+        return link
     }
 
     /// A version of the server under the name of a new record that this device did not send:
