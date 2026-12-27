@@ -28,7 +28,7 @@ import Testing
         options.retryDelays = [.seconds(1), .seconds(2), .seconds(3)]
         let backend = FakeBackend()
         let (_, delegate) = await started(backend, options: options)
-        await eventually { await delegate.fetchFinishedCount == 1 }
+        await delegate.firstFetchEnded()
         let session = try #require(backend.session)
         session.setFetchFailure(.other)
         clock.advance(by: .seconds(30))
@@ -56,7 +56,7 @@ import Testing
         options.retryDelays = [.seconds(100)]
         let backend = FakeBackend()
         let (_, delegate) = await started(backend, options: options)
-        await eventually { await delegate.fetchFinishedCount == 1 }
+        await delegate.firstFetchEnded()
         let session = try #require(backend.session)
         session.setFetchFailure(.other)
         clock.advance(by: .seconds(30))

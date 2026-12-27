@@ -68,7 +68,7 @@ actor EditsWhileAsked: SyncTransportDelegate {
         let backend = FakeBackend(server: FakeServer())
         let delegate = RecordingDelegate()
         let transport = await started(backend, delegate: delegate, options: growingOptions)
-        await eventually { await delegate.fetchFinishedCount == 1 }
+        await delegate.firstFetchEnded()
         let session = try #require(backend.session)
         session.setLateFetchFailure(.other)
         await transport.schedule([.delete("d")], accountID: "A")

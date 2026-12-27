@@ -358,7 +358,7 @@ actor ModelEngine: SyncTransportDelegate {
         let backend = FakeBackend()
         let delegate = RecordingDelegate()
         let transport = await started(backend, delegate: delegate, options: growingOptions())
-        await eventually { await delegate.fetchFinishedCount == 1 }
+        await delegate.firstFetchEnded()
         let session = try #require(backend.session)
         await delegate.setPayload(Data("a".utf8), for: "a")
         await transport.schedule([.save("a")], accountID: "A")
@@ -381,6 +381,20 @@ actor ModelEngine: SyncTransportDelegate {
         await eventually { await delegate.fetchFinishedCount == 2 }
     }
 
+    /// Waits until `counts` stay the same for a while; a loop never comes to rest.
+    private func comesToRest(sourceLocation: SourceLocation = #_sourceLocation, _ counts: () async -> [Int]) async {
+        var last = await counts()
+        var unchanged = 0
+        for _ in 0..<100 {
+            await settle()
+            let now = await counts()
+            unchanged = now == last ? unchanged + 1 : 0
+            if unchanged == 8 { return }
+            last = now
+        }
+        Issue.record("Does not come to rest: \(last)", sourceLocation: sourceLocation)
+    }
+
     /// The engine schedules everything that waits again when the pause ends, also what needs a
     /// fetch. That fetch must not end the next pause at once, or both would repeat without a wait.
     @Test(arguments: [true, false])
@@ -389,7 +403,7 @@ actor ModelEngine: SyncTransportDelegate {
         await server.put("d", payload: Data("d".utf8))
         let backend = FakeBackend(server: server)
         let engine = ModelEngine()
-        let transport = await started(backend, delegate: engine)
+        let transport = await started(backend, delegate: engine, options: growingOptions())
         await engine.attach(transport)
         let session = try await backend.firstSession()
         await eventually { await engine.fetchesFinished == 1 }
@@ -402,25 +416,18 @@ actor ModelEngine: SyncTransportDelegate {
             await engine.setMissingPayloads(["d"])
         }
         await engine.edit("a", Data("a".utf8))
-        await eventually { timer.isWaiting }
-        await settle()
-        for _ in 1...3 {
-            let before = (fetches: session.fetches, sends: session.sendRequests + session.automaticSends)
-            timer.fire()
-            await eventually { session.fetches > before.fetches }
-            await eventually { timer.isWaiting }
-            await settle()
-            // The retry's fetch, and one more if it ended before the retry's send failed: no
-            // retry waits yet, so what is scheduled again fetches at once. That send's failure
-            // then sets the timer.
-            #expect(session.fetches <= before.fetches + 2)
-            // The retry's and one repeat of it; one CKSyncEngine starts each time a pause ends (at
-            // most twice per fetch: before and after the records by name); one for the deletion.
-            #expect(session.sendRequests + session.automaticSends <= before.sends + 2 + 2 * 2 + 1)
+        for delay in [1, 2, 3] {
+            await eventually("Waits \(delay) s") { timer.isWaiting(for: .seconds(delay)) }
+            await comesToRest {
+                await [session.fetches, session.sendRequests, session.automaticSends, engine.statuses.count]
+            }
+            #expect(timer.isWaiting(for: .seconds(delay)), "At rest while the retry waits")
+            if delay < 3 { timer.fire(.seconds(delay)) }
         }
+        #expect(session.fetches < 20, "Only a safety net: how often a wait tries depends on what overlaps")
 
         session.setSendFailure(nil)
-        timer.fire()
+        timer.fire(.seconds(3))
         await eventually { await server.record("a")?.payload == Data("a".utf8) }
         if isDeletion { await eventually("The deletion goes out") { await server.record("d") == nil } }
         await eventually { await engine.isDone }

@@ -121,7 +121,7 @@ import Testing
         var options = CloudSyncTransportTests.options(timer: timer, clock: clock)
         options.retryDelays = [.seconds(1), .seconds(2), .seconds(3)]
         let (_, delegate) = await started(backend, options: options)
-        await eventually { await delegate.fetchFinishedCount == 1 }
+        await delegate.firstFetchEnded()
         let session = try #require(backend.session)
         session.setFetchFailure(.other)
         backend.signal(.appBecameActive)
@@ -303,7 +303,7 @@ import Testing
     @Test func networkFailureOfAFetchIsShownAndProbedWithoutFlapping() async throws {
         let backend = FakeBackend()
         let (transport, delegate) = await started(backend)
-        await eventually { await delegate.fetchFinishedCount == 1 }
+        await delegate.firstFetchEnded()
         let session = try #require(backend.session)
         session.setFetchFailure(.network)
         await transport.schedule([.delete("d")], accountID: "A")

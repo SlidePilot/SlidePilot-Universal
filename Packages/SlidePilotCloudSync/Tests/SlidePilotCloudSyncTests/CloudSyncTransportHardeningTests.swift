@@ -78,7 +78,7 @@ import Testing
         let record = await server.put("r", payload: Data("p".utf8))
         let backend = FakeBackend(server: server)
         let (transport, delegate) = await started(backend)
-        await eventually { await delegate.fetchFinishedCount == 1 }
+        await delegate.firstFetchEnded()
         let session = try #require(backend.session)
         session.setRecordFetchFailure(.other)
         await delegate.clear()
@@ -109,7 +109,7 @@ import Testing
         await transport.setActive(true)
         let delegate = RecordingDelegate()
         await transport.start(delegate: delegate)
-        await eventually { await delegate.fetchFinishedCount == 1 }
+        await delegate.firstFetchEnded()
         let session = try #require(backend.session)
         session.setRecordFetchFailure(.other)
 

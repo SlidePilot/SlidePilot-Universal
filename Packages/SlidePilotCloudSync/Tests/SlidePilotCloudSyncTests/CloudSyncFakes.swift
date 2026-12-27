@@ -487,6 +487,7 @@ actor RecordingDelegate: SyncTransportDelegate {
     }
 
     func transport(didReport event: SyncTransportEvent) async throws {
+        defer { handled.append(event) }
         try checkStop(event)
         if let failsToStoreAt, failsToStoreAt(event) {
             self.failsToStoreAt = nil
@@ -496,6 +497,9 @@ actor RecordingDelegate: SyncTransportDelegate {
         }
         events.append(event)
     }
+
+    /// Events whose delivery ended: only then does the transport go on.
+    private(set) var handled: [SyncTransportEvent] = []
 
     /// Events that threw `SyncEventNotStored`.
     private(set) var notStored: [SyncTransportEvent] = []
@@ -521,6 +525,7 @@ actor RecordingDelegate: SyncTransportDelegate {
     }
 
     func clear() {
+        handled = []
         events = []
     }
 
@@ -528,7 +533,7 @@ actor RecordingDelegate: SyncTransportDelegate {
     /// `fetchFinished`: for tests that then compare or clear the events.
     func firstFetchEnded(accountID: String = "A", sourceLocation: SourceLocation = #_sourceLocation) async {
         await eventually("The first fetch ended", sourceLocation: sourceLocation) {
-            await self.events.contains(.fullRefetchFinished(accountID: accountID))
+            await self.handled.contains(.fullRefetchFinished(accountID: accountID))
         }
     }
 }
