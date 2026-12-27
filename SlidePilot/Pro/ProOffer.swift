@@ -342,13 +342,9 @@ private struct TrialHintModifier: ViewModifier {
 #if os(iOS)
 /// The trial hint on the document browser's launch screen (iPad, iPhone). The launch screen's
 /// accessory views take no taps, so the line is information only and "Unlock Pro" is the
-/// launch screen's own primary action next to Control Another Device… (a viewer app has no
-/// Create Document). SwiftUI's launch scene has no API for that slot, so it is set on UIKit's
-/// launch options; the offer is presented from UIKit too, like remote mode.
+/// launch screen's own primary action next to Control Another Device… (LaunchScreenActions).
 struct LibraryTrialHint: View {
     @Environment(ProStore.self) private var pro
-    /// For the offer, which UIKit presents outside this view tree (AppServices).
-    let services: AppServices
 
     var body: some View {
         VStack {
@@ -361,78 +357,10 @@ struct LibraryTrialHint: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background {
-            LaunchPrimaryAction(isShown: pro.status.showsTrialHint) {
-                presentOffer()
-            }
-        }
         // The accessory lies over the launch screen's buttons; it must not take their taps.
         .allowsHitTesting(false)
     }
-
-    private func presentOffer() {
-        LaunchScreenPresenter.present(.formSheet, holdsQuestions: true, services: services) { close in
-            ProOfferView(reason: nil, close: close)
-        }
-    }
 }
-
-/// Puts "Unlock Pro" into the launch screen's primary action while `isShown`, and removes it
-/// again (e.g. after the purchase).
-private struct LaunchPrimaryAction: UIViewRepresentable {
-    let isShown: Bool
-    let perform: () -> Void
-
-    func makeUIView(context: Context) -> InstallerView {
-        let view = InstallerView()
-        view.isUserInteractionEnabled = false
-        return view
-    }
-
-    func updateUIView(_ view: InstallerView, context: Context) {
-        view.perform = perform
-        view.isShown = isShown
-    }
-
-    final class InstallerView: UIView {
-        private static let identifier = UIAction.Identifier("SlidePilot.launchUnlockPro")
-        var perform: () -> Void = {}
-        var isShown = false {
-            didSet { if isShown != oldValue { install() } }
-        }
-
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            install()
-        }
-
-        override func layoutSubviews() {
-            super.layoutSubviews()
-            // SwiftUI sets the launch actions again when the size changes (e.g. on rotation).
-            install(onlyIfMissing: true)
-        }
-
-        private func install(onlyIfMissing: Bool = false) {
-            guard window != nil else { return }
-            // The launch screen belongs to the document view controller up the responder chain.
-            var responder = next
-            while let current = responder, !(current is UIDocumentViewController) { responder = current.next }
-            guard let documentController = responder as? UIDocumentViewController else { return }
-            if onlyIfMissing {
-                guard isShown, documentController.launchOptions.primaryAction?.identifier != Self.identifier else { return }
-            }
-            // Only clears the slot if Unlock Pro is in it: with Pro, it holds Control Another
-            // Device… (LaunchScreenActions).
-            guard isShown || documentController.launchOptions.primaryAction?.identifier == Self.identifier else { return }
-            // Captures the closure, not this view, so the action works even if SwiftUI replaces it.
-            let perform = perform
-            documentController.launchOptions.primaryAction = isShown
-                ? UIAction(title: String(localized: "Unlock Pro"), identifier: Self.identifier) { _ in perform() }
-                : nil
-        }
-    }
-}
-
 #endif
 
 /// The Pro section of Settings: the offer, or that Pro is unlocked, and Restore Purchases.
