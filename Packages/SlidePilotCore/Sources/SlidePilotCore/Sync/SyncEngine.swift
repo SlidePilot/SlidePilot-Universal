@@ -1678,11 +1678,12 @@ public actor SyncEngine: SyncTransportDelegate {
     /// Reads the PDFs in `unreadPDFs`. The source runs outside the queue, so an open or a write
     /// never waits for it; each answer is one step of the queue, which decides the entry anew. By
     /// then the entry may have gone, have a link or a fingerprint of its open document: the
-    /// answer counts only if none of that happened.
+    /// answer counts only if none of that happened. While nothing may be decided (sync off or
+    /// paused, a fetch under way) none is read: the next finished fetch marks every entry again.
     private func readPDFs() async {
         while let id = unreadPDFs.first {
             var pdf: SyncPDF?
-            if unlinkedPDFs[id] == nil, ref(ofEntry: id) == nil, let entry = await companions.syncTarget(id)?.entry {
+            if decidingAccount() != nil, unlinkedPDFs[id] == nil, ref(ofEntry: id) == nil, let entry = await companions.syncTarget(id)?.entry {
                 pdf = await fingerprints(entry)
             }
             let isRunning = await perform {

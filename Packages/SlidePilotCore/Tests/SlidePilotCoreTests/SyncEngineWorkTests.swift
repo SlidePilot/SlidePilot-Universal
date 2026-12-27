@@ -154,6 +154,45 @@ struct SyncEngineWorkTests {
         #expect(await keptPDFs(of: device).isEmpty)
     }
 
+    enum Interruption: CaseIterable { case switchedOff, paused, fetchRunning }
+
+    /// Nothing is lost by it: the next finished fetch asks for them again.
+    @Test(arguments: Interruption.allCases)
+    func noFurtherPDFIsReadWhileNothingMayBeDecided(_ interruption: Interruption) async throws {
+        await uploadOther()
+        let device = await SyncDevice(cloud: cloud, clock: clock)
+        var entries: [CompanionEntry] = []
+        for number in 0..<5 {
+            entries.append(await device.createEntry(named: "Deck \(number).pdf") { $0.setNote("note \(number)") })
+        }
+        // The engine asks in the order of the IDs.
+        let first = try #require(entries.min { $0.id.uuidString < $1.id.uuidString }).pdf.fileName
+        device.pdfs.hold(first)
+        await device.transport.fetch()
+        await device.pdfs.waitUntilHeld(first)
+
+        switch interruption {
+        case .switchedOff: await device.engine.setEnabled(false)
+        case .paused: await device.transport.setStatus(.paused(.noNetwork, accountID: "A"))
+        case .fetchRunning: try await device.engine.transport(didReport: .fetched(changed: [], deleted: [], accountID: "A"))
+        }
+        device.pdfs.release(first)
+        await device.settle()
+        #expect(device.pdfs.reads == [first: 1])
+        #expect(await cloud.records().count == 1)
+
+        switch interruption {
+        case .switchedOff: await device.setEnabled(true)
+        case .paused: await device.setStatus(.available(accountID: "A"))
+        case .fetchRunning: break
+        }
+        await device.sync()
+        #expect(device.pdfs.reads.count == 5)
+        #expect(device.pdfs.reads.values.allSatisfy { $0 == 1 })
+        #expect(await cloud.records().count == 6)
+        #expect(await device.engine.status.state == .upToDate)
+    }
+
     @Test func aStopEndsTheReading() async {
         let (device, _) = await readingDevice()
         let engine = device.engine!
