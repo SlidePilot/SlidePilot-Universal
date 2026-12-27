@@ -31,7 +31,7 @@ import Testing
         let record = await server.put("r", payload: Data("p".utf8))
         let backend = FakeBackend(server: server)
         let (transport, delegate) = await started(backend)
-        await eventually { await delegate.fetchFinishedCount == 1 }
+        await delegate.firstFetchEnded()
         let session = try #require(backend.session)
         await delegate.clear()
 
@@ -166,10 +166,10 @@ import Testing
     @Test func aFullRefetchIsReportedFinishedOnce() async throws {
         let backend = FakeBackend()
         let (transport, delegate) = await started(backend)
-        await eventually { await delegate.fetchFinishedCount == 1 }
+        await delegate.firstFetchEnded()
         await delegate.clear()
         await transport.refetchAll(accountID: "A")
-        await eventually { await delegate.fetchFinishedCount == 1 }
+        await delegate.firstFetchEnded()
         await transport.setActive(true)
         await eventually { await delegate.fetchFinishedCount == 2 }
         let finished = await delegate.events.count { $0 == .fullRefetchFinished(accountID: "A") }
@@ -182,14 +182,11 @@ import Testing
         let backend = FakeBackend()
         backend.setNextSessionHoldsFetches(true)
         let (_, delegate) = await started(backend)
-        await eventually { backend.session != nil }
-        let first = try #require(backend.session)
+        let first = try await backend.firstSession()
         #expect(first.initialState == nil)
         await first.report(.stateUpdate(Data("partial".utf8)))
 
-        await eventually { timer.isWaiting(for: .seconds(120)) }
-        timer.fire(.seconds(120))
-        await eventually { first.isEnded }
+        await first.timeOut(timer, after: .seconds(120))
         await eventually("Retried on the backoff") { timer.isWaiting }
         timer.fire()
         await eventually { backend.sessions.count == 2 }
@@ -205,8 +202,7 @@ import Testing
         let backend = FakeBackend()
         backend.setNextSessionHoldsFetches(true)
         let (_, delegate) = await started(backend)
-        await eventually { backend.session != nil }
-        let first = try #require(backend.session)
+        let first = try await backend.firstSession()
         await first.report(.stateUpdate(Data("partial".utf8)))
         await delegate.failToStore { $0 == .fullRefetchFinished(accountID: "A") }
         await first.releaseFetch()
@@ -341,9 +337,7 @@ import Testing
             done.set()
         }
         await eventually { session.isSendHeld }
-        await eventually { timer.isWaiting(for: .seconds(600)) }
-        timer.fire(.seconds(600))
-        await eventually { session.isEnded }
+        await session.timeOut(timer, after: .seconds(600))
         await eventually("sendNow returns") { done.isSet }
         session.releaseSend()
     }

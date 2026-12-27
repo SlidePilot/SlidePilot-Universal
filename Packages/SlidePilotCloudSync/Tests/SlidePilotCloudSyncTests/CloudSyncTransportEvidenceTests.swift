@@ -239,9 +239,7 @@ actor EditsWhileAsked: SyncTransportDelegate {
         timer.fire(.seconds(60))
         await eventually { await failing(delegate) == ["a"] }
         await session.report(.willSend)
-        await eventually { timer.isWaiting(for: .seconds(600)) }
-        timer.fire(.seconds(600))
-        await eventually { session.isEnded }
+        await session.timeOut(timer, after: .seconds(600))
         await eventually { timer.isWaiting }
         timer.fire()
         await eventually { backend.sessions.count == 2 }
@@ -305,9 +303,7 @@ actor EditsWhileAsked: SyncTransportDelegate {
         let first = try #require(backend.session)
         first.setHoldsFetches(true)
         await transport.schedule([.delete("d")], accountID: "A")
-        await eventually { timer.isWaiting(for: .seconds(120)) }
-        timer.fire(.seconds(120))
-        await eventually { first.isEnded }
+        await first.timeOut(timer, after: .seconds(120))
         await first.releaseFetch()
         backend.setNextSessionHoldsFetches(true)
         await eventually { timer.isWaiting }
@@ -418,9 +414,7 @@ actor EditsWhileAsked: SyncTransportDelegate {
         await first.report(.willSend)
         await transport.schedule([.delete("d")], accountID: "A")
         await eventually { first.isFetchHeld }
-        await eventually { timer.isWaiting(for: .seconds(600)) }
-        timer.fire(.seconds(600))
-        await eventually { first.isEnded }
+        await first.timeOut(timer, after: .seconds(600))
         await first.releaseFetch()
         backend.setNextSessionHoldsFetches(true)
         await eventually { timer.isWaiting }
@@ -439,8 +433,7 @@ actor EditsWhileAsked: SyncTransportDelegate {
         let transport = await started(backend, delegate: engine)
         await engine.attach(transport)
         await eventually { await engine.statuses == [.available(accountID: "A")] }
-        await eventually { backend.session != nil }
-        let first = try #require(backend.session)
+        let first = try await backend.firstSession()
         await eventually { await engine.fetchesFinished == 1 }
         await engine.edit("a", Data("a".utf8))
         await eventually { first.pending.contains(.save("a")) }
@@ -448,11 +441,7 @@ actor EditsWhileAsked: SyncTransportDelegate {
         await eventually { timer.isWaiting }
         clock.advance(by: .seconds(60))
         await first.report(.willSend)
-        // The send's time limit: fired until it ended the session, wherever its timer was set.
-        await eventually {
-            timer.fire(.seconds(600))
-            return first.isEnded
-        }
+        await first.timeOut(timer, after: .seconds(600))
         await eventually { timer.isWaiting }
         timer.fire()
         await eventually { backend.sessions.count == 2 }

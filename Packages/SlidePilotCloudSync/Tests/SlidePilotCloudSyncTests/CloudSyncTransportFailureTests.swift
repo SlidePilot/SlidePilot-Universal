@@ -171,9 +171,7 @@ import Testing
         first.setHoldsFetches(true)
         await transport.schedule([.delete("d")], accountID: "A")
         await eventually { first.isFetchHeld }
-        await eventually { timer.isWaiting(for: .seconds(120)) }
-        timer.fire(.seconds(120))
-        await eventually { first.isEnded }
+        await first.timeOut(timer, after: .seconds(120))
         await eventually { await healths(delegate) == [.retrying] }
 
         // The abandoned fetch answers late: nothing of it reaches the engine.
@@ -217,9 +215,7 @@ import Testing
         session.setHoldsSends(true)
         await reconnect(backend, delegate)
         await eventually { session.isSendHeld }
-        await eventually { timer.isWaiting(for: .seconds(600)) }
-        timer.fire(.seconds(600))
-        await eventually { session.isEnded }
+        await session.timeOut(timer, after: .seconds(600))
         await eventually { await healths(delegate) == [.retrying] }
         session.releaseSend()
         await eventually { timer.isWaiting }
@@ -409,9 +405,7 @@ import Testing
         await first.report(.willSend)
         await first.report(.stateUpdate(Data("during the send".utf8)))
 
-        await eventually { timer.isWaiting(for: .seconds(600)) }
-        timer.fire(.seconds(600))
-        await eventually { first.isEnded }
+        await first.timeOut(timer, after: .seconds(600))
         #expect(store.engineState(accountID: "A") == Data("persisted".utf8), "Nothing past the silent send is persisted")
         first.releaseSend()
 

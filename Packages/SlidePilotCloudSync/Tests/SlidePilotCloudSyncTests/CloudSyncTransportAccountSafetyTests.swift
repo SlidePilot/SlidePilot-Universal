@@ -218,7 +218,7 @@ import Testing
         await transport.setActive(true)
         await eventually { backend.sessions.count == 2 }
         await eventually { await fetchedUnder("A", delegate) }
-        #expect(backend.session?.recordFetches == [["r"]])
+        await eventually("By name after the zone") { backend.session?.recordFetches == [["r"]] }
         #expect(await delegate.events.contains(.fetched(changed: [record], deleted: [], accountID: "A")))
     }
 }

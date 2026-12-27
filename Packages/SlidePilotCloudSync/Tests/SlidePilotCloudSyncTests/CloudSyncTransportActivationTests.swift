@@ -85,7 +85,7 @@ import Testing
         let checks = backend.accountReads
         clock.advance(by: .seconds(30))
         backend.signal(.appBecameActive)
-        await eventually { session.fetches == 2 }
+        await eventually { await delegate.fetchFinishedCount == 2 }
         #expect(backend.accountReads > checks)
 
         // One attempt per 30 s: an activation right after fetches nothing more.
@@ -141,11 +141,11 @@ import Testing
         #expect(session.fetches == 1)
         clock.advance(by: .seconds(30))
         backend.signal(.appBecameActive)
-        await eventually { session.fetches == 2 }
+        await eventually { await delegate.fetchFinishedCount == 2 }
 
         // Turned on again by the engine: the fetch it asks for.
         await transport.setActive(true)
-        await eventually { session.fetches == 3 }
+        await eventually { await delegate.fetchFinishedCount == 3 }
     }
 }
 
@@ -173,7 +173,7 @@ import Testing
         await eventually { timer.isWaiting(for: interval) }
         clock.advance(by: interval)
         timer.fire(interval)
-        await eventually { session.fetches == 2 }
+        await eventually { await delegate.fetchFinishedCount == 2 }
         await eventually("And again") { timer.isWaiting(for: interval) }
 
         // Not while the app is in the background.
@@ -185,7 +185,7 @@ import Testing
 
         // Back: the activation fetches, and the fallback starts again.
         backend.signal(.appBecameActive)
-        await eventually { session.fetches == 3 }
+        await eventually { await delegate.fetchFinishedCount == 3 }
         await eventually { timer.isWaiting(for: interval) }
 
         // Pushes work now: no fallback.
@@ -194,7 +194,7 @@ import Testing
         clock.advance(by: interval)
         backend.signal(.appResignedActive)
         backend.signal(.appBecameActive)
-        await eventually { session.fetches == 4 }
+        await eventually { await delegate.fetchFinishedCount == 4 }
         await settle()
         #expect(!timer.isWaiting(for: interval))
     }

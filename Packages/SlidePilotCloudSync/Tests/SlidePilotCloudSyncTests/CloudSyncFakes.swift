@@ -91,6 +91,15 @@ final class FakeBackend: CloudSyncBackend {
     }
 }
 
+extension FakeBackend {
+    /// The newest session, once one was made: the available status is reported before that, so
+    /// a test that waited only for the status can come too early.
+    func firstSession(sourceLocation: SourceLocation = #_sourceLocation) async throws -> FakeSession {
+        await eventually("A session is made", sourceLocation: sourceLocation) { self.session != nil }
+        return try #require(session, sourceLocation: sourceLocation)
+    }
+}
+
 /// One at a time, in the order asked: `CKSyncEngine` sends one batch and reports its result
 /// before it asks for the next.
 final class SendTurns: Sendable {
@@ -293,6 +302,15 @@ final class FakeSession: CloudSession {
         state.withLock { $0.holdsSends = holds }
     }
 
+    /// Fires the time limit until it ended this session: every event of a fetch or send still
+    /// running arms the limit again, so a single shot can hit a timer that was just replaced.
+    func timeOut(_ timer: ManualTimer, after limit: Duration, sourceLocation: SourceLocation = #_sourceLocation) async {
+        await eventually("The time limit ends the session", sourceLocation: sourceLocation) {
+            if !self.isEnded { timer.fire(limit) }
+            return self.isEnded
+        }
+    }
+
     var isSendHeld: Bool { state.withLock { $0.sendGate != nil } }
 
     func releaseSend() {
@@ -479,6 +497,14 @@ actor RecordingDelegate: SyncTransportDelegate {
 
     func clear() {
         events = []
+    }
+
+    /// Waits for the last event of an account's first fetch, which comes after its
+    /// `fetchFinished`: for tests that then compare or clear the events.
+    func firstFetchEnded(accountID: String = "A", sourceLocation: SourceLocation = #_sourceLocation) async {
+        await eventually("The first fetch ended", sourceLocation: sourceLocation) {
+            await self.events.contains(.fullRefetchFinished(accountID: accountID))
+        }
     }
 }
 

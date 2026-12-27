@@ -165,16 +165,14 @@ actor ModelEngine: SyncTransportDelegate {
         let transport = await started(backend, delegate: engine)
         await engine.attach(transport)
         await eventually { await engine.statuses == [.available(accountID: "A")] }
-        let first = try #require(backend.session)
+        let first = try await backend.firstSession()
         first.setHoldsSends(true)
         await reconnect(backend) { await engine.statuses }
         await eventually { first.isSendHeld }
         await engine.edit("a", Data("a".utf8))
         await eventually { first.pending.contains(.save("a")) }
 
-        await eventually { timer.isWaiting(for: .seconds(600)) }
-        timer.fire(.seconds(600))
-        await eventually { first.isEnded }
+        await first.timeOut(timer, after: .seconds(600))
         first.releaseSend()
 
         // Not the retry: a path signal refreshes without force.
@@ -198,7 +196,7 @@ actor ModelEngine: SyncTransportDelegate {
         let transport = await started(backend, delegate: engine)
         await engine.attach(transport)
         await eventually { await engine.statuses == [.available(accountID: "A")] }
-        let first = try #require(backend.session)
+        let first = try await backend.firstSession()
         first.setHoldsSends(true)
         await reconnect(backend) { await engine.statuses }
         await eventually { first.isSendHeld }
@@ -209,8 +207,7 @@ actor ModelEngine: SyncTransportDelegate {
         let manualTimer = timer
         await engine.setOnAvailable {
             await eventually { first.pending.contains(.save("a")) }
-            manualTimer.fire(.seconds(600))
-            await eventually { first.isEnded }
+            await first.timeOut(manualTimer, after: .seconds(600))
         }
         backend.signal(.network(isAvailable: true))
         await eventually { backend.sessions.count == 2 }
@@ -227,7 +224,7 @@ actor ModelEngine: SyncTransportDelegate {
         let transport = await started(backend, delegate: engine)
         await engine.attach(transport)
         await eventually { await engine.statuses == [.available(accountID: "A")] }
-        let first = try #require(backend.session)
+        let first = try await backend.firstSession()
         await first.report(.willSend)
         await engine.edit("a", Data("a".utf8))
         await eventually { first.pending.contains(.save("a")) }
@@ -253,13 +250,15 @@ actor ModelEngine: SyncTransportDelegate {
         let transport = await started(backend, delegate: engine)
         await engine.attach(transport)
         await eventually { await engine.statuses == [.available(accountID: "A")] }
-        let session = try #require(backend.session)
+        let session = try await backend.firstSession()
+        await eventually { await engine.fetchesFinished == 1 }
         session.setHoldsFetches(true)
         await engine.delete("a")
         await eventually { session.isFetchHeld }
         await engine.edit("a", Data("a".utf8))
         session.setHoldsFetches(false)
         await session.releaseFetch()
+        await eventually { await engine.fetchesFinished == 2 }
         await settle()
         #expect(session.pending == [.save("a")])
         await session.send()
@@ -455,9 +454,7 @@ actor ModelEngine: SyncTransportDelegate {
         await eventually { await delegate.fetchFinishedCount == 1 }
         let session = try #require(backend.session)
         await session.report(.willSend)
-        await eventually { timer.isWaiting(for: .seconds(600)) }
-        timer.fire(.seconds(600))
-        await eventually { session.isEnded }
+        await session.timeOut(timer, after: .seconds(600))
         await eventually { await healths(delegate) == [.retrying] }
     }
 

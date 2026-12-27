@@ -30,8 +30,7 @@ import Testing
         )
         // The transport starts inactive; SyncEngine.start() switches it on before it starts it.
         await engine.start()
-        await eventually { backend.session != nil }
-        let session = try #require(backend.session)
+        let session = try await backend.firstSession()
         await eventually { await engine.status.state == .upToDate }
 
         // A deck setting makes the entry's synced content not empty: it gets a record.

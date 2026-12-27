@@ -147,7 +147,7 @@ final class AccountsBackend: CloudSyncBackend {
         await eventually { await delegate.statuses.last == .available(accountID: "B") }
         await eventually { backend.sessions.count == 2 }
         let second = try #require(backend.session)
-        await eventually { await delegate.fetchFinishedCount == 2 }
+        await delegate.firstFetchEnded(accountID: "B")
         await second.report(.stateUpdate(Data("B1".utf8)))
         await delegate.clear()
 

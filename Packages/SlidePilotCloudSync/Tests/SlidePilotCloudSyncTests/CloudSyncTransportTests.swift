@@ -60,7 +60,7 @@ import Testing
     func anUnknownAccountKeepsTheLastStatusAndSession(_ unknown: CloudAccountStatus) async {
         let backend = FakeBackend()
         let (_, delegate) = await started(backend)
-        await eventually { await delegate.statuses.last == .available(accountID: "A") }
+        await delegate.firstFetchEnded()
         backend.account = unknown
         backend.signal(.accountChanged)
         await eventually { await delegate.events.last == .health(.retrying) }
@@ -114,7 +114,7 @@ import Testing
         await eventually { otherBackend.session != nil }
     }
 
-    @Test func switchedOffTouchesNothing() async {
+    @Test func switchedOffTouchesNothing() async throws {
         let store = TransportStateStore(folder: folder)
         store.setLastAccountID("A")
         let backend = FakeBackend()
@@ -127,12 +127,11 @@ import Testing
 
         await transport.setActive(true)
         await eventually { await delegate.statuses.last == .available(accountID: "A") }
-        let session = backend.session
-        #expect(session != nil)
+        let session = try await backend.firstSession()
 
         await transport.setActive(false)
         await eventually { await delegate.statuses.last == .paused(.switchedOff, accountID: "A") }
-        #expect(session?.isEnded == true)
+        #expect(session.isEnded)
         let reads = backend.accountReads
         backend.signal(.accountChanged)
         backend.signal(.appBecameActive)
@@ -300,7 +299,7 @@ import Testing
     @Test func sendResultsAreReported() async throws {
         let backend = FakeBackend()
         let (transport, delegate) = await started(backend)
-        await eventually { await delegate.fetchFinishedCount == 1 }
+        await delegate.firstFetchEnded()
         let session = try #require(backend.session)
         await transport.schedule([.save("a"), .save("b"), .save("c"), .delete("d")], accountID: "A")
         for name in ["a", "b", "c"] { await delegate.setPayload(Data(name.utf8), for: name) }
@@ -326,7 +325,7 @@ import Testing
     @Test func zoneNotFoundCreatesTheZoneAndKeepsTheSave() async throws {
         let backend = FakeBackend()
         let (transport, delegate) = await started(backend)
-        await eventually { await delegate.fetchFinishedCount == 1 }
+        await delegate.firstFetchEnded()
         let session = try #require(backend.session)
         await transport.schedule([.save("a")], accountID: "A")
         await delegate.setPayload(Data("a".utf8), for: "a")
@@ -380,7 +379,7 @@ import Testing
         await eventually("The status again, so the engine schedules its saves") {
             await delegate.statuses == [.available(accountID: "A")]
         }
-        #expect(session.pending == [.save("a")])
+        await eventually("Added after the status") { session.pending == [.save("a")] }
     }
 
     @Test func fullStorageIsTriedAgainWhenTheAppBecomesActive() async throws {
@@ -402,7 +401,7 @@ import Testing
     @Test func purgedZoneIsRemovedFromICloud() async throws {
         let backend = FakeBackend()
         let (transport, delegate) = await started(backend)
-        await eventually { await delegate.fetchFinishedCount == 1 }
+        await delegate.firstFetchEnded()
         let session = try #require(backend.session)
         await transport.schedule([.save("a")], accountID: "A")
         await delegate.clear()
@@ -419,7 +418,7 @@ import Testing
     func otherZoneDeletionsAreAReset(_ deletion: ZoneDeletion) async throws {
         let backend = FakeBackend()
         let (_, delegate) = await started(backend)
-        await eventually { await delegate.fetchFinishedCount == 1 }
+        await delegate.firstFetchEnded()
         let session = try #require(backend.session)
         await delegate.clear()
         await session.report(.zoneDeleted(deletion))
@@ -432,6 +431,7 @@ import Testing
         let backend = FakeBackend()
         let (_, delegate) = await started(backend)
         await eventually("The first fetch, which found nothing") { await delegate.fetchFinishedCount == 1 }
+        await delegate.firstFetchEnded()
         let session = try #require(backend.session)
 
         // A fetch the engine scheduled on its own.
