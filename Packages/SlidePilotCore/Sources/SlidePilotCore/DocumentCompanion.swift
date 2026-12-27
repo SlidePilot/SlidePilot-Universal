@@ -617,14 +617,26 @@ public final class DocumentCompanion {
     }
 
     /// The stored data of `current` is deleted: the document continues with an empty entry that is
-    /// not stored (SET-07).
-    private func continueAfterDeletion(of current: CompanionEntry) {
-        entry = CompanionEntry(pdf: current.pdf, lastOpened: current.lastOpened)
+    /// not stored (SET-07). With `base`, what changed from it to `current` was made after what was
+    /// deleted and stays in the new entry, which is then saved.
+    private func continueAfterDeletion(of current: CompanionEntry, keepingChangesSince base: CompanionEntry? = nil) {
+        let empty = CompanionEntry(pdf: current.pdf, lastOpened: current.lastOpened)
+        var kept = empty
+        if let base, base != current {
+            // Unmergeable (data sync cannot hold): when in doubt, keep all of it.
+            kept = empty.merging(changesFrom: base, to: current, joiningNotes: joinNotes) ?? empty.withContent(of: current)
+        }
+        entry = kept
         isStored = false
         editCount += 1
         isEdited = false
         hasDeletedStoredData = true
         onStoredDataDeleted?()
+        if kept != empty {
+            isEdited = true
+            onSyncedChange?()
+            scheduleSave()
+        }
     }
 
     /// A request that superseded a delayed save did nothing: the save is scheduled again, or, with
@@ -742,14 +754,17 @@ public final class DocumentCompanion {
     /// Saves the entry of an open document over what it last wrote or read. The same PDF may be
     /// open in another window (`invariantViolations`): what that one stored meanwhile is merged in,
     /// with `written` as the base, and shown here. Returns what was written; `nil` if the entry was
-    /// deleted through the other window: this one then continues as after a deletion.
+    /// deleted through the other window or by sync: this one then continues as after a deletion,
+    /// keeping what changed since `written`.
     private func saveOpen(_ entry: CompanionEntry, to store: CompanionStore) async -> CompanionEntry? {
         var (saving, base) = (entry, written)
         while true {
             let result = await store.save(saving, owner: self, over: base)
             if result.written { break }
             guard let stored = result.stored else {
-                if self.entry?.id == entry.id { continueAfterDeletion(of: entry) }
+                if let current = self.entry, current.id == entry.id {
+                    continueAfterDeletion(of: current, keepingChangesSince: written)
+                }
                 return nil
             }
             let merged = base.flatMap { stored.merging(changesFrom: $0, to: saving, joiningNotes: joinNotes) }
@@ -827,10 +842,12 @@ private extension CompanionEntry {
             SyncedDeck(entry, includingDrawings: true).map { SyncRecord(fingerprint: fingerprint, pdfModified: nil, content: $0, dates: SyncChangeDates()) }
         }
         // Without dates, the remote side wins where both changed: the edit.
-        guard let base = record(base), let own = record(self), let edit = record(edited),
-              let merged = try? SyncMerge.merge(base: base, local: own, remote: edit, joiningNotes: join)
+        guard let baseRecord = record(base), let own = record(self), let edit = record(edited),
+              let merged = try? SyncMerge.merge(base: baseRecord, local: own, remote: edit, joiningNotes: join)
         else { return nil }
-        return merged.record.content.applied(to: self)
+        var result = merged.record.content.applied(to: self)
+        result.settings = result.settings.mergingUnsynced(from: base.settings, to: edited.settings)
+        return result
     }
 
     /// Whether this is `entry` as opening its PDF stores it: only the PDF reference and the open
