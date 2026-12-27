@@ -199,9 +199,8 @@ public actor SyncEngine: SyncTransportDelegate {
     /// State that could not be written yet: kept in memory and tried again at every step, and until
     /// then the status is never Up to Date.
     private var hasUnstoredState = false
-    /// In the order they were marked, so a run can be repeated.
-    private var dirtyLinks: [LinkRef] = []
-    private var dirtyEntries: [UUID] = []
+    private var dirtyLinks = SyncMarks<LinkRef>()
+    private var dirtyEntries = SyncMarks<UUID>()
 
     /// The queue: one reconcile at a time, in the order the triggers came.
     private var isBusy = false
@@ -717,15 +716,13 @@ public actor SyncEngine: SyncTransportDelegate {
         }
     }
 
-    private func mark(_ ref: LinkRef) {
-        if !dirtyLinks.contains(ref) { dirtyLinks.append(ref) }
-    }
+    private func mark(_ ref: LinkRef) { dirtyLinks.insert(ref) }
 
     private func mark(entry id: UUID) {
         if let ref = self.ref(ofEntry: id) {
             mark(ref)
-        } else if !dirtyEntries.contains(id) {
-            dirtyEntries.append(id)
+        } else {
+            dirtyEntries.insert(id)
         }
     }
 
@@ -747,10 +744,10 @@ public actor SyncEngine: SyncTransportDelegate {
     /// Reconciles every marked link and entry, including those marked meanwhile.
     private func drain() async throws {
         while true {
-            if !dirtyLinks.isEmpty {
-                _ = try await reconcile(dirtyLinks.removeFirst(), forPayload: false)
-            } else if !dirtyEntries.isEmpty {
-                try await considerUnlinked(dirtyEntries.removeFirst())
+            if let ref = dirtyLinks.popFirst() {
+                _ = try await reconcile(ref, forPayload: false)
+            } else if let id = dirtyEntries.popFirst() {
+                try await considerUnlinked(id)
             } else {
                 return
             }
