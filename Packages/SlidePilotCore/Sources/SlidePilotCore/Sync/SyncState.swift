@@ -741,7 +741,8 @@ struct SyncSentRecord: Sendable, Equatable {
         self.lineage = lineage
     }
 
-    /// Decoded at every call. Never `nil` in practice; without it a caller drops nothing.
+    /// Decoded at every call. Never `nil` in practice; such a send is forgotten or ignored, so the
+    /// next merge treats it as unknown, which only keeps more.
     var record: SyncRecord? {
         if case .record(let record) = SyncRecord.decode(encoded) { record } else { nil }
     }
