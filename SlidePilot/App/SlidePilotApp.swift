@@ -183,13 +183,13 @@ struct SlidePilotApp: App {
             // here: the launch scene cannot present SwiftUI alerts, so the remote's fallback
             // shows a pairing code over the browser from UIKit (REM-02).
         } overlayAccessoryView: { _ in
-            // The trial hint and the Unlock Pro action while Pro is missing (PRO-05).
-            // UIKit presents the launch screen's sheets, outside this view tree: they take
-            // the services as a value (LaunchScreenPresenter).
-            LibraryTrialHint(services: services)
+            // The trial hint while Pro is missing (PRO-05).
+            LibraryTrialHint()
                 .background {
-                    // Control Another Device… (REM-07), Settings only with Pro (SET-01),
-                    // and the browser sheet's grabber (#262).
+                    // Control Another Device… (REM-07) with Unlock Pro (PRO-05) or, with Pro,
+                    // Settings (SET-01), and the browser sheet's grabber (#262). UIKit presents
+                    // their sheets outside this view tree: they take the services as a value
+                    // (LaunchScreenPresenter).
                     LaunchScreenActions(services: services)
                     // The question about another account's documents (SYNC-08).
                     AccountQuestionLaunchHost()
