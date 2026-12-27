@@ -438,7 +438,7 @@ public final class DocumentCompanion {
             // Only while this PDF's own entry holds nothing; otherwise both entries stay.
             if let current = entry, !current.hasStoredData, !isEdited, current.id != id {
                 // Not requested: a takeover runs already and decides, nothing to settle.
-                guard let taking = requestTakeOver(id) else { return nil }
+                guard let taking = requestSyncTakeOver(id) else { return nil }
                 settings = await taking.value
             } else {
                 settings = nil
@@ -463,16 +463,26 @@ public final class DocumentCompanion {
         }
     }
 
+    /// The takeover sync decided (NOTES-12 with sync): only while this PDF's own entry holds
+    /// nothing, also when the link runs, as the user may edit meanwhile. Otherwise both entries
+    /// stay, since no user chose to replace what the document has.
+    func requestSyncTakeOver(_ orphanID: UUID) -> Task<DocumentSettings?, Never>? {
+        requestTakeOver(orphanID) { [self] current in !current.hasStoredData && !isEdited }
+    }
+
     /// Takes the orphan over as a link of the chain: a close, a deletion or a save requested
-    /// meanwhile runs after it. `nil` when nothing is requested (not open, or a takeover runs).
-    func requestTakeOver(_ orphanID: UUID) -> Task<DocumentSettings?, Never>? {
+    /// meanwhile runs after it. `applies` is checked when the link runs. `nil` when nothing is
+    /// requested (not open, or a takeover runs already).
+    func requestTakeOver(
+        _ orphanID: UUID, if applies: @escaping @MainActor (CompanionEntry) -> Bool = { _ in true }
+    ) -> Task<DocumentSettings?, Never>? {
         guard lifecycle == .open, !isTakingOver, let id = entry?.id, id != orphanID else { return nil }
         isTakingOver = true
         // Supersedes a delayed save: the orphan's data replaces the entry, and a write just
         // before its deletion only feeds sync a change of an entry that is gone.
         return enqueue(supersedingPendingSave: true) { [self] () -> DocumentSettings? in
             defer { isTakingOver = false }
-            guard lifecycle == .open, let store, let current = entry, current.id == id,
+            guard lifecycle == .open, let store, let current = entry, current.id == id, applies(current),
                   let merged = await store.takeOver(orphanID, for: current, owner: self)
             else {
                 // Not taken over: the entry stays, and the superseded save is scheduled again.

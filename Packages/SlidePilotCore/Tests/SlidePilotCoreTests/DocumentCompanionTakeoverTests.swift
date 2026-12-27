@@ -91,7 +91,7 @@ struct DocumentCompanionTakeoverTests {
     /// stored.
     @MainActor
     @Test func aDeletionThatDoesNotApplyStillStoresTheEdit() async throws {
-        let (device, document, _, ownID) = try await documentOfferingAnOrphan(saveDelay: .zero)
+        let (device, document, _, ownID, _) = try await documentOfferingAnOrphan(saveDelay: .zero)
         document.setNote("edit")
         #expect(await document.requestDeleteStoredData(ofEntry: UUID()).value == false)
         await document.waitUntilSaved()
@@ -104,7 +104,7 @@ struct DocumentCompanionTakeoverTests {
     /// it. The store refuses the plain deletion, and the data is kept (review B).
     @MainActor
     @Test func theOverviewKeepsAnEntryADocumentHoldsWithoutShowingIt() async throws {
-        let (device, document, orphanID, _) = try await documentOfferingAnOrphan(saveDelay: .zero)
+        let (device, document, orphanID, _, _) = try await documentOfferingAnOrphan(saveDelay: .zero)
         let overview = StoredDataOverview(store: device.companions, openCompanions: { [] })
         // As the store leaves it inside a takeover: the orphan held for the document.
         #expect(await device.companions.takeOver(orphanID, for: try #require(document.entry), owner: document) != nil)
@@ -156,7 +156,7 @@ struct DocumentCompanionTakeoverTests {
     /// A document on a copy of a PDF whose stored entry (note "orphan") lost its PDF, with the
     /// orphan offered, and the given save delay.
     @MainActor
-    private func documentOfferingAnOrphan(saveDelay: Duration) async throws -> (device: SyncDevice, document: DocumentCompanion, orphanID: UUID, ownID: UUID) {
+    private func documentOfferingAnOrphan(saveDelay: Duration) async throws -> (device: SyncDevice, document: DocumentCompanion, orphanID: UUID, ownID: UUID, copy: URL) {
         let device = await SyncDevice(cloud: cloud, clock: clock)
         let original = device.locator.add("talk.pdf")
         let first = DocumentCompanion(store: device.companions, saveDelay: .zero)
@@ -169,7 +169,7 @@ struct DocumentCompanionTakeoverTests {
         let document = DocumentCompanion(store: device.companions, saveDelay: saveDelay)
         await document.open(pdfAt: copy, pageCount: 3)
         let orphan = try #require(document.orphan)
-        return (device, document, orphan.id, try #require(document.entry?.id))
+        return (device, document, orphan.id, try #require(document.entry?.id), copy)
     }
 
     /// A takeover supersedes a delayed save: the replaced entry is not written just before the
@@ -177,7 +177,7 @@ struct DocumentCompanionTakeoverTests {
     /// takeover does not wait for the delay (one hour here; the suite's time limit fails a wait).
     @MainActor
     @Test func aTakeoverSupersedesADelayedSave() async throws {
-        let (device, document, orphanID, ownID) = try await documentOfferingAnOrphan(saveDelay: .seconds(3600))
+        let (device, document, orphanID, ownID, _) = try await documentOfferingAnOrphan(saveDelay: .seconds(3600))
         document.setNote("edit")
         let taking = try #require(document.requestTakeOver(orphanID))
         #expect(await taking.value != nil)
@@ -192,7 +192,7 @@ struct DocumentCompanionTakeoverTests {
     /// A takeover the store refuses schedules the superseded save again: the edit is stored.
     @MainActor
     @Test func aRefusedTakeoverStillStoresTheEdit() async throws {
-        let (device, document, _, ownID) = try await documentOfferingAnOrphan(saveDelay: .zero)
+        let (device, document, _, ownID, _) = try await documentOfferingAnOrphan(saveDelay: .zero)
         document.setNote("edit")
         // No such orphan: the store refuses.
         let taking = try #require(document.requestTakeOver(UUID()))
@@ -214,6 +214,28 @@ struct DocumentCompanionTakeoverTests {
         #expect(await scenario.release() != nil)
         #expect(scenario.document.entry?.id == scenario.orphanID)
         #expect(!changes.recorded.contains(.orphanSettled(scenario.ownID)))
+    }
+
+    /// The takeover sync decided waits in the chain while the user edits: when it runs, the
+    /// document's own entry holds data, so nothing is taken over and the edit is stored (review C).
+    @MainActor
+    @Test func aSyncTakeoverAfterAnEditKeepsBothEntries() async throws {
+        let (device, document, orphanID, ownID, copy) = try await documentOfferingAnOrphan(saveDelay: .zero)
+        let gate = StoreOpenGate()
+        await gate.hold(at: .started, in: device.companions)
+        let blocking = document.requestOpen(pdfAt: copy, pageCount: 3)
+        await gate.waitForArrivals(1)
+        let taking = try #require(document.requestSyncTakeOver(orphanID))
+        document.setNote("edit")
+        gate.releaseFirst()
+        _ = await blocking.value
+        #expect(await taking.value == nil)
+        await document.waitUntilSaved()
+        #expect(document.entry?.id == ownID)
+        let entries = await device.companions.entries()
+        #expect(Set(entries.map(\.id)) == [ownID, orphanID])
+        #expect(entries.first { $0.id == ownID }?.note() == "edit")
+        #expect(entries.first { $0.id == orphanID }?.note() == "orphan")
     }
 
     /// An entry never takes itself over: the store would delete it (review 3).
