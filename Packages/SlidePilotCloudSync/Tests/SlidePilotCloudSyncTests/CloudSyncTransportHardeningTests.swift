@@ -65,7 +65,8 @@ import Testing
 
         await transport.refetch(["r"], accountID: "A")
         await eventually("The zone was fetched") { await delegate.events.contains(.fetched(changed: [record], deleted: [], accountID: "A")) }
-        #expect(session.recordFetches == [["r"]])
+        // The request by name follows the zone after its account check.
+        await eventually { session.recordFetches == [["r"]] }
         #expect(await delegate.fetchFinishedCount == 1, "Finished only after the names")
         gate.give()
         await eventually { await delegate.fetchFinishedCount == 2 }
