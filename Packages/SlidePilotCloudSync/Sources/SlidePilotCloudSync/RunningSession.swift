@@ -13,9 +13,6 @@ struct RunningSession {
     let accountID: String
     var hasZone = false
     var didRecreateZone = false
-    /// Started from no state (the first, or after `refetchAll`): its first finished fetch
-    /// brought every record.
-    var isFullRefetch: Bool
     /// The engine state the session reported last, written once the events before it reached
     /// the delegate.
     var candidateState: Data?
@@ -47,11 +44,10 @@ struct RunningSession {
     /// Ends the running fetch or send when the session stays silent too long.
     var watchdog: Task<Void, Never>?
 
-    init(id: UUID, session: any CloudSession, accountID: String, isFullRefetch: Bool) {
+    init(id: UUID, session: any CloudSession, accountID: String) {
         self.id = id
         self.session = session
         self.accountID = accountID
-        self.isFullRefetch = isFullRefetch
     }
 
     /// Fetches and sends in progress, also those CKSyncEngine started on its own.

@@ -175,6 +175,30 @@ import Testing
         #expect(finished == 1)
     }
 
+    /// A full refetch is a fact of the account: one whose session ended midway goes on from
+    /// the partial state and is still reported finished, without a relaunch.
+    @Test func aFullRefetchCutShortIsReportedWhenItsResumedFetchFinishes() async throws {
+        let backend = FakeBackend()
+        backend.setNextSessionHoldsFetches(true)
+        let (_, delegate) = await started(backend)
+        await eventually { backend.session != nil }
+        let first = try #require(backend.session)
+        #expect(first.initialState == nil)
+        await first.report(.stateUpdate(Data("partial".utf8)))
+
+        await eventually { timer.isWaiting(for: .seconds(120)) }
+        timer.fire(.seconds(120))
+        await eventually { first.isEnded }
+        await eventually("Retried on the backoff") { timer.isWaiting }
+        timer.fire()
+        await eventually { backend.sessions.count == 2 }
+        let resumed = try #require(backend.session)
+        #expect(resumed.initialState == Data("partial".utf8))
+        resumed.releaseFetch()
+        await eventually { await delegate.fetchFinishedCount == 1 }
+        await eventually { await delegate.events.contains(.fullRefetchFinished(accountID: "A")) }
+    }
+
     /// A state the disk refuses is tried once per event, not twice.
     @Test func aStateThatCannotBeWrittenIsTriedOnce() async throws {
         let attempts = Mutex(0)

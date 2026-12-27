@@ -705,10 +705,11 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     private func startSession(accountID id: String) {
         let sessionID = UUID()
         let state = unwrittenStates[id] ?? store.engineState(accountID: id)
-        let isFullRefetch = state == nil
-        syncLog.info("Session started, full refetch: \(isFullRefetch, privacy: .public)")
+        // Until a fetch finished, also in later sessions that resume from a partial state.
+        if state == nil { work.isFullRefetch = true }
+        syncLog.info("Session started, full refetch: \(state == nil, privacy: .public)")
         let session = backend.makeSession(id: sessionID, accountID: id, state: state, handler: self)
-        running = RunningSession(id: sessionID, session: session, accountID: id, isFullRefetch: isFullRefetch)
+        running = RunningSession(id: sessionID, session: session, accountID: id)
         let saves = work.buffered
         work.buffered = []
         addSaves(saves)
@@ -953,9 +954,10 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             // stage reports no zone event.
             guard await deliver(.fetchFinished(accountID: running?.accountID ?? "")) else { return }
             guard let finished = running, finished.id == sessionID else { return }
-            if finished.isFullRefetch {
-                // Every record arrived again.
-                running?.isFullRefetch = false
+            if work.isFullRefetch {
+                // Every record arrived again: what came before a session ended was delivered
+                // before its state was written.
+                work.isFullRefetch = false
                 guard await deliver(.fullRefetchFinished(accountID: finished.accountID)), running?.id == sessionID else { return }
             }
             await fetchWorked()

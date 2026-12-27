@@ -39,4 +39,7 @@ struct AccountWork {
     /// as a whole.
     var failingDeletions: Set<String> = []
     var next = NextAttempt()
+    /// A session started from no state (the first, or after `refetchAll`), and no fetch has
+    /// finished since: the next one that does brought every record.
+    var isFullRefetch = false
 }
