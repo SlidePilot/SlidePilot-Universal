@@ -414,8 +414,9 @@ actor ModelEngine: SyncTransportDelegate {
             // retry waits yet, so what is scheduled again fetches at once. That send's failure
             // then sets the timer.
             #expect(session.fetches <= before.fetches + 2)
-            // The retry's, and those CKSyncEngine starts for what is scheduled again.
-            #expect(session.sendRequests + session.automaticSends <= before.sends + 4)
+            // The retry's and one repeat of it; one CKSyncEngine starts each time a pause ends (at
+            // most twice per fetch: before and after the records by name); one for the deletion.
+            #expect(session.sendRequests + session.automaticSends <= before.sends + 2 + 2 * 2 + 1)
         }
 
         session.setSendFailure(nil)
@@ -423,6 +424,75 @@ actor ModelEngine: SyncTransportDelegate {
         await eventually { await server.record("a")?.payload == Data("a".utf8) }
         if isDeletion { await eventually("The deletion goes out") { await server.record("d") == nil } }
         await eventually { await engine.isDone }
+    }
+
+    /// A fetch is held and a send has failed beside it for lack of network, so the status is
+    /// paused and the retry waits. `prepare` asks for that fetch.
+    private func pausedBesideAFetch(
+        _ backend: FakeBackend, engine: ModelEngine, prepare: (CloudSyncTransport) async -> Void
+    ) async throws -> FakeSession {
+        let transport = await started(backend, delegate: engine)
+        await engine.attach(transport)
+        let session = try await backend.firstSession()
+        await eventually { await engine.fetchesFinished == 1 }
+        session.setHoldsFetches(true)
+        await prepare(transport)
+        await eventually { session.isFetchHeld }
+        await engine.edit("a", Data("a".utf8))
+        session.setSendFailure(.network)
+        await transport.sendNow()
+        await eventually { await engine.statuses.last == .paused(.noNetwork, accountID: "A") }
+        await eventually { timer.isWaiting }
+        return session
+    }
+
+    /// The pause ends before the records without their payload are asked for by name, so the
+    /// fetch that ended it also brings them while sends keep failing.
+    @Test func theFetchThatEndsThePauseAsksForMissingPayloads() async throws {
+        let server = FakeServer()
+        await server.put("d", payload: Data("d".utf8))
+        let engine = ModelEngine()
+        let session = try await pausedBesideAFetch(FakeBackend(server: server), engine: engine) { transport in
+            await engine.setMissingPayloads(["d"])
+            await transport.refetch(["d"], accountID: "A")
+        }
+        #expect(session.recordFetches.isEmpty)
+        await session.releaseFetch()
+        await eventually { session.recordFetches == [["d"]] }
+        #expect(timer.isWaiting, "The retry of the send still waits")
+    }
+
+    /// A deletion the engine schedules again as the pause ends keeps the fetch it waits for: it
+    /// goes out after the one that ended the pause, not after another.
+    @Test func theFetchThatEndsThePauseReleasesADeletion() async throws {
+        let server = FakeServer()
+        await server.put("d", payload: Data("d".utf8))
+        let engine = ModelEngine()
+        let session = try await pausedBesideAFetch(FakeBackend(server: server), engine: engine) { _ in await engine.delete("d") }
+        #expect(!session.pending.contains(.delete("d")))
+        await session.releaseFetch()
+        await eventually { session.pending.contains(.delete("d")) }
+        #expect(session.fetches == 2)
+        #expect(timer.isWaiting, "The retry of the send still waits")
+    }
+
+    /// Two operations work at once: the result of the second waits as well until the engine has
+    /// the available status, or it would still count as part of the pause.
+    @Test func noResultOvertakesTheEndOfThePause() async throws {
+        let engine = ModelEngine()
+        let session = try await pausedBesideAFetch(FakeBackend(server: FakeServer()), engine: engine) { transport in
+            await transport.refetch(["d"], accountID: "A")
+        }
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        await engine.setOnAvailable { for await _ in gate { break } }
+        let sent = Task { await session.report(.sent(CloudSentChanges(deleted: ["x"]))) }
+        await eventually { await engine.statuses.last == .available(accountID: "A") }
+        await session.releaseFetch()
+        await settle()
+        #expect(await engine.fetchesFinished == 1)
+        open.yield()
+        await eventually { await engine.fetchesFinished == 2 }
+        await sent.value
     }
 
     /// The path coming back is news from outside: it does not wait for a long backoff, but counts

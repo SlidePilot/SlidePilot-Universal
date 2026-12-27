@@ -339,7 +339,9 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
                 work.retryLater.remove(.save(name))
                 if work.failingRecords.removeValue(forKey: name) != nil { commandSink.yield(.checkHints) }
                 // Deleted only after a fetch, so the engine decides with the record as it is now.
-                work.awaitingFetch[name] = fetchGeneration + 1
+                // Scheduled again as a pause ends, it keeps the fetch it already waits for.
+                let known = scheduledDuringReport == nil ? nil : work.awaitingFetch[name]
+                work.awaitingFetch[name] = known ?? fetchGeneration + 1
                 hasDeletion = true
             }
         }
@@ -647,16 +649,12 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     }
 
     @discardableResult
-    private func report(_ status: SyncTransportStatus, force: Bool) async -> Bool {
+    private func report(_ current: @autoclosure () -> SyncTransportStatus, force: Bool) async -> Bool {
+        await takeReportTurn()
+        defer { giveReportTurn() }
+        // As it is now, not as it was before the wait.
+        let status = current()
         let isAvailable = if case .available = status { true } else { false }
-        if isReporting {
-            await withCheckedContinuation { reportTurns.append($0) }
-        }
-        isReporting = true
-        defer {
-            // Handed over without a gap, so a report that comes now waits behind those waiting.
-            if reportTurns.isEmpty { isReporting = false } else { reportTurns.removeFirst().resume() }
-        }
         guard force || status != reported || (needsReschedule && isAvailable) else { return true }
         reported = status
         updatePushFallback()
@@ -675,6 +673,16 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             if isDelivered { dropHints(notIn: scheduled) }
         }
         return isDelivered
+    }
+
+    private func takeReportTurn() async {
+        if isReporting { await withCheckedContinuation { reportTurns.append($0) } }
+        isReporting = true
+    }
+
+    /// Handed over without a gap, so a report that comes now waits behind those waiting.
+    private func giveReportTurn() {
+        if reportTurns.isEmpty { isReporting = false } else { reportTurns.removeFirst().resume() }
     }
 
     /// Hands an event to the delegate; `false` if it was not delivered, which ends the session.
@@ -914,6 +922,11 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     /// after it, as for a batch. Otherwise the names wait, and the fetch's end retries them.
     private func fetchByName(from session: any CloudSession, accountID: String, sessionID: UUID) async -> Bool {
         guard running?.id == sessionID else { return false }
+        if running?.ownFetchFailure == nil {
+            // The zone was fetched: names are asked for only while the status is available.
+            await networkWorks(after: .fetch)
+            guard running?.id == sessionID else { return false }
+        }
         let names = work.refetchNames
         work.refetchNames = []
         guard !names.isEmpty else { return true }
@@ -961,8 +974,9 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     private func ownFetchEnded(generation: Int, sessionID: UUID, failure thrown: FetchFailure?) async {
         guard running?.id == sessionID else { return }
         if thrown == nil, running?.ownFetchFailure == nil {
-            // While this fetch still counts as running: one the engine asks for meanwhile starts
-            // after this one is reported as finished.
+            // Again, if a send failed while the names were asked for. While this fetch still
+            // counts as running: one the engine asks for meanwhile starts after this one is
+            // reported as finished.
             await networkWorks(after: .fetch)
             guard running?.id == sessionID else { return }
         }
@@ -1536,7 +1550,12 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     /// result: it drops what it knew of fetches when a pause ends, so a fetch reported during the
     /// pause would not count.
     private func networkWorks(after kind: Kind) async {
-        guard failures.network, let current = running else { return }
+        guard failures.network, let current = running else {
+            // Another operation may be ending the pause: no result overtakes that status.
+            await takeReportTurn()
+            giveReportTurn()
+            return
+        }
         failures.network = false
         guard await report(availableStatus(current.accountID), force: false) else { return }
         // Checks the account, and books it as working again.
@@ -1697,7 +1716,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         ].compactMap { $0 }
         // Only what CKSyncEngine does not try again itself: explicit retries would ignore the
         // wait the server asked for. Before the pause ends, which leaves what failed to the retry.
-        if needsRetry { scheduleRetry(after: .send) }
+        if needsRetry || lacksNetwork { scheduleRetry(after: .send) }
+        if isFull { await storageBecameFull() }
         if !saved.isEmpty || !deleted.isEmpty {
             await networkWorks(after: .send)
             guard running?.id == sessionID else { return }
@@ -1720,7 +1740,6 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         if needsFetch { requestFetch() }
         if needsAccountCheck { commandSink.yield(.refresh(force: false)) }
         if lacksNetwork { await networkFailedNow(after: .send) }
-        if isFull { await storageBecameFull() }
         if zoneStillMissing {
             failures.show(.send)
             await noteFailure(of: .send)
