@@ -11,7 +11,8 @@ extension View {
 
 private struct SavedDrawingsModifier: ViewModifier {
     let session: PresentationSession
-    /// Missing in snapshots; drawings then behave as with the setting off.
+    /// Missing only in a root view without `appServices(_:)` (a bug, reported) and in
+    /// snapshots. Then nothing is kept and nothing stored is touched.
     @Environment(AppSettings.self) private var settings: AppSettings?
 
     private var savesDrawings: Bool { settings?.savesDrawings ?? false }
@@ -22,6 +23,7 @@ private struct SavedDrawingsModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onAppear {
+                if settings == nil { MissingService.report(AppSettings.self, in: SavedDrawingsModifier.self) }
                 drawing.drawings.keepsDrawings = savesDrawings
                 drawing.drawings.onPagesChange = { [settings, companion] pages in
                     guard settings?.savesDrawings == true else { return }
@@ -43,6 +45,7 @@ private struct SavedDrawingsModifier: ViewModifier {
                 loadStoredDrawings()
             }
             .onChange(of: savesDrawings) { _, savesDrawings in
+                guard settings != nil else { return }
                 drawing.drawings.keepsDrawings = savesDrawings
                 if savesDrawings {
                     // Drawings made so far, e.g. on the slide in draw mode, are kept from now on.
@@ -58,8 +61,9 @@ private struct SavedDrawingsModifier: ViewModifier {
 
     /// Shows the stored drawings and stores what was drawn before they arrived. With the
     /// setting off, drops drawings of an entry that was still loading when it was turned off.
+    /// Without the settings it does neither: an unknown setting never deletes stored drawings.
     private func loadStoredDrawings() {
-        guard companion.entry != nil else { return }
+        guard companion.entry != nil, settings != nil else { return }
         guard savesDrawings else {
             companion.setDrawings(nil)
             return

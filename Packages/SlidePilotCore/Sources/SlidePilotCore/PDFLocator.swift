@@ -59,7 +59,7 @@ public struct FileBookmarkLocator: PDFLocator {
             } catch {
                 // A plain bookmark still finds the file again for matching; only reading
                 // through it later would need the scope.
-                companionLog.error("Security-scoped bookmark failed: \(error.localizedDescription, privacy: .public)")
+                companionLog.error("Security-scoped bookmark failed: \(error.localizedDescription, privacy: .private)")
                 return try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
             }
         }

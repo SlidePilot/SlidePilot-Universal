@@ -91,18 +91,38 @@ struct SyncQuestionPromptTests {
         (true, .paused(.unavailable), .thisDevice),
     ])
     func deletionReach(isActive: Bool, state: SyncStatus.State?, expected: StoredDataDeletionReach) {
-        let status = state.map { SyncStatus(state: $0, otherAccountEntryCount: 0, heldEntryCount: 0, waitingEntryCount: 0) }
-        #expect(StoredDataDeletionReach(syncIsActive: isActive, status: status) == expected)
+        let id = UUID()
+        let status = state.map {
+            var status = SyncStatus(state: $0)
+            status.markedOnDeletionEntryIDs = [id]
+            return status
+        }
+        #expect(StoredDataDeletionReach(syncIsActive: isActive, status: status, deleting: [id]) == expected)
     }
 
     /// Entries of another account are deleted on this device only (SET-07), and the text says so.
     @Test func entriesOfAnotherAccountAreDeletedOnThisDeviceOnly() {
         let (mine, other) = (UUID(), UUID())
-        var status = SyncStatus(state: .upToDate, otherAccountEntryCount: 1, heldEntryCount: 0, waitingEntryCount: 0)
+        var status = SyncStatus(state: .upToDate)
         status.otherAccountEntryIDs = [other]
+        status.markedOnDeletionEntryIDs = [mine]
         #expect(StoredDataDeletionReach(syncIsActive: true, status: status, deleting: [mine]) == .allDevices)
         #expect(StoredDataDeletionReach(syncIsActive: true, status: status, deleting: [other]) == .otherAccount)
         #expect(StoredDataDeletionReach(syncIsActive: true, status: status, deleting: [mine, other]) == .partlyOtherAccount)
         #expect(StoredDataDeletionReach(syncIsActive: false, status: status, deleting: [other]) == .thisDevice)
+    }
+
+    /// The reach follows the links (C2): an entry without a record in iCloud is deleted on this
+    /// device only, also with sync on.
+    @Test func entriesWithoutARecordAreDeletedOnThisDeviceOnly() {
+        let (linked, unlinked, other) = (UUID(), UUID(), UUID())
+        var status = SyncStatus(state: .upToDate)
+        status.markedOnDeletionEntryIDs = [linked]
+        status.otherAccountEntryIDs = [other]
+        #expect(StoredDataDeletionReach(syncIsActive: true, status: status, deleting: [unlinked]) == .thisDevice)
+        #expect(StoredDataDeletionReach(syncIsActive: true, status: status, deleting: [unlinked, linked]) == .allDevices)
+        #expect(StoredDataDeletionReach(syncIsActive: true, status: status, deleting: [unlinked, other]) == .otherAccount)
+        status.state = .paused(.signedOut)
+        #expect(StoredDataDeletionReach(syncIsActive: true, status: status, deleting: [linked]) == .allDevices)
     }
 }

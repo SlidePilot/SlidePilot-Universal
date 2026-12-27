@@ -31,6 +31,19 @@ public protocol SyncTransport: AnyObject, Sendable {
     /// deletion whether it still holds, both when the transport is ready to send them. Adding one
     /// twice is harmless.
     func schedule(_ changes: [SyncPendingChange], accountID: String) async
+    /// Fetches these records of the account again, as the server holds them now, and reports
+    /// them as `.fetched` (those that are gone as deleted), when it fetches next. Asked for
+    /// records whose payload did not arrive (`SyncRecord.decode` of an empty payload).
+    func refetch(_ names: Set<String>, accountID: String) async
+    /// Fetches every record of the account again, as if this device had never fetched it, and
+    /// ends with `.fetchFinished`. Asked when the engine's state of the account is incomplete.
+    func refetchAll(accountID: String) async
+    /// Sends what is pending now and returns once that send ended, failed or could not start
+    /// (sync off, paused, nothing pending). Unlike every other method it waits, and it asks the
+    /// delegate for payloads meanwhile: never call it from the engine's queue. The app calls it
+    /// before it quits or goes to the background (`SyncService`). A save that waits for a retry
+    /// after a failure is not sent early; it goes with that retry or at the next launch.
+    func sendNow() async
 }
 
 /// Called by the transport, also from other tasks. Every call returns when the engine has stored
@@ -54,6 +67,13 @@ public struct SyncEngineStopped: Error, Sendable {
     public init() {}
 }
 
+/// The engine handled the event, but could not write all of its state to disk: the event counts
+/// as not stored. The transport keeps it (does not persist its own state past it) and delivers
+/// it again later, on its usual retry, without telling the user. The engine is still running.
+public struct SyncEventNotStored: Error, Sendable {
+    public init() {}
+}
+
 public enum SyncPendingChange: Sendable, Hashable {
     case save(String)
     case delete(String)
@@ -61,7 +81,8 @@ public enum SyncPendingChange: Sendable, Hashable {
 
 /// A record as iCloud holds it.
 public struct SyncFetchedRecord: Sendable, Equatable {
-    /// A UUID string made by the device that created the record.
+    /// Made by the device that created the record: derived from the PDF's file hash
+    /// (`SyncRecordName.derived`), or a UUID string for a PDF without one or a taken name.
     public let name: String
     /// `SyncRecord.encoded()`, also of a version this app cannot read.
     public let payload: Data
@@ -137,6 +158,10 @@ public enum SyncTransportEvent: Sendable, Equatable {
     case fetched(changed: [SyncFetchedRecord], deleted: [String], accountID: String)
     /// A fetch reached the server's current state.
     case fetchFinished(accountID: String)
+    /// The fetch that `refetchAll` asked for finished, after its `.fetchFinished`: every record
+    /// of the account arrived again. Only that fetch sends it, never one that was on its way
+    /// already; a transport that cannot tell them apart never sends it.
+    case fullRefetchFinished(accountID: String)
     /// The server saved these records, each with its new change tag.
     case saved([SyncFetchedRecord], accountID: String)
     /// The server refused these saves because it holds another version: that one.

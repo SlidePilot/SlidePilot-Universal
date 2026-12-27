@@ -60,14 +60,17 @@ public enum SyncQuestionAnswer: Sendable, Equatable {
     public var usesSyncedData: Bool { self == .useTogether }
 }
 
-/// Where deleting stored data (SET-07) takes effect, for the text of its confirmation.
+/// Where deleting stored data (SET-07) takes effect, for the text of its confirmation. One rule:
+/// the reach follows the entries' links (`SyncStatus.markedOnDeletionEntryIDs`).
 public enum StoredDataDeletionReach: Sendable, Equatable {
     /// Only this device: without sync, with the switch off (the record stays in iCloud, ADR 0025,
-    /// Deleting, rule 6), or in a build that cannot sync.
+    /// Deleting, rule 6), in a build that cannot sync, or for entries that have no record in
+    /// iCloud (no link in any account).
     case thisDevice
     /// A deletion mark removes what was synced on the user's other devices too; changes another
     /// device had not synced stay there (rules 1 and 3). While sync is paused for another
-    /// reason the mark waits and goes up when it resumes, so the text is the same.
+    /// reason, or no account is signed in, the mark waits for its account and goes up then, so
+    /// the text is the same.
     case allDevices
     /// Every deleted entry belongs to another iCloud account: deleted on this device only, and
     /// what that account holds stays as it is (no mark waits for it to sign in here).
@@ -77,21 +80,25 @@ public enum StoredDataDeletionReach: Sendable, Equatable {
     case partlyOtherAccount
 
     /// - Parameters:
-    ///   - syncIsActive: the app runs a sync engine and the user's iCloud sync switch is on
-    ///     (`SyncService.isActive`); the engine sends a deletion mark exactly then.
-    ///   - status: the engine's latest status, `nil` before its first.
+    ///   - syncIsActive: the app runs a sync engine, the user's iCloud sync switch is on and the
+    ///     build can sync (`SyncService.reachesOtherDevices`); the engine sends a deletion mark
+    ///     exactly then.
+    ///   - status: the engine's latest status, `nil` before its first (then a mark may go up for
+    ///     any of them, so the text says so).
     ///   - ids: the entries to delete; those of another account never get a mark.
     public init(syncIsActive: Bool, status: SyncStatus?, deleting ids: Set<UUID> = []) {
         // A build without iCloud never sends anything.
-        guard syncIsActive, status?.state != .paused(.unavailable) else {
-            self = .thisDevice
+        guard syncIsActive, let status, status.state != .paused(.unavailable) else {
+            self = syncIsActive && status == nil ? .allDevices : .thisDevice
             return
         }
-        let others = ids.intersection(status?.otherAccountEntryIDs ?? [])
-        if others.isEmpty {
-            self = .allDevices
-        } else {
-            self = others.count == ids.count ? .otherAccount : .partlyOtherAccount
+        let others = ids.intersection(status.otherAccountEntryIDs)
+        let marked = ids.intersection(status.markedOnDeletionEntryIDs).subtracting(others)
+        switch (marked.isEmpty, others.isEmpty) {
+        case (true, true): self = .thisDevice
+        case (true, false): self = .otherAccount
+        case (false, true): self = .allDevices
+        case (false, false): self = .partlyOtherAccount
         }
     }
 }

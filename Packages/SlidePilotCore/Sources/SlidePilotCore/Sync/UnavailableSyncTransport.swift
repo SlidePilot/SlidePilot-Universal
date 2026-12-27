@@ -16,4 +16,10 @@ public final class UnavailableSyncTransport: SyncTransport {
     public func setActive(_ isActive: Bool) async {}
 
     public func schedule(_ changes: [SyncPendingChange], accountID: String) async {}
+
+    public func refetch(_ names: Set<String>, accountID: String) async {}
+
+    public func refetchAll(accountID: String) async {}
+
+    public func sendNow() async {}
 }

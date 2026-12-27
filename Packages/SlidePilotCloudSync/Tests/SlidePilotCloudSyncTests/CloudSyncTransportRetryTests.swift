@@ -12,6 +12,7 @@ actor ModelEngine: SyncTransportDelegate {
     private(set) var failingRecords: Set<String> = []
     private(set) var statuses: [SyncTransportStatus] = []
     private(set) var log: [String] = []
+    private(set) var fetchesFinished = 0
     private var tags: [String: String] = [:]
     private var available: String?
     private var transport: CloudSyncTransport?
@@ -50,6 +51,7 @@ actor ModelEngine: SyncTransportDelegate {
         case .savedRecordsMissing(let names, _): log.append("missing \(names)")
         case .deleted(let names, _): log.append("deleted \(names)")
         case .status(let status): log.append("status \(status)")
+        case .fetchFinished: fetchesFinished += 1
         default: break
         }
         switch event {

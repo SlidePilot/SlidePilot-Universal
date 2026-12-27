@@ -42,7 +42,8 @@ struct SlidePilotApp: App {
     }
 
     init() {
-        let settings = AppSettings(store: UserDefaults.standard)
+        let delegate = _appDelegate.wrappedValue
+        let settings = delegate.settings
         let registry = SessionRegistry()
         _registry = State(initialValue: registry)
         _settings = State(initialValue: settings)
@@ -59,10 +60,9 @@ struct SlidePilotApp: App {
         pro.start()
         _pro = State(initialValue: pro)
         _remote = State(initialValue: RemoteService.live(settings: settings, registry: registry, pro: pro))
-        let sync = SyncService(settings: settings)
+        // Owned by the app delegate, which sends what the engine still holds back on quit (SYNC-02).
+        let sync = delegate.sync
         _sync = State(initialValue: sync)
-        // Quitting sends what the engine still holds back (SYNC-02).
-        appDelegate.sync = sync
         // The presenter and presentation windows never merge into tabs (DOC-06).
         NSWindow.allowsAutomaticWindowTabbing = false
         CompanionStore.cleanUpAtLaunch(after: sync)

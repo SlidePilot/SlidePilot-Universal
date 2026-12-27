@@ -10,7 +10,8 @@ public protocol CloudSyncBackend: Sendable {
     /// Starts a `CKSyncEngine` for `accountID` from its persisted state (`nil`: a fresh one) that
     /// reports to `handler` with `id`. The session runs until `end()`.
     func makeSession(id: UUID, accountID: String, state: Data?, handler: any CloudSessionHandler) -> any CloudSession
-    /// Account changes, network changes and app activations, as long as the stream is consumed.
+    /// Account changes, network changes and the app becoming active or leaving the front, as
+    /// long as the stream is consumed.
     func signals() -> AsyncStream<CloudSignal>
 }
 
@@ -35,6 +36,8 @@ public enum CloudSignal: Sendable, Equatable {
     case accountChanged
     case network(isAvailable: Bool)
     case appBecameActive
+    /// The app left the front (resigned active, or went to the background).
+    case appResignedActive
 }
 
 /// One `CKSyncEngine` for one account. Methods never wait for the handler.
@@ -50,6 +53,12 @@ public protocol CloudSession: AnyObject, Sendable {
     /// Sends the pending changes now. Failures of single records arrive as events; a send that
     /// failed as a whole throws `CloudOperationError` where the backend can tell its kind.
     func sendPending() async throws
+    /// Whether saves, deletions or the zone wait to be sent.
+    var hasPendingChanges: Bool { get }
+    /// Fetches these records of the zone `Decks` by name, as the server holds them now, with
+    /// their payloads; the engine's change token stays as it is. A failure of the request as a
+    /// whole throws `CloudOperationError` where the backend can tell its kind.
+    func fetchRecords(named names: Set<String>) async throws -> CloudFetchedRecords
     /// Stops the engine without waiting: no event or batch request reaches the handler any more.
     func end()
 }
@@ -61,6 +70,18 @@ public protocol CloudSessionHandler: AnyObject, Sendable {
     /// `nil` when there is nothing to send. Changes that are not to be sent any more are removed
     /// through `CloudSession.remove`.
     func session(_ id: UUID, batchFor pending: [SyncPendingChange]) async -> CloudBatch?
+}
+
+/// Records fetched by name: those the server holds, and the names it does not hold any more.
+/// A name in neither failed on its own and is fetched again later.
+public struct CloudFetchedRecords: Sendable, Equatable {
+    public var changed: [SyncFetchedRecord]
+    public var missing: [String]
+
+    public init(changed: [SyncFetchedRecord] = [], missing: [String] = []) {
+        self.changed = changed
+        self.missing = missing
+    }
 }
 
 public struct CloudBatch: Sendable, Equatable {

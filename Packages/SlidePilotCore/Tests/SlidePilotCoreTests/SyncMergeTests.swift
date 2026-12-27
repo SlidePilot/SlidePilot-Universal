@@ -59,6 +59,14 @@ private typealias Sample = SyncSample
         #expect(try merged(nil, side(.split, opened: 1), side(.text, opened: 1)).content.notesMode == .text)
         #expect(try merged(nil, side(nil, opened: 2), side(.text, opened: 1)).content.notesMode == .text)
         #expect(try merged(nil, side(.split, opened: 1), side(nil, opened: 2)).content.notesMode == .split)
+        // Both changed with a date: the later change, whichever side was opened last.
+        #expect(try merged(nil, side(.split, changed: 5, opened: 1), side(.text, changed: 4, opened: 2)).content.notesMode == .split)
+        #expect(try merged(nil, side(.split, changed: 4, opened: 2), side(.text, changed: 5, opened: 1)).content.notesMode == .text)
+        // A missing or an equal date: the side opened last.
+        #expect(try merged(nil, side(.split, opened: 2), side(.text, changed: 5, opened: 1)).content.notesMode == .split)
+        #expect(try merged(nil, side(.split, changed: 5, opened: 1), side(.text, changed: 5, opened: 2)).content.notesMode == .text)
+        // A side without a value never wins, whatever its date.
+        #expect(try merged(nil, side(nil, changed: 9, opened: 2), side(.text, changed: 1, opened: 1)).content.notesMode == .text)
     }
 
     @Test func eachSettingMergesOnItsOwn() throws {
@@ -137,6 +145,9 @@ private typealias Sample = SyncSample
         #expect(try text(side(Sample.note("a", separate: true)), side(Sample.note("b"))) == Sample.note("b|a", separate: true))
         #expect(try text(side(Sample.note("a")), side(Sample.note("a", separate: true))) == Sample.note("a", separate: true))
         #expect(try text(side(Sample.note("", separate: true)), side(Sample.note("b"))) == Sample.note("b", separate: true))
+        // Both texts dated: the later change first, whichever side was opened last.
+        #expect(try text(side(Sample.note("a"), changed: 5), side(Sample.note("b"), changed: 4, opened: 1)) == Sample.note("a|b"))
+        #expect(try text(side(Sample.note("a"), changed: 4, opened: 1), side(Sample.note("b"), changed: 5)) == Sample.note("b|a"))
     }
 
     // The base got lost after the upload, or the other device merges for the first time too.
@@ -145,7 +156,8 @@ private typealias Sample = SyncSample
             let mine = side(Sample.note("mine"), changed: 1, opened: localOpened)
             let theirs = side(Sample.note("theirs"), changed: 2, opened: remoteOpened)
             let first = try Sample.merge(base: nil, local: mine, remote: theirs).record
-            #expect(first.content.notes[2] == Sample.note(localOpened > remoteOpened ? "mine|theirs" : "theirs|mine"))
+            // Both dated: the later change first, whichever side was opened last.
+            #expect(first.content.notes[2] == Sample.note("theirs|mine"))
             for local in [mine, theirs] {
                 let again = try Sample.merge(base: nil, local: local, remote: first)
                 #expect(again.record == first && again.needsApply && !again.needsSend)
@@ -196,6 +208,9 @@ private typealias Sample = SyncSample
         #expect(try background(side(.white, opened: 1), side(.transparent)) == .white)
         #expect(try background(side(.white), side(.transparent, opened: 1)) == .transparent)
         #expect(try background(side(.white), side(.transparent)) == .transparent)
+        // Both dated: the later change, whichever side was opened last.
+        #expect(try background(side(.white, changed: 5), side(.transparent, changed: 4, opened: 1)) == .white)
+        #expect(try background(side(.white, changed: 4, opened: 1), side(.transparent, changed: 5)) == .transparent)
     }
 
     @Test func strokes() throws {

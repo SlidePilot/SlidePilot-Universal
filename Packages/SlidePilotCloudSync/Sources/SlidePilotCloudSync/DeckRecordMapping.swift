@@ -96,7 +96,11 @@ enum DeckRecordMapping {
     }
 
     static func failure(_ error: any Error) -> CloudFailure {
-        guard let error = error as? CKError else { return .other }
+        guard let error = error as? CKError else {
+            syncLog.notice("Failure without a CloudKit error")
+            return .other
+        }
+        syncLog.notice("CloudKit error code \(error.code.rawValue, privacy: .public)")
         switch error.code {
         case .serverRecordChanged:
             guard let server = error.serverRecord, payload(of: server) != nil else { return .other }
@@ -119,6 +123,37 @@ enum DeckRecordMapping {
         default:
             return .other
         }
+    }
+
+    /// Fetched records whose asset did not arrive: the adapter fetches them once more by ID.
+    static func recordsNeedingPayload(_ records: [CKRecord]) -> [CKRecord.ID] {
+        records.filter { payload(of: $0) == nil }.map(\.recordID)
+    }
+
+    /// The fetched records, each without a payload replaced by its version fetched again if that
+    /// one has it. Otherwise it stays as it came (an empty payload, which the engine holds as not
+    /// downloaded and asks for again): never dropped.
+    static func completing(_ records: [CKRecord], with fetched: [CKRecord.ID: Result<CKRecord, any Error>]) -> [SyncFetchedRecord] {
+        records.map { record in
+            guard payload(of: record) == nil, case .success(let again)? = fetched[record.recordID], again.recordID == record.recordID,
+                  payload(of: again) != nil else { return fetchedRecord(record) }
+            return fetchedRecord(again)
+        }
+    }
+
+    /// Records fetched by name: a record that does not exist is missing; one that failed
+    /// otherwise is neither, so it is asked for again.
+    static func fetchedRecords(_ results: [CKRecord.ID: Result<CKRecord, any Error>]) -> CloudFetchedRecords {
+        var fetched = CloudFetchedRecords()
+        for (id, result) in results.sorted(by: { $0.key.recordName < $1.key.recordName }) {
+            switch result {
+            case .success(let record):
+                fetched.changed.append(fetchedRecord(record))
+            case .failure(let error):
+                if (error as? CKError)?.code == .unknownItem { fetched.missing.append(id.recordName) }
+            }
+        }
+        return fetched
     }
 
     static func zoneDeletion(_ reason: CKDatabase.DatabaseChange.Deletion.Reason) -> ZoneDeletion {

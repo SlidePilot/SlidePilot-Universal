@@ -67,7 +67,10 @@ public enum SyncMerge {
             let merged = if let base {
                 Dated.merged(base: base.content.settings[key], local: localUnit, remote: remoteUnit)
             } else {
-                Dated.united(localUnit, remoteUnit, prefersLocal: remoteUnit.value == nil || (localUnit.value != nil && isLocalOpenedLast))
+                Dated.united(localUnit, remoteUnit, prefersLocal: prefersLocal(
+                    localUnit, hasValue: localUnit.value != nil, over: remoteUnit, hasValue: remoteUnit.value != nil,
+                    isLocalOpenedLast: isLocalOpenedLast
+                ))
             }
             if let value = merged.value, !DocumentSettings.holds(value, forKey: key) {
                 passThrough.values[key] = value
@@ -89,7 +92,11 @@ public enum SyncMerge {
                     base: base.content.notes[page] ?? SyncedPageNotes(), local: localUnit, remote: remoteUnit, join: join
                 ) else { throw .notesNotJoined(page: page) }
                 merged = notes
-            } else if let united = unitedNotes(localUnit, remoteUnit, isLocalFirst: isLocalOpenedLast, join: join) {
+            } else if let united = unitedNotes(
+                localUnit, remoteUnit,
+                isLocalFirst: prefersLocal(localUnit, hasValue: true, over: remoteUnit, hasValue: true, isLocalOpenedLast: isLocalOpenedLast),
+                join: join
+            ) {
                 merged = united
             } else {
                 throw .notesNotJoined(page: page)
@@ -113,6 +120,21 @@ public enum SyncMerge {
         return Result(
             record: record, local: newLocal, needsApply: newLocal.content != local.content, needsSend: record != remote
         )
+    }
+
+    /// Without a base, whether the local side of a unit comes first (ADR 0025, "Merging", last
+    /// column): a side without a value never wins over one with; between two values the later
+    /// change date, and the side opened last where a date is missing or both are equal.
+    private static func prefersLocal<Value>(
+        _ local: Dated<Value>, hasValue localHasValue: Bool, over remote: Dated<Value>, hasValue remoteHasValue: Bool,
+        isLocalOpenedLast: Bool
+    ) -> Bool {
+        guard remoteHasValue else { return true }
+        guard localHasValue else { return false }
+        if let localDate = local.date, let remoteDate = remote.date, localDate != remoteDate {
+            return localDate > remoteDate
+        }
+        return isLocalOpenedLast
     }
 
     /// The notes of a page with a base. If both sides changed them, the text and the separate flag
@@ -201,7 +223,10 @@ public enum SyncMerge {
             } else {
                 Dated.united(
                     localUnit, remoteUnit,
-                    prefersLocal: remoteDrawings[page] == nil || (localDrawings[page] != nil && isLocalOpenedLast)
+                    prefersLocal: prefersLocal(
+                        localUnit, hasValue: localDrawings[page] != nil, over: remoteUnit, hasValue: remoteDrawings[page] != nil,
+                        isLocalOpenedLast: isLocalOpenedLast
+                    )
                 )
             }
             dates[page] = background.date

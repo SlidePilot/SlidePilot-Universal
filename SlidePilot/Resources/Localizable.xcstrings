@@ -1626,29 +1626,6 @@
         }
       }
     },
-    "Couldn’t be uploaded to iCloud yet. SlidePilot keeps trying." : {
-      "comment" : "Stored Document Data note (SYNC-08): iCloud keeps refusing this document's record; SlidePilot retries by itself.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Konnte noch nicht in iCloud hochgeladen werden. SlidePilot versucht es weiter."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "N’a pas encore pu être envoyé vers iCloud. SlidePilot continue d’essayer."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "尚未能上传到 iCloud。SlidePilot 会继续尝试。"
-          }
-        }
-      }
-    },
     "Cross" : {
       "localizations" : {
         "de" : {

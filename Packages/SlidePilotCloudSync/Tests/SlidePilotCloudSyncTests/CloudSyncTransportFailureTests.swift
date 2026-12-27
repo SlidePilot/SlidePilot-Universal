@@ -346,6 +346,8 @@ import Testing
         await session.report(.zoneSaveFailed(.network))
         await eventually { await delegate.statuses.last == .paused(.noNetwork, accountID: "A") }
         let fetches = session.fetches
+        // An activation retries at most every 30 s.
+        clock.advance(by: .seconds(30))
         backend.signal(.appBecameActive)
         await eventually { session.fetches > fetches }
         await eventually { await delegate.statuses.last == .available(accountID: "A") }

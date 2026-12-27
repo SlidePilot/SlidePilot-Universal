@@ -98,6 +98,23 @@ public actor FolderSyncTransport: SyncTransport {
         }
     }
 
+    public func refetch(_ names: Set<String>, accountID: String) async {
+        guard accountID == self.accountID else { return }
+        for name in names { known[name] = nil }
+    }
+
+    public func refetchAll(accountID: String) async {
+        guard accountID == self.accountID else { return }
+        known = [:]
+        needsFullFetch = true
+        activations += 1
+    }
+
+    public func sendNow() async {
+        guard isActive, reportedActive == true, let delegate else { return }
+        try? await send(to: delegate)
+    }
+
     // MARK: - Polling
 
     private func startPolling() {
@@ -132,7 +149,20 @@ public actor FolderSyncTransport: SyncTransport {
         }
     }
 
+    /// The one send: a call while a send runs waits for it, since it sends everything pending,
+    /// also what was added meanwhile. Two loops would both send the first change and then
+    /// remove two.
     private func send(to delegate: any SyncTransportDelegate) async throws {
+        if let sending { return try await sending.value }
+        let task = Task { try await self.sendPending(to: delegate) }
+        sending = task
+        defer { sending = nil }
+        try await task.value
+    }
+
+    private var sending: Task<Void, any Error>?
+
+    private func sendPending(to delegate: any SyncTransportDelegate) async throws {
         isSending = true
         defer { isSending = false }
         while let change = pending.first {

@@ -334,9 +334,27 @@ struct CompanionStoreTests {
         let secondOwner = RefusingOwner()
         let firstOpening = try #require(await store.open(pdfAt: first, pageCount: 10, owner: firstOwner))
         let secondOpening = try #require(await store.open(pdfAt: second, pageCount: 10, owner: secondOwner))
-        #expect(await store.takeOver(saved.id, for: firstOpening.entry) != nil)
-        #expect(await store.takeOver(saved.id, for: secondOpening.entry) == nil)
+        #expect(await store.takeOver(saved.id, for: firstOpening.entry, owner: firstOwner) != nil)
+        #expect(await store.takeOver(saved.id, for: secondOpening.entry, owner: secondOwner) == nil)
         withExtendedLifetime((firstOwner, secondOwner)) {}
+    }
+
+    // NOTES-12: a document never takes an orphan over for an entry another document holds: that
+    // document would sit on a deleted entry and lose its edits (two windows on one PDF).
+    @Test func takeOverRefusesForAnEntryAnotherDocumentHolds() async throws {
+        let saved = try await saveLayout(makeStore(), for: locator.add("talk.pdf"))
+        locator.files["talk.pdf"] = nil
+        let copy = locator.add("talk.pdf", id: "copy")
+        let store = makeStore()
+        let holder = RefusingOwner()
+        let other = RefusingOwner()
+        let opening = try #require(await store.open(pdfAt: copy, pageCount: 10, owner: holder))
+        #expect(await store.takeOver(saved.id, for: opening.entry, owner: other) == nil)
+        // The orphan stays as it was; the opened entry is not stored yet.
+        #expect(await store.entries().map(\.id) == [saved.id])
+        #expect(await store.entry(withID: saved.id)?.pdf.bookmark == saved.pdf.bookmark)
+        #expect(await store.takeOver(saved.id, for: opening.entry, owner: holder) != nil)
+        withExtendedLifetime((holder, other)) {}
     }
 
     // NOTES-12: declining keeps both entries and is remembered for this pair.

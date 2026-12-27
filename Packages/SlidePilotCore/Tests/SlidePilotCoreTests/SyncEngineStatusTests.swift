@@ -87,7 +87,9 @@ struct SyncEngineStatusTests {
 
     // MARK: - Records that keep failing
 
-    @Test func aRecordThatKeepsFailingIsANoteNotSyncingForever() async throws {
+    /// A record that keeps failing to upload is retried like any failure: never Up to date, and
+    /// no note on its document (nothing to do there).
+    @Test func aRecordThatKeepsFailingKeepsTheAccountOffUpToDate() async throws {
         let device = await syncedDevice()
         await device.setNote("two")
         #expect(await device.engine.status.state == .syncing)
@@ -96,10 +98,9 @@ struct SyncEngineStatusTests {
 
         await device.transport.deliver(.recordsFailing([name], accountID: "A"))
         let status = await device.engine.status
-        #expect(status.state == .upToDate, "One document alone does not make the account read Syncing…")
-        #expect(status.exceptions[id] == .notUploadedYet)
-        #expect(SyncSettingsStatus(status).notSynced == .documents(1))
-        #expect(SyncEntryNote(.notUploadedYet, isPDFFound: true) == .notUploadedYet)
+        #expect(status.state == .notResponding)
+        #expect(status.exceptions[id] == nil)
+        #expect(SyncSettingsStatus(status).notSynced == nil)
 
         await device.send()
         await device.transport.deliver(.recordsFailing([], accountID: "A"))

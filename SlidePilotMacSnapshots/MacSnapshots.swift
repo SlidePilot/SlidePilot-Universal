@@ -407,7 +407,7 @@ extension MacSnapshots {
         ]
         let settings = AppSettings(store: InMemorySettingsStore())
         for state in states {
-            var status = SyncStatus(state: .upToDate, otherAccountEntryCount: state.other.count, heldEntryCount: state.damaged.count, waitingEntryCount: 0)
+            var status = SyncStatus(state: .upToDate)
             status.accountID = "snapshot"
             status.canTakeOver = true
             status.takeableEntryIDs = state.other

@@ -53,6 +53,13 @@ actor FakeCloud {
         return record
     }
 
+    /// Changes the bytes of a record without a change: a fetch since then does not bring it, only
+    /// a fetch of that record by name. As a record whose payload a fetch did not download.
+    func replacePayloadQuietly(_ name: String, payload: Data, account: String = "A") {
+        guard let record = zones[account]?.records[name] else { return }
+        zones[account]?.records[name] = SyncFetchedRecord(name: name, payload: payload, changeTag: record.changeTag)
+    }
+
     /// The user removed the app's data from iCloud: every record goes, without a log entry, as a
     /// purged zone; each device's transport reports it (`FakeTransport.deliver`).
     func removeAll(account: String) {
@@ -147,6 +154,34 @@ actor FakeTransport: SyncTransport {
         }
     }
 
+    /// Records the engine asked to fetch again, by account; the next `fetch()` delivers them.
+    private(set) var refetchRequests: [String: Set<String>] = [:]
+    /// Every name asked for, counted each time.
+    private(set) var refetchCount = 0
+    /// Accounts whose records the engine asked to fetch all again.
+    private(set) var refetchAllRequests: [String] = []
+    /// Accounts whose next fetch is the full one `refetchAll` asked for.
+    private var fullRefetches: Set<String> = []
+    private(set) var sendNowCount = 0
+    /// Fetches the engine reported as not stored: delivered again by the next fetch.
+    private(set) var notStoredCount = 0
+
+    func refetch(_ names: Set<String>, accountID: String) async {
+        refetchRequests[accountID, default: []].formUnion(names)
+        refetchCount += names.count
+    }
+
+    func refetchAll(accountID: String) async {
+        refetchAllRequests.append(accountID)
+        positions[accountID] = 0
+        fullRefetches.insert(accountID)
+    }
+
+    func sendNow() async {
+        sendNowCount += 1
+        await send()
+    }
+
     // MARK: - Driven by the test
 
     func setFailsSends(_ fails: Bool) {
@@ -190,7 +225,13 @@ actor FakeTransport: SyncTransport {
     /// Delivers what changed in the cloud since the last fetch, then that the fetch finished.
     func fetch() async {
         guard let account, let delegate, !failsFetches else { return }
-        let changes = await cloud.changes(account: account, since: positions[account] ?? 0)
+        var changes = await cloud.changes(account: account, since: positions[account] ?? 0)
+        // Records asked for again come as the server holds them now.
+        let records = await cloud.records(account: account)
+        for name in (refetchRequests.removeValue(forKey: account) ?? []).sorted()
+        where !changes.changed.contains(where: { $0.name == name }) && !changes.deleted.contains(name) {
+            if let record = records[name] { changes.changed.append(record) } else { changes.deleted.append(name) }
+        }
         do {
             if !changes.changed.isEmpty || !changes.deleted.isEmpty {
                 try await delegate.transport(didReport: .fetched(changed: changes.changed, deleted: changes.deleted, accountID: account))
@@ -198,6 +239,11 @@ actor FakeTransport: SyncTransport {
             // Only what the engine stored counts as fetched; the rest comes again.
             positions[account] = changes.position
             try await delegate.transport(didReport: .fetchFinished(accountID: account))
+            if fullRefetches.remove(account) != nil {
+                try await delegate.transport(didReport: .fullRefetchFinished(accountID: account))
+            }
+        } catch is SyncEventNotStored {
+            notStoredCount += 1
         } catch {}
     }
 
@@ -276,6 +322,54 @@ final class SyncTestClock: Sendable {
 
     func advance(by interval: TimeInterval) {
         seconds.withLock { $0 += interval }
+    }
+}
+
+/// Counts the tests read from the status's sets (the app reads the sets alone).
+extension SyncStatus {
+    var otherAccountEntryCount: Int { otherAccountEntryIDs.count }
+    /// Entries of the current account held back, with a note.
+    var heldEntryCount: Int {
+        exceptions.values.count {
+            switch $0 {
+            case .waitingForAnswer, .otherAccount, .otherAccountCannotSync: false
+            default: true
+            }
+        }
+    }
+    var waitingEntryCount: Int { exceptions.values.count { $0 == .waitingForAnswer } }
+}
+
+/// Makes the sync state's writes fail while on.
+final class SyncWriteFailures: Sendable {
+    private let state = Mutex<(isOn: Bool, file: String?)>((false, nil))
+    private let counts = Mutex<[String: Int]>([:])
+
+    /// Writes and removals of the file with this name so far.
+    func writes(of file: String) -> Int { counts.withLock { $0[file] ?? 0 } }
+
+    /// Every write fails, or with `file` set only the writes of the file with that name.
+    var isOn: Bool {
+        get { state.withLock { $0.isOn } }
+        set { state.withLock { $0.isOn = newValue } }
+    }
+
+    var file: String? {
+        get { state.withLock { $0.file } }
+        set { state.withLock { $0.file = newValue } }
+    }
+
+    /// `file` "records" stands for every link file.
+    func fails(_ url: URL) -> Bool {
+        counts.withLock { $0[url.lastPathComponent, default: 0] += 1 }
+        return state.withLock { state in
+            guard state.isOn else { return false }
+            switch state.file {
+            case nil: return true
+            case "records": return url.deletingLastPathComponent().lastPathComponent == "records"
+            case let file?: return file == url.lastPathComponent
+            }
+        }
     }
 }
 
@@ -371,6 +465,8 @@ final class SyncDevice: @unchecked Sendable {
     let transport: FakeTransport
     let clock: SyncTestClock
     let crashes = SyncCrashSwitch()
+    /// While on, every write and removal of the sync state fails, as on a full disk.
+    let writeFailures = SyncWriteFailures()
     private(set) var companions: CompanionStore
     private(set) var engine: SyncEngine!
     var isEnabled = true
@@ -397,7 +493,9 @@ final class SyncDevice: @unchecked Sendable {
         let crashes = crashes
         let pdfs = pdfs
         engine = SyncEngine(
-            companions: companions, state: SyncStateStore(directory: root.appending(path: "Sync")), transport: transport,
+            companions: companions,
+            state: SyncStateStore(directory: root.appending(path: "Sync"), writeFails: { [writeFailures] in writeFailures.fails($0) }),
+            transport: transport,
             isEnabled: isEnabled, carriesDrawings: carriesDrawings, joiningNotes: join,
             fingerprints: { SyncPDF(fingerprint: pdfs[$0.pdf.fileName], modified: nil as Date?) },
             now: { [clock] in clock.now() }, checkpoint: { await crashes.check($0) }
@@ -455,7 +553,11 @@ final class SyncDevice: @unchecked Sendable {
     }
 
     func edit(_ change: @Sendable (inout CompanionEntry) -> Void) async {
-        guard var entry = await entry() else { return }
+        await edit(named: Self.pdfName, change)
+    }
+
+    func edit(named name: String, _ change: @Sendable (inout CompanionEntry) -> Void) async {
+        guard var entry = await entry(named: name) else { return }
         change(&entry)
         await companions.save(entry)
         await settle()
