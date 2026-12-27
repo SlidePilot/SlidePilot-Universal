@@ -510,7 +510,7 @@ public actor SyncEngine: SyncTransportDelegate {
             }
         }
         let isLinkedElsewhere = accounts.contains { accountID, account in
-            !account.isFromLaterVersion && account.links.values.contains { $0.entryID == id && LinkRef(account: accountID, name: $0.name) != ref }
+            !account.isFromLaterVersion && account.links.names(ofEntry: id).contains { LinkRef(account: accountID, name: $0) != ref }
         }
         if !isEntryGone, let own = link.ownPDF, !isLinkedElsewhere {
             if noteUnlinked(own, for: id) { isChanged = true }
@@ -572,7 +572,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// The records of the current account in the sync state, each with its entry on this device.
     func links() -> [String: UUID?] {
         guard let accountID = currentAccountID else { return [:] }
-        return (accounts[accountID]?.links ?? [:]).mapValues(\.entryID)
+        return (accounts[accountID]?.links.byName ?? [:]).mapValues(\.entryID)
     }
 
     /// The answers no of the current account (SYNC-04).
@@ -893,7 +893,7 @@ public actor SyncEngine: SyncTransportDelegate {
 
     private func removeDrawingsFromState() async {
         for (accountID, account) in accounts where !account.isFromLaterVersion {
-            for (name, link) in account.links {
+            for (name, link) in account.links.byName {
                 var stripped = link
                 stripped.removeDrawings()
                 guard stripped != link else { continue }
@@ -2001,7 +2001,7 @@ public actor SyncEngine: SyncTransportDelegate {
 
     private func refs(inAccount accountID: String?) -> [LinkRef] {
         guard let accountID, let account = accounts[accountID], !account.isFromLaterVersion else { return [] }
-        return account.links.keys.sorted().map { LinkRef(account: accountID, name: $0) }
+        return account.links.byName.keys.sorted().map { LinkRef(account: accountID, name: $0) }
     }
 
     /// The entry as a record holds it, unless it is of a later companion version or holds data a
@@ -2077,8 +2077,8 @@ public actor SyncEngine: SyncTransportDelegate {
     /// The link of an entry, in whichever account it is.
     private func ref(ofEntry id: UUID) -> LinkRef? {
         for (accountID, account) in accounts where !account.isFromLaterVersion {
-            if let link = account.links.values.first(where: { $0.entryID == id }) {
-                return LinkRef(account: accountID, name: link.name)
+            if let name = account.links.names(ofEntry: id).min() {
+                return LinkRef(account: accountID, name: name)
             }
         }
         return nil
@@ -2145,7 +2145,7 @@ public actor SyncEngine: SyncTransportDelegate {
                     state = .paused(reason)
                 }
             case .available(let id):
-                let links = accounts[id]?.links ?? [:]
+                let links = accounts[id]?.links.byName ?? [:]
                 // A record held back waits for something else than a send; one not downloaded
                 // waits to be fetched again.
                 let waitsToSend = links.contains { name, link in

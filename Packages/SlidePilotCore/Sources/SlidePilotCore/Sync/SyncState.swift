@@ -168,6 +168,34 @@ struct SyncLink: Sendable, Equatable {
     }
 }
 
+/// The links of an account by record name, with an index of the links of each entry that every
+/// change keeps in step.
+struct SyncLinks: Sendable, Equatable {
+    private(set) var byName: [String: SyncLink] = [:]
+    /// One name per entry, or several in state just loaded, until `SyncEngine.useLinks` ends all
+    /// but one.
+    private var namesByEntry: [UUID: Set<String>] = [:]
+
+    subscript(name: String) -> SyncLink? {
+        get { byName[name] }
+        set {
+            let (old, new) = (byName[name]?.entryID, newValue?.entryID)
+            byName[name] = newValue
+            guard old != new else { return }
+            if let old {
+                namesByEntry[old]?.remove(name)
+                if namesByEntry[old]?.isEmpty == true { namesByEntry[old] = nil }
+            }
+            if let new { namesByEntry[new, default: []].insert(name) }
+        }
+    }
+
+    var values: Dictionary<String, SyncLink>.Values { byName.values }
+
+    /// The names of the records linked to the entry.
+    func names(ofEntry id: UUID) -> Set<String> { namesByEntry[id] ?? [] }
+}
+
 /// The sync state of one iCloud account.
 struct SyncAccountState: Sendable, Equatable {
     let accountID: String
@@ -176,7 +204,7 @@ struct SyncAccountState: Sendable, Equatable {
     /// The user removed the app's data from iCloud in the system settings: sync waits until the
     /// app turns it on again.
     var isRemovedFromICloud = false
-    var links: [String: SyncLink] = [:]
+    var links = SyncLinks()
     /// Record files of a later app version: left untouched, their names are not used.
     var laterVersionFiles: Set<String> = []
     /// Record files that could not be read at launch; removed after the full fetch they cause.

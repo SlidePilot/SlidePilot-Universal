@@ -118,7 +118,7 @@ struct SyncEngineFreshFetchTests {
         try Data(#"{"formatVersion": 1, "accountID": "A", "hasFetched": true, "isFetching": true, "declinesOtherAccountEntries": true}"#.utf8).write(to: file)
         let accounts = await SyncStateStore(directory: device.root.appending(path: "Sync")).loadState().accounts
         #expect(accounts.first?.declinesOtherAccountEntries == true)
-        #expect(accounts.first?.links.count == 1)
+        #expect(accounts.first?.links.byName.count == 1)
     }
 
     @Test func aFetchThatNeverFinishesUploadsAndLosesNothing() async throws {
