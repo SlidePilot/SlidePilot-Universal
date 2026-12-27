@@ -57,7 +57,9 @@ actor ModelEngine: SyncTransportDelegate {
         case .savedRecordsMissing(let names, _): log.append("missing \(names)")
         case .deleted(let names, _): log.append("deleted \(names)")
         case .status(let status): log.append("status \(status)")
-        case .fetchFinished: fetchesFinished += 1
+        case .fetchFinished:
+            log.append("fetchFinished")
+            fetchesFinished += 1
         default: break
         }
         switch event {
@@ -560,6 +562,84 @@ actor ModelEngine: SyncTransportDelegate {
         #expect(session.fetches == 2)
         timer.fire()
         await eventually { await fetchedNames(delegate).contains("other") }
+    }
+
+    /// The path came back, but the account checks tell nothing, so no refresh reports that the
+    /// pause is over. The fetch that works does, before the engine gets its result.
+    @Test func aFetchThatWorksEndsAPauseTheAccountChecksLeft() async throws {
+        let server = FakeServer()
+        let backend = FakeBackend(server: server)
+        let engine = ModelEngine()
+        let transport = await started(backend, delegate: engine)
+        await engine.attach(transport)
+        await eventually { await engine.fetchesFinished == 1 }
+        backend.signal(.network(isAvailable: false))
+        await eventually { await engine.statuses.last == .paused(.noNetwork, accountID: "A") }
+        await engine.edit("a", Data("a".utf8))
+        let before = await engine.log.count
+
+        backend.account = .couldNotDetermine
+        clock.advance(by: .seconds(30))
+        backend.signal(.network(isAvailable: true))
+        await eventually { await engine.fetchesFinished == 2 }
+        let available = SyncTransportStatus.available(accountID: "A")
+        #expect(await Array(engine.log.dropFirst(before)) == ["status \(available)", "fetchFinished"])
+
+        backend.account = .available(accountID: "A")
+        await eventually { timer.isWaiting }
+        timer.fire()
+        await eventually("What waited is sent") { await server.record("a")?.payload == Data("a".utf8) }
+    }
+
+    /// Nothing failed, so no retry waits, and the fetch that ends the pause may have begun before
+    /// it: another one brings what changed meanwhile.
+    @Test func aFetchFromBeforeThePauseIsFollowedByAnother() async throws {
+        let server = FakeServer()
+        let backend = FakeBackend(server: server)
+        let delegate = RecordingDelegate()
+        _ = await started(backend, delegate: delegate)
+        await delegate.firstFetchEnded()
+        let session = try #require(backend.session)
+        await session.report(.willFetch)
+        backend.signal(.network(isAvailable: false))
+        await eventually { await delegate.statuses.last == .paused(.noNetwork, accountID: "A") }
+        await server.put("other", payload: Data("o".utf8))
+        backend.setHoldsAccountChecks(true)
+        backend.signal(.network(isAvailable: true))
+        await eventually { backend.heldAccountChecks == 1 }
+
+        await session.report(.fetched(changed: [SyncFetchedRecord(name: "d", payload: Data(), changeTag: "1")], deleted: []))
+        #expect(await delegate.statuses.last == .available(accountID: "A"))
+        await eventually { await fetchedNames(delegate).contains("other") }
+        backend.setHoldsAccountChecks(false)
+        backend.releaseAccountChecks()
+        await settle()
+        #expect(session.fetches == 2, "One more is enough")
+    }
+
+    /// While the path is down, a fetch that still works neither ends the pause nor asks for the
+    /// account.
+    @Test func aFetchThatWorksWithoutAPathChangesNothing() async throws {
+        let backend = FakeBackend(server: FakeServer())
+        let delegate = RecordingDelegate()
+        _ = await started(backend, delegate: delegate)
+        await delegate.firstFetchEnded()
+        let session = try #require(backend.session)
+        backend.signal(.network(isAvailable: false))
+        await eventually { await delegate.statuses.last == .paused(.noNetwork, accountID: "A") }
+        await settle()
+        let counts = { await [backend.accountReads, session.fetches, session.sendRequests, delegate.statuses.count] }
+        let before = await counts()
+
+        for round in 0..<3 {
+            await session.report(.willFetch)
+            await session.report(.fetched(changed: [SyncFetchedRecord(name: "d", payload: Data(), changeTag: "\(round)")], deleted: []))
+            await session.report(.zoneFetchEnded(nil))
+            await session.report(.didFetch)
+        }
+        await comesToRest(counts)
+        #expect(await delegate.fetchFinishedCount == 4)
+        #expect(await counts() == before)
     }
 
     private func fetchedNames(_ delegate: RecordingDelegate) async -> [String] {
