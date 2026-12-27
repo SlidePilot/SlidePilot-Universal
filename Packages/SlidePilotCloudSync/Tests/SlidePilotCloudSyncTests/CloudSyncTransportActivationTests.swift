@@ -129,22 +129,22 @@ import Testing
         #expect(backend.session?.fetches == 1)
     }
 
-    @Test func anActivationAfterARemovalFromICloudWaitsUntilSyncIsTurnedOnAgain() async throws {
+    /// The purge itself fetches nothing, which waits for the user. An activation still fetches,
+    /// as after a relaunch: the engine keeps what it cannot use yet.
+    @Test func aRemovalFromICloudFetchesOnlyOnActivation() async throws {
         let backend = FakeBackend()
         let (transport, delegate) = await started(backend)
         await eventually { await delegate.fetchFinishedCount == 1 }
         let session = try #require(backend.session)
         await session.report(.zoneDeleted(.purged))
-        clock.advance(by: .seconds(30))
-        backend.signal(.appBecameActive)
         await settle()
         #expect(session.fetches == 1)
-
-        // Turned on again by the engine: the fetch it asks for, and later activations fetch.
-        await transport.setActive(true)
-        await eventually { session.fetches == 2 }
         clock.advance(by: .seconds(30))
         backend.signal(.appBecameActive)
+        await eventually { session.fetches == 2 }
+
+        // Turned on again by the engine: the fetch it asks for.
+        await transport.setActive(true)
         await eventually { session.fetches == 3 }
     }
 }

@@ -64,24 +64,6 @@ struct TransportStateStore: Sendable {
         }
     }
 
-    /// The account's next session starts from no state, until a fetch of it finished
-    /// (`SyncTransport.refetchAll`); kept on disk so a relaunch before that still does.
-    func needsFullRefetch(accountID: String) -> Bool {
-        FileManager.default.fileExists(atPath: fullRefetchFile(accountID).path(percentEncoded: false))
-    }
-
-    @discardableResult
-    func setNeedsFullRefetch(_ needs: Bool, accountID: String) -> Bool {
-        let url = fullRefetchFile(accountID)
-        guard !needs else { return write(Data(), to: url) }
-        do {
-            try FileManager.default.removeItem(at: url)
-            return true
-        } catch {
-            return !needsFullRefetch(accountID: accountID)
-        }
-    }
-
     private func accountFolder(_ accountID: String) -> URL {
         // The ID is hex, so it is a safe folder name.
         folder.appending(path: accountID)
@@ -89,10 +71,6 @@ struct TransportStateStore: Sendable {
 
     private func engineStateFile(_ accountID: String) -> URL {
         accountFolder(accountID).appending(path: "engine-state")
-    }
-
-    private func fullRefetchFile(_ accountID: String) -> URL {
-        accountFolder(accountID).appending(path: "refetch-all")
     }
 
     private func write(_ data: Data, to url: URL) -> Bool {

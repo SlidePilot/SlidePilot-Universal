@@ -135,43 +135,15 @@ import Testing
         #expect(later.session?.initialState == Data("new".utf8))
     }
 
-    @Test func refetchAllWithAFlagThatCannotBeWrittenStillStartsFromNoStateAfterARelaunch() async throws {
-        var store = TransportStateStore(folder: folder)
-        store.refusesWrite = { $0.lastPathComponent == "refetch-all" }
-        let backend = FakeBackend()
-        let transport = CloudSyncTransport(
-            backend: backend, store: store, options: CloudSyncTransportTests.options(timer: timer, clock: clock)
-        )
-        keeper.keep(transport)
-        await transport.setActive(true)
-        let delegate = RecordingDelegate()
-        await transport.start(delegate: delegate)
-        await eventually { await delegate.fetchFinishedCount == 1 }
-        await backend.session?.report(.stateUpdate(Data("old".utf8)))
-        #expect(TransportStateStore(folder: folder).engineState(accountID: "A") == Data("old".utf8))
-
-        await transport.refetchAll(accountID: "A")
-        #expect(!TransportStateStore(folder: folder).needsFullRefetch(accountID: "A"))
-        await eventually { backend.sessions.count == 2 }
-        #expect(backend.session?.initialState == nil)
-
-        // A relaunch before the fresh session wrote a state cannot resume from the old token.
-        let relaunched = FakeBackend()
-        relaunched.setNextSessionHoldsFetches(true)
-        keeper.keep(await started(relaunched).1)
-        await eventually { relaunched.session != nil }
-        #expect(relaunched.session?.initialState == nil)
-    }
-
-    /// The engine learns once that every record came back, not with every fetch of the session.
     @Test func aFullRefetchIsReportedFinishedOnce() async throws {
         let backend = FakeBackend()
         let (transport, delegate) = await started(backend)
         await eventually { await delegate.fetchFinishedCount == 1 }
+        await delegate.clear()
         await transport.refetchAll(accountID: "A")
-        await eventually { await delegate.fetchFinishedCount == 2 }
+        await eventually { await delegate.fetchFinishedCount == 1 }
         await transport.setActive(true)
-        await eventually { await delegate.fetchFinishedCount == 3 }
+        await eventually { await delegate.fetchFinishedCount == 2 }
         let finished = await delegate.events.count { $0 == .fullRefetchFinished(accountID: "A") }
         #expect(finished == 1)
     }

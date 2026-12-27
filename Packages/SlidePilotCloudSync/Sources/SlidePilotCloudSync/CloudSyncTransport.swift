@@ -153,7 +153,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         let accountID: String
         var hasZone = false
         var didRecreateZone = false
-        /// Started from no state (`refetchAll`): its first finished fetch ends the request.
+        /// Started from no state (the first, or after `refetchAll`): its first finished fetch
+        /// brought every record.
         var isFullRefetch: Bool
     }
 
@@ -242,8 +243,6 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     /// Engine states the delegate stored but the disk refused, by account: written with the next
     /// write or session event, and a new session of the account starts from them.
     private var unwrittenStates: [String: Data] = [:]
-    /// Accounts whose next session starts from no state; also on disk, in case it cannot be written.
-    private var fullRefetchAccounts: Set<String> = []
     /// A session ended before its state was persisted: what was added to it since may be lost,
     /// so the next available status is reported also when it did not change, which makes the
     /// engine schedule everything that waits again.
@@ -291,9 +290,6 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     private var refetchNames: Set<String> = []
     /// When the last fetch or retry of this transport started, for the rate of activations.
     private var lastAttemptStart: ContinuousClock.Instant?
-    /// The user removed the app's data from iCloud: nothing is fetched on activation until the
-    /// engine turns sync on again (`setActive(true)`), which is the user's answer.
-    private var isRemovedFromICloud = false
     /// The app is in front. From the launch on: its first activation can come before the
     /// transport listens.
     private var isAppActive = true
@@ -388,7 +384,6 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     public func setActive(_ isActive: Bool) async {
         let wasActive = self.isActive
         self.isActive = isActive
-        if isActive { isRemovedFromICloud = false }
         if isActive, wasActive {
             // Turned on again without having been off (after the app's data was removed from
             // iCloud): the status does not change, so fetch here, as after any activation.
@@ -454,10 +449,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
     public func refetchAll(accountID: String) async {
         guard accountID == self.accountID else { return }
         syncLog.notice("Full refetch requested")
-        fullRefetchAccounts.insert(accountID)
-        if !store.setNeedsFullRefetch(true, accountID: accountID) { syncLog.error("Full refetch flag not written") }
-        // Also without the flag on disk (it may not be written), a relaunch must not resume from
-        // the old change token: the state goes too. The fresh session writes its own.
+        // Without its state a session fetches everything, also after a relaunch: removing works
+        // also where a write fails. The fresh session writes its own, which a relaunch resumes.
         store.removeEngineState(accountID: accountID)
         unwrittenStates[accountID] = nil
         refetchNames = []
@@ -580,7 +573,6 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             commandSink.yield(.activationFetch)
             return
         }
-        guard !isRemovedFromICloud else { return }
         guard isActivationAttemptDue else {
             activateAgainWhenDue()
             return
@@ -616,13 +608,13 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
 
     /// CKSyncEngine fetches on push notifications, which can be late or missing: the app becoming
     /// active catches up, at most once per `activationFetchInterval`. Not during a pause this
-    /// transport knows: switched off, no session, a paused status, or a removal from iCloud the
-    /// user has not answered. The engine's own pauses are not known here: a sync state of a later
-    /// app version (`needsNewerVersion`), and a removal from iCloud noted in an earlier run. There
-    /// an activation still fetches, and the engine keeps what it cannot use yet.
+    /// transport knows: switched off, no session, a paused status. The engine's own pauses are
+    /// not known here: a sync state of a later app version (`needsNewerVersion`), and a removal
+    /// from iCloud the user has not answered. There an activation still fetches, and the engine
+    /// keeps what it cannot use yet.
     private func fetchOnActivation(checksInterval: Bool = true) {
         guard isActive, delegate != nil, let running, case .available(let id)? = reported, id == running.accountID,
-              !isRemovedFromICloud, fetchTask == nil, !checksInterval || isActivationAttemptDue else { return }
+              fetchTask == nil, !checksInterval || isActivationAttemptDue else { return }
         requestFetch()
     }
 
@@ -790,7 +782,6 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
 
     private func switchAccount(to id: String) {
         clearIntents()
-        isRemovedFromICloud = false
         accountDisagrees = false
         fetchTimeouts = 0
         accountID = id
@@ -830,8 +821,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
 
     private func startSession(accountID id: String) {
         let sessionID = UUID()
-        let isFullRefetch = fullRefetchAccounts.contains(id) || store.needsFullRefetch(accountID: id)
-        let state = isFullRefetch ? nil : unwrittenStates[id] ?? store.engineState(accountID: id)
+        let state = unwrittenStates[id] ?? store.engineState(accountID: id)
+        let isFullRefetch = state == nil
         syncLog.info("Session started, full refetch: \(isFullRefetch, privacy: .public)")
         let session = backend.makeSession(id: sessionID, accountID: id, state: state, handler: self)
         running = Running(id: sessionID, session: session, accountID: id, isFullRefetch: isFullRefetch)
@@ -1096,9 +1087,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             guard await deliver(.fetchFinished(accountID: running?.accountID ?? "")) else { return }
             guard let finished = running, finished.id == sessionID else { return }
             if finished.isFullRefetch {
-                // Every record arrived again. A flag that cannot be removed only refetches once more.
-                fullRefetchAccounts.remove(finished.accountID)
-                store.setNeedsFullRefetch(false, accountID: finished.accountID)
+                // Every record arrived again.
                 running?.isFullRefetch = false
                 guard await deliver(.fullRefetchFinished(accountID: finished.accountID)), running?.id == sessionID else { return }
             }
@@ -1709,7 +1698,6 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         case .purged: .removedFromICloud(accountID: current.accountID)
         case .encryptedDataReset, .deleted: .encryptedDataReset(accountID: current.accountID)
         }
-        if reason == .purged { isRemovedFromICloud = true }
         guard await deliver(event), running?.id == sessionID else { return }
         persistCandidate()
         await updateHints()
