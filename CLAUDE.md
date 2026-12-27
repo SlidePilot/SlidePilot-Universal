@@ -104,8 +104,8 @@ xcodebuild -project SlidePilot.xcodeproj -scheme SlidePilot -destination 'platfo
 ### CI
 - `.github/workflows/ci.yml` runs on `macos-26` with Xcode pinned via `DEVELOPER_DIR` (currently Xcode 26.6). When the runner image changes, update the pinned Xcode in one PR.
 - The required status check is **`ci-success`**; it passes only if all jobs pass.
-- PRs that only change docs (`docs/`, `site/`, root `*.md`, `LICENSE`), Claude configuration (`.claude/`) or issue/PR templates skip the macOS and iOS jobs (job `changes`). Any other path runs everything.
-- On PRs the macOS and iOS jobs only build the app. The packages job runs the package tests: `scripts/swift-test-packages.py` calls `swift test --package-path Packages/<name>` with a time limit and, on a hang, lists the unfinished tests and a stack sample.
+- PRs that only change docs (`docs/`, `site/`, root `*.md`, `LICENSE`), Claude configuration (`.claude/`) or issue/PR templates skip the Mac job (job `changes`). Any other path runs everything.
+- One job (`mac`) does all macOS runner work, because hosted Macs are scarce: iOS build, macOS build, then the package tests. Every part runs even if an earlier one failed. For the tests, `scripts/swift-test-packages.py` calls `swift test --package-path Packages/<name>` with a time limit and, on a hang, lists the unfinished tests and a stack sample.
 - Free download, Mac snapshots and test host run on `main` and on PRs that touch them.
 - `ios-tests.yml` runs the tests in an iPad simulator weekly and before releases, and opens an issue when it fails (ADR 0008).
 - `ci-rerun.yml` reruns jobs that no macOS runner picked up ("The job was not acquired by Runner"), at most twice per run. A job that failed in a step is a real failure.
