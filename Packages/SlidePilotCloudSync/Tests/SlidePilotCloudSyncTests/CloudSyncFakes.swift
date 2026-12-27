@@ -147,6 +147,8 @@ final class FakeSession: CloudSession {
         var fetchGate: CheckedContinuation<Void, Never>?
         var sendFailure: CloudFailure?
         var lateFetchFailure: CloudFailure?
+        var sendsWhenAdded = false
+        var automaticSends = 0
         var recordFetches: [Set<String>] = []
         var recordFetchFailure: CloudFailure?
         var recordFetchHook: (@Sendable () async -> Void)?
@@ -209,6 +211,29 @@ final class FakeSession: CloudSession {
                 state.pending.append(change)
             }
         }
+        if state.withLock({ $0.sendsWhenAdded }) { Task { await sendAutomatically() } }
+    }
+
+    /// Every added change is sent at once, as `CKSyncEngine` does on its own: a failure for lack
+    /// of network arrives as an event and the changes stay pending.
+    func setSendsWhenAdded(_ sends: Bool) {
+        state.withLock { $0.sendsWhenAdded = sends }
+    }
+
+    var automaticSends: Int { state.withLock { $0.automaticSends } }
+
+    private func sendAutomatically() async {
+        state.withLock { $0.automaticSends += 1 }
+        guard state.withLock({ $0.sendFailure }) != nil else {
+            await send()
+            return
+        }
+        await report(.willSend)
+        let failed = pending.compactMap { change -> CloudSentChanges.Failed? in
+            if case .save(let name) = change { .init(name: name, failure: .network) } else { nil }
+        }
+        await report(.sent(CloudSentChanges(failedSaves: failed)))
+        await report(.didSend)
     }
 
     func remove(_ changes: [SyncPendingChange]) {

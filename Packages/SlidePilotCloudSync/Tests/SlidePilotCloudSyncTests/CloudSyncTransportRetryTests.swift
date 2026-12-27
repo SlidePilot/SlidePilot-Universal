@@ -13,6 +13,8 @@ actor ModelEngine: SyncTransportDelegate {
     private(set) var statuses: [SyncTransportStatus] = []
     private(set) var log: [String] = []
     private(set) var fetchesFinished = 0
+    /// Asked for again on every available status, as a record that came without its payload.
+    private(set) var missingPayloads: Set<String> = []
     private var tags: [String: String] = [:]
     private var available: String?
     private var transport: CloudSyncTransport?
@@ -39,6 +41,10 @@ actor ModelEngine: SyncTransportDelegate {
         await schedule([.delete(name)])
     }
 
+    func setMissingPayloads(_ names: Set<String>) {
+        missingPayloads = names
+    }
+
     private func schedule(_ changes: [SyncPendingChange]) async {
         guard let transport, let available, !changes.isEmpty else { return }
         await transport.schedule(changes, accountID: available)
@@ -60,6 +66,7 @@ actor ModelEngine: SyncTransportDelegate {
             if case .available(let id) = status {
                 available = id
                 await schedule(wantedSaves.keys.sorted().map { .save($0) } + wantedDeletes.sorted().map { .delete($0) })
+                if !missingPayloads.isEmpty { await transport?.refetch(missingPayloads, accountID: id) }
                 if let action = onAvailable {
                     onAvailable = nil
                     await action()
@@ -372,6 +379,50 @@ actor ModelEngine: SyncTransportDelegate {
             timer.fire(.seconds(delay))
         }
         await eventually { await delegate.fetchFinishedCount == 2 }
+    }
+
+    /// The engine schedules everything that waits again when the pause ends, also what needs a
+    /// fetch. That fetch must not end the next pause at once, or both would repeat without a wait.
+    @Test(arguments: [true, false])
+    func whatTheEngineSchedulesAgainWaitsForTheRetry(isDeletion: Bool) async throws {
+        let server = FakeServer()
+        await server.put("d", payload: Data("d".utf8))
+        let backend = FakeBackend(server: server)
+        let engine = ModelEngine()
+        let transport = await started(backend, delegate: engine)
+        await engine.attach(transport)
+        let session = try await backend.firstSession()
+        await eventually { await engine.fetchesFinished == 1 }
+        session.setSendsWhenAdded(true)
+        session.setSendFailure(.network)
+        if isDeletion {
+            await engine.delete("d")
+            await eventually { await engine.fetchesFinished == 2 }
+        } else {
+            await engine.setMissingPayloads(["d"])
+        }
+        await engine.edit("a", Data("a".utf8))
+        await eventually { timer.isWaiting }
+        await settle()
+        for _ in 1...3 {
+            let before = (fetches: session.fetches, sends: session.sendRequests + session.automaticSends)
+            timer.fire()
+            await eventually { session.fetches > before.fetches }
+            await eventually { timer.isWaiting }
+            await settle()
+            // The retry's fetch, and one more if it ended before the retry's send failed: no
+            // retry waits yet, so what is scheduled again fetches at once. That send's failure
+            // then sets the timer.
+            #expect(session.fetches <= before.fetches + 2)
+            // The retry's, and those CKSyncEngine starts for what is scheduled again.
+            #expect(session.sendRequests + session.automaticSends <= before.sends + 4)
+        }
+
+        session.setSendFailure(nil)
+        timer.fire()
+        await eventually { await server.record("a")?.payload == Data("a".utf8) }
+        if isDeletion { await eventually("The deletion goes out") { await server.record("d") == nil } }
+        await eventually { await engine.isDone }
     }
 
     /// The path coming back is news from outside: it does not wait for a long backoff, but counts
