@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run `swift test` for every package under Packages/, each with a time limit.
 
-Used by the "Packages (swift test)" CI job. A test that waits forever used to
-hold the job until its 20 minute timeout without saying which test hung,
+Used by the "Package tests" step of the CI job "build-and-test". A test that waits
+forever used to hold the job until its 20 minute timeout without saying which test hung,
 because `swift test` buffers its output when it writes to a pipe. This script:
 
 - builds each package's tests first, without a limit, so the limit covers only
