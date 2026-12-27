@@ -188,10 +188,12 @@ actor EditsWhileAsked: SyncTransportDelegate {
         backend.setNextSessionHoldsFetches(true)
         timer.fire(.seconds(1))
         await eventually { backend.sessions.count == 2 }
-        await backend.session?.report(.accountChange(currentAccountID: "B"))
+        let second = try #require(backend.session)
+        await eventually { second.isFetchHeld }
+        await second.report(.accountChange(currentAccountID: "B"))
         await eventually("The wait grows") { timer.isWaiting(for: .seconds(2)) }
         #expect(backend.sessions.count == 2)
-        backend.sessions.forEach { $0.releaseFetch() }
+        await second.releaseFetch()
     }
 
     /// C4: while the two disagree, a pause that ended is still told, though no session starts.
@@ -306,13 +308,13 @@ actor EditsWhileAsked: SyncTransportDelegate {
         await eventually { timer.isWaiting(for: .seconds(120)) }
         timer.fire(.seconds(120))
         await eventually { first.isEnded }
-        first.releaseFetch()
+        await first.releaseFetch()
         backend.setNextSessionHoldsFetches(true)
         await eventually { timer.isWaiting }
         timer.fire()
         await eventually { backend.sessions.count == 2 }
         await eventually { timer.isWaiting(for: .seconds(240)) }
-        backend.session?.releaseFetch()
+        await backend.session?.releaseFetch()
     }
 
     // MARK: - Third review: stuck or silent states
@@ -400,7 +402,7 @@ actor EditsWhileAsked: SyncTransportDelegate {
         await eventually { session.isFetchHeld }
         await settle()
         #expect(!session.pending.contains(.save("a")), "Not sent before the fetch")
-        session.releaseFetch()
+        await session.releaseFetch()
         await eventually { session.pending.contains(.save("a")) }
     }
 
@@ -419,14 +421,14 @@ actor EditsWhileAsked: SyncTransportDelegate {
         await eventually { timer.isWaiting(for: .seconds(600)) }
         timer.fire(.seconds(600))
         await eventually { first.isEnded }
-        first.releaseFetch()
+        await first.releaseFetch()
         backend.setNextSessionHoldsFetches(true)
         await eventually { timer.isWaiting }
         timer.fire()
         await eventually { backend.sessions.count == 2 }
         await eventually { timer.isWaiting(for: .seconds(120)) }
         #expect(!timer.isWaiting(for: .seconds(240)))
-        backend.session?.releaseFetch()
+        await backend.session?.releaseFetch()
     }
 
     /// 4: a refused save keeps its hint and its clock across a new session, as long as the

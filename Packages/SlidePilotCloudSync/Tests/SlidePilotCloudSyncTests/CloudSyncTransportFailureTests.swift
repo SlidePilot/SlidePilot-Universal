@@ -178,7 +178,7 @@ import Testing
 
         // The abandoned fetch answers late: nothing of it reaches the engine.
         let finished = await delegate.fetchFinishedCount
-        first.releaseFetch()
+        await first.releaseFetch()
         await first.report(.fetched(changed: [SyncFetchedRecord(name: "late", payload: Data(), changeTag: "t")], deleted: []))
         await settle()
         #expect(await delegate.fetchFinishedCount == finished)
@@ -204,7 +204,7 @@ import Testing
         // The watchdog was armed again; the old one was cancelled and only one waits.
         await eventually { timer.waitingDurations.filter { $0 == .seconds(120) }.count == 1 }
         #expect(!session.isEnded)
-        session.releaseFetch()
+        await session.releaseFetch()
     }
 
     // MARK: - Sends

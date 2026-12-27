@@ -259,7 +259,7 @@ actor ModelEngine: SyncTransportDelegate {
         await eventually { session.isFetchHeld }
         await engine.edit("a", Data("a".utf8))
         session.setHoldsFetches(false)
-        session.releaseFetch()
+        await session.releaseFetch()
         await settle()
         #expect(session.pending == [.save("a")])
         await session.send()
@@ -367,7 +367,7 @@ actor ModelEngine: SyncTransportDelegate {
         await settle()
         #expect(timer.waitingDurations.contains(.seconds(600)))
         #expect(!timer.waitingDurations.contains(.seconds(120)), "Would end a healthy upload")
-        session.releaseFetch()
+        await session.releaseFetch()
     }
 
     // MARK: - 4. A retried deletion while a fetch runs
@@ -391,7 +391,7 @@ actor ModelEngine: SyncTransportDelegate {
         timer.fire()
         await settle()
         session.setHoldsFetches(false)
-        session.releaseFetch()
+        await session.releaseFetch()
         await eventually { session.pending.contains(.delete("e")) }
         await eventually("Asked again after the next fetch") { session.pending.contains(.delete("d")) }
     }

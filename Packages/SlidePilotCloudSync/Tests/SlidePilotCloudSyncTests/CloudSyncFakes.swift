@@ -183,7 +183,9 @@ final class FakeSession: CloudSession {
 
     var isFetchHeld: Bool { state.withLock { $0.fetchGate != nil } }
 
-    func releaseFetch() {
+    /// Waits until a fetch is held, so a release never comes too early and is lost.
+    func releaseFetch(sourceLocation: SourceLocation = #_sourceLocation) async {
+        await eventually("A fetch is held", sourceLocation: sourceLocation) { self.isFetchHeld }
         state.withLock { state in
             defer { state.fetchGate = nil }
             return state.fetchGate

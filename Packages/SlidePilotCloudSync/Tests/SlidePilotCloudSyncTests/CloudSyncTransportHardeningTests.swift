@@ -152,7 +152,7 @@ import Testing
         let again = try #require(relaunched.session)
         #expect(again.initialState == nil)
         await again.report(.stateUpdate(Data("new".utf8)))
-        again.releaseFetch()
+        await again.releaseFetch()
         await eventually { await other.fetchFinishedCount == 1 }
 
         // Done: the next launch resumes from the state.
@@ -195,7 +195,7 @@ import Testing
         await eventually { backend.sessions.count == 2 }
         let resumed = try #require(backend.session)
         #expect(resumed.initialState == Data("partial".utf8))
-        resumed.releaseFetch()
+        await resumed.releaseFetch()
         await eventually { await delegate.fetchFinishedCount == 1 }
         await eventually { await delegate.events.contains(.fullRefetchFinished(accountID: "A")) }
     }
@@ -209,7 +209,7 @@ import Testing
         let first = try #require(backend.session)
         await first.report(.stateUpdate(Data("partial".utf8)))
         await delegate.failToStore { $0 == .fullRefetchFinished(accountID: "A") }
-        first.releaseFetch()
+        await first.releaseFetch()
         await eventually { first.isEnded }
         await delegate.clear()
 
@@ -218,7 +218,7 @@ import Testing
         await eventually { backend.sessions.count == 2 }
         let resumed = try #require(backend.session)
         #expect(resumed.initialState != nil)
-        resumed.releaseFetch()
+        await resumed.releaseFetch()
         await eventually { await delegate.events.contains(.fullRefetchFinished(accountID: "A")) }
     }
 
