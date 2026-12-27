@@ -76,14 +76,20 @@ struct SyncLink: Sendable, Equatable {
     /// confirmation (the app ended right after a send) the server may hold any of them; a fetched
     /// version whose lineage holds one tells (`SyncEngine.adoptSentAncestor`).
     var unconfirmed: [SyncSentRecord] = []
-    var needsSend = false
-    /// The user deleted the entry (SET-07): a deletion mark goes up, or, if iCloud holds changes
-    /// this device never saw, those alone. The link keeps its base and the fetched record for it.
-    var needsDeletionMark = false
-    /// The entry and the record expired (SET-03): the record is deleted plainly.
-    var needsDeletion = false
-    /// The entry expired; the record is deleted only if it is expired too after a fetch.
-    var needsExpiryCheck = false
+    /// What iCloud still has to get or lose for this link. One at a time: a send only for a
+    /// linked entry, the others only for a link whose entry is gone.
+    enum Due: Sendable, Equatable {
+        case send
+        /// The user deleted the entry (SET-07): a deletion mark goes up, or, if iCloud holds
+        /// changes this device never saw, those alone. The link keeps its base and the fetched
+        /// record for it.
+        case deletionMark
+        /// The entry and the record expired (SET-03): the record is deleted plainly.
+        case deletion
+        /// The entry expired; the record is deleted only if it is expired too after a fetch.
+        case expiryCheck
+    }
+    var due: Due?
     /// A changed fingerprint alone may be sent (the document closed or the app left the foreground).
     var isFingerprintDue = false
     /// Created by this device as a new record and not confirmed by the server yet. A version of the
@@ -110,7 +116,7 @@ struct SyncLink: Sendable, Equatable {
         syncedOwnPDF = nil
         sentOwnPDF = nil
         unconfirmed = []
-        needsSend = false
+        if due == .send { due = nil }
         isFingerprintDue = false
         isNew = false
         apply = nil
@@ -124,7 +130,7 @@ struct SyncLink: Sendable, Equatable {
         self.base = base
         self.fetched = fetched
         self.unconfirmed = unconfirmed
-        needsDeletionMark = true
+        due = .deletionMark
     }
 
     /// The same as a device that does not carry drawings has it (DRAW-06).
@@ -615,10 +621,10 @@ public actor SyncStateStore {
             syncedOwnPDF = link.syncedOwnPDF.map(PDFFile.init)
             sentOwnPDF = link.sentOwnPDF.map(PDFFile.init)
             unconfirmed = try link.unconfirmed.map { try $0.record.encoded(lineage: $0.lineage) }
-            needsSend = link.needsSend
-            needsDeletionMark = link.needsDeletionMark
-            needsDeletion = link.needsDeletion
-            needsExpiryCheck = link.needsExpiryCheck
+            needsSend = link.due == .send
+            needsDeletionMark = link.due == .deletionMark
+            needsDeletion = link.due == .deletion
+            needsExpiryCheck = link.due == .expiryCheck
             isFingerprintDue = link.isFingerprintDue
             isNew = link.isNew ? true : nil
             missingPayloadFetches = link.missingPayloadFetches == 0 ? nil : link.missingPayloadFetches
@@ -649,10 +655,8 @@ public actor SyncStateStore {
                 let sent = try record(data)
                 return SyncRecord.lineage(of: data).map { SyncSentRecord(record: sent, lineage: $0) }
             }
-            link.needsSend = needsSend
-            link.needsDeletionMark = needsDeletionMark
-            link.needsDeletion = needsDeletion
-            link.needsExpiryCheck = needsExpiryCheck
+            // The keys of the four flags of earlier versions; never more than one is set.
+            link.due = needsDeletion ? .deletion : needsDeletionMark ? .deletionMark : needsExpiryCheck ? .expiryCheck : needsSend ? .send : nil
             link.isFingerprintDue = isFingerprintDue
             link.isNew = isNew ?? false
             link.missingPayloadFetches = missingPayloadFetches ?? 0

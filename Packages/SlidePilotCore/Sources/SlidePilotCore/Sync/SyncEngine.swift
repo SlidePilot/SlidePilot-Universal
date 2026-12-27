@@ -605,7 +605,7 @@ public actor SyncEngine: SyncTransportDelegate {
         let isHandled = await perform {
             guard accountID == self.currentAccountID, self.isActive else { return }
             let ref = LinkRef(account: accountID, name: name)
-            guard var link = self.link(ref), link.needsDeletion else { return }
+            guard var link = self.link(ref), link.due == .deletion else { return }
             let decoded = link.fetched.map { SyncRecord.decode($0.payload) }
             if case .record(let record) = decoded, Self.isExpired(record, at: self.now()) {
                 shouldDelete = true
@@ -615,7 +615,7 @@ public actor SyncEngine: SyncTransportDelegate {
                 await self.remove(ref)
                 return
             }
-            link.needsDeletion = false
+            link.due = nil
             await self.save(link, ref)
         }
         guard isHandled else { throw SyncEngineStopped() }
@@ -627,7 +627,7 @@ public actor SyncEngine: SyncTransportDelegate {
         let isHandled = await perform {
             guard accountID == self.currentAccountID, self.isActive else { return }
             let ref = LinkRef(account: accountID, name: name)
-            if self.link(ref)?.needsDeletionMark == true {
+            if self.link(ref)?.due == .deletionMark {
                 outgoing = await self.deletionPayload(ref)
                 return
             }
@@ -785,7 +785,7 @@ public actor SyncEngine: SyncTransportDelegate {
                     continue
                 }
                 // A mark that was applied before a crash: nothing left to do with it.
-                if link.entryID == nil, !link.needsDeletionMark, let fetched = link.fetched,
+                if link.entryID == nil, link.due != .deletionMark, let fetched = link.fetched,
                    case .deletionMark = SyncRecord.decode(fetched.payload) {
                     await remove(ref)
                 }
@@ -970,9 +970,9 @@ public actor SyncEngine: SyncTransportDelegate {
                     adoptSentAncestor(&link)
                     // A pending expiry deletion of a record that got content or was opened stops
                     // here already, not only when the transport asks (rule 4).
-                    if link.needsDeletion, case .record(let fetched) = SyncRecord.decode(record.payload),
+                    if link.due == .deletion, case .record(let fetched) = SyncRecord.decode(record.payload),
                        !Self.isExpired(fetched, at: now()) {
-                        link.needsDeletion = false
+                        link.due = nil
                     }
                     await save(link, ref)
                     mark(ref)
@@ -1026,7 +1026,7 @@ public actor SyncEngine: SyncTransportDelegate {
             for record in records {
                 let ref = LinkRef(account: accountID, name: record.name)
                 guard var link = self.link(ref) else { continue }
-                if link.needsDeletionMark {
+                if link.due == .deletionMark {
                     let decoded = SyncRecord.decode(record.payload)
                     if case .deletionMark = decoded {
                         // The mark is in iCloud: this device is done with the record.
@@ -1064,7 +1064,7 @@ public actor SyncEngine: SyncTransportDelegate {
                 } else {
                     link.unconfirmed = []
                 }
-                link.needsSend = false
+                if link.due == .send { link.due = nil }
                 await save(link, ref)
                 mark(ref)
             }
@@ -1107,7 +1107,7 @@ public actor SyncEngine: SyncTransportDelegate {
         case .deleted(let names, let accountID):
             for name in names {
                 let ref = LinkRef(account: accountID, name: name)
-                guard let link = self.link(ref), link.needsDeletion else { continue }
+                guard let link = self.link(ref), link.due == .deletion else { continue }
                 await remove(ref)
             }
         }
@@ -1176,7 +1176,7 @@ public actor SyncEngine: SyncTransportDelegate {
         case .expired:
             // The record is deleted only if it expired too after the next fetch (SET-03).
             link.unlink()
-            link.needsExpiryCheck = true
+            link.due = .expiryCheck
             await save(link, ref)
         case .user, .replaced, .sync:
             // With the switch off, after a take-over or for any other reason the entry is gone:
@@ -1214,11 +1214,11 @@ public actor SyncEngine: SyncTransportDelegate {
         let date = now()
         var deletions: [SyncPendingChange] = []
         for ref in refs(inAccount: accountID) {
-            guard var link = self.link(ref), link.needsExpiryCheck else { continue }
-            link.needsExpiryCheck = false
+            guard var link = self.link(ref), link.due == .expiryCheck else { continue }
+            link.due = nil
             if let fetched = link.fetched, case .record(let record) = SyncRecord.decode(fetched.payload),
                Self.isExpired(record, at: date) {
-                link.needsDeletion = true
+                link.due = .deletion
                 deletions.append(.delete(ref.name))
             }
             await save(link, ref)
@@ -1244,7 +1244,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// everything) instead of splitting the deck into several.
     private func recordDisappeared(_ ref: LinkRef) async {
         guard var link = self.link(ref) else { return }
-        guard link.entryID != nil, !link.needsDeletionMark, !link.needsDeletion else {
+        guard link.entryID != nil, link.due != .deletionMark, link.due != .deletion else {
             await remove(ref)
             return
         }
@@ -1462,8 +1462,7 @@ public actor SyncEngine: SyncTransportDelegate {
     }
 
     private func freeRecord(_ ref: LinkRef) -> SyncRecord? {
-        guard let link = self.link(ref), link.entryID == nil, !link.needsDeletion, !link.needsExpiryCheck, !link.needsDeletionMark,
-              let fetched = link.fetched, case .record(let record) = SyncRecord.decode(fetched.payload)
+        guard let link = self.link(ref), link.isFree, let fetched = link.fetched, case .record(let record) = SyncRecord.decode(fetched.payload)
         else { return nil }
         return record
     }
@@ -1473,9 +1472,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// fingerprint, only by its name. A damaged record is not joined: the entry would only wait
     /// for Sync as New Copy, which a new record under another name does without asking.
     private func isUnreadableFreeRecord(_ ref: LinkRef) -> Bool {
-        guard let link = self.link(ref), link.entryID == nil, !link.needsDeletion, !link.needsExpiryCheck,
-              !link.needsDeletionMark, let fetched = link.fetched
-        else { return false }
+        guard let link = self.link(ref), link.isFree, let fetched = link.fetched else { return false }
         if Self.isNotDownloaded(link) { return true }
         if case .laterVersion = SyncRecord.decode(fetched.payload) { return true }
         return false
@@ -1484,7 +1481,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// A deletion mark that is not needed any more: nothing this device saw is left in iCloud,
     /// or it cannot tell what it saw. The link keeps the record without a base or local side.
     private static func endDeletionMark(_ link: inout SyncLink) {
-        link.needsDeletionMark = false
+        link.due = nil
         link.base = nil
         link.local = nil
     }
@@ -1526,8 +1523,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// not keep the name from a new record. Should that send have arrived after all, the save
     /// of the new record is refused and merged as a first conflict (`matchFirstConflict`).
     private static func holdsNothing(_ link: SyncLink) -> Bool {
-        link.entryID == nil && !link.mayBeInICloud && !link.needsSend
-            && !link.needsDeletionMark && !link.needsDeletion && !link.needsExpiryCheck
+        link.isFree && !link.mayBeInICloud
     }
 
     /// A version of the server under the name of a new record that this device did not send:
@@ -1765,11 +1761,11 @@ public actor SyncEngine: SyncTransportDelegate {
 
     /// Reconciles one link. Returns the record to send if it has to be sent.
     private func reconcile(_ ref: LinkRef, forPayload: Bool) async throws -> SyncRecord? {
-        if link(ref)?.needsDeletionMark == true {
+        if link(ref)?.due == .deletionMark {
             if !forPayload { await scheduleSave(ref) }
             return nil
         }
-        guard var link = self.link(ref), let id = link.entryID, link.apply == nil, !link.needsDeletion
+        guard var link = self.link(ref), let id = link.entryID, link.apply == nil, link.due != .deletion
         else { return nil }
         if let stamp = released[id], let deciding = decidingAccount() {
             if deciding == ref.account {
@@ -1828,7 +1824,7 @@ public actor SyncEngine: SyncTransportDelegate {
         // 5. Without a record on the server yet, the local side is the record.
         guard let remote else {
             held[ref] = nil
-            link.needsSend = true
+            link.due = .send
             if link != previous { await save(link, ref) }
             if !forPayload { await scheduleSave(ref) }
             return local
@@ -1868,7 +1864,7 @@ public actor SyncEngine: SyncTransportDelegate {
 
         // 7. Mark a send, unless only small or deferred things differ.
         let needsSend = result.needsSend && !Self.isDeferrable(result.record, remote: remote, isFingerprintDue: link.isFingerprintDue)
-        link.needsSend = needsSend
+        link.due = needsSend ? .send : nil
         if link != previous { await save(link, ref) }
         if result.needsApply { try await pass(.committed) }
         if needsSend, !forPayload { await scheduleSave(ref) }
@@ -1894,7 +1890,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// so it becomes the base, and it and every older send are done. A send that no fetched version
     /// descends from stays unconfirmed and changes nothing (it may still be on its way, or refused).
     private func adoptSentAncestor(_ link: inout SyncLink) {
-        guard link.entryID != nil || link.needsDeletionMark, let fetched = link.fetched,
+        guard link.entryID != nil || link.due == .deletionMark, let fetched = link.fetched,
               let lineage = SyncRecord.lineage(of: fetched.payload),
               let index = link.unconfirmed.lastIndex(where: { lineage.descends(from: $0.lineage.revision) })
         else { return }
@@ -1975,9 +1971,11 @@ public actor SyncEngine: SyncTransportDelegate {
         guard isActive, let accountID = currentAccountID else { return }
         let changes = refs(inAccount: accountID).compactMap { ref -> SyncPendingChange? in
             guard let link = self.link(ref) else { return nil }
-            if link.needsDeletion { return .delete(ref.name) }
-            if link.needsDeletionMark { return .save(ref.name) }
-            return link.needsSend ? .save(ref.name) : nil
+            switch link.due {
+            case .deletion: return .delete(ref.name)
+            case .deletionMark, .send: return .save(ref.name)
+            case .expiryCheck, nil: return nil
+            }
         }
         if !changes.isEmpty {
             await transport.schedule(changes, accountID: accountID)
@@ -2054,7 +2052,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// the action.
     private func newCopyEntry(of ref: LinkRef) -> UUID? {
         guard held[ref] == .unreadableRecord(isLaterVersion: false), let link = link(ref), let id = link.entryID,
-              !link.needsDeletionMark, isTakeable(id)
+              link.due != .deletionMark, isTakeable(id)
         else { return nil }
         return id
     }
@@ -2142,7 +2140,7 @@ public actor SyncEngine: SyncTransportDelegate {
                 let waitsToSend = links.contains { name, link in
                     let reason = held[LinkRef(account: id, name: name)]
                     return reason == .notDownloaded
-                        || ((link.needsSend || link.needsDeletion || link.needsDeletionMark) && reason == nil)
+                        || (link.due != nil && link.due != .expiryCheck && reason == nil)
                 }
                 // A record whose save keeps failing is retried; once that has gone on for a while
                 // (`recordsFailing`) the account shows that iCloud does not take it, as for any
@@ -2197,7 +2195,7 @@ public actor SyncEngine: SyncTransportDelegate {
         var heldDeletions: [SyncDeletionHold: Int] = [:]
         if isActive, let current = currentAccountID {
             for (ref, reason) in held where ref.account == current {
-                guard let link = link(ref), link.entryID == nil, link.needsDeletionMark, let hold = reason.deletionHold else { continue }
+                guard let link = link(ref), link.entryID == nil, link.due == .deletionMark, let hold = reason.deletionHold else { continue }
                 heldDeletions[hold, default: 0] += 1
             }
         }
@@ -2242,6 +2240,10 @@ extension SyncLink {
     /// The account may hold something of it: a version was fetched, or a send may have arrived.
     /// Otherwise it was never sent.
     var mayBeInICloud: Bool { fetched != nil || !unconfirmed.isEmpty }
+
+    /// Without an entry and nothing due: its record may be matched (`freeRecord`,
+    /// `isUnreadableFreeRecord`), or it holds nothing (`holdsNothing`).
+    var isFree: Bool { entryID == nil && due == nil }
 }
 
 extension SyncedDeck {
