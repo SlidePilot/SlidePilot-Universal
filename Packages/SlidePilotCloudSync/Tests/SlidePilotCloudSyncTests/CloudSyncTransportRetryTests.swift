@@ -216,6 +216,41 @@ actor ModelEngine: SyncTransportDelegate {
         first.releaseSend()
     }
 
+    /// A fetch that ends beside a send that hangs stores a state from during that send. The next
+    /// session starts from it, and the save goes out all the same: the engine schedules it again.
+    @Test func aStateStoredBesideAHangingSendLosesNoSave() async throws {
+        let server = FakeServer()
+        let backend = FakeBackend(server: server)
+        let engine = ModelEngine()
+        let transport = await started(backend, delegate: engine)
+        await engine.attach(transport)
+        let first = try await backend.firstSession()
+        await eventually { await engine.fetchesFinished == 1 }
+        first.setHoldsSends(true)
+        await engine.edit("a", Data("a".utf8))
+        await reconnect(backend) { await engine.statuses }
+        await eventually { first.isSendHeld }
+        await eventually { await engine.fetchesFinished == 2 }
+        await first.report(.willSend)
+        await first.report(.stateUpdate(Data("during the send".utf8)))
+        await first.report(.willFetch)
+        await first.report(.didFetch)
+        #expect(TransportStateStore(folder: folder).engineState(accountID: "A") == Data("during the send".utf8))
+
+        await first.timeOut(timer, after: .seconds(600))
+        first.releaseSend()
+        await eventually { timer.isWaiting }
+        timer.fire()
+        await eventually { backend.sessions.count == 2 }
+        let second = try #require(backend.session)
+        #expect(second.initialState == Data("during the send".utf8))
+        // The retry sends at once; otherwise the save waits in the new session.
+        await eventually { await server.record("a") != nil || second.pending.contains(.save("a")) }
+        if second.pending.contains(.save("a")) { await second.send() }
+        await eventually { await server.record("a")?.payload == Data("a".utf8) }
+        await eventually { await engine.isDone }
+    }
+
     /// The same after the session's own account change that turns out to be the same account.
     @Test func aSessionEndedByAnAccountChangeOfTheSameAccountKeepsItsSaves() async throws {
         let server = FakeServer()
