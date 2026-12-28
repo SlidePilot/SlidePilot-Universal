@@ -1,9 +1,10 @@
 name: CI rerun
 
 # GitHub sometimes assigns a CI job to a hosted macOS runner that never picks it up; after
-# about 15 minutes the job fails with "The job was not acquired by Runner", before any step
-# ran. This workflow then reruns the failed jobs (and ci-success, which depends on them),
+# about 15 minutes GitHub cancels the job with "The job was not acquired by Runner", before
+# any step ran. This workflow then reruns the failed jobs (and ci-success, which depends on them),
 # at most twice per run. Jobs that failed in a step, such as a failing test, are not rerun.
+# A run that a newer push replaced ends as cancelled, not failed, and is not rerun either.
 # It checks out no code, so it is also safe for runs of pull requests.
 on:
   workflow_run:
@@ -29,8 +30,9 @@ jobs:
           ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
         run: |
           # A job that never got a runner has no steps; one that failed while running has some.
+          # GitHub reports such a job as cancelled, although the run itself counts as failed.
           jobs=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/attempts/${ATTEMPT}/jobs?per_page=100" \
-            --jq '.jobs[] | select(.conclusion == "failure" and (.steps | length) == 0) | .name')
+            --jq '.jobs[] | select((.conclusion == "cancelled" or .conclusion == "failure") and (.steps | length) == 0) | .name')
           if [ -z "${jobs}" ]; then
             echo "No job failed for want of a runner; nothing to rerun."
             exit 0
