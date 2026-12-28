@@ -36,9 +36,10 @@ public final class AudienceScreens: AudienceShowing {
     ///   - grace: how long the presentation still counts as shown without a screen, so moving it
     ///     to another display or a short dropout of AirPlay does not end it.
     ///   - sleep: waits; tests pass a fake one.
-    public init(grace: Duration = .zero, sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+    public init(grace: Duration = .zero, sleep: (@MainActor (Duration) async throws -> Void)? = nil) {
         self.grace = grace
-        self.sleep = sleep
+        // Not a default argument: Swift 6.3 can crash on an async closure there (architecture.md).
+        self.sleep = sleep ?? { try await Task.sleep(for: $0) }
     }
 
     isolated deinit {

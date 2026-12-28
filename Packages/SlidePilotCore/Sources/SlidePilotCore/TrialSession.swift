@@ -111,10 +111,11 @@ public final class TrialCoordinator {
         feature: LimitedFeature,
         status: ProStatus,
         now: @escaping () -> Instant = { ContinuousClock.now },
-        sleep: @escaping @MainActor (Instant) async throws -> Void = { try await Task.sleep(until: $0, clock: .continuous) }
+        sleep: (@MainActor (Instant) async throws -> Void)? = nil
     ) {
         self.now = now
-        self.sleep = sleep
+        // Not a default argument: Swift 6.3 can crash on an async closure there (architecture.md).
+        self.sleep = sleep ?? { try await Task.sleep(until: $0, clock: .continuous) }
         self.session = TrialSession(feature: feature, status: status, at: now())
     }
 
