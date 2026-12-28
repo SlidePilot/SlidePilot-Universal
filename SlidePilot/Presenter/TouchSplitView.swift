@@ -79,7 +79,8 @@ private struct SplitHandle: View {
     /// Called with ±0.05 (a share of the width or height) by VoiceOver.
     let adjust: (Double) -> Void
 
-    @State private var isDragging = false
+    /// Resets also when the system cancels the drag, which skips `onEnded`.
+    @GestureState private var isDragging = false
 
     private var isVertical: Bool { axis == .vertical }
 
@@ -101,11 +102,10 @@ private struct SplitHandle: View {
             .hoverEffect(.highlight)
             .gesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .named(Self.space))
+                    .updating($isDragging) { _, isDragging, _ in isDragging = true }
                     .onChanged { value in
-                        isDragging = true
                         drag(isVertical ? value.location.x : value.location.y)
                     }
-                    .onEnded { _ in isDragging = false }
             )
             .accessibilityElement()
             .accessibilityLabel(Text("Separator"))
