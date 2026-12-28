@@ -105,17 +105,7 @@ struct SlidePilotFileView: View {
                 Text("Open “\(pdfName)” to present with the imported notes, drawings and settings.")
             }
         }
-        .queuedPresentation($failureMessage.isPresented) { view, isPresented in
-            view.alert(
-                Text("The SlidePilot File Couldn’t Be Imported"),
-                isPresented: isPresented,
-                presenting: failureMessage
-            ) { _ in
-                Button("OK") {}
-            } message: { message in
-                Text(message)
-            }
-        }
+        .failureAlert("The SlidePilot File Couldn’t Be Imported", message: $failureMessage)
     }
 
     private func form(_ file: SlidePilotFile) -> some View {
@@ -175,17 +165,8 @@ struct SlidePilotFileView: View {
                 }
             }
         }
-        .queuedPresentation($isChoosingPDF) { view, isPresented in
-            view.fileImporter(isPresented: isPresented, allowedContentTypes: [.pdf]) { result in
-                switch result {
-                case .success(let url):
-                    Task { await importFile(file, intoPDFAt: url) }
-                case .failure(let error) where !error.isUserCancellation:
-                    failureMessage = error.localizedDescription
-                case .failure:
-                    break
-                }
-            }
+        .fileImport(isPresented: $isChoosingPDF, allowedContentTypes: [.pdf], failureMessage: $failureMessage) { url in
+            Task { await importFile(file, intoPDFAt: url) }
         }
         .fileDialogConfirmationLabel(Text("Choose"))
         .onChange(of: openDocuments.map(\.id), initial: true) { _, ids in
@@ -321,12 +302,10 @@ struct SlidePilotFileView: View {
         }
     }
 
-    /// Reads the PDF off the main actor; coordinated, so a file in iCloud Drive is downloaded.
-    /// The coordinated read blocks one thread of the pool until then, which is acceptable for
-    /// a single import the user started.
+    /// Reads the PDF off the main actor.
     @concurrent
     private static func pageCount(ofPDFAt url: URL) async throws -> Int {
-        return try PDFInspector.inspect(CoordinatedFileRead.data(at: url)).pageCount
+        try PDFInspector.inspect(CoordinatedFileRead.data(at: url)).pageCount
     }
 
     static func message(for error: SlidePilotFileFormat.DecodingError, fileName: String) -> String {

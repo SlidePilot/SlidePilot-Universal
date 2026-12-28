@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OSLog
 import SlidePilotCloudSync
 import SlidePilotCore
 import SlidePilotRendering
@@ -172,9 +173,14 @@ final class SyncService {
         await engine.sendNow()
     }
 
-    /// The registration for pushes worked or failed: without pushes the transport fetches every
-    /// few minutes while the app is active (SYNC-02).
-    func pushRegistration(succeeded: Bool) {
+    /// The registration for pushes worked, or failed with `error`. Without pushes, changes of
+    /// other devices arrive when the app becomes active and every few minutes while it is
+    /// (SYNC-02).
+    func pushRegistration(failedWith error: (any Error)?) {
+        if let error {
+            syncLog.error("Registering for pushes failed: \(error.localizedDescription, privacy: .private)")
+        }
+        let succeeded = error == nil
         guard let cloudTransport else { return }
         // One after another, so the transport learns the last result last.
         let previous = pushReport

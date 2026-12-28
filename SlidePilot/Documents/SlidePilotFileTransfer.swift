@@ -86,11 +86,6 @@ private struct SlidePilotFileTransferModifier: ViewModifier {
         let replacesData: Bool
     }
 
-    private struct Failure {
-        let title: LocalizedStringKey
-        let message: String
-    }
-
     /// Runs the request check again when a request arrives, the entry loads or draw mode
     /// ends.
     private struct RequestTrigger: Hashable {
@@ -105,7 +100,7 @@ private struct SlidePilotFileTransferModifier: ViewModifier {
     /// The running export (`fileExport`).
     @State private var exportRequest: UUID?
     @State private var pendingImport: PendingImport?
-    @State private var failure: Failure?
+    @State private var failureMessage: String?
 
     private var companion: DocumentCompanion { session.companion }
     private var savesDrawings: Bool { settings?.savesDrawings ?? false }
@@ -121,17 +116,8 @@ private struct SlidePilotFileTransferModifier: ViewModifier {
             // on the same view would not both work.
             .background {
                 Color.clear
-                    .queuedPresentation($isImporting) { view, isPresented in
-                        view.fileImporter(isPresented: isPresented, allowedContentTypes: UTType.slidePilotFileTypes) { result in
-                            switch result {
-                            case .success(let url):
-                                pickedFile = PickedFile(url: url)
-                            case .failure(let error) where !error.isUserCancellation:
-                                failure = Failure(title: "The SlidePilot File Couldn’t Be Imported", message: error.localizedDescription)
-                            case .failure:
-                                break
-                            }
-                        }
+                    .fileImport(isPresented: $isImporting, allowedContentTypes: UTType.slidePilotFileTypes, failureMessage: $failureMessage) {
+                        pickedFile = PickedFile(url: $0)
                     }
                     // Next to the PDF, where its exported file most likely is, like Import Notes….
                     .fileDialogDefaultDirectory(fileURL?.deletingLastPathComponent())
@@ -175,17 +161,7 @@ private struct SlidePilotFileTransferModifier: ViewModifier {
                     Text(pending.message)
                 }
             }
-            .queuedPresentation($failure.isPresented) { view, isPresented in
-                view.alert(
-                    failure.map { Text($0.title) } ?? Text(verbatim: ""),
-                    isPresented: isPresented,
-                    presenting: failure
-                ) { _ in
-                    Button("OK") {}
-                } message: { failure in
-                    Text(failure.message)
-                }
-            }
+            .failureAlert("The SlidePilot File Couldn’t Be Imported", message: $failureMessage)
     }
 
     /// Import is off in draw mode (DRAW-05): it would replace the drawing being edited. Export
@@ -215,22 +191,16 @@ private struct SlidePilotFileTransferModifier: ViewModifier {
             guard session.acceptsImport(readFor: entryID) else { return }
             begin(file, named: url.lastPathComponent)
         } catch let error as SlidePilotFileFormat.DecodingError {
-            failure = Failure(title: "The SlidePilot File Couldn’t Be Imported", message: SlidePilotFileView.message(for: error, fileName: url.lastPathComponent))
+            failureMessage = SlidePilotFileView.message(for: error, fileName: url.lastPathComponent)
         } catch {
-            failure = Failure(title: "The SlidePilot File Couldn’t Be Imported", message: error.localizedDescription)
+            failureMessage = error.localizedDescription
         }
     }
 
-    /// Reads and decodes off the main actor; coordinated, so a file in iCloud Drive is
-    /// downloaded first. That blocks one thread of the pool meanwhile, which is acceptable for
-    /// a single import the user started.
+    /// Reads and decodes off the main actor.
     @concurrent
     private static func readFile(_ url: URL) async throws -> SlidePilotFile {
-        let isAccessing = url.startAccessingSecurityScopedResource()
-        defer {
-            if isAccessing { url.stopAccessingSecurityScopedResource() }
-        }
-        return try SlidePilotFileFormat.decode(CoordinatedFileRead.data(at: url))
+        try SlidePilotFileFormat.decode(CoordinatedFileRead.data(at: url, accessing: url))
     }
 
     /// Imports at once when nothing would be replaced and nothing differs; asks otherwise.

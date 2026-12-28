@@ -1,5 +1,4 @@
 #if os(iOS)
-import OSLog
 import SlidePilotCore
 import SwiftUI
 import TipKit
@@ -56,25 +55,17 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         pro.start()
         // Fails only if called twice; without it the external-display tip stays hidden.
         try? Tips.configure()
-        // Pushes tell CKSyncEngine about changes on other devices; only its transport needs them.
-        if sync.usesCloudKit {
-            application.registerForRemoteNotifications()
-        }
-        CompanionStore.cleanUpAtLaunch(after: sync)
-        // Copies of embedded videos that a crash or force quit left behind (#142).
-        EmbeddedFileStore.removeLeftovers()
+        AppLaunch.registerForPushes(sync)
+        AppLaunch.cleanUp(after: sync)
         return true
     }
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
-        sync.pushRegistration(succeeded: true)
+        sync.pushRegistration(failedWith: nil)
     }
 
-    /// Without pushes, changes of other devices arrive when the app becomes active and every few
-    /// minutes while it is (SYNC-02).
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: any Error) {
-        syncLog.error("Registering for pushes failed: \(error.localizedDescription, privacy: .private)")
-        sync.pushRegistration(succeeded: false)
+        sync.pushRegistration(failedWith: error)
     }
 
     func application(

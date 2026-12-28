@@ -1,6 +1,5 @@
 #if os(macOS)
 import AppKit
-import OSLog
 import SlidePilotCore
 
 /// Saves the documents' companion entries before the app quits (SET-02, NOTES-07): a
@@ -65,21 +64,15 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         donationHint?.recordLaunch()
-        // Pushes tell CKSyncEngine about changes on other devices; only its transport needs them.
-        if sync.usesCloudKit {
-            NSApplication.shared.registerForRemoteNotifications()
-        }
+        AppLaunch.registerForPushes(sync)
     }
 
     func application(_ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
-        sync.pushRegistration(succeeded: true)
+        sync.pushRegistration(failedWith: nil)
     }
 
-    /// Without pushes, changes of other devices arrive when the app becomes active and every few
-    /// minutes while it is (SYNC-02).
     func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: any Error) {
-        syncLog.error("Registering for pushes failed: \(error.localizedDescription, privacy: .private)")
-        sync.pushRegistration(succeeded: false)
+        sync.pushRegistration(failedWith: error)
     }
 }
 

@@ -61,7 +61,7 @@ final class DoubleTapHoldRecognizer: UIGestureRecognizer {
     private var gesture = DoubleTapHoldGesture()
     private var touch: UITouch?
     /// Starts the pointer of a second touch that stays still, which sends no events.
-    private var holdCheck: Task<Void, Never>?
+    private let holdCheck = DelayedAction()
     /// Whether the touch that ended was the second tap of a plain double tap.
     private(set) var endedWithDoubleTap = false
     var touchBegan: (_ isSecondTouch: Bool) -> Void = { _ in }
@@ -118,19 +118,16 @@ final class DoubleTapHoldRecognizer: UIGestureRecognizer {
         super.reset()
         // `gesture` keeps the last tap across touches; only the touch is forgotten.
         touch = nil
-        holdCheck?.cancel()
-        holdCheck = nil
+        holdCheck.cancel()
         touchesFinished()
     }
 
     private func scheduleHoldCheck() {
         guard let deadline = gesture.pointingDeadline else { return }
-        holdCheck?.cancel()
-        holdCheck = Task { [weak self] in
-            // Touch timestamps count system uptime.
-            let wait = deadline - ProcessInfo.processInfo.systemUptime + 0.01
-            try? await Task.sleep(for: .seconds(max(wait, 0)))
-            guard !Task.isCancelled, let self, self.state == .possible, self.touch != nil else { return }
+        // Touch timestamps count system uptime.
+        let wait = deadline - ProcessInfo.processInfo.systemUptime + 0.01
+        holdCheck.schedule(after: .seconds(max(wait, 0))) { [weak self] in
+            guard let self, self.state == .possible, self.touch != nil else { return }
             if self.gesture.held(until: ProcessInfo.processInfo.systemUptime) {
                 self.state = .began
             }
