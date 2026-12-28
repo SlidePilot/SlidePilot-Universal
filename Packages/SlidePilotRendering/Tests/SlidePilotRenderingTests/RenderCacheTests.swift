@@ -132,6 +132,20 @@ import Testing
         }
     }
 
+    @Test func aFailedRenderIsTriedOnceMore() async throws {
+        let cache = try makeCache(pages: 1)
+        // No bitmap can be this large.
+        let impossible = PixelSize(width: 1_000_000_000, height: 1_000_000_000)
+        await #expect(throws: RenderError.renderFailed) {
+            try await cache.image(page: 0, region: .full, fitting: impossible)
+        }
+        #expect(await cache.startedJobs == 2)
+        #expect(await cache.runningJobs == 0)
+        // The failure does not stick to the page.
+        let slide = try await cache.image(page: 0, region: .full, fitting: Self.box)
+        #expect(slide.pageIndex == 0)
+    }
+
     @Test func focusRendersTheNeighborhood() async throws {
         let cache = try makeCache(pages: 10)
         let surface = await TestSurface(cache, Self.box)

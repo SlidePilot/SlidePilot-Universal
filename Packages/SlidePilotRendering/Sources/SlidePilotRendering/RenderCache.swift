@@ -111,11 +111,13 @@ public actor RenderCache {
 
     /// The image of `region` of `page`, at least as large as needed to fill `box` (aspect fit).
     /// If it has to be rendered, then for the largest surface, so no other one renders it again.
+    /// A render that fails is tried once more before the error reaches the caller.
     public func image(page: Int, region: PageRegion, fitting box: PixelSize) async throws -> RenderedSlide {
         // The presenter may have moved on while the caller waited for the cache.
         try Task.checkCancellation()
         let key = SlideKey(page: page, region: region)
         let needed = try neededSize(for: key, fitting: box)
+        var hasRetried = false
         while true {
             if let cached = slides.use(key), cached.pixelSize.covers(needed) {
                 return cached
@@ -129,6 +131,10 @@ public actor RenderCache {
                 // but this caller still wants the page: start a new job.
                 if jobs[key]?.id == job.id { jobs[key] = nil }
                 continue
+            } catch RenderError.renderFailed where !hasRetried {
+                // Most likely there was no memory for the bitmap, so free what can be spared.
+                hasRetried = true
+                shrinkToNeighborhood()
             }
         }
     }

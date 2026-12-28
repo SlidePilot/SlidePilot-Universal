@@ -9,7 +9,8 @@ nonisolated private let slideSurfaceLog = Logger(subsystem: "SlidePilot", catego
 ///
 /// This is the slide surface, one of the few places where ADR 0010 allows custom drawing.
 /// The view keeps the page's aspect ratio and asks the cache for an image at its own pixel
-/// size; while a new page renders, the previous image stays visible to avoid flicker.
+/// size; while a new page renders, the previous image stays visible to avoid flicker. A page
+/// that cannot be rendered is shown blank.
 struct SlideSurface: View {
     enum Role {
         case current
@@ -303,9 +304,13 @@ struct SlideSurface: View {
         do {
             rendered = try await cache.image(page: page, region: region, fitting: box)
         } catch {
-            // The previous slide stays on screen; the log says why.
-            if !Task.isCancelled {
-                slideSurfaceLog.error("Rendering page \(page + 1) failed: \(String(describing: error), privacy: .public)")
+            guard !Task.isCancelled else { return }
+            slideSurfaceLog.error("Rendering page \(page + 1) failed: \(String(describing: error), privacy: .public)")
+            // A blank page instead of another slide under this number. The right slide stays,
+            // also when only a new size of it failed.
+            if !showsCurrentSlide {
+                slide = nil
+                sharpPart = nil
             }
             return
         }
