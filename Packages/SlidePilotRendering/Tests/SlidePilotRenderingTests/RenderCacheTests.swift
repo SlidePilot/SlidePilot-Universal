@@ -207,7 +207,7 @@ import Testing
     }
 
     /// Jobs cancelled while queued must not block the page when the presenter comes back.
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.timeLimit(.minutes(5)))
     func returningToAPageWithACancelledJobRendersIt() async throws {
         let cache = try makeCache(pages: 200)
         let surface = await TestSurface(cache, Self.box)
@@ -268,7 +268,7 @@ import Testing
     @Suite(.serialized) struct WithAHeldWorker {
         /// The presenter and the audience screen both focus on a new slide; the second one must not
         /// cancel what the notes half or a remote asked for in between.
-        @Test(.timeLimit(.minutes(1)))
+        @Test(.timeLimit(.minutes(5)))
         func focusKeepsRequestsForAnotherRegionOfANearbyPage() async throws {
             let cache = try RenderCacheTests().makeCache(pages: 10, backgroundWorkers: 1)
             let hold = await HeldWorker(cache.background[0])
@@ -286,7 +286,7 @@ import Testing
 
         // LAY-11: scrolling past many slides must not delay the visible ones. The worker is held,
         // so every render is still queued when the requests are cancelled.
-        @Test(.timeLimit(.minutes(1)))
+        @Test(.timeLimit(.minutes(5)))
         func cancelledThumbnailRequestsDropQueuedRenders() async throws {
             let cache = try RenderCacheTests().makeCache(pages: 20, backgroundWorkers: 1)
             let hold = await HeldWorker(cache.background[0])

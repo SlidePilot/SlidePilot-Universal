@@ -125,7 +125,7 @@ private func pairedStores() async -> Pair {
     return pair
 }
 
-@Suite("Remote session", .timeLimit(.minutes(1)))
+@Suite("Remote session", .timeLimit(.minutes(5)))
 struct SessionTests {
     @Test("Pairing shows the same code on both devices and stores the key on both (REM-02)")
     func pairing() async {

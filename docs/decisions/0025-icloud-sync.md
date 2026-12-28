@@ -275,8 +275,10 @@ The data stays in the user's own iCloud; the developer cannot read the private d
 
 ### Later steps (own issues, not designed here)
 - Handoff of the open deck between the user's devices (#407).
-- Selected global settings through the iCloud key-value store (#408). Candidates: appearance, crossfade slides, layout padding, time display size, the individual pointer, timer warnings. Device settings stay local (keep display awake, allow remote control, remote layout and last device, presentation display).
-- Trusting the user's own devices for the remote without pairing (REM-02): needs a security design of its own and the product owner's decision (#409).
+
+Dropped by the product owner on 2026-12-28, their IDs stay unused:
+- SYNC-06, selected global settings through the iCloud key-value store (#408): little use, since the settings per document sync already.
+- SYNC-07, trusting the user's own devices for the remote without pairing (#409): the code is confirmed only once per pair of devices, and pairing keeps the security model of ADR 0017.
 
 ### Rejected alternatives
 - **Hidden documents in the iCloud Drive container:** whole-file conflicts (`NSFileVersion`) instead of per-page merges, download and eviction states to handle, no change feed of its own.
