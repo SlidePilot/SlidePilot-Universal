@@ -22,24 +22,10 @@ final class StoreCaptureTests: XCTestCase {
         return UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
     }
 
-    /// A screenshot of the lit screen: the iPhone Duo has two, and the folded one stays black.
+    /// A screenshot of the lit screen. The iPhone Duo has two screens and makes the lit one the main
+    /// one; since iOS 27.3 a screenshot of the other one fails the test.
     @MainActor private func screenshot() -> XCUIScreenshot {
-        let shots = XCUIScreen.screens.map { $0.screenshot() }
-        return shots.max { Self.brightness(of: $0) < Self.brightness(of: $1) } ?? XCUIScreen.main.screenshot()
-    }
-
-    @MainActor private static func brightness(of screenshot: XCUIScreenshot) -> Int {
-        guard let cgImage = screenshot.image.cgImage else { return 0 }
-        var pixels = [UInt8](repeating: 0, count: 8 * 8 * 4)
-        let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
-            guard let context = CGContext(
-                data: buffer.baseAddress, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 32,
-                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
-            ) else { return false }
-            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: 8, height: 8))
-            return true
-        }
-        return drawn ? pixels.reduce(0) { $0 + Int($1) } : 0
+        XCUIScreen.main.screenshot()
     }
 
     private var language: String {
@@ -108,8 +94,12 @@ final class StoreCaptureTests: XCTestCase {
         // The remote names the device it controls in a text, not a button.
         let remote = app.descendants(matching: .any).matching(NSPredicate(
             format: "label BEGINSWITH 'iPad Pro 13-inch' AND elementType != %d", XCUIElement.ElementType.button.rawValue)).firstMatch
-        let deadline = Date.now.addingTimeInterval(10)
-        while !demoDevice.exists, !remote.exists, Date.now < deadline { _ = remote.waitForExistence(timeout: 1) }
+        // Now and then the first tap does not open the list: tap again while nothing covers the button.
+        for _ in 0..<3 where !demoDevice.exists && !remote.exists {
+            let deadline = Date.now.addingTimeInterval(5)
+            while !demoDevice.exists, !remote.exists, Date.now < deadline { _ = remote.waitForExistence(timeout: 1) }
+            if !demoDevice.exists, !remote.exists, control.exists, control.isHittable { control.tap() }
+        }
         XCTAssertTrue(demoDevice.exists || remote.exists)
         if demoDevice.exists {
             demoDevice.tap()

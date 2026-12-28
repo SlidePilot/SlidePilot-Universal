@@ -16,7 +16,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quedan %@"
+            "value" : "Tiempo restante: %@"
           }
         },
         "fr" : {
@@ -40,7 +40,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Restam %@"
+            "value" : "Tempo restante: %@"
           }
         },
         "zh-Hans" : {
@@ -112,7 +112,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@, en pausa"
+            "value" : "%@, tiempo detenido"
           }
         },
         "fr" : {
@@ -124,7 +124,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@, in pausa"
+            "value" : "%@, tempo interrotto"
           }
         },
         "ja" : {
@@ -3013,7 +3013,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connessione…"
+            "value" : "Connetto…"
           }
         },
         "ja" : {
@@ -3231,7 +3231,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cubrir la presentación con una pantalla en negro"
+            "value" : "Cubrir la presentación con una pantalla negra"
           }
         },
         "fr" : {
@@ -3277,7 +3277,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cubrir la presentación con una pantalla en blanco"
+            "value" : "Cubrir la presentación con una pantalla blanca"
           }
         },
         "fr" : {
@@ -5103,7 +5103,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tela de Desenho"
+            "value" : "Área de Desenho"
           }
         },
         "zh-Hans" : {
@@ -5560,7 +5560,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ora di fine"
+            "value" : "Orario di fine"
           }
         },
         "ja" : {
@@ -5595,7 +5595,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Termina a las %@"
+            "value" : "Fin: %@"
           }
         },
         "fr" : {
@@ -5607,7 +5607,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Termina alle %@"
+            "value" : "Fine: %@"
           }
         },
         "ja" : {
@@ -6264,7 +6264,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Volta ao slide visualizado anteriormente. O menu contém Primeiro Slide, Último Slide e os comandos de frames."
+            "value" : "Volta ao slide visualizado anteriormente. O menu contém “Primeiro Slide”, “Último Slide” e os comandos de frames."
           }
         },
         "zh-Hans" : {
@@ -6470,7 +6470,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Oculta"
+            "value" : "Oculto"
           }
         },
         "fr" : {
@@ -6482,7 +6482,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nascosta"
+            "value" : "Nascosto"
           }
         },
         "ja" : {
@@ -6720,7 +6720,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "それでも終了"
+            "value" : "このまま終了"
           }
         },
         "pt-BR" : {
@@ -9275,7 +9275,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nenhum Dispositivo Confiável"
+            "value" : "Nenhum Dispositivo de Confiança"
           }
         },
         "zh-Hans" : {
@@ -12052,7 +12052,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Riconnessione…"
+            "value" : "Riconnetto…"
           }
         },
         "ja" : {
@@ -13513,7 +13513,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Figura"
+            "value" : "Forma"
           }
         },
         "fr" : {
@@ -13531,7 +13531,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "図形"
+            "value" : "形"
           }
         },
         "pt-BR" : {
@@ -15511,7 +15511,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Spazio attorno a ogni diapositiva nella vista presentatore."
+            "value" : "Spazio attorno a ogni diapositiva nella visualizzazione presentatore."
           }
         },
         "ja" : {
@@ -16833,7 +16833,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inicie sessão no iCloud ou ative o iCloud para o SlidePilot nos Ajustes."
+            "value" : "Inicie uma sessão no iCloud ou ative o iCloud para o SlidePilot nos Ajustes."
           }
         },
         "zh-Hans" : {
@@ -16886,7 +16886,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inicie sessão no iCloud ou ative o iCloud para o SlidePilot nos Ajustes do Sistema."
+            "value" : "Inicie uma sessão no iCloud ou ative o iCloud para o SlidePilot nos Ajustes do Sistema."
           }
         },
         "zh-Hans" : {
@@ -19296,7 +19296,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PDFのノート、描画、および設定を残しておくには、データを削除する前にコンテキストメニューから“書き出す…”を選択してください。"
+            "value" : "PDFのノート、描画、および設定を残しておくには、データを削除する前にコンテクストメニューから“書き出す…”を選択してください。"
           }
         },
         "pt-BR" : {
@@ -19674,7 +19674,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Confiável"
+            "value" : "De confiança"
           }
         },
         "zh-Hans" : {
@@ -19720,7 +19720,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dispositivos Confiáveis"
+            "value" : "Dispositivos de Confiança"
           }
         },
         "zh-Hans" : {
@@ -19766,7 +19766,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dispositivos Confiáveis…"
+            "value" : "Dispositivos de Confiança…"
           }
         },
         "zh-Hans" : {
@@ -20785,7 +20785,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tela Branca"
+            "value" : "Área de Desenho Branca"
           }
         },
         "zh-Hans" : {
@@ -21120,7 +21120,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acercar"
+            "value" : "Ampliar"
           }
         },
         "fr" : {
@@ -21166,7 +21166,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alejar"
+            "value" : "Reducir"
           }
         },
         "fr" : {
@@ -21512,7 +21512,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“%@” removeu este dispositivo dos dispositivos confiáveis. Emparelhe novamente para controlá-lo."
+            "value" : "“%@” removeu este dispositivo dos dispositivos de confiança. Emparelhe novamente para controlá-lo."
           }
         },
         "zh-Hans" : {
@@ -22751,7 +22751,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mostra intera diapositiva"
+            "value" : "Mostra diapositiva intera"
           }
         },
         "ja" : {
@@ -22981,7 +22981,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dimensione testo"
+            "value" : "Dimensioni testo"
           }
         },
         "ja" : {
@@ -23361,7 +23361,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Escolha o que as notas mostram e o tamanho do texto"
+            "value" : "Escolher o que as notas mostram e o tamanho do texto"
           }
         },
         "zh-Hans" : {
@@ -23684,7 +23684,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Escolha a aparência do ponteiro"
+            "value" : "Escolher a aparência do ponteiro"
           }
         },
         "zh-Hans" : {
