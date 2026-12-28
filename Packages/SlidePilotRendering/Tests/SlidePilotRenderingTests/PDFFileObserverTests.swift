@@ -6,7 +6,7 @@ import Testing
 /// Tests wait for the versions themselves, never against a fixed deadline: on a loaded CI
 /// simulator the whole test process ran about 50 times slower than locally (#148), so any
 /// deadline is a guess. The time limit only ends a real hang.
-@Suite(.timeLimit(.minutes(3)))
+@Suite(.timeLimit(.minutes(5)))
 struct PDFFileObserverTests {
     // MARK: - Validation
 

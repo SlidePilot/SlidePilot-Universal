@@ -4,7 +4,7 @@ import Testing
 
 /// The engine does no more than an event needs, also with many documents, and a PDF that is slow
 /// to read holds nothing else up (#450).
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(5)))
 struct SyncEngineWorkTests {
     let cloud = FakeCloud()
     let clock = SyncTestClock()

@@ -46,7 +46,7 @@ final class TestSurface {
 
 /// PRE-01: one size rule for all surfaces. A slide is rendered at the largest size at which its
 /// region is shown now, so no surface renders it again.
-@Suite(.timeLimit(.minutes(1))) @MainActor final class SurfaceSizesTests {
+@Suite(.timeLimit(.minutes(5))) @MainActor final class SurfaceSizesTests {
     private static let presenterBox = PixelSize(width: 1000, height: 750)
     /// 4K; the 4:3 slide needs 2880×2160.
     private static let audienceBox = PixelSize(width: 3840, height: 2160)

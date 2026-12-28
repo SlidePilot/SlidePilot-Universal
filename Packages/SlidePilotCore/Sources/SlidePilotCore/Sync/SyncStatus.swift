@@ -23,7 +23,7 @@ public struct SyncStatus: Sendable, Equatable {
     /// it never applies to another account signed in meanwhile.
     public var accountID: String?
     /// The entries of another account that the current one could take (SYNC-08): those of
-    /// `otherAccountEntryIDs` that hold only data a record can hold (`SyncEngine.isTakeable`).
+    /// `otherAccountEntryIDs` that hold only data a record can hold (`SyncMemory.isTakeable`).
     public var takeableEntryIDs: Set<UUID> = []
     /// Entries that were synced with another iCloud account, or released for one by a takeover,
     /// and do not sync with this one: deleting one deletes it on this device only (SET-07), as
