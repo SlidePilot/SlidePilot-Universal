@@ -20,8 +20,8 @@ struct NotesTextView: NSViewRepresentable {
     /// inset plus the default line fragment padding (5 pt).
     static let textInsets = EdgeInsets(top: containerInset.height, leading: containerInset.width + 5, bottom: 0, trailing: containerInset.width + 5)
 
-    func makeCoordinator() -> NotesTextCoordinator {
-        NotesTextCoordinator(model: model)
+    func makeCoordinator() -> MacNotesTextCoordinator {
+        MacNotesTextCoordinator(model: model)
     }
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -67,11 +67,9 @@ struct NotesTextView: NSViewRepresentable {
         if !coordinator.shows(page: page) {
             coordinator.load(into: textView, page: page)
         }
-        // Text typed on an empty page gets the notes font size (NOTES-05).
-        // Only when the size differs, so bold or italic chosen before typing stays.
-        let size = model.fontSize(forPage: page)
-        if textView.string.isEmpty, (textView.typingAttributes[.font] as? NSFont)?.pointSize != size {
-            textView.typingAttributes = NotesTextCoordinator.typingAttributes(size: size)
+        if textView.string.isEmpty,
+           let attributes = coordinator.typingAttributes(forEmptyPage: page, current: textView.typingAttributes) {
+            textView.typingAttributes = attributes
         }
         // Finishing hands the keyboard to the window's SwiftUI content, where the slide
         // keys are (NAV-01); with no first responder at all they would not arrive.
@@ -82,7 +80,7 @@ struct NotesTextView: NSViewRepresentable {
 
     /// Hiding the notes while editing gives the keys back to the slides and clears undo
     /// (NOTES-04).
-    static func dismantleNSView(_ scrollView: NSScrollView, coordinator: NotesTextCoordinator) {
+    static func dismantleNSView(_ scrollView: NSScrollView, coordinator: MacNotesTextCoordinator) {
         coordinator.dismantle(scrollView.documentView as? NSTextView)
     }
 }
@@ -156,52 +154,18 @@ private final class FocusReportingTextView: NSTextView {
     }
 }
 
-final class NotesTextCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
-    private let model: NotesModel
-    /// The page and the note the text view shows.
-    private(set) var page: Int?
-    private var loadedNote: Data?
-    private var isLoading = false
+final class MacNotesTextCoordinator: NotesTextCoordinator, NSTextViewDelegate {
     /// The notes' own undo history. The window's undo manager belongs to the PDF document:
     /// text edits registered there would mark the PDF edited, and macOS would ask to save
     /// or duplicate the PDF.
     private let undoManager = UndoManager()
 
-    init(model: NotesModel) {
-        self.model = model
-    }
-
-    static func typingAttributes(size: CGFloat) -> [NSAttributedString.Key: Any] {
-        [.font: NSFont.systemFont(ofSize: size), .foregroundColor: NSColor.textColor]
-    }
-
-    /// Whether the text view already shows the note of `page`. Build steps that share a note
-    /// (NOTES-14) keep the text as it is, with its scroll position, selection and undo.
-    func shows(page: Int) -> Bool {
-        guard let shown = self.page, loadedNote == model.note(forPage: page) else { return false }
-        guard shown != page else { return true }
-        guard model.sharesNote(shown, page) else { return false }
-        self.page = page
-        return true
-    }
-
-    /// Shows the notes of `page`. On the same page (new font size, replaced notes) the
-    /// selection stays. Undo is cleared on every load, like on a page change in the old
-    /// app: its actions refer to the text that was replaced.
     func load(into textView: NSTextView, page: Int) {
-        isLoading = true
-        defer { isLoading = false }
-        let isSamePage = self.page == page
-        let selection = textView.selectedRange()
-        let text = NSMutableAttributedString(attributedString: model.text(forPage: page) ?? NSAttributedString())
-        text.addAttribute(.foregroundColor, value: NSColor.textColor, range: NSRange(location: 0, length: text.length))
-        textView.textStorage?.setAttributedString(text)
-        let location = isSamePage ? min(selection.location, text.length) : 0
-        let length = isSamePage ? min(selection.length, text.length - location) : 0
-        textView.setSelectedRange(NSRange(location: location, length: length))
-        textView.undoManager?.removeAllActions()
-        self.page = page
-        loadedNote = model.note(forPage: page)
+        load(page: page, selection: textView.selectedRange()) { text, selection in
+            textView.textStorage?.setAttributedString(text)
+            textView.setSelectedRange(selection)
+            textView.undoManager?.removeAllActions()
+        }
     }
 
     func dismantle(_ textView: NSTextView?) {
@@ -243,23 +207,7 @@ final class NotesTextCoordinator: NSObject, NSTextViewDelegate, NSTextStorageDel
     func textDidChange(_ notification: Notification) {
         guard let textView = notification.object as? NSTextView else { return }
         model.setComposing(textView.hasMarkedText())
-        guard !isLoading, let page else { return }
-        model.setText(textView.attributedString(), forPage: page, replacing: loadedNote)
-        loadedNote = model.note(forPage: page)
-    }
-
-    /// Notes always use the system text color (NOTES-04): colors from the font panel or
-    /// pasted text are replaced before they are drawn.
-    /// Nonisolated like the delegate protocol; it touches only its arguments.
-    nonisolated func textStorage(
-        _ textStorage: NSTextStorage,
-        willProcessEditing editedMask: NSTextStorageEditActions,
-        range editedRange: NSRange,
-        changeInLength delta: Int
-    ) {
-        guard editedRange.length > 0 else { return }
-        textStorage.removeAttribute(.backgroundColor, range: editedRange)
-        textStorage.addAttribute(.foregroundColor, value: NSColor.textColor, range: editedRange)
+        textChanged(textView.attributedString())
     }
 }
 #endif

@@ -288,7 +288,6 @@ struct StoredDataList: View {
         Text("To keep the notes, drawings and settings of a PDF, choose Export… in its context menu before deleting its data.")
     }
 
-
     /// Every action besides Delete…, in a fixed order; also reachable from the keyboard, unlike
     /// the context menu. Shown with only Delete Data of Missing PDFs…, too, so the bar keeps
     /// its two items.

@@ -108,7 +108,7 @@ final class RemoteControl {
     @ObservationIgnored private var outgoingOwner: UUID?
     @ObservationIgnored private var gestures = RemoteGestureInterpreter()
     /// Starts the pointer of a second touch that stays still, which sends no drag events.
-    @ObservationIgnored private var holdCheck: Task<Void, Never>?
+    @ObservationIgnored private let holdCheck = DelayedAction()
     /// Where this device shows the pointer it moves on the host, in the slide's points.
     private(set) var touchPointer: CGPoint?
     /// Tells the newest decoded images from older ones that finish later.
@@ -120,10 +120,8 @@ final class RemoteControl {
     /// Turns Reset Time on when the end time of the host's timer passes (TIME-10).
     @ObservationIgnored let endTimeWatch = EndTimeWatch()
     @ObservationIgnored var zoomSync = RemoteZoomSync()
-    /// Decides again once a wait of `zoomSync` is over.
-    @ObservationIgnored var zoomRecheck: Task<Void, Never>?
-    /// When `zoomRecheck` runs; a wait that ends sooner replaces it.
-    @ObservationIgnored var zoomRecheckDeadline: ContinuousClock.Instant?
+    /// Decides again once a wait of `zoomSync` is over; a wait that ends sooner replaces it.
+    @ObservationIgnored let zoomRecheck = DelayedAction()
     /// The slide area in pixels; the requested images are larger while zoomed.
     @ObservationIgnored var slideAreaPixels: CGSize?
 
@@ -135,8 +133,6 @@ final class RemoteControl {
 
     isolated deinit {
         decodeTask?.cancel()
-        holdCheck?.cancel()
-        zoomRecheck?.cancel()
         outgoing?.finish()
     }
 
@@ -191,12 +187,9 @@ final class RemoteControl {
         slides = nil
         notes = nil
         gestures = RemoteGestureInterpreter()
-        holdCheck?.cancel()
-        holdCheck = nil
+        holdCheck.cancel()
         touchPointer = nil
-        zoomRecheck?.cancel()
-        zoomRecheck = nil
-        zoomRecheckDeadline = nil
+        zoomRecheck.cancel()
         zoomSync = RemoteZoomSync()
     }
 
@@ -268,7 +261,7 @@ final class RemoteControl {
             remote.removePairingCodes(of: owner)
         }
 
-        async let result = Self.run(session)
+        async let result = RemoteService.run(session)
         // Sends in the order the messages were made; the session encrypts them in that order.
         async let sent: Void = {
             for await message in messages {
@@ -348,16 +341,6 @@ final class RemoteControl {
         guard isFirstAttempt || hasShownCode else { return .retry }
         remote.reportProblem(error, deviceName: deviceName)
         return .stop
-    }
-
-    /// Runs a session and returns the error that ended it, if any.
-    private nonisolated static func run(_ session: ControllerSession) async -> (any Error)? {
-        do {
-            try await session.run()
-            return nil
-        } catch {
-            return error
-        }
     }
 
     // MARK: - Trial
@@ -521,15 +504,12 @@ final class RemoteControl {
     /// A double tap whose second touch stays still points once it is held (PTR-01, REM-07).
     private func scheduleHoldCheck(at location: CGPoint) {
         guard let deadline = gestures.pointingDeadline else {
-            holdCheck?.cancel()
-            holdCheck = nil
+            holdCheck.cancel()
             return
         }
-        holdCheck?.cancel()
-        holdCheck = Task { [weak self] in
-            let wait = deadline - Date.now.timeIntervalSinceReferenceDate + 0.01
-            try? await Task.sleep(for: .seconds(max(wait, 0)))
-            guard !Task.isCancelled, let self else { return }
+        let wait = deadline - Date.now.timeIntervalSinceReferenceDate + 0.01
+        holdCheck.schedule(after: .seconds(max(wait, 0))) { [weak self] in
+            guard let self else { return }
             let commands = self.gestures.held(time: Date.now.timeIntervalSinceReferenceDate)
             commands.forEach(self.perform)
             if self.gestures.isMovingPointer { self.touchPointer = location }
@@ -539,8 +519,7 @@ final class RemoteControl {
     /// Returns whether the touch ended a plain double tap, which toggles the curtain (CUR-06).
     @discardableResult
     func touchEnded(start: CGPoint, location: CGPoint, time: Date) -> Bool {
-        holdCheck?.cancel()
-        holdCheck = nil
+        holdCheck.cancel()
         touchPointer = nil
         // On a zoomed slide a drag moves the slide instead of changing it, like in the
         // presenter (PRE-03). Asked before the touch ends, while it is still a second touch.
@@ -552,8 +531,7 @@ final class RemoteControl {
 
     /// A pinch started; the touch is no swipe or pointer move.
     func cancelTouch() {
-        holdCheck?.cancel()
-        holdCheck = nil
+        holdCheck.cancel()
         touchPointer = nil
         gestures.cancel().forEach(perform)
     }

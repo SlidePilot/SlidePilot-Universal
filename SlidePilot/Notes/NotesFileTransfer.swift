@@ -49,11 +49,6 @@ private struct NotesFileTransferModifier: ViewModifier {
         let picking: Picking
     }
 
-    private struct Failure {
-        let title: LocalizedStringKey
-        let message: Text
-    }
-
     /// Imported notes waiting for the user to confirm that they replace the current ones.
     private struct PendingImport: Identifiable {
         let id = UUID()
@@ -72,7 +67,7 @@ private struct NotesFileTransferModifier: ViewModifier {
     /// Imported notes confirmed in draw mode, waiting for it to end (DRAW-05).
     @State private var deferredImport: PendingImport?
     @State private var pendingImport: PendingImport?
-    @State private var failure: Failure?
+    @State private var failureMessage: String?
 
     private var companion: DocumentCompanion { session.companion }
     private var pageCount: Int { session.cache.info.pageCount }
@@ -93,20 +88,12 @@ private struct NotesFileTransferModifier: ViewModifier {
             // On iPad and iPhone the commands are also in the toolbar's Import and Export menu
             // (FileTransferMenu.swift).
             // One importer for both cases: two importers on the same view would not both work.
-            .queuedPresentation($isPicking) { view, isPresented in
-                view.fileImporter(
-                    isPresented: isPresented,
-                    allowedContentTypes: picking == .notesFile ? [.rtf] : [.folder]
-                ) { result in
-                    switch result {
-                    case .success(let url):
-                        picked = PickedImport(file: PickedFile(url: url), picking: picking)
-                    case .failure(let error) where !error.isUserCancellation:
-                        failure = Failure(title: "The Notes Couldn’t Be Imported", message: Text(error.localizedDescription))
-                    case .failure:
-                        break
-                    }
-                }
+            .fileImport(
+                isPresented: $isPicking,
+                allowedContentTypes: picking == .notesFile ? [.rtf] : [.folder],
+                failureMessage: $failureMessage
+            ) {
+                picked = PickedImport(file: PickedFile(url: $0), picking: picking)
             }
             // Ends with the window: a file read after it closed is dropped.
             .requestTask($picked) { picked in
@@ -172,17 +159,7 @@ private struct NotesFileTransferModifier: ViewModifier {
                     Text("The imported notes replace the current notes of every slide.")
                 }
             }
-            .queuedPresentation($failure.isPresented) { view, isPresented in
-                view.alert(
-                    failure.map { Text($0.title) } ?? Text(verbatim: ""),
-                    isPresented: isPresented,
-                    presenting: failure
-                ) { _ in
-                    Button("OK") {}
-                } message: { failure in
-                    failure.message
-                }
-            }
+            .failureAlert("The Notes Couldn’t Be Imported", message: $failureMessage)
     }
 
     // MARK: - Open panel
@@ -245,10 +222,7 @@ private struct NotesFileTransferModifier: ViewModifier {
             if isAccessing { folder.stopAccessingSecurityScopedResource() }
         }
         guard FolderAccessStore.folderContains(folder, notesFile) else {
-            failure = Failure(
-                title: "The Notes Couldn’t Be Imported",
-                message: Text("Choose the folder that contains “\(notesFile.lastPathComponent)”.")
-            )
+            failureMessage = String(localized: "Choose the folder that contains “\(notesFile.lastPathComponent)”.")
             return
         }
         // Without a bookmark the access still lasts until the app quits.
@@ -277,15 +251,12 @@ private struct NotesFileTransferModifier: ViewModifier {
             if isAutoLoad {
                 companion.updateSettings { $0.declinedLegacyNotes = true }
             }
-            failure = Failure(
-                title: "The Notes Couldn’t Be Imported",
-                message: Text("“\(file.lastPathComponent)” is not a SlidePilot notes file in RTF format.")
-            )
+            failureMessage = String(localized: "“\(file.lastPathComponent)” is not a SlidePilot notes file in RTF format.")
         } catch {
             // Reading failed (no access, a download that failed): the format is not the cause.
             // Not marked as declined: the next open may succeed.
             guard !Task.isCancelled else { return }
-            failure = Failure(title: "The Notes Couldn’t Be Imported", message: Text(error.localizedDescription))
+            failureMessage = error.localizedDescription
         }
     }
 
@@ -303,11 +274,7 @@ private struct NotesFileTransferModifier: ViewModifier {
     /// Reads and parses off the main actor: large RTF files take a noticeable time.
     @concurrent
     private static func readNotes(from file: URL, accessing scope: URL, pageCount: Int) async throws -> CompanionNotes {
-        let isAccessing = scope.startAccessingSecurityScopedResource()
-        defer {
-            if isAccessing { scope.stopAccessingSecurityScopedResource() }
-        }
-        let data = try CoordinatedFileRead.data(at: file)
+        let data = try CoordinatedFileRead.data(at: file, accessing: scope)
         return try LegacyNotesTransfer.notes(fromLegacyRTF: data, pageCount: pageCount)
     }
 

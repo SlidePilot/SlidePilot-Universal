@@ -146,16 +146,12 @@ private struct PencilCanvas: UIViewRepresentable {
         private var syncedStrokeCount = 0
         private var isApplying = false
         /// Waits for PencilKit to report the stroke that ended last.
-        private var reportTimeout: Task<Void, Never>?
+        private let reportTimeout = DelayedAction()
         /// Whether the tracked touch draws; a rejected finger's moves are ignored.
         private var isFollowing = false
 
         init(model: DrawingTools) {
             self.model = model
-        }
-
-        isolated deinit {
-            reportTimeout?.cancel()
         }
 
         /// Shows the model in the canvas, unless it already does. Waits while a stroke is drawn:
@@ -204,7 +200,7 @@ private struct PencilCanvas: UIViewRepresentable {
 
         func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
             isUsingTool = true
-            reportTimeout?.cancel()
+            reportTimeout.cancel()
             strokeState.toolBegan(strokeStart)
         }
 
@@ -260,10 +256,8 @@ private struct PencilCanvas: UIViewRepresentable {
         /// PencilKit reports a stroke shortly after it ended. If it adds none, for example after a
         /// second finger, the mirrored stroke goes and the canvas follows the model again.
         private func waitForReport() {
-            reportTimeout?.cancel()
-            reportTimeout = Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(500))
-                guard !Task.isCancelled, let self else { return }
+            reportTimeout.schedule(after: .milliseconds(500)) { [weak self] in
+                guard let self else { return }
                 // The report itself may be late when the main thread was busy.
                 if let canvas { _ = takeStrokes(from: canvas) }
                 strokeState.reportTimedOut()
@@ -283,7 +277,7 @@ private struct PencilCanvas: UIViewRepresentable {
                 // Fingers do not draw when the system setting says Apple Pencil only.
                 guard mapping.isValid, isPencil || !UIPencilInteraction.prefersPencilOnlyDrawing else { return }
                 isFollowing = true
-                reportTimeout?.cancel()
+                reportTimeout.cancel()
                 strokeState.touchBegan(strokeStart)
                 drawings.beginLiveStroke(onPage: page, at: points)
             case .moved:

@@ -147,8 +147,7 @@ final class RemoteService {
     /// Watches the strokes in progress, which are sent more often than the rest.
     @ObservationIgnored private var strokesTask: Task<Void, Never>?
     /// Sends the strokes in progress that `hostState` held back, once they are due.
-    @ObservationIgnored private var dueStrokesTask: Task<Void, Never>?
-    @ObservationIgnored private var dueStrokesTime: ContinuousClock.Instant?
+    @ObservationIgnored private let dueStrokes = DelayedAction()
     /// The trial of each controller, by device (PRO-04).
     @ObservationIgnored private let hostTrials: RemoteTrials<InstanceID>
     /// Applies the Pro status to the trials and ends them in time.
@@ -218,7 +217,6 @@ final class RemoteService {
     isolated deinit {
         contentTask?.cancel()
         strokesTask?.cancel()
-        dueStrokesTask?.cancel()
         trialTask?.cancel()
         listenerTask?.cancel()
     }
@@ -539,16 +537,14 @@ final class RemoteService {
     /// last state always arrives.
     private func scheduleDueStrokes() {
         let due = hostState.nextLiveStrokesSend
-        guard due != dueStrokesTime else { return }
-        dueStrokesTask?.cancel()
-        dueStrokesTime = due
-        dueStrokesTask = due.map { due in
-            Task { [weak self] in
-                try? await Task.sleep(until: due, clock: .continuous)
-                guard !Task.isCancelled, let self else { return }
-                dueStrokesTime = nil
-                carryOut(hostState.sendDueLiveStrokes())
-            }
+        guard due != dueStrokes.deadline else { return }
+        guard let due else {
+            dueStrokes.cancel()
+            return
+        }
+        dueStrokes.schedule(at: due) { [weak self] in
+            guard let self else { return }
+            carryOut(hostState.sendDueLiveStrokes())
         }
     }
 
@@ -689,8 +685,8 @@ final class RemoteService {
         }
     }
 
-    /// Runs a session and returns the error that ended it, if any.
-    private nonisolated static func run<O, I>(_ session: RemoteSession<O, I>) async -> (any Error)? {
+    /// Runs a session, of a host or a controller, and returns the error that ended it, if any.
+    nonisolated static func run<O, I>(_ session: RemoteSession<O, I>) async -> (any Error)? {
         do {
             try await session.run()
             return nil

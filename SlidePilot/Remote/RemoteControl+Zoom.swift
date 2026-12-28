@@ -54,19 +54,13 @@ extension RemoteControl: AudienceZoomTarget {
     }
 
     /// Decides again with the newest values once a gesture has rested or the next message
-    /// may be sent.
-    /// One pending recheck, at the earliest deadline asked for: it decides everything again
-    /// and asks for the next wait if one is still needed.
+    /// may be sent. One pending recheck, at the earliest deadline asked for: it decides
+    /// everything again and asks for the next wait if one is still needed.
     private func recheckZoom(after delay: Duration) {
         let deadline = ContinuousClock.now + delay
-        if zoomRecheck != nil, let zoomRecheckDeadline, zoomRecheckDeadline <= deadline { return }
-        zoomRecheck?.cancel()
-        zoomRecheckDeadline = deadline
-        zoomRecheck = Task { [weak self] in
-            try? await Task.sleep(until: deadline)
-            guard !Task.isCancelled, let self else { return }
-            zoomRecheck = nil
-            zoomRecheckDeadline = nil
+        if let pending = zoomRecheck.deadline, pending <= deadline { return }
+        zoomRecheck.schedule(at: deadline) { [weak self] in
+            guard let self else { return }
             localZoomChanged(isRecheck: true)
             hostZoomChanged()
         }

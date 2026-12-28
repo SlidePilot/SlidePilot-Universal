@@ -158,13 +158,15 @@ private struct LaunchActionsInstaller: UIViewRepresentable {
                 },
             ]
         }
+    }
+}
 
-        /// The launch screen belongs to the document view controller up the responder chain.
-        private var documentController: UIDocumentViewController? {
-            var responder = next
-            while let current = responder, !(current is UIDocumentViewController) { responder = current.next }
-            return responder as? UIDocumentViewController
-        }
+private extension UIView {
+    /// The launch screen belongs to the document view controller up the responder chain.
+    var documentController: UIDocumentViewController? {
+        var responder = next
+        while let current = responder, !(current is UIDocumentViewController) { responder = current.next }
+        return responder as? UIDocumentViewController
     }
 }
 
@@ -205,11 +207,7 @@ struct LaunchBrowserGrabber: UIViewRepresentable {
         /// Returns whether the browser's sheet shows the grabber.
         @discardableResult
         private func showGrabber() -> Bool {
-            guard window != nil else { return false }
-            // The launch screen belongs to the document view controller up the responder chain.
-            var responder = next
-            while let current = responder, !(current is UIDocumentViewController) { responder = current.next }
-            guard let documentController = responder as? UIDocumentViewController else { return false }
+            guard window != nil, let documentController else { return false }
             let browser = documentController.launchOptions.browserViewController
             // Before it is presented, asking for the sheet would set up one of our own.
             guard browser.presentingViewController != nil,

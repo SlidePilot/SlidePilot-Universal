@@ -65,9 +65,7 @@ struct SlidePilotApp: App {
         _sync = State(initialValue: sync)
         // The presenter and presentation windows never merge into tabs (DOC-06).
         NSWindow.allowsAutomaticWindowTabbing = false
-        CompanionStore.cleanUpAtLaunch(after: sync)
-        // Copies of embedded videos that a crash or force quit left behind (#142).
-        EmbeddedFileStore.removeLeftovers()
+        AppLaunch.cleanUp(after: sync)
     }
     #endif
 

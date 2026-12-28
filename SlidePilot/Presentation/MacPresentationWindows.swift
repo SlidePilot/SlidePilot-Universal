@@ -41,11 +41,11 @@ final class MacPresentationWindows {
         /// attached (End or a reopen came while it opened).
         var windowSetup: Task<Void, Never>?
         /// Gives up on a requested window that never attaches (`Lifecycle.openingTimeout`).
-        var openingTimeout: Task<Void, Never>?
+        let openingTimeout = DelayedAction()
         /// After a screen change: when to put the presenter back, 2 s after the new window
         /// was asked for, since macOS may move it while that window enters full screen.
         var presenterRestoreDue: ContinuousClock.Instant?
-        var presenterRestore: Task<Void, Never>?
+        let presenterRestore = DelayedAction()
 
         /// Stops following the presentation window; it closed or the document did.
         mutating func detachPresentation() {
@@ -54,8 +54,7 @@ final class MacPresentationWindows {
             presentationObservers = []
             windowSetup?.cancel()
             windowSetup = nil
-            presenterRestore?.cancel()
-            presenterRestore = nil
+            presenterRestore.cancel()
         }
     }
 
@@ -150,7 +149,7 @@ final class MacPresentationWindows {
         send(.documentClosed, to: id)
         entries[id]?.presenterMoves?.cancel()
         entries[id]?.keyChanges?.cancel()
-        entries[id]?.openingTimeout?.cancel()
+        entries[id]?.openingTimeout.cancel()
         entries[id]?.detachPresentation()
         entries[id] = nil
         lifecycles[id] = nil
@@ -309,16 +308,14 @@ final class MacPresentationWindows {
         // Already now, so nothing shows on the presenter just before it is covered.
         let keyboard = Lifecycle.keyboardWindow(presentationScreen: screen, presenterScreen: entries[id]?.presenter?.screen?.displayID)
         updateHiddenPresenter(id, keyWindow: keyboard)
-        entries[id]?.openingTimeout?.cancel()
-        entries[id]?.openingTimeout = Task { [weak self] in
-            try? await Task.sleep(for: Lifecycle.openingTimeout)
-            guard !Task.isCancelled, let self else { return }
+        entries[id]?.openingTimeout.schedule(after: Lifecycle.openingTimeout) { [weak self] in
+            guard let self else { return }
             self.pendingScreens.removeAll { $0.id == id }
             self.send(.windowDidNotOpen, to: id)
         }
         guard let openWindow = entries[id]?.openWindow else {
             // No presenter to open it from: nothing will come.
-            entries[id]?.openingTimeout?.cancel()
+            entries[id]?.openingTimeout.cancel()
             pendingScreens.removeAll { $0.id == id }
             send(.windowDidNotOpen, to: id)
             return
@@ -331,8 +328,7 @@ final class MacPresentationWindows {
         entries[id, default: Entry()].detachPresentation()
         entries[id]?.presentation = window
         entries[id]?.didStartEnteringFullScreen = false
-        entries[id]?.openingTimeout?.cancel()
-        entries[id]?.openingTimeout = nil
+        entries[id]?.openingTimeout.cancel()
         window.tabbingMode = .disallowed
         window.collectionBehavior.insert(.fullScreenPrimary)
         // Both end in detachPresentation, with the window or the document.
@@ -408,10 +404,8 @@ final class MacPresentationWindows {
     private func restorePresenterPlace(_ id: PresentationSession.ID) {
         guard let window = entries[id]?.presentation else { return }
         let due = entries[id]?.presenterRestoreDue ?? .now
-        entries[id]?.presenterRestore?.cancel()
-        entries[id]?.presenterRestore = Task { [weak self] in
-            try? await Task.sleep(until: due, clock: .continuous)
-            guard !Task.isCancelled, let self, self.isPresenting(window, for: id) else { return }
+        entries[id]?.presenterRestore.schedule(at: due) { [weak self] in
+            guard let self, self.isPresenting(window, for: id) else { return }
             self.keepPresenterInPlace(id)
             self.rememberPresenterPlace(id)
             self.applyKeyboard(id, onlyIfActive: true)
@@ -592,7 +586,6 @@ final class MacPresentationWindows {
         return WindowPlacement(position, size: frame.size)
     }
 }
-
 
 extension NSScreen {
     var displayID: CGDirectDisplayID? {

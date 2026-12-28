@@ -56,6 +56,39 @@ extension View {
     ) -> some View {
         modifier(FileExportModifier(request: request, failureTitle: failureTitle, makeFile: makeFile))
     }
+
+    /// Opens the panel that picks a file, or a folder, for an import. Two on the same view do
+    /// not both work. An error sets `failureMessage`, for `failureAlert`; cancelling does not.
+    func fileImport(
+        isPresented: Binding<Bool>,
+        allowedContentTypes: [UTType],
+        failureMessage: Binding<String?>,
+        picked: @escaping (URL) -> Void
+    ) -> some View {
+        queuedPresentation(isPresented) { view, isPresented in
+            view.fileImporter(isPresented: isPresented, allowedContentTypes: allowedContentTypes) { result in
+                switch result {
+                case .success(let url):
+                    picked(url)
+                case .failure(let error) where !error.isUserCancellation:
+                    failureMessage.wrappedValue = error.localizedDescription
+                case .failure:
+                    break
+                }
+            }
+        }
+    }
+
+    /// Tells the user that an import or export failed, while `message` has a value.
+    func failureAlert(_ title: LocalizedStringKey, message: Binding<String?>) -> some View {
+        queuedPresentation(message.isPresented) { view, isPresented in
+            view.alert(Text(title), isPresented: isPresented, presenting: message.wrappedValue) { _ in
+                Button("OK") {}
+            } message: { message in
+                Text(message)
+            }
+        }
+    }
 }
 
 private struct RequestTaskModifier<Request: Hashable>: ViewModifier {
@@ -105,17 +138,7 @@ private struct FileExportModifier<Request: Hashable>: ViewModifier {
             #else
             .exportShareSheet($sharedFile)
             #endif
-            .queuedPresentation($failureMessage.isPresented) { view, isPresented in
-                view.alert(
-                    Text(failureTitle),
-                    isPresented: isPresented,
-                    presenting: failureMessage
-                ) { _ in
-                    Button("OK") {}
-                } message: { message in
-                    Text(message)
-                }
-            }
+            .failureAlert(failureTitle, message: $failureMessage)
     }
 
     private func run(_ request: Request) async {
