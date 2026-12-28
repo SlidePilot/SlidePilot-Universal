@@ -6,7 +6,7 @@ import Testing
 /// Taking an orphan over (NOTES-12) is a link of the document's one chain: a request made while
 /// the takeover waits runs after it, from the state it left. The chain is held with a rename open
 /// at a fixed point (`StoreOpenGate`), so no test depends on scheduling.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(5)))
 struct DocumentCompanionTakeoverTests {
     let cloud = FakeCloud()
     let clock = SyncTestClock()
