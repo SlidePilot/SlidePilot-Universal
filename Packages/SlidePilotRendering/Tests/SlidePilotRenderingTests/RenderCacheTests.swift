@@ -222,24 +222,6 @@ import Testing
         }
     }
 
-    /// The presenter and the audience screen both focus on a new slide; the second one must not
-    /// cancel what the notes half or a remote asked for in between.
-    @Test(.timeLimit(.minutes(1)))
-    func focusKeepsRequestsForAnotherRegionOfANearbyPage() async throws {
-        let cache = try makeCache(pages: 10, backgroundWorkers: 1)
-        let hold = await HeldWorker(cache.background[0])
-        defer { hold.release() }
-        await cache.focus(on: 2, region: .leftHalf)
-        let notes = Task { try await cache.image(page: 1, region: .rightHalf, fitting: Self.box) }
-        while await cache.runningJobs < 1 { await Task.yield() }
-
-        await cache.focus(on: 2, region: .leftHalf)
-        #expect(await cache.runningJobs == 1)
-        hold.release()
-        #expect(try await notes.value.region == .rightHalf)
-        #expect(await cache.startedJobs == 1)
-    }
-
     @Test func cancelledRequestsRenderNothing() async throws {
         let cache = try makeCache(pages: 2)
         let request = Task {
@@ -271,40 +253,6 @@ import Testing
         #expect(await cache.thumbnailBytes <= 250_000)
     }
 
-    // LAY-11: scrolling past many slides must not delay the visible ones. The worker is held,
-    // so every render is still queued when the requests are cancelled.
-    @Test(.timeLimit(.minutes(1)))
-    func cancelledThumbnailRequestsDropQueuedRenders() async throws {
-        let cache = try makeCache(pages: 20, backgroundWorkers: 1)
-        let hold = await HeldWorker(cache.background[0])
-        defer { hold.release() }
-
-        let visible = Task { try await cache.thumbnail(page: 0, region: .full, fitting: Self.box) }
-        let passed = (0..<20).map { page in
-            Task { _ = try await cache.thumbnail(page: page, region: .full, fitting: Self.box) }
-        }
-        while await cache.thumbnailWaiterCount < 21 { await Task.yield() }
-        #expect(await cache.runningThumbnailJobs == 20)
-
-        for request in passed { request.cancel() }
-        // Page 0 has another waiter, so its render stays.
-        while await cache.thumbnailWaiterCount > 1 { await Task.yield() }
-        #expect(await cache.runningThumbnailJobs == 1)
-
-        hold.release()
-        let slide = try await visible.value
-        #expect(slide.pixelSize == Self.box)
-        for request in passed.dropFirst() {
-            await #expect(throws: CancellationError.self) { try await request.value }
-        }
-        #expect(await cache.thumbnailBytes == slide.byteCount)
-
-        // A dropped page renders when it is asked for again.
-        let again = try await cache.thumbnail(page: 19, region: .full, fitting: Self.box)
-        #expect(again.pageIndex == 19)
-        #expect(await cache.runningThumbnailJobs == 0)
-    }
-
     // PRE-02: a remote client asks for the same pages at its own size and gets the cached image.
     @Test func concurrentRequestsShareOneRender() async throws {
         let cache = try makeCache(pages: 1)
@@ -313,9 +261,67 @@ import Testing
         let (a, b) = try await (first, second)
         #expect(a.image === b.image)
     }
+
+    /// One test at a time: `HeldWorker` blocks a thread of the pool. Two of them and the
+    /// PencilKit rendering in `PencilKitBridgeTests` took all three threads of the CI runner,
+    /// so nothing could release them and `swift test` hung (see docs/architecture.md, "Testing").
+    @Suite(.serialized) struct WithAHeldWorker {
+        /// The presenter and the audience screen both focus on a new slide; the second one must not
+        /// cancel what the notes half or a remote asked for in between.
+        @Test(.timeLimit(.minutes(1)))
+        func focusKeepsRequestsForAnotherRegionOfANearbyPage() async throws {
+            let cache = try RenderCacheTests().makeCache(pages: 10, backgroundWorkers: 1)
+            let hold = await HeldWorker(cache.background[0])
+            defer { hold.release() }
+            await cache.focus(on: 2, region: .leftHalf)
+            let notes = Task { try await cache.image(page: 1, region: .rightHalf, fitting: RenderCacheTests.box) }
+            while await cache.runningJobs < 1 { await Task.yield() }
+
+            await cache.focus(on: 2, region: .leftHalf)
+            #expect(await cache.runningJobs == 1)
+            hold.release()
+            #expect(try await notes.value.region == .rightHalf)
+            #expect(await cache.startedJobs == 1)
+        }
+
+        // LAY-11: scrolling past many slides must not delay the visible ones. The worker is held,
+        // so every render is still queued when the requests are cancelled.
+        @Test(.timeLimit(.minutes(1)))
+        func cancelledThumbnailRequestsDropQueuedRenders() async throws {
+            let cache = try RenderCacheTests().makeCache(pages: 20, backgroundWorkers: 1)
+            let hold = await HeldWorker(cache.background[0])
+            defer { hold.release() }
+
+            let visible = Task { try await cache.thumbnail(page: 0, region: .full, fitting: RenderCacheTests.box) }
+            let passed = (0..<20).map { page in
+                Task { _ = try await cache.thumbnail(page: page, region: .full, fitting: RenderCacheTests.box) }
+            }
+            while await cache.thumbnailWaiterCount < 21 { await Task.yield() }
+            #expect(await cache.runningThumbnailJobs == 20)
+
+            for request in passed { request.cancel() }
+            // Page 0 has another waiter, so its render stays.
+            while await cache.thumbnailWaiterCount > 1 { await Task.yield() }
+            #expect(await cache.runningThumbnailJobs == 1)
+
+            hold.release()
+            let slide = try await visible.value
+            #expect(slide.pixelSize == RenderCacheTests.box)
+            for request in passed.dropFirst() {
+                await #expect(throws: CancellationError.self) { try await request.value }
+            }
+            #expect(await cache.thumbnailBytes == slide.byteCount)
+
+            // A dropped page renders when it is asked for again.
+            let again = try await cache.thumbnail(page: 19, region: .full, fitting: RenderCacheTests.box)
+            #expect(again.pageIndex == 19)
+            #expect(await cache.runningThumbnailJobs == 0)
+        }
+    }
 }
 
 /// Keeps a worker busy until it is released, so renders stay queued behind it.
+/// Use it only in `RenderCacheTests.WithAHeldWorker`, which runs one test at a time.
 private struct HeldWorker {
     private let gate = DispatchSemaphore(value: 0)
 
