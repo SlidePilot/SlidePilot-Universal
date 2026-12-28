@@ -43,8 +43,15 @@ final class StoreCaptureTests: XCTestCase {
     }
 
     private var language: String {
-        String((Locale.preferredLanguages.first ?? "en").prefix(2))
+        // "en-US" is the plan's "en", but Brazilian Portuguese stays "pt-BR".
+        let preferred = Locale.preferredLanguages.first ?? "en"
+        return Self.regions.keys.first { preferred == $0 || preferred.hasPrefix($0 + "-") } ?? "en"
     }
+
+    /// The store languages (`captions/<lang>.json`) and the region each one is captured in.
+    private static let regions = [
+        "en": "US", "de": "DE", "fr": "FR", "es": "ES", "pt-BR": "BR", "ja": "JP", "it": "IT",
+    ]
 
     /// The presenter layout of each device: the iPhone portrait, the iPad and the unfolded Duo landscape.
     @MainActor private var presenterLayout: String {
@@ -85,8 +92,12 @@ final class StoreCaptureTests: XCTestCase {
         try require("remote")
         let pdf = try XCTUnwrap(Bundle(for: Self.self).path(forResource: "store-\(language)", ofType: "pdf", inDirectory: "Fixtures"))
         let app = launch(scene: nil, layout: nil, extra: ["-SlidePilotDemoRemote", pdf])
-        // "Control Another Device…" in the browser, in the app's three languages.
-        let titles = ["Control Another Device…", "Anderes Gerät steuern\u{00A0}…", "Contrôler un autre appareil…"]
+        // "Control Another Device…" in the browser, in the store languages.
+        let titles = [
+            "Control Another Device…", "Anderes Gerät steuern\u{00A0}…", "Contrôler un autre appareil…",
+            "Controlar otro dispositivo…", "Controlar Outro Dispositivo…", "別のデバイスを制御…",
+            "Controlla un altro dispositivo…",
+        ]
         let control = app.buttons.matching(NSPredicate(format: "label IN %@", titles)).firstMatch
         progress("Opening Control Another Device")
         XCTAssertTrue(control.waitForExistence(timeout: 10))
@@ -124,9 +135,9 @@ final class StoreCaptureTests: XCTestCase {
         if let reason = Self.stopReason {
             XCTFail("Not run: \(reason)")
         }
-        let region = ["en": "US", "de": "DE", "fr": "FR"][language] ?? "US"
+        let region = Self.regions[language] ?? "US"
         app.launchArguments += [
-            "-AppleLanguages", "(\(language))", "-AppleLocale", "\(language)_\(region)",
+            "-AppleLanguages", "(\(language))", "-AppleLocale", "\(language.prefix(2))_\(region)",
             "-SlidePilotDemoClock", "9:41", "-SlidePilotProStatus", "unlocked",
         ]
         if let scene { app.launchArguments += ["-SlidePilotDemoScene", scene] }
@@ -168,12 +179,14 @@ final class StoreCaptureTests: XCTestCase {
         let browse = app.buttons.containing(NSPredicate(format: "identifier BEGINSWITH 'folder'"))
             .matching(NSPredicate(format: "identifier != 'BackButton'")).firstMatch
         // Last resort, e.g. when the browser starts in an unexpected folder: its search.
-        let search = app.buttons.matching(NSPredicate(format: "label IN %@", ["Search", "Suchen", "Rechercher"])).firstMatch
+        let search = app.buttons.matching(NSPredicate(format: "label IN %@", ["Search", "Suchen", "Rechercher", "Buscar", "検索", "Cerca"])).firstMatch
         // The browser can start in the app's own, empty "SlidePilot" folder, where Back does
         // nothing: its title menu leads up to On My iPhone/iPad.
         let titleMenu = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"].buttons
             .matching(NSPredicate(format: "label BEGINSWITH 'SlidePilot,'")).firstMatch
-        let parents = ["On My iPhone", "Auf meinem iPhone", "Sur mon iPhone", "On My iPad", "Auf meinem iPad", "Sur mon iPad"]
+        let parents = ["iPhone", "iPad"].flatMap { device in
+            ["On My ", "Auf meinem ", "Sur mon ", "En mi ", "No Meu ", "Su ", ""].map { $0 + device } + ["この\(device)内"]
+        }
         let parent = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", parents))
             .matching(NSPredicate(format: "elementType == %d OR elementType == %d", XCUIElement.ElementType.button.rawValue,
                                   XCUIElement.ElementType.menuItem.rawValue)).firstMatch

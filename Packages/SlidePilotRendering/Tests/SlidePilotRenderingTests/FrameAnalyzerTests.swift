@@ -119,6 +119,7 @@ private func starts(of frames: DeckFrames) -> [Int] {
         ("notes-top.pdf", .top), ("notes-bottom.pdf", .bottom),
         ("rotated-notes-right.pdf", .right),
         ("store-en.pdf", .right), ("store-de.pdf", .right), ("store-fr.pdf", .right),
+        ("store-es.pdf", .right), ("store-pt-BR.pdf", .right), ("store-ja.pdf", .right), ("store-it.pdf", .right),
         // Opened without the split position.
         ("notes-right.pdf", .none), ("store-en.pdf", .none),
         ("plain-slides.pdf", .none), ("links.pdf", .none), ("rotated.pdf", .none),

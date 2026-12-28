@@ -60,7 +60,8 @@ clock() { printf '%d:%02d' $(( $1 / 60 )) $(( $1 % 60 )); }
 
 # Raw capture devices (rows of the table) and the store devices they make (render.sh folders).
 all=(mac iphone ipad duo-out duo-in)
-langs=(en de fr)
+# The languages are the caption files.
+langs=($tools/captions/*.json(:t:r))
 typeset -A label=(
   mac "Mac" iphone "iPhone 6.9-inch" ipad "iPad 13-inch"
   duo-out "iPhone Duo, folded" duo-in "iPhone Duo, unfolded"
@@ -74,9 +75,9 @@ stores=(mac iphone ipad duo)
 typeset -A store_label=(mac "Mac" iphone "iPhone (6.9 and 6.3-inch)" ipad "iPad 13-inch" duo "iPhone Duo")
 typeset -A store_raws=(mac mac iphone iphone ipad ipad duo "duo-out duo-in")
 typeset -A store_folders=(mac mac iphone "iphone iphone63" ipad ipad duo duo)
-# Every store folder gets 6 frames in 3 languages.
-integer per_folder=18
-typeset -A language=(en English de German fr French)
+# Every store folder gets 6 frames per language.
+integer per_folder=$(( 6 * $#langs ))
+typeset -A language=(en English de German fr French es Spanish pt-BR Portuguese ja Japanese it Italian)
 
 nframes() {  # device → number of its frames (a one-word list would count letters with ${#…})
   local list=(${=frames[$1]})
@@ -130,11 +131,11 @@ draw() {
   buf+="  ${DIM}Store images${RESET}  $out/\n"
   buf+="  ${DIM}Logs${RESET}          $logs/\n\n"
   buf+="  ${BOLD}${(r:22:)${:-Device}}"
-  for lang in $langs; do buf+="${(r:10:)language[$lang]}"; done
+  for lang in $langs; do buf+="${(r:8:)lang}"; done
   buf+="${RESET}\n"
   for device in $rows; do
     buf+="  ${(r:22:)label[$device]}"
-    for lang in $langs; do buf+="$(cell $device $lang)   "; done
+    for lang in $langs; do buf+="$(cell $device $lang) "; done
     buf+="\n"
   done
   [[ -n $rendered ]] && buf+="\n  ${BOLD}${(r:22:)${:-Store images}}${RESET}$rendered\n"

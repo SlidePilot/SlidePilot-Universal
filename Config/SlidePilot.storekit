@@ -33,6 +33,26 @@
           "description" : "Présentation et télécommande illimitées",
           "displayName" : "SlidePilot Pro",
           "locale" : "fr_FR"
+        },
+        {
+          "description" : "Presentaciones y control remoto ilimitados",
+          "displayName" : "SlidePilot Pro",
+          "locale" : "es_ES"
+        },
+        {
+          "description" : "Apresentações e controle remoto ilimitados",
+          "displayName" : "SlidePilot Pro",
+          "locale" : "pt_BR"
+        },
+        {
+          "description" : "発表とリモートコントロールを無制限に利用可能",
+          "displayName" : "SlidePilot Pro",
+          "locale" : "ja"
+        },
+        {
+          "description" : "Presentazioni e controllo remoto illimitati",
+          "displayName" : "SlidePilot Pro",
+          "locale" : "it"
         }
       ],
       "productID" : "de.pascalbraband.SlidePilot.pro",

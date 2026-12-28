@@ -1,8 +1,8 @@
 # App Store screenshots
 
-The App Store screenshots (STORE-01) are rendered by one command from files in [`Tools/StoreScreenshots/`](../Tools/StoreScreenshots/): 6 frames × 5 device sizes × 3 languages = 90 PNGs without alpha. Neither the raw captures nor the rendered images are committed; a manually started workflow uploads them to App Store Connect (see "Upload to App Store Connect").
+The App Store screenshots (STORE-01) are rendered by one command from files in [`Tools/StoreScreenshots/`](../Tools/StoreScreenshots/): 6 frames × 5 device sizes × 7 languages = 210 PNGs without alpha. Neither the raw captures nor the rendered images are committed; a manually started workflow uploads them to App Store Connect (see "Upload to App Store Connect").
 
-## Quick guide: all 90 images on your Mac
+## Quick guide: all 210 images on your Mac
 
 From the repository root, with the Mac unlocked:
 
@@ -18,7 +18,7 @@ The single steps (`capture-mac.sh`, `capture-ios.sh`, `check-raws.sh`, `render.s
 
 | To change | Edit |
 |---|---|
-| A headline, subline or the LaTeX Beamer labels | `captions/<lang>.json` (`en`, `de`, `fr`) |
+| A headline, subline or the LaTeX Beamer labels | `captions/<lang>.json` (`en`, `de`, `fr`, `es`, `pt-BR`, `ja`, `it`) |
 | The background or the text colors | `background.json` |
 | Devices, sizes, frame order or what a frame shows | `layouts.json` |
 | The drawing itself (device frames, spacing, fonts) | `Sources/*.swift` |
@@ -29,6 +29,8 @@ Captions are JSON: each frame ID (`presenter`, `remote`, `pointer`, `draw`, `bea
 `background.json` holds the "dune lights" background of the website: `base` (the color under the dunes), `palette` (sRGB 0–1 for the background, three dune tones and the blue tips), `scale` and `centerY` (size and position, relative to the image height), `time` (the frozen moment of the website's animation), `grain`, `gain` (strength), `panorama` (one wide picture across the six frames of a device), `depthLimit` (how dense the dunes get in the later frames of a panorama: lower means fewer, larger dunes; the first frames stay as they are), and the colors `ink`, `secondaryInk` and `accent` (hex).
 
 In `layouts.json`, each device lists the images of every frame. `{raw}` is the folder of raw captures, `{fixtures}` the repository's `Fixtures/`, `{lang}` the language. Suffixes: `file.pdf#3` renders page 3, `#3L` its left half (the slide of a Beamer notes page), `@crop:x,y,w,h` crops and `@clear:x,y,w,h` paints a rect white (normalized, y from top). `screenFill` is the color around a shot in a laptop screen (white for the Mac, as in 2.1).
+
+**A new store language** needs `captions/<lang>.json`, `Fixtures/store-<lang>.tex` with its texts in `common/store-deck.tex`, a configuration in both test plans, its region and system labels in `StoreCaptureTests.swift` and its locale in `appStoreLocales`. The scripts and the workflow take the languages from the caption files.
 
 ## Render
 
@@ -42,7 +44,7 @@ The images land in `build/store-screenshots/<device>-<lang>/`, named `<device>-<
 
 ## Raw captures
 
-The composer needs these files in the raw folder (`<lang>` is `en`, `de`, `fr`):
+The composer needs these files in the raw folder (`<lang>` is the name of a caption file):
 
 - iPhone 6.9 inch (also used for 6.3 inch): `iphone-<lang>-presenter`, `-remote`, `-draw`, `-navigator`
 - iPhone Duo: `duo-out-<lang>-remote` (folded, portrait) and `duo-in-<lang>-presenter`, `-draw`, `-navigator` (unfolded, landscape)
@@ -56,7 +58,7 @@ They show only the store fixtures (`Fixtures/store-<lang>.pdf`) with the clock a
 Tests capture the raws; nothing is committed. From the repository root:
 
 ```sh
-# Mac: presenter, draw, navigator in en, de, fr (Mac snapshot target, no screen capture)
+# Mac: presenter, draw, navigator in every language (Mac snapshot target, no screen capture)
 Tools/StoreScreenshots/capture-mac.sh
 # iPhone 6.9 inch, iPad 13 inch, iPhone Duo: once per booted simulator
 Tools/StoreScreenshots/capture-ios.sh <simulator UDID>
@@ -65,7 +67,7 @@ Tools/StoreScreenshots/capture-ios.sh <simulator UDID>
 Both write into `build/store-raw` (`--raw <folder>` for another one), print each step and end with the status of all raws: which devices are complete, what is missing and what to run next. `Tools/StoreScreenshots/check-raws.sh [<raw folder>]` prints the same status on its own, and `render.sh` runs it first when no `--device`, `--lang` or `--frame` narrows the run.
 
 - `capture-mac.sh` runs the `StoreCaptures` suite of `SlidePilotMacSnapshots` with `StoreCaptures.xctestplan` (one configuration per language). It hosts a document window on the store fixture, paints the active window buttons into the bitmap and exports `mac-<lang>-<frame>.png`.
-- `capture-ios.sh` boots the simulator, opens the Files app once if its local storage is missing, copies the fixtures, sets the status bar to 9:41 and runs the UI tests of `SlidePilotStoreCaptures` (`StoreCapturesIOS.xctestplan`, en, de, fr). Each test opens `store-<lang>.pdf` from the document browser. The debug-only launch arguments `-SlidePilotDemoScene presenter|draw|navigator` and `-SlidePilotDemoLayout` then set slide 3, the 20-minute timer, the layout, the drawing or the navigator (`StoreDemoScene`). The device prefix comes from the screen size; the iPad is captured in landscape.
+- `capture-ios.sh` boots the simulator, opens the Files app once if its local storage is missing, copies the fixtures, sets the status bar to 9:41 and runs the UI tests of `SlidePilotStoreCaptures` (`StoreCapturesIOS.xctestplan`, one configuration per language). Each test opens `store-<lang>.pdf` from the document browser. The debug-only launch arguments `-SlidePilotDemoScene presenter|draw|navigator` and `-SlidePilotDemoLayout` then set slide 3, the 20-minute timer, the layout, the drawing or the navigator (`StoreDemoScene`). The device prefix comes from the screen size; the iPad is captured in landscape.
 - The remote frame (iPhone and folded iPhone Duo) connects to a demo device: with `-SlidePilotDemoRemote <PDF>` the debug build lists "iPad Pro 13-inch (M5)", which presents the PDF inside the app over an in-memory connection (`RemoteDemoHost`). No network, no Keychain.
 - The tests turn the iPad to landscape and the iPhone to portrait themselves. If a test fails, the script prints the reason (the tests leave it in `capture-error.txt` of the raw folder, because `xcodebuild -quiet` names only the failing test).
 - iPhone Duo: run the script twice, folded in portrait (outer display, `duo-out`, only the remote) and unfolded in landscape (inner display, `duo-in`, the other frames); the tests capture the lit display. Folding and turning are the manual steps: neither `simctl` nor XCTest can set the hinge, and the simulator ignores the tests' rotation on the Duo, so fold or unfold and turn the Duo in Device Hub before each run. Turned the wrong way, the tests stop with what to do. When Device Hub has the Duo turned (e.g. upside down), its screenshots can come out turned although the app is upright; the tests find the app's buttons in the image and turn it back.
@@ -80,7 +82,7 @@ The manually started workflow [Store screenshots](../.github/workflows/store-scr
 - `capture`: captures the Mac, iPhone and iPad raws on runners, renders, and keeps `store-raw` and `store-screenshots` as artifacts for 90 days.
 - `render`: renders again from the raws of the last successful run (or `raw_run_id`), for changes of captions, background or layouts only.
 
-The runners have no iPhone Duo simulator, so the workflow renders 72 images (all devices but the Duo). All 90 come from a local run of both capture scripts and `render.sh`.
+The runners have no iPhone Duo simulator, so the workflow renders 168 images (all devices but the Duo). All 210 come from a local run of both capture scripts and `render.sh`.
 
 ## Upload to App Store Connect (STORE-04)
 
@@ -93,7 +95,7 @@ The manually started workflow [Store upload](../.github/workflows/store-upload.y
 
 Inputs: `run_id` picks the Store screenshots run (default the last successful one), `devices` narrows the upload (e.g. `mac ipad`). A failed run can simply be started again: it replaces each set anew.
 
-What goes where comes from `layouts.json`: a device's `appStore` entry names the platform (`IOS`, `MAC_OS`) and the API's display type, `appStoreLocales` maps `en`, `de`, `fr` to `en-US`, `de-DE`, `fr-FR`.
+What goes where comes from `layouts.json`: a device's `appStore` entry names the platform (`IOS`, `MAC_OS`) and the API's display type, `appStoreLocales` maps each caption language to its App Store Connect locale (e.g. `es` to `es-ES`). Every locale must exist in the version.
 
 | Folder | Display type | Version |
 |---|---|---|
@@ -104,7 +106,7 @@ What goes where comes from `layouts.json`: a device's `appStore` entry names the
 
 Before changing anything, the uploader checks every image (six per set, pixel size of the device, no alpha) and finds the app by the bundle ID in `Config/Shared.xcconfig`, the editable version per platform, the locales and the sets; anything missing stops the run. Devices without an `appStore` entry or without images stay untouched.
 
-**iPhone Duo:** its 18 images are still uploaded by hand in the browser, from a local run (`build/store-screenshots/duo-<lang>/`). The API documents no display type for the Duo yet, and the runners render no Duo images. Planned in #388 (STORE-05).
+**iPhone Duo:** its 42 images are still uploaded by hand in the browser, from a local run (`build/store-screenshots/duo-<lang>/`). The API documents no display type for the Duo yet, and the runners render no Duo images. Planned in #388 (STORE-05).
 
 **API key:** an App Store Connect team key with the App Manager role (Users and Access ▸ Integrations ▸ App Store Connect API). It lives only in three repository secrets, never in the repository:
 

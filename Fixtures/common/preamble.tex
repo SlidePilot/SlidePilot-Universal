@@ -4,9 +4,12 @@
 
 % Reproducible output: no PTEX.* info entries (they can contain local paths
 % and the pdfTeX banner). Dates come from SOURCE_DATE_EPOCH (set by build.sh).
-\pdfsuppressptexinfo=-1
-\pdfcompresslevel=9
-\pdfobjcompresslevel=2
+% XeLaTeX (the Japanese store deck) has none of these.
+\ifdefined\pdfsuppressptexinfo
+  \pdfsuppressptexinfo=-1
+  \pdfcompresslevel=9
+  \pdfobjcompresslevel=2
+\fi
 
 \usetheme{default}
 \usefonttheme{professionalfonts}

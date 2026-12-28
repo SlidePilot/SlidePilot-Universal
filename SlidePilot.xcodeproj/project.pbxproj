@@ -241,6 +241,10 @@
 				Base,
 				de,
 				fr,
+				es,
+				it,
+				ja,
+				"pt-BR",
 				"zh-Hans",
 			);
 			mainGroup = 5A0000000000000000000001;

@@ -23,6 +23,38 @@
         "language": "fr",
         "region": "FR"
       }
+    },
+    {
+      "id": "8D2E3F40-5B6C-4D7E-9F80-A1B2C3D4E564",
+      "name": "es",
+      "options": {
+        "language": "es",
+        "region": "ES"
+      }
+    },
+    {
+      "id": "8D2E3F40-5B6C-4D7E-9F80-A1B2C3D4E565",
+      "name": "pt-BR",
+      "options": {
+        "language": "pt-BR",
+        "region": "BR"
+      }
+    },
+    {
+      "id": "8D2E3F40-5B6C-4D7E-9F80-A1B2C3D4E566",
+      "name": "ja",
+      "options": {
+        "language": "ja",
+        "region": "JP"
+      }
+    },
+    {
+      "id": "8D2E3F40-5B6C-4D7E-9F80-A1B2C3D4E567",
+      "name": "it",
+      "options": {
+        "language": "it",
+        "region": "IT"
+      }
     }
   ],
   "defaultOptions": {

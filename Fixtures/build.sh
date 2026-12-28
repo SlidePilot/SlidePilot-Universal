@@ -2,6 +2,7 @@
 # Rebuilds the fixture PDFs (and, with --video, the test video).
 # Run from anywhere: ./Fixtures/build.sh [--video]
 # Needs pdfLaTeX with Beamer (TeX Live) and latexmk; --video needs ffmpeg.
+# store-ja.tex needs XeLaTeX with xeCJK and Hiragino Sans, a font of macOS.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -25,7 +26,11 @@ if [[ "${1:-}" == "--video" ]]; then
     media/test-pattern.mp4
 fi
 
-build() { latexmk -g -pdf -interaction=nonstopmode -halt-on-error -quiet "$1"; }
+build() {
+  local engine=-pdf
+  [[ "$1" == store-ja.tex ]] && engine=-pdfxe
+  latexmk -g "$engine" -interaction=nonstopmode -halt-on-error -quiet "$1"
+}
 # rotated-notes-right.tex embeds pages of notes-right.pdf, so it comes last.
 for tex in *.tex; do
   [[ "$tex" == rotated-notes-right.tex ]] || build "$tex"

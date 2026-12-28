@@ -1,6 +1,6 @@
 {
   "frames": ["presenter", "remote", "pointer", "draw", "beamer", "navigator"],
-  "appStoreLocales": { "en": "en-US", "de": "de-DE", "fr": "fr-FR" },
+  "appStoreLocales": { "en": "en-US", "de": "de-DE", "fr": "fr-FR", "es": "es-ES", "pt-BR": "pt-BR", "ja": "ja", "it": "it" },
   "shared": {
     "remote": { "code": "428 913" },
     "pointer": {

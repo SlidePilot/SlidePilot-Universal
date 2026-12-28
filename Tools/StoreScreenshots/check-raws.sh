@@ -7,6 +7,8 @@
 # --complete prints only the complete devices (mac iphone ipad duo-out duo-in), one per line.
 set -euo pipefail
 
+# The languages are the caption files.
+langs=(${0:A:h}/captions/*.json(:t:r))
 list=0
 if [[ ${1:-} == --complete ]]; then list=1; shift; fi
 raw=${1:-build/store-raw}
@@ -24,7 +26,7 @@ incomplete=0
 for device in mac iphone ipad duo-out duo-in; do
   integer found=0 total=0
   absent=()
-  for lang in en de fr; do
+  for lang in $langs; do
     for frame in ${=frames[$device]}; do
       (( ++total ))
       if [[ -f $raw/$device-$lang-$frame.png ]]; then (( ++found )); else absent+=($lang-$frame); fi

@@ -17,7 +17,7 @@ import Testing
 struct StoreCaptures {
     /// The language the test plan launched the app in.
     private var language: String {
-        Bundle.main.preferredLocalizations.first.map { String($0.prefix(2)) } ?? "en"
+        Bundle.main.preferredLocalizations.first ?? "en"
     }
 
     @Test func presenter() async throws {
