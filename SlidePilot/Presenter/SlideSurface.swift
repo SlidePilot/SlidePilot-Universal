@@ -56,6 +56,8 @@ struct SlideSurface: View {
     @State private var pageLinks: PageLinks?
     @State private var pageMovies: PageMovies?
     @Environment(LinkedFiles.self) private var linkedFiles: LinkedFiles?
+    /// Whether the last render failed and the page is shown blank, still with its drawing.
+    @State private var isBlank = false
     /// Counts crossfaded slide changes, so the new slide is a new view on top of the old one.
     @State private var generation = 0
     /// The cache the shown image came from; a reloaded PDF fades in too (LAY-07).
@@ -184,13 +186,15 @@ struct SlideSurface: View {
             // it changes and fades with its slide (DRAW-01, LAY-07).
             .overlay {
                 ZStack {
-                    if let slide, let drawings {
+                    if slide != nil || isBlank, let drawings {
+                        let page = slide?.pageIndex ?? page
+                        let section = (slide?.region ?? region).drawingSection
                         Group {
                             switch drawings {
                             case .live(let drawings):
-                                ReadOnlyDrawingLayer(drawings: drawings, page: slide.pageIndex, section: slide.region.drawingSection, zoom: imageZoom)
+                                ReadOnlyDrawingLayer(drawings: drawings, page: page, section: section, zoom: imageZoom)
                             case .frozen(let drawing):
-                                DrawingCanvas(drawing: drawing, section: slide.region.drawingSection, zoom: imageZoom)
+                                DrawingCanvas(drawing: drawing, section: section, zoom: imageZoom)
                                     .allowsHitTesting(false)
                                     .accessibilityHidden(true)
                             }
@@ -206,7 +210,7 @@ struct SlideSurface: View {
 
     /// The zoom of the shown image: the previous slide keeps its own until the new one is there.
     private var imageZoom: SlideZoom {
-        showsCurrentSlide ? zoom : shownZoom
+        showsCurrentSlide || slide == nil ? zoom : shownZoom
     }
 
     /// The links of the shown page and region, empty while links are off.
@@ -311,10 +315,12 @@ struct SlideSurface: View {
             if !showsCurrentSlide {
                 slide = nil
                 sharpPart = nil
+                isBlank = true
             }
             return
         }
         guard !Task.isCancelled else { return }
+        isBlank = false
         let renderedCache = ObjectIdentifier(cache)
         let isNewSlide = slide.map {
             $0.pageIndex != rendered.pageIndex || $0.region != rendered.region || slideCache != renderedCache

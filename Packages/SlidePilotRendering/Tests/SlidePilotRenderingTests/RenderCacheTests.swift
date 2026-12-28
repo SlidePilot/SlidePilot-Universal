@@ -146,6 +146,17 @@ import Testing
         #expect(slide.pageIndex == 0)
     }
 
+    /// Another surface may need the slide too large for the memory that is left.
+    @Test @MainActor func theSecondTryIsOnlyAsLargeAsNeeded() async throws {
+        let cache = try makeCache(pages: 1)
+        let surface = SurfaceRegistration()
+        surface.update(in: cache.surfaceSizes, region: .full, box: PixelSize(width: 1_000_000_000, height: 1_000_000_000))
+        let slide = try await cache.image(page: 0, region: .full, fitting: Self.box)
+        #expect(slide.pixelSize == PixelSize(width: 400, height: 300))
+        #expect(await cache.startedJobs == 2)
+        surface.withdraw()
+    }
+
     @Test func focusRendersTheNeighborhood() async throws {
         let cache = try makeCache(pages: 10)
         let surface = await TestSurface(cache, Self.box)
