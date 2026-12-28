@@ -426,7 +426,7 @@ public actor CompanionStore {
     func syncTarget(_ id: UUID) -> SyncTarget? {
         _ = storedEntries()
         if let stored = cache?[id] {
-            return SyncTarget(entry: stored.entry, isReadOnly: stored.isReadOnly, owner: owners[id]?.owner)
+            return SyncTarget(entry: stored.entry, isReadOnly: stored.isReadOnly, owner: owners[id]?.owner, isWritten: isWritten(id))
         }
         guard let entry = unstored[id], let owner = owners[id]?.owner else { return nil }
         return SyncTarget(entry: entry, isReadOnly: false, owner: owner, isStored: false)
@@ -558,13 +558,13 @@ public actor CompanionStore {
     var isEverythingWritten: Bool { unwritten.isEmpty }
 
     /// Tries every failed write and removal again, also before the app quits or leaves the
-    /// foreground. An entry that is on disk now is reported to iCloud sync, which waited for it.
+    /// foreground. What is done now is reported to iCloud sync, which waited for it.
     /// Returns whether everything is on disk.
     @discardableResult
     public func retryFailedWrites() -> Bool {
         for id in unwritten.sorted() {
             persist(id)
-            if cache?[id] != nil, !unwritten.contains(id) { observer?(.written(id)) }
+            if !unwritten.contains(id) { observer?(cache?[id] != nil ? .written(id) : .released(id)) }
         }
         return unwritten.isEmpty
     }

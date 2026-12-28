@@ -63,6 +63,8 @@ struct SyncTarget: Sendable {
     var owner: (any CompanionEntryOwner)?
     /// It has a file; else only an open document holds it.
     var isStored = true
+    /// `entry` is on disk (`CompanionStore.isWritten`), or was never stored.
+    var isWritten = true
 }
 
 enum SyncApplyOutcome: Sendable, Equatable {

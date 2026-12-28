@@ -78,6 +78,75 @@ import Testing
         #expect(await second.entry()?.note() == "three")
     }
 
+    /// The user goes on editing while the file cannot be written: the edit counts from what was
+    /// applied, so no text is doubled.
+    @Test func anEditAfterTheApplyIsNotJoinedWithIt() async {
+        let (first, second) = await SyncDevice.pair(cloud: FakeCloud(), clock: SyncTestClock())
+        await first.setNote("two")
+        await first.sync()
+        second.entryWriteFailures.isOn = true
+        await second.sync()
+        await second.setNote("two x")
+
+        await recover(second, by: .retry)
+        await converge(first, second)
+        #expect(await first.entry()?.note() == "two x")
+        #expect(await second.entry()?.note() == "two x")
+    }
+
+    /// Also an edit that puts back what was there before the apply.
+    @Test func undoingTheApplyIsKept() async {
+        let (first, second) = await SyncDevice.pair(cloud: FakeCloud(), clock: SyncTestClock())
+        await first.setNote("two")
+        await first.sync()
+        second.entryWriteFailures.isOn = true
+        await second.sync()
+        await second.setNote("one")
+
+        await recover(second, by: .retry)
+        await converge(first, second)
+        #expect(await first.entry()?.note() == "one")
+        #expect(await second.entry()?.note() == "one")
+    }
+
+    /// What the apply brought is not dated as a change of this device: a newer setting of the
+    /// other device wins.
+    @Test func aNewerSettingMeanwhileWins() async {
+        let (first, second) = await SyncDevice.pair(cloud: FakeCloud(), clock: SyncTestClock())
+        await first.edit { $0.settings.timerDuration = 600 }
+        await first.sync()
+        second.entryWriteFailures.isOn = true
+        await second.sync()
+        await second.setNote("own", page: 1)
+        await first.edit { $0.settings.timerDuration = 900 }
+        await first.sync()
+        await second.sync()
+
+        await recover(second, by: .retry)
+        await converge(first, second)
+        #expect(await first.entry()?.settings.timerDuration == 900)
+        #expect(await second.entry()?.settings.timerDuration == 900)
+        #expect(await first.entry()?.note(page: 1) == "own")
+    }
+
+    /// Deleting data that was shown but never on disk deletes it on the other device too (SET-07).
+    @Test func deletionCoversWhatWasNotOnDiskYet() async throws {
+        let (first, second) = await SyncDevice.pair(cloud: FakeCloud(), clock: SyncTestClock())
+        await first.setNote("two")
+        await first.sync()
+        second.entryWriteFailures.isOn = true
+        await second.sync()
+        let id = try #require(await second.entry()?.id)
+        await second.companions.delete(id)
+        await second.settle()
+
+        await recover(second, by: .retry)
+        await converge(first, second)
+        #expect(await first.entry() == nil)
+        #expect(await second.entry() == nil)
+        #expect(await second.engine.status.state == .upToDate)
+    }
+
     @Test func ownChangeIsSentOnlyOnceItIsOnDisk() async {
         let (first, second) = await SyncDevice.pair(cloud: FakeCloud(), clock: SyncTestClock())
         second.entryWriteFailures.isOn = true
