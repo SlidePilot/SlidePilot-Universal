@@ -55,14 +55,24 @@ struct StoreCaptures {
     }
 
     private func capture(_ session: PresentationSession, name: String) async throws {
-        let view = DocumentView(session: session)
-            .environment(SessionRegistry())
-            .environment(MacPresentationWindows())
-            .environment(ProStore(fixedStatus: .unlocked))
-        let window = StoreWindow.make(view, size: Self.windowSize, title: "store-\(language).pdf")
-        defer { window.close() }
-        try await Task.sleep(for: .seconds(3))
-        try await WindowSnapshot.record(window, name: "store-\(language)-\(name)", activeWindowButtons: true)
+        // A window with a white toolbar icon stays that way, so each attempt opens a new one.
+        for attempt in 1...5 {
+            let view = DocumentView(session: session)
+                .environment(SessionRegistry())
+                .environment(MacPresentationWindows())
+                .environment(ProStore(fixedStatus: .unlocked))
+            let window = StoreWindow.make(view, size: Self.windowSize, title: "store-\(language).pdf")
+            defer { window.close() }
+            try await Task.sleep(for: .seconds(3))
+            do {
+                try await WindowSnapshot.record(
+                    window, name: "store-\(language)-\(name)", activeWindowButtons: true, rejectsWhiteIcons: true
+                )
+                return
+            } catch let error as WindowSnapshot.WhiteToolbarIcons where attempt < 5 {
+                print("\(language)-\(name), attempt \(attempt): \(error)")
+            }
+        }
     }
 }
 
