@@ -53,7 +53,7 @@ extension CloudSyncTransport {
             activationFetchInterval: Duration = .seconds(30),
             pushFallbackInterval: Duration = .seconds(300),
             accountConfirmationReuse: Duration = .seconds(5),
-            sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+            sleep: (@Sendable (Duration) async throws -> Void)? = nil,
             now: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
         ) {
             self.retryDelays = retryDelays.isEmpty ? [.seconds(600)] : retryDelays
@@ -68,7 +68,8 @@ extension CloudSyncTransport {
             self.activationFetchInterval = activationFetchInterval
             self.pushFallbackInterval = pushFallbackInterval
             self.accountConfirmationReuse = accountConfirmationReuse
-            self.sleep = sleep
+            // Not a default argument: Swift 6.3 can crash on an async closure there (architecture.md).
+            self.sleep = sleep ?? { try await Task.sleep(for: $0) }
             self.now = now
         }
     }
