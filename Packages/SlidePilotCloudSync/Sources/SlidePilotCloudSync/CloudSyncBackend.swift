@@ -165,7 +165,7 @@ public struct CloudOperationError: Error, Sendable, Equatable {
     }
 }
 
-/// Why CloudKit refused a save, a deletion, a zone or a fetch.
+/// Why CloudKit refused a save, a deletion, a zone or a fetch. What follows: `FailureTable`.
 public enum CloudFailure: Sendable, Equatable {
     /// The server holds another version of the record: that one (`serverRecordChanged`).
     case conflict(SyncFetchedRecord)
@@ -189,12 +189,4 @@ public enum CloudFailure: Sendable, Equatable {
     /// Anything else, also an error that may itself come from a lack of network; the transport
     /// keeps the change and tries again later.
     case other
-
-    /// Only a server that was reached fails like this: the network works.
-    var isAnswer: Bool {
-        switch self {
-        case .conflict, .recordMissing, .zoneMissing, .zonePurged, .quotaExceeded, .retriedByCloudKit, .refused: true
-        case .network, .account, .other: false
-        }
-    }
 }

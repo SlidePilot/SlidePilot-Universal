@@ -153,8 +153,6 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         case sent
         case cancelled
         case failed(CloudFailure)
-
-        var failure: CloudFailure? { if case .failed(let failure) = self { failure } else { nil } }
     }
 
     private let backend: any CloudSyncBackend
@@ -854,34 +852,8 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         switch outcome {
         case .cancelled:
             break
-        case .failed(.network):
-            await networkFailedNow(after: .send)
-        case .failed(.retriedByCloudKit):
-            // CKSyncEngine tries again after the wait the server asked for: shown only.
-            failures.show(.send)
-            failures.failed(.send)
-            await updateHints()
-        case .failed(.quotaExceeded):
-            await storageBecameFull()
-        case .failed(.conflict), .failed(.recordMissing), .failed(.zoneMissing), .failed(.zonePurged):
-            // Thrown for the send as a whole: no record event names the cause. The retry repairs
-            // it (saves the zone, or fetches the server's records before it sends) and is shown.
-            if case .failed(.zoneMissing) = outcome {
-                running?.hasZone = false
-                work.next.savesZone = true
-            } else {
-                work.next.sendWaits = .retry
-            }
-            failures.show(.send)
-            await noteFailure(of: .send, outcome.failure)
-        case .failed(.account):
-            // The account check tells the user why; if the account is fine, it is retried.
-            commandSink.yield(.refresh(force: false))
-            failures.show(.send)
-            await noteFailure(of: .send)
-        case .failed:
-            failures.show(.send)
-            await noteFailure(of: .send, outcome.failure)
+        case .failed(let failure):
+            await carryOut(FailureTable.reaction(to: failure, at: .send), of: .send, failure)
         case .sent:
             if let ended = running, !ended.sendRoundFailed, !ended.sendRefused {
                 failures.stopShowing(.send)
@@ -918,8 +890,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             do {
                 try await session.fetch()
             } catch let error as CloudOperationError {
-                // A zone that does not exist yet holds nothing to fetch: the fetch finished.
-                failure = error.failure == .zoneMissing ? nil : error.failure
+                failure = FailureTable.reaction(to: error.failure, at: .fetch) == .done ? nil : error.failure
             } catch {
                 failure = .other
             }
@@ -1036,21 +1007,12 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
                 requestSend()
             }
         case let failure?:
-            await fetchFailed(failure)
+            // The zone stage did what it needs at once, when it failed.
+            await carryOut(FailureTable.reaction(to: failure, at: .fetch), of: .fetch, failure)
         }
         if running?.fetchAgain == true, running?.id == sessionID {
             running?.fetchAgain = false
             requestFetch()
-        }
-    }
-
-    /// The fetch is tried again: a network failure shows no network, any other one the fetch.
-    private func fetchFailed(_ failure: CloudFailure) async {
-        if failure == .network {
-            await networkFailedNow(after: .fetch)
-        } else {
-            failures.show(.fetch)
-            await noteFailure(of: .fetch, failure)
         }
     }
 
@@ -1189,6 +1151,36 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
 
     private var isFailing: Bool { failures.isFailing(deletionsFailing: !work.failingDeletions.isEmpty) }
 
+    /// Carries out what `FailureTable` says for an operation that failed as a whole; `book` does
+    /// it for the changes of a batch.
+    private func carryOut(_ reaction: FailureReaction, of kind: Kind, _ failure: CloudFailure?) async {
+        switch reaction {
+        case .done, .engineDecides, .dataRemoved, .newZone:
+            // Not reactions to an operation as a whole: its caller handles them.
+            assertionFailure("FailureTable: \(reaction) for a whole \(kind)")
+        case .noNetwork:
+            await networkFailedNow(after: kind)
+        case .storageFull:
+            await storageBecameFull()
+        case .cloudKitRetries:
+            failures.show(kind)
+            failures.failed(kind)
+            await updateHints()
+        case .retry(let need):
+            switch need {
+            case .nothing: break
+            case .accountCheck: commandSink.yield(.refresh(force: false))
+            case .zone:
+                running?.hasZone = false
+                work.next.savesZone = true
+            case .fetchFirst: work.next.sendWaits = .retry
+            case .fetchNow: requestFetch()
+            }
+            failures.show(kind)
+            await noteFailure(of: kind, failure)
+        }
+    }
+
     /// After a failure of the account as a whole: tries again, and shows it once it is old enough.
     /// - Parameter failure: What CloudKit reported; `nil` for a time limit, an account check or a
     ///   refused batch, which tell nothing about the network.
@@ -1211,8 +1203,12 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         commandSink.yield(.checkHints)
     }
 
-    private func noteRecordFailure(_ name: String) {
-        if work.failingRecords[name] == nil { work.failingRecords[name] = options.now() }
+    /// A save is shown at its document, a deletion for the account.
+    private func noteFailing(_ change: SyncPendingChange) {
+        switch change {
+        case .save(let name): if work.failingRecords[name] == nil { work.failingRecords[name] = options.now() }
+        case .delete(let name): work.failingDeletions.insert(name)
+        }
     }
 
     /// `kind` worked: the backoff starts over once nothing that failed is still failing.
@@ -1373,20 +1369,21 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             persistCandidate()
 
         case .zoneFetchEnded(let failure):
-            switch failure {
-            case nil, .zoneMissing?:
-                // A zone that does not exist yet holds nothing to fetch.
+            let reaction = failure.map { FailureTable.reaction(to: $0, at: .zoneFetch) } ?? .done
+            switch reaction {
+            case .done:
                 running?.zoneFetchWorked = true
-            case .zonePurged?:
+            case .dataRemoved:
                 await zoneDeleted(.purged, sessionID: id)
-            case let failure?:
+            default:
                 running?.zoneFetchFailed = true
                 running?.ownFetchFailure = failure
-                // The account check tells the user why; if the account is fine, it is retried
-                // and shown as any other failure.
-                if failure == .account { commandSink.yield(.refresh(force: false)) }
-                // A fetch CKSyncEngine started on its own: nobody else handles its failure.
-                if running?.fetchTask == nil { await fetchFailed(failure) }
+                if running?.fetchTask == nil {
+                    // A fetch CKSyncEngine started on its own: nobody else handles its failure.
+                    await carryOut(reaction, of: .fetch, failure)
+                } else if reaction == .retry(.accountCheck) {
+                    commandSink.yield(.refresh(force: false))
+                }
             }
 
         case .didFetch:
@@ -1412,30 +1409,11 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             await handleSent(sent, sessionID: id)
 
         case .zoneSaveFailed(let failure):
-            running?.hasZone = false
+            let reaction = FailureTable.reaction(to: failure, at: .zoneSave)
+            // Else the saves fail with a missing zone and come back through `retryLater`.
+            running?.hasZone = reaction == .cloudKitRetries
             running?.sendRoundFailed = true
-            switch failure {
-            case .quotaExceeded:
-                await storageBecameFull()
-            case .network:
-                await networkFailedNow(after: .send)
-            case .retriedByCloudKit:
-                // CKSyncEngine tries again, after the wait the server asked for: shown only.
-                running?.hasZone = true
-                failures.show(.send)
-                failures.failed(.send)
-                await updateHints()
-            case .account:
-                // The account check tells the user why; if the account is fine, it is retried
-                // and shown as any other failure.
-                commandSink.yield(.refresh(force: false))
-                failures.show(.send)
-                await noteFailure(of: .send)
-            default:
-                // The saves fail with zoneMissing and come back here through `retryLater`.
-                failures.show(.send)
-                await noteFailure(of: .send, failure)
-            }
+            await carryOut(reaction, of: .send, failure)
         }
     }
 
@@ -1638,19 +1616,79 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
         if reason != .purged, running?.id == sessionID, running?.fetchTask == nil { requestFetch() }
     }
 
-    private func handleSent(_ sent: CloudSentChanges, sessionID: UUID) async {
-        guard let current = running, current.id == sessionID else { return }
-        let accountID = current.accountID
-        var saved: [SyncFetchedRecord] = []
+    /// What the changes of one sent batch ask for together.
+    private struct SentRound {
         var conflicts: [SyncFetchedRecord] = []
         var missing: [String] = []
-        var deleted = sent.deleted
+        var deleted: [String]
+        /// Saves whose zone is gone.
         var resend: [SyncPendingChange] = []
         var isFull = false
         var lacksNetwork = false
         var needsRetry = false
         var needsFetch = false
         var needsAccountCheck = false
+        var isRetriedByCloudKit = false
+        var zoneStillMissing = false
+
+        var failed: Bool { needsRetry || lacksNetwork || isFull || zoneStillMissing || isRetriedByCloudKit }
+    }
+
+    /// Notes what `FailureTable` says for one change of a batch; `handleSent` carries it out for
+    /// the batch as a whole.
+    private func book(_ reaction: FailureReaction, for change: SyncPendingChange, in round: inout SentRound) {
+        let name: String
+        switch change {
+        case .save(let saved):
+            name = saved
+            // CKSyncEngine keeps the change of these two, so its payload is still on its way.
+            if reaction != .noNetwork, reaction != .cloudKitRetries { running?.inFlight[name] = nil }
+        case .delete(let deleted):
+            name = deleted
+        }
+        switch reaction {
+        case .done:
+            // Already gone counts as deleted.
+            guard case .delete = change else { return assertionFailure("FailureTable: nothing to do for a save") }
+            round.deleted.append(name)
+        case .dataRemoved:
+            // Told by the zone stage of a fetch, never by a change.
+            assertionFailure("FailureTable: data removed for a change")
+        case .engineDecides(let server):
+            work.failingRecords[name] = nil
+            if let server { round.conflicts.append(server) } else { round.missing.append(name) }
+        case .newZone:
+            round.resend.append(change)
+        case .noNetwork:
+            round.lacksNetwork = true
+        case .storageFull:
+            round.isFull = true
+            work.retryLater.insert(change)
+        case .cloudKitRetries:
+            round.isRetriedByCloudKit = true
+            noteFailing(change)
+            failures.failed(.send)
+        case .retry(let need):
+            round.needsRetry = true
+            work.retryLater.insert(change)
+            noteFailing(change)
+            switch need {
+            case .nothing: break
+            case .accountCheck: round.needsAccountCheck = true
+            case .zone:
+                running?.hasZone = false
+                work.next.savesZone = true
+            case .fetchFirst: work.next.sendWaits = .retry
+            case .fetchNow: round.needsFetch = true
+            }
+        }
+    }
+
+    private func handleSent(_ sent: CloudSentChanges, sessionID: UUID) async {
+        guard let current = running, current.id == sessionID else { return }
+        let accountID = current.accountID
+        var saved: [SyncFetchedRecord] = []
+        var round = SentRound(deleted: sent.deleted)
 
         for record in sent.saved {
             work.failingRecords[record.name] = nil
@@ -1660,124 +1698,59 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
             }
         }
         for failed in sent.failedSaves {
-            let change = SyncPendingChange.save(failed.name)
-            switch failed.failure {
-            case .conflict(let server):
-                running?.inFlight[failed.name] = nil
-                work.failingRecords[failed.name] = nil
-                conflicts.append(server)
-            case .recordMissing:
-                running?.inFlight[failed.name] = nil
-                work.failingRecords[failed.name] = nil
-                missing.append(failed.name)
-            case .zoneMissing:
-                running?.inFlight[failed.name] = nil
-                resend.append(change)
-            case .quotaExceeded:
-                running?.inFlight[failed.name] = nil
-                isFull = true
-                work.retryLater.insert(change)
-            case .network:
-                // CKSyncEngine keeps it pending; the probe sends it once the network works.
-                lacksNetwork = true
-            case .retriedByCloudKit:
-                // CKSyncEngine keeps it and tries again, after the wait the server asked for;
-                // shown if it keeps failing.
-                noteRecordFailure(failed.name)
-                failures.failed(.send)
-            case .zonePurged, .refused, .other, .account:
-                running?.inFlight[failed.name] = nil
-                work.retryLater.insert(change)
-                needsRetry = true
-                noteRecordFailure(failed.name)
-                // A purged zone is reported by the next fetch; the account check says why an
-                // account refused it, and if the account is fine it is retried as any other. A
-                // save refused otherwise (also a conflict whose server record can't be read) is
-                // fetched by the retry, so the engine sees the record as the server holds it before the retry
-                // (a damaged one is then held, SYNC-08), not sent with the same change tag forever.
-                if failed.failure == .zonePurged { needsFetch = true }
-                // On the backoff, not at once: the fetch makes the engine schedule the save again,
-                // and a save that keeps being refused would otherwise loop every few seconds.
-                if failed.failure == .refused || failed.failure == .other { work.next.sendWaits = .retry }
-                if failed.failure == .account { needsAccountCheck = true }
-            }
+            book(FailureTable.reaction(to: failed.failure, at: .save), for: .save(failed.name), in: &round)
         }
         for failed in sent.failedDeletes {
-            switch failed.failure {
-            case .recordMissing, .zoneMissing, .zonePurged:
-                // Already gone counts as deleted.
-                deleted.append(failed.name)
-            case .network:
-                lacksNetwork = true
-            case .retriedByCloudKit:
-                work.failingDeletions.insert(failed.name)
-                failures.failed(.send)
-            case .account:
-                needsAccountCheck = true
-                work.retryLater.insert(.delete(failed.name))
-                needsRetry = true
-                work.failingDeletions.insert(failed.name)
-            case .quotaExceeded, .conflict, .refused, .other:
-                work.retryLater.insert(.delete(failed.name))
-                needsRetry = true
-                work.failingDeletions.insert(failed.name)
-            }
+            book(FailureTable.reaction(to: failed.failure, at: .deletion), for: .delete(failed.name), in: &round)
         }
-        for name in deleted {
+        for name in round.deleted {
             work.failingRecords[name] = nil
             work.failingDeletions.remove(name)
         }
-        var zoneStillMissing = false
 
-        if !resend.isEmpty {
-            // The zone is gone: create it and keep the saves pending. A second time in one
-            // session waits for the retry, so a zone that cannot be created does not loop.
+        if !round.resend.isEmpty {
+            // Created again before the saves: now, or by the retry.
+            running?.hasZone = false
             if running?.didRecreateZone == true {
-                work.retryLater.formUnion(resend)
-                needsRetry = true
-                zoneStillMissing = true
-                // The retry saves the zone again before the saves.
-                running?.hasZone = false
+                work.retryLater.formUnion(round.resend)
+                round.needsRetry = true
+                round.zoneStillMissing = true
             } else {
                 running?.didRecreateZone = true
-                running?.hasZone = false
-                addSaves(resend)
+                addSaves(round.resend)
             }
         }
 
         let events: [SyncTransportEvent] = [
             saved.isEmpty ? nil : .saved(saved, accountID: accountID),
-            conflicts.isEmpty ? nil : .saveConflicts(conflicts, accountID: accountID),
-            missing.isEmpty ? nil : .savedRecordsMissing(missing, accountID: accountID),
-            deleted.isEmpty ? nil : .deleted(deleted, accountID: accountID),
+            round.conflicts.isEmpty ? nil : .saveConflicts(round.conflicts, accountID: accountID),
+            round.missing.isEmpty ? nil : .savedRecordsMissing(round.missing, accountID: accountID),
+            round.deleted.isEmpty ? nil : .deleted(round.deleted, accountID: accountID),
         ].compactMap { $0 }
         // Only what CKSyncEngine does not try again itself: explicit retries would ignore the
         // wait the server asked for. Before the pause ends, which leaves what failed to the retry.
-        if needsRetry || lacksNetwork { scheduleRetry(after: .send) }
-        if isFull { await storageBecameFull() }
-        if !saved.isEmpty || !deleted.isEmpty {
+        if round.needsRetry || round.lacksNetwork { scheduleRetry(after: .send) }
+        if round.isFull { await storageBecameFull() }
+        if !saved.isEmpty || !round.deleted.isEmpty {
             await networkWorks(after: .send)
             guard running?.id == sessionID else { return }
         }
         for event in events {
             guard await deliver(event), running?.id == sessionID else { return }
         }
-        let isRetriedByCloudKit = sent.failedSaves.contains { $0.failure == .retriedByCloudKit }
-            || sent.failedDeletes.contains { $0.failure == .retriedByCloudKit }
-        let roundFailed = needsRetry || lacksNetwork || isFull || needsAccountCheck || zoneStillMissing || isRetriedByCloudKit
         // A send that also failed in part is no proof that sends work again (the backoff of
         // the failed part goes on), only that the network does.
-        if roundFailed { running?.sendRoundFailed = true }
-        if !saved.isEmpty || !deleted.isEmpty {
-            if !zoneStillMissing { failures.stopShowing(.send) }
-            if !roundFailed { worked(.send) }
+        if round.failed { running?.sendRoundFailed = true }
+        if !saved.isEmpty || !round.deleted.isEmpty {
+            if !round.zoneStillMissing { failures.stopShowing(.send) }
+            if !round.failed { worked(.send) }
         }
         persistCandidate()
 
-        if needsFetch { requestFetch() }
-        if needsAccountCheck { commandSink.yield(.refresh(force: false)) }
-        if lacksNetwork { await networkFailedNow(after: .send) }
-        if zoneStillMissing {
+        if round.needsFetch { requestFetch() }
+        if round.needsAccountCheck { commandSink.yield(.refresh(force: false)) }
+        if round.lacksNetwork { await networkFailedNow(after: .send) }
+        if round.zoneStillMissing {
             failures.show(.send)
             await noteFailure(of: .send)
         } else {
