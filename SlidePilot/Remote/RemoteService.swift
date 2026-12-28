@@ -3,6 +3,7 @@ import Network
 import Observation
 import SlidePilotCore
 import SlidePilotRemoteProtocol
+import SlidePilotRendering
 
 /// The remote host and pairing state of this instance (REM-02, REM-03, REM-06).
 ///
@@ -135,6 +136,9 @@ final class RemoteService {
     @ObservationIgnored private var deliveries: [SessionToken: AsyncStream<Delivery>.Continuation] = [:]
     /// The newest images each controller needs; older requests still queued are skipped.
     @ObservationIgnored private var latestImages: [SessionToken: Int] = [:]
+    /// A controller's slide images count like the surfaces of this device: the presentation it
+    /// selected renders its slides large enough for them, once (PRE-01).
+    @ObservationIgnored private var imageRegistrations: [SessionToken: SurfaceRegistration] = [:]
     /// The newest strokes in progress for each controller; older ones still queued are skipped.
     @ObservationIgnored private var latestLiveStrokes: [SessionToken: Int] = [:]
     @ObservationIgnored private var lastSequence = 0
@@ -500,6 +504,14 @@ final class RemoteService {
             case .sendImages(let request, to: let token):
                 lastSequence += 1
                 latestImages[token] = lastSequence
+                if let presentation = registry.session(for: request.presentationID.rawValue) {
+                    let registration = imageRegistrations[token] ?? SurfaceRegistration()
+                    imageRegistrations[token] = registration
+                    registration.update(
+                        in: presentation.cache.surfaceSizes, region: presentation.audienceRegion,
+                        box: RemoteSlideImages.box(of: request)
+                    )
+                }
                 deliveries[token]?.yield(.images(request, sequence: lastSequence))
             case .sendTime(let timer, warnings: let warnings, of: let id, to: let token):
                 deliveries[token]?.yield(.time(timer, warnings: warnings, of: id))
@@ -510,6 +522,10 @@ final class RemoteService {
                 // The document may have closed in the meantime.
                 registry.session(for: id.rawValue)?.drawing.drawings.perform(command, from: Self.drawingSource(of: token))
             }
+        }
+        // The presentation a controller selected closed.
+        for (token, registration) in imageRegistrations where hostState.selection(of: token) == nil {
+            registration.withdraw()
         }
         if hasDrawn {
             // Once after the whole list, even if nothing changed: this settles the strokes.
@@ -540,6 +556,7 @@ final class RemoteService {
     /// drawing.
     private func endHosting(_ token: SessionToken) {
         latestImages[token] = nil
+        imageRegistrations.removeValue(forKey: token)?.withdraw()
         latestLiveStrokes[token] = nil
         carryOut(hostState.controllerLeft(token))
     }

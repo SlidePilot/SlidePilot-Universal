@@ -134,7 +134,8 @@ import Testing
 
     @Test func focusRendersTheNeighborhood() async throws {
         let cache = try makeCache(pages: 10)
-        await cache.focus(on: 4, region: .full, fitting: Self.box)
+        let surface = await TestSurface(cache, Self.box)
+        await surface.focus(on: 4)
         let current = try await cache.image(page: 4, region: .full, fitting: Self.box)
         #expect(current.pageIndex == 4)
         // Wait for the background jobs of pages 3, 5, 6 and 7.
@@ -148,10 +149,11 @@ import Testing
     @Test func budgetEvictsOldPagesButKeepsCurrentAndNext() async throws {
         // Room for about three images of 400×300 (480 000 bytes each).
         let cache = try makeCache(pages: 20, budget: 1_500_000)
+        let surface = await TestSurface(cache, Self.box)
         for page in 0..<8 {
             _ = try await cache.image(page: page, region: .full, fitting: Self.box)
         }
-        await cache.focus(on: 10, region: .full, fitting: Self.box)
+        await surface.focus(on: 10)
         // Wait for the whole neighborhood, which alone exceeds the budget.
         for page in [10, 11, 9, 12, 13] {
             _ = try await cache.image(page: page, region: .full, fitting: Self.box)
@@ -165,7 +167,8 @@ import Testing
 
     @Test func budgetSmallerThanTwoImagesStillKeepsCurrentAndNext() async throws {
         let cache = try makeCache(pages: 4, budget: 100_000)
-        await cache.focus(on: 1, region: .full, fitting: Self.box)
+        let surface = await TestSurface(cache, Self.box)
+        await surface.focus(on: 1)
         _ = try await cache.image(page: 1, region: .full, fitting: Self.box)
         _ = try await cache.image(page: 2, region: .full, fitting: Self.box)
         let pages = Set(await cache.cachedKeys.map(\.page))
@@ -174,10 +177,11 @@ import Testing
 
     @Test func shrinkToNeighborhoodDropsEverythingElse() async throws {
         let cache = try makeCache(pages: 20)
+        let surface = await TestSurface(cache, Self.box)
         for page in 12..<16 {
             _ = try await cache.image(page: page, region: .full, fitting: Self.box)
         }
-        await cache.focus(on: 2, region: .full, fitting: Self.box)
+        await surface.focus(on: 2)
         for page in 1...5 {
             _ = try await cache.image(page: page, region: .full, fitting: Self.box)
         }
@@ -189,9 +193,10 @@ import Testing
 
     @Test func navigatingAwayCancelsQueuedNeighborhoodJobs() async throws {
         let cache = try makeCache(pages: 200)
+        let surface = await TestSurface(cache, Self.box)
         // Jump through the deck faster than it can render; only the last neighborhood matters.
         for page in stride(from: 0, to: 200, by: 10) {
-            await cache.focus(on: page, region: .full, fitting: Self.box)
+            await surface.focus(on: page)
         }
         _ = try await cache.image(page: 190, region: .full, fitting: Self.box)
         for page in [189, 191, 192, 193] {
@@ -205,15 +210,44 @@ import Testing
     @Test(.timeLimit(.minutes(1)))
     func returningToAPageWithACancelledJobRendersIt() async throws {
         let cache = try makeCache(pages: 200)
+        let surface = await TestSurface(cache, Self.box)
         for _ in 0..<5 {
-            await cache.focus(on: 1, region: .full, fitting: Self.box)
-            await cache.focus(on: 100, region: .full, fitting: Self.box)
-            await cache.focus(on: 3, region: .full, fitting: Self.box)
+            await surface.focus(on: 1)
+            await surface.focus(on: 100)
+            await surface.focus(on: 3)
         }
         for page in [1, 2, 3, 4, 5, 6] {
             let slide = try await cache.image(page: page, region: .full, fitting: Self.box)
             #expect(slide.pageIndex == page)
         }
+    }
+
+    /// The presenter and the audience screen both focus on a new slide; the second one must not
+    /// cancel what the notes half or a remote asked for in between.
+    @Test(.timeLimit(.minutes(1)))
+    func focusKeepsRequestsForAnotherRegionOfANearbyPage() async throws {
+        let cache = try makeCache(pages: 10, backgroundWorkers: 1)
+        let hold = await HeldWorker(cache.background[0])
+        defer { hold.release() }
+        await cache.focus(on: 2, region: .leftHalf)
+        let notes = Task { try await cache.image(page: 1, region: .rightHalf, fitting: Self.box) }
+        while await cache.runningJobs < 1 { await Task.yield() }
+
+        await cache.focus(on: 2, region: .leftHalf)
+        #expect(await cache.runningJobs == 1)
+        hold.release()
+        #expect(try await notes.value.region == .rightHalf)
+        #expect(await cache.startedJobs == 1)
+    }
+
+    @Test func cancelledRequestsRenderNothing() async throws {
+        let cache = try makeCache(pages: 2)
+        let request = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await cache.image(page: 0, region: .full, fitting: Self.box)
+        }
+        await #expect(throws: CancellationError.self) { try await request.value }
+        #expect(await cache.startedJobs == 0)
     }
 
     // PRE-02: thumbnails come from the same cache, in their own store and budget.

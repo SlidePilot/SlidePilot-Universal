@@ -46,6 +46,9 @@ struct SlideSurface: View {
     @Environment(\.openURL) private var openURL
     @State private var slide: RenderedSlide?
     @State private var box: PixelSize?
+    /// Tells the cache how large the slide is shown here, so it renders slides large enough for
+    /// every surface (PRE-01).
+    @State private var registration = SurfaceRegistration()
     @State private var pageLinks: PageLinks?
     @State private var pageMovies: PageMovies?
     @Environment(LinkedFiles.self) private var linkedFiles: LinkedFiles?
@@ -136,6 +139,7 @@ struct SlideSurface: View {
             .task(id: request) {
                 await load()
             }
+            .onDisappear { registration.withdraw() }
             .task(id: SharpRequest(slide: request, zoom: zoom)) {
                 await loadSharpPart()
             }
@@ -262,16 +266,35 @@ struct SlideSurface: View {
         return Text("\(label), step \(step.index) of \(step.count)", comment: "VoiceOver: a slide and which of its build steps is shown, e.g. “Current slide, 2 of 10, step 1 of 3”.")
     }
 
+    /// Whether the surface shows the slide the presenter is on, whose neighbors the cache
+    /// pre-renders. A frozen audience screen keeps an older one (CUR-05); it only stays
+    /// registered with its size, so the current slide is ready for it when the freeze ends.
+    private var showsPresentersSlide: Bool {
+        switch role {
+        case .current: return true
+        case .presentation:
+            if case .frozen = drawings { return false }
+            return true
+        case .next, .notes: return false
+        }
+    }
+
     private func load() async {
-        guard let box, box.width > 0, box.height > 0 else { return }
+        // A task cancelled before it started belongs to a surface that is gone or changed.
+        guard !Task.isCancelled else { return }
+        guard let box, box.width > 0, box.height > 0 else {
+            registration.withdraw()
+            return
+        }
+        registration.update(in: cache.surfaceSizes, region: region, box: box)
         // Live window resizing changes the size many times a second; wait until it settles
         // before rendering the same page again at a new size.
         if slide?.pageIndex == page, slide?.region == region {
             try? await Task.sleep(for: .milliseconds(150))
             if Task.isCancelled { return }
         }
-        if role == .current {
-            await cache.focus(on: page, region: region, fitting: box)
+        if showsPresentersSlide {
+            await cache.focus(on: page, region: region)
         }
         guard let rendered = try? await cache.image(page: page, region: region, fitting: box),
               !Task.isCancelled

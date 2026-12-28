@@ -30,11 +30,11 @@ import Testing
     }
 
     /// One step of the presenter: focus on the page, then wait for its image.
-    private func show(_ page: Int, in cache: RenderCache) async throws -> Duration {
+    @MainActor
+    private func show(_ page: Int, on surface: TestSurface) async throws -> Duration {
         let clock = ContinuousClock()
         return try await clock.measure {
-            await cache.focus(on: page, region: .full, fitting: Self.audience)
-            let slide = try await cache.image(page: page, region: .full, fitting: Self.audience)
+            let slide = try await surface.show(page)
             #expect(slide.pageIndex == page)
         }
     }
@@ -47,19 +47,20 @@ import Testing
     @Test(.timeLimit(.minutes(5)))
     func forwardAndBackThroughTheWholeDeckStaysWithinBudget() async throws {
         let cache = try makeCache()
+        let surface = await TestSurface(cache, Self.audience)
         #expect(cache.info.pageCount == 320)
         var steps: [Duration] = []
         var peakBytes = 0
         let pages = Array(0..<320) + Array((0..<319).reversed())
         for page in pages {
-            steps.append(try await show(page, in: cache))
+            steps.append(try await show(page, on: surface))
             let used = await cache.usedBytes
             peakBytes = max(peakBytes, used)
             #expect(used <= 192 << 20)
         }
         // Jumps like the overview or Go to Page: render on demand, no neighborhood yet.
         for page in [300, 12, 250, 87, 319, 0, 160] {
-            steps.append(try await show(page, in: cache))
+            steps.append(try await show(page, on: surface))
         }
         // The sidebar scrolls through every thumbnail; its store has its own budget.
         for page in 0..<320 {

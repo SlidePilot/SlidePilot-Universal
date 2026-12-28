@@ -40,6 +40,9 @@ public struct PixelSize: Sendable, Hashable {
         self.height = height
     }
 
+    /// The memory an image of this size needs at most: Core Graphics may pad its rows.
+    var imageBytes: Int { (width * 4 + 63) / 64 * 64 * height }
+
     /// Whether an image of this size can be scaled down to `other` without upscaling.
     public func covers(_ other: PixelSize) -> Bool {
         width >= other.width && height >= other.height
