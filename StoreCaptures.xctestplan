@@ -65,6 +65,94 @@
           }
         ]
       }
+    },
+    {
+      "id": "7C1D2E3F-4A5B-4C6D-8E7F-901A2B3C4D54",
+      "name": "es",
+      "options": {
+        "language": "es",
+        "region": "ES",
+        "commandLineArgumentEntries": [
+          {
+            "argument": "-AppleLanguages (es)"
+          },
+          {
+            "argument": "-AppleLocale es_ES"
+          },
+          {
+            "argument": "-SlidePilotDemoClock 9:41"
+          },
+          {
+            "argument": "-SlidePilotStoreCaptures YES"
+          }
+        ]
+      }
+    },
+    {
+      "id": "7C1D2E3F-4A5B-4C6D-8E7F-901A2B3C4D55",
+      "name": "pt-BR",
+      "options": {
+        "language": "pt-BR",
+        "region": "BR",
+        "commandLineArgumentEntries": [
+          {
+            "argument": "-AppleLanguages (pt-BR)"
+          },
+          {
+            "argument": "-AppleLocale pt_BR"
+          },
+          {
+            "argument": "-SlidePilotDemoClock 9:41"
+          },
+          {
+            "argument": "-SlidePilotStoreCaptures YES"
+          }
+        ]
+      }
+    },
+    {
+      "id": "7C1D2E3F-4A5B-4C6D-8E7F-901A2B3C4D56",
+      "name": "ja",
+      "options": {
+        "language": "ja",
+        "region": "JP",
+        "commandLineArgumentEntries": [
+          {
+            "argument": "-AppleLanguages (ja)"
+          },
+          {
+            "argument": "-AppleLocale ja_JP"
+          },
+          {
+            "argument": "-SlidePilotDemoClock 9:41"
+          },
+          {
+            "argument": "-SlidePilotStoreCaptures YES"
+          }
+        ]
+      }
+    },
+    {
+      "id": "7C1D2E3F-4A5B-4C6D-8E7F-901A2B3C4D57",
+      "name": "it",
+      "options": {
+        "language": "it",
+        "region": "IT",
+        "commandLineArgumentEntries": [
+          {
+            "argument": "-AppleLanguages (it)"
+          },
+          {
+            "argument": "-AppleLocale it_IT"
+          },
+          {
+            "argument": "-SlidePilotDemoClock 9:41"
+          },
+          {
+            "argument": "-SlidePilotStoreCaptures YES"
+          }
+        ]
+      }
     }
   ],
   "defaultOptions": {

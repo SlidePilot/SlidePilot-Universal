@@ -152,6 +152,7 @@ private func fixtureData(_ name: String, filePath: String = #filePath) throws ->
     @Test func differentDecksDoNotMatch() async throws {
         let names = [
             "plain-slides", "links", "media", "outline", "overlays", "rotated", "store-de", "store-en", "store-fr",
+            "store-es", "store-pt-BR", "store-ja", "store-it",
             "text-annotations", "video-options", "notes-right", "recompiled-plain-before", "recompiled-bottom-before", "large-deck",
         ]
         var prints: [(String, DeckFingerprint)] = []

@@ -76,7 +76,7 @@ Details: [`docs/architecture.md`](docs/architecture.md). Decisions: [`docs/decis
 - `@unchecked Sendable`, `nonisolated(unsafe)` and `@preconcurrency` need a comment explaining why they are safe.
 - No `DispatchQueue`, no `NotificationCenter` for app state, no singletons for document state. Use structured concurrency and cancel tasks with their owner.
 - Tests use **Swift Testing** (`import Testing`, `@Test`, `#expect`), not XCTest.
-- Localize user-facing strings via `Localizable.xcstrings` (en, de, fr, zh-Hans) with `String(localized:)` / `LocalizedStringKey`. No hard-coded UI strings.
+- Localize user-facing strings via `Localizable.xcstrings` (en, de, fr, es, pt-BR, ja, it, zh-Hans) with `String(localized:)` / `LocalizedStringKey`. No hard-coded UI strings.
 - Prefer SwiftUI APIs. Use AppKit/UIKit only where SwiftUI cannot do the job, and wrap it in one place.
 - Keep comments short; explain *why*, not *what*.
 
@@ -154,7 +154,7 @@ A change is done when:
 4. The `design-reviewer` (UI changes) and the `concurrency-reviewer` (concurrent code) agents found no open issues.
 5. The UI uses native components (ADR 0010); the PR justifies every custom UI element.
 6. It works in light and dark mode, with Dynamic Type on iPad and iPhone, with VoiceOver (meaningful labels) and with keyboard navigation.
-7. New user-facing strings are in the String Catalog in en, de, fr and zh-Hans.
+7. New user-facing strings are in the String Catalog in en, de, fr, es, pt-BR, ja, it and zh-Hans, with Apple's own terms in each language (`scripts/check-localizations.py` passes).
 8. `docs/features.md` (rows of new and changed features) and, if affected, `docs/architecture.md` are updated.
 9. Claude tested the change itself wherever it can: iPad and iPhone in the simulator, the Mac through the test host (or snapshots if the host is not running).
 10. The PR description has the checklist, "How to verify" steps that a reviewer can follow without reading code (see "PR workflow"), and for UI changes iPad, iPhone and Mac screenshots (light and dark).

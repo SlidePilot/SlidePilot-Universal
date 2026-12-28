@@ -1,13 +1,13 @@
 #!/bin/zsh
-# Captures the raw iPhone, iPhone Duo and iPad App Store screenshots (STORE-03) in en, de and fr
+# Captures the raw iPhone, iPhone Duo and iPad App Store screenshots (STORE-03) in every store language
 # with the UI tests in SlidePilotStoreCaptures: each test opens the store fixture from the
 # document browser in a debug scene and saves <device>-<lang>-<frame>.png into the raw folder
 # (default build/store-raw). The remote frame runs on the iPhone and the folded iPhone Duo, against
 # the debug demo host.
 #
 # Usage, from the repository root, once per simulator:
-#   Tools/StoreScreenshots/capture-ios.sh <simulator UDID> [--raw <folder>] [--lang en|de|fr] [--no-build] [--verbose] [xcodebuild settings…]
-# --lang captures one language only; --no-build reuses an earlier build-for-testing in
+#   Tools/StoreScreenshots/capture-ios.sh <simulator UDID> [--raw <folder>] [--lang <lang>] [--no-build] [--verbose] [xcodebuild settings…]
+# --lang captures one language only (e.g. pt-BR); --no-build reuses an earlier build-for-testing in
 # build/StoreCapturesIOS; --verbose shows xcodebuild's full output. make-screenshots.sh uses all three.
 # Find the UDID with: xcrun simctl list devices available
 # The script boots the simulator, prepares its Files storage, copies the fixtures and sets the
@@ -19,7 +19,7 @@
 # the wrong way.
 set -euo pipefail
 
-udid=${1:?usage: capture-ios.sh <simulator UDID> [--raw <folder>] [--lang en|de|fr] [--no-build] [xcodebuild settings…]}
+udid=${1:?usage: capture-ios.sh <simulator UDID> [--raw <folder>] [--lang <lang>] [--no-build] [xcodebuild settings…]}
 shift
 raw=build/store-raw
 configuration=()
@@ -66,7 +66,7 @@ xcrun simctl status_bar "$udid" override --time 9:41 --dataNetwork wifi --wifiMo
   --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
 print "done"
 
-step "4/4 Running the UI tests (${configuration[2]:-en, de and fr}; a few minutes, the simulator shows each step)"
+step "4/4 Running the UI tests (${configuration[2]:-all languages}; a few minutes, the simulator shows each step)"
 marker=$(mktemp)
 result=build/StoreCapturesIOS-$udid.xcresult
 rm -rf "$result" "$raw/capture-error.txt" "$raw/capture-activity.txt" "$raw/not-found.txt" "$raw"/*-not-found.png(N)

@@ -1,11 +1,21 @@
-% Body of the App Store screenshot decks (store-en/de/fr.tex): a short lecture
+% Body of the App Store screenshot decks (store-<lang>.tex): a short lecture
 % with figures, a formula and a table, notes on the right (keyword SP-Right).
-% Before \input, define \storelang to en, de or fr. All text is in this file,
-% so the three decks only differ in language.
+% Before \input, define \storelang to en, de, fr, es, pt-BR, ja or it. All text is in this
+% file, so the decks only differ in language.
 \documentclass[aspectratio=169]{beamer}
 \input{common/preamble}
-\usepackage[T1]{fontenc}
-\usepackage{lmodern}
+\ifdefined\XeTeXversion
+  % Only the Japanese deck: XeLaTeX with a font of macOS, embedded as a subset.
+  \usepackage{xeCJK}
+  \setCJKmainfont{Hiragino Sans W3}[BoldFont=Hiragino Sans W6]
+  \setCJKsansfont{Hiragino Sans W3}[BoldFont=Hiragino Sans W6]
+  \xeCJKsetup{CJKecglue={\hskip 0.12em}}
+  % XeTeX with pgfpages loses the text color of frames with notes (white text); set it again.
+  \AddToHook{env/columns/begin}{\usebeamercolor[fg]{normal text}}
+\else
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\fi
 \usepackage{pgfpages}
 \usepackage{tikz}
 \usepackage{booktabs}
@@ -22,17 +32,21 @@
 % Notes page: only the notes, no title, date or slide thumbnail.
 \setbeamertemplate{note page}{\vspace*{1.5em}\usebeamerfont{note page}\insertnote}
 
-% \L{en}{de}{fr} picks the text of the deck's language.
-\def\L#1#2#3{\csname L@\storelang\endcsname{#1}{#2}{#3}}
+% \L{en}{de}{fr}{es}{pt-BR}{ja}{it} picks the text of the deck's language.
+\def\L#1#2#3#4#5#6#7{\csname L@\storelang\endcsname{#1}{#2}{#3}{#4}{#5}{#6}{#7}}
 \makeatletter
-\def\L@en#1#2#3{#1}
-\def\L@de#1#2#3{#2}
-\def\L@fr#1#2#3{#3}
+\def\L@en#1#2#3#4#5#6#7{#1}
+\def\L@de#1#2#3#4#5#6#7{#2}
+\def\L@fr#1#2#3#4#5#6#7{#3}
+\def\L@es#1#2#3#4#5#6#7{#4}
+\@namedef{L@pt-BR}#1#2#3#4#5#6#7{#5}
+\def\L@ja#1#2#3#4#5#6#7{#6}
+\def\L@it#1#2#3#4#5#6#7{#7}
 \makeatother
 
-\title{\L{Kepler's Laws}{Die Keplerschen Gesetze}{Les lois de Kepler}}
-\subtitle{\L{How planets move around the Sun}{Wie sich Planeten um die Sonne bewegen}{Comment les planètes tournent autour du Soleil}}
-\hypersetup{pdftitle={\L{Kepler's Laws}{Die Keplerschen Gesetze}{Les lois de Kepler}}, pdfkeywords={SP-Right}}
+\title{\L{Kepler's Laws}{Die Keplerschen Gesetze}{Les lois de Kepler}{Las leyes de Kepler}{As leis de Kepler}{ケプラーの法則}{Le leggi di Keplero}}
+\subtitle{\L{How planets move around the Sun}{Wie sich Planeten um die Sonne bewegen}{Comment les planètes tournent autour du Soleil}{Cómo se mueven los planetas alrededor del Sol}{Como os planetas se movem ao redor do Sol}{惑星は太陽のまわりをどう動くか}{Come si muovono i pianeti intorno al Sole}}
+\hypersetup{pdftitle={\L{Kepler's Laws}{Die Keplerschen Gesetze}{Les lois de Kepler}{Las leyes de Kepler}{As leis de Kepler}{ケプラーの法則}{Le leggi di Keplero}}, pdfkeywords={SP-Right}}
 
 \begin{document}
 
@@ -61,15 +75,35 @@
     \item Accueil, présenter le sujet
     \item Kepler publie les deux premières lois en 1609
     \item Question : qui a déjà vu une orbite dessinée en cercle ?
+  \end{itemize}}{%
+  \begin{itemize}
+    \item Dar la bienvenida y presentar el tema
+    \item Kepler publicó las dos primeras leyes en 1609
+    \item Pregunta: ¿quién ha visto una órbita dibujada como un círculo?
+  \end{itemize}}{%
+  \begin{itemize}
+    \item Boas-vindas, apresentar o tema
+    \item Kepler publicou as duas primeiras leis em 1609
+    \item Pergunta: quem já viu uma órbita desenhada como um círculo?
+  \end{itemize}}{%
+  \begin{itemize}
+    \item 挨拶、テーマの紹介
+    \item ケプラーは1609年に最初の2つの法則を発表
+    \item 質問：円で描かれた軌道を見たことがある人は？
+  \end{itemize}}{%
+  \begin{itemize}
+    \item Benvenuto, presentare l'argomento
+    \item Keplero pubblicò le prime due leggi nel 1609
+    \item Domanda: chi ha già visto un'orbita disegnata come un cerchio?
   \end{itemize}}}
 
-\begin{frame}{\L{First law: orbits are ellipses}{Erstes Gesetz: Bahnen sind Ellipsen}{Première loi : les orbites sont des ellipses}}
+\begin{frame}{\L{First law: orbits are ellipses}{Erstes Gesetz: Bahnen sind Ellipsen}{Première loi : les orbites sont des ellipses}{Primera ley: las órbitas son elipses}{Primeira lei: as órbitas são elipses}{第1法則：軌道は楕円である}{Prima legge: le orbite sono ellissi}}
   \centering
   \begin{tikzpicture}[scale=1.1]
     \draw[thick, spblue] (0,0) ellipse (3 and 1.8);
-    \fill[sporange] (-2.4,0) circle (0.22) node[below=6pt, black] {\L{Sun}{Sonne}{Soleil}};
+    \fill[sporange] (-2.4,0) circle (0.22) node[below=6pt, black] {\L{Sun}{Sonne}{Soleil}{Sol}{Sol}{太陽}{Sole}};
     \fill[gray] (2.4,0) circle (0.05) node[below=4pt] {\small $F_2$};
-    \fill[spblue] (1.5,1.56) circle (0.12) node[above right] {\L{Planet}{Planet}{Planète}};
+    \fill[spblue] (1.5,1.56) circle (0.12) node[above right] {\L{Planet}{Planet}{Planète}{Planeta}{Planeta}{惑星}{Pianeta}};
     \draw[gray] (-3,0) -- (3,0);
     \draw[<->] (-3,-2.1) -- node[below] {$2a$} (3,-2.1);
   \end{tikzpicture}
@@ -89,9 +123,29 @@
     \item Le Soleil est à un foyer, pas au centre
     \item L'orbite de la Terre est presque un cercle : excentricité 0,017
     \item $a$ est le demi-grand axe
+  \end{itemize}}{%
+  \begin{itemize}
+    \item El Sol está en un foco, no en el centro
+    \item La órbita de la Tierra es casi un círculo: excentricidad 0,017
+    \item $a$ es el semieje mayor
+  \end{itemize}}{%
+  \begin{itemize}
+    \item O Sol está em um dos focos, não no centro
+    \item A órbita da Terra é quase um círculo: excentricidade 0,017
+    \item $a$ é o semieixo maior
+  \end{itemize}}{%
+  \begin{itemize}
+    \item 太陽は中心ではなく、1つの焦点にある
+    \item 地球の軌道はほぼ円：離心率0.017
+    \item $a$は軌道長半径
+  \end{itemize}}{%
+  \begin{itemize}
+    \item Il Sole si trova in un fuoco, non al centro
+    \item L'orbita della Terra è quasi un cerchio: eccentricità 0,017
+    \item $a$ è il semiasse maggiore
   \end{itemize}}}
 
-\begin{frame}{\L{Second law: equal areas in equal times}{Zweites Gesetz: gleiche Flächen in gleichen Zeiten}{Deuxième loi : aires égales en temps égaux}}
+\begin{frame}{\L{Second law: equal areas in equal times}{Zweites Gesetz: gleiche Flächen in gleichen Zeiten}{Deuxième loi : aires égales en temps égaux}{Segunda ley: áreas iguales en tiempos iguales}{Segunda lei: áreas iguais em tempos iguais}{第2法則：面積速度は一定である}{Seconda legge: aree uguali in tempi uguali}}
   \centering
   \begin{tikzpicture}[scale=1.1]
     \fill[spblue!25] (-2.4,0) -- (3,0) arc (0:24:3 and 1.8) -- cycle;
@@ -118,9 +172,29 @@
     \item Près du Soleil, la planète va plus vite
     \item Les deux aires prennent le même temps
     \item Le montrer avec l'outil de dessin
+  \end{itemize}}{%
+  \begin{itemize}
+    \item Cerca del Sol, el planeta se mueve más rápido
+    \item Ambas áreas requieren el mismo tiempo
+    \item Mostrarlo con la herramienta de dibujo
+  \end{itemize}}{%
+  \begin{itemize}
+    \item Perto do Sol, o planeta se move mais rápido
+    \item As duas áreas levam o mesmo tempo
+    \item Mostrar com a ferramenta de desenho
+  \end{itemize}}{%
+  \begin{itemize}
+    \item 太陽の近くでは惑星は速く動く
+    \item どちらの面積も同じ時間がかかる
+    \item 描画ツールで示す
+  \end{itemize}}{%
+  \begin{itemize}
+    \item Vicino al Sole il pianeta si muove più velocemente
+    \item Entrambe le aree richiedono lo stesso tempo
+    \item Mostrarlo con lo strumento di disegno
   \end{itemize}}}
 
-\begin{frame}{\L{Third law: period and distance}{Drittes Gesetz: Umlaufzeit und Abstand}{Troisième loi : période et distance}}
+\begin{frame}{\L{Third law: period and distance}{Drittes Gesetz: Umlaufzeit und Abstand}{Troisième loi : période et distance}{Tercera ley: período y distancia}{Terceira lei: período e distância}{第3法則：周期と距離}{Terza legge: periodo e distanza}}
   \begin{columns}[c]
     \column{0.42\textwidth}
     \centering
@@ -129,13 +203,13 @@
     \centering
     \begin{tabular}{lrrr}
       \toprule
-      & $a$ (AU) & $T$ (\L{yr}{J.}{ans}) & $T^2/a^3$ \\
+      & $a$ (AU) & $T$ (\L{yr}{J.}{ans}{años}{anos}{年}{anni}) & $T^2/a^3$ \\
       \midrule
-      \L{Mercury}{Merkur}{Mercure} & 0.387 & 0.241 & 1.00 \\
-      Venus & 0.723 & 0.615 & 1.00 \\
-      \L{Earth}{Erde}{Terre} & 1.000 & 1.000 & 1.00 \\
-      Mars & 1.524 & 1.881 & 1.00 \\
-      \L{Jupiter}{Jupiter}{Jupiter} & 5.203 & 11.86 & 1.00 \\
+      \L{Mercury}{Merkur}{Mercure}{Mercurio}{Mercúrio}{水星}{Mercurio} & 0.387 & 0.241 & 1.00 \\
+      \L{Venus}{Venus}{Venus}{Venus}{Vênus}{金星}{Venere} & 0.723 & 0.615 & 1.00 \\
+      \L{Earth}{Erde}{Terre}{Tierra}{Terra}{地球}{Terra} & 1.000 & 1.000 & 1.00 \\
+      \L{Mars}{Mars}{Mars}{Marte}{Marte}{火星}{Marte} & 1.524 & 1.881 & 1.00 \\
+      \L{Jupiter}{Jupiter}{Jupiter}{Júpiter}{Júpiter}{木星}{Giove} & 5.203 & 11.86 & 1.00 \\
       \bottomrule
     \end{tabular}
   \end{columns}
@@ -155,19 +229,39 @@
     \item Le rapport est le même pour chaque planète
     \item Newton l'a ensuite déduit de la gravitation
     \item Montrer Jupiter : 12 ans pour une orbite
+  \end{itemize}}{%
+  \begin{itemize}
+    \item La relación es la misma para todos los planetas
+    \item Newton la dedujo después a partir de la gravedad
+    \item Señalar Júpiter: 12 años por órbita
+  \end{itemize}}{%
+  \begin{itemize}
+    \item A razão é a mesma para todos os planetas
+    \item Newton a deduziu depois a partir da gravidade
+    \item Apontar para Júpiter: 12 anos por órbita
+  \end{itemize}}{%
+  \begin{itemize}
+    \item 比はどの惑星でも同じ
+    \item 後にニュートンが重力から導いた
+    \item 木星を指す：1周に12年
+  \end{itemize}}{%
+  \begin{itemize}
+    \item Il rapporto è lo stesso per ogni pianeta
+    \item Newton lo derivò in seguito dalla gravità
+    \item Indicare Giove: 12 anni per un'orbita
   \end{itemize}}}
 
-\begin{frame}{\L{The inner planets}{Die inneren Planeten}{Les planètes intérieures}}
+\begin{frame}{\L{The inner planets}{Die inneren Planeten}{Les planètes intérieures}{Los planetas interiores}{Os planetas interiores}{内惑星}{I pianeti interni}}
   \centering
   \begin{tikzpicture}[scale=1.25]
     \fill[sporange] (0,0) circle (0.18);
     \foreach \r in {0.6, 1.1, 1.55, 2.35} {
       \draw[gray!60] (0,0) circle (\r);
     }
-    \fill[gray] (0.6,0) circle (0.06) node[below=2pt, font=\scriptsize, black] {\L{Mercury}{Merkur}{Mercure}};
-    \fill[sporange!70] (-0.78,0.78) circle (0.08) node[left=2pt, font=\scriptsize, black] {Venus};
-    \fill[spblue] (0.8,1.33) circle (0.09) node[right=2pt, font=\scriptsize, black] {\L{Earth}{Erde}{Terre}};
-    \fill[red!70!black] (-1.2,-2.02) circle (0.07) node[left=2pt, font=\scriptsize, black] {Mars};
+    \fill[gray] (0.6,0) circle (0.06) node[below=2pt, font=\scriptsize, black] {\L{Mercury}{Merkur}{Mercure}{Mercurio}{Mercúrio}{水星}{Mercurio}};
+    \fill[sporange!70] (-0.78,0.78) circle (0.08) node[left=2pt, font=\scriptsize, black] {\L{Venus}{Venus}{Venus}{Venus}{Vênus}{金星}{Venere}};
+    \fill[spblue] (0.8,1.33) circle (0.09) node[right=2pt, font=\scriptsize, black] {\L{Earth}{Erde}{Terre}{Tierra}{Terra}{地球}{Terra}};
+    \fill[red!70!black] (-1.2,-2.02) circle (0.07) node[left=2pt, font=\scriptsize, black] {\L{Mars}{Mars}{Mars}{Marte}{Marte}{火星}{Marte}};
   \end{tikzpicture}
 \end{frame}
 \note{\L{%
@@ -182,15 +276,31 @@
   \begin{itemize}
     \item Orbites à l'échelle
     \item Mars a l'orbite la plus elliptique des quatre
+  \end{itemize}}{%
+  \begin{itemize}
+    \item Órbitas dibujadas a escala
+    \item Marte tiene la órbita más elíptica de los cuatro
+  \end{itemize}}{%
+  \begin{itemize}
+    \item Órbitas desenhadas em escala
+    \item Marte tem a órbita mais elíptica dos quatro
+  \end{itemize}}{%
+  \begin{itemize}
+    \item 軌道は縮尺どおり
+    \item 4つのうち火星の軌道が最も細長い
+  \end{itemize}}{%
+  \begin{itemize}
+    \item Orbite disegnate in scala
+    \item Marte ha l'orbita più ellittica dei quattro
   \end{itemize}}}
 
-\begin{frame}{\L{Summary}{Zusammenfassung}{Résumé}}
+\begin{frame}{\L{Summary}{Zusammenfassung}{Résumé}{Resumen}{Resumo}{まとめ}{Riepilogo}}
   \begin{enumerate}
-    \item \L{Orbits are ellipses with the Sun in one focus}{Bahnen sind Ellipsen mit der Sonne in einem Brennpunkt}{Les orbites sont des ellipses, le Soleil à un foyer}
-    \item \L{Equal areas are swept in equal times}{In gleichen Zeiten werden gleiche Flächen überstrichen}{Des aires égales sont balayées en des temps égaux}
-    \item $T^2 \propto a^3$ \L{for every planet}{für jeden Planeten}{pour chaque planète}
+    \item \L{Orbits are ellipses with the Sun in one focus}{Bahnen sind Ellipsen mit der Sonne in einem Brennpunkt}{Les orbites sont des ellipses, le Soleil à un foyer}{Las órbitas son elipses con el Sol en un foco}{As órbitas são elipses com o Sol em um dos focos}{軌道は太陽を1つの焦点とする楕円である}{Le orbite sono ellissi con il Sole in uno dei fuochi}
+    \item \L{Equal areas are swept in equal times}{In gleichen Zeiten werden gleiche Flächen überstrichen}{Des aires égales sont balayées en des temps égaux}{En tiempos iguales se barren áreas iguales}{Áreas iguais são varridas em tempos iguais}{等しい時間に等しい面積を掃く}{In tempi uguali vengono spazzate aree uguali}
+    \item $T^2 \propto a^3$ \L{for every planet}{für jeden Planeten}{pour chaque planète}{para todos los planetas}{para todos os planetas}{（すべての惑星で成立）}{per ogni pianeta}
   \end{enumerate}
 \end{frame}
-\note{\L{Questions? Next week: Newton's law of gravitation.}{Fragen? Nächste Woche: Newtons Gravitationsgesetz.}{Des questions ? La semaine prochaine : la loi de la gravitation de Newton.}}
+\note{\L{Questions? Next week: Newton's law of gravitation.}{Fragen? Nächste Woche: Newtons Gravitationsgesetz.}{Des questions ? La semaine prochaine : la loi de la gravitation de Newton.}{¿Preguntas? La próxima semana: la ley de la gravitación de Newton.}{Perguntas? Na próxima semana: a lei da gravitação de Newton.}{質問はありますか？\quad 来週：ニュートンの万有引力の法則}{Domande? La prossima settimana: la legge di gravitazione di Newton.}}
 
 \end{document}

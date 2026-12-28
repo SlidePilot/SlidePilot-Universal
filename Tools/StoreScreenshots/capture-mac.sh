@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Captures the raw Mac App Store screenshots (STORE-03): presenter, drawing and navigator in
-# en, de and fr, rendered by the app itself through the Mac snapshot target. No screen
+# every store language, rendered by the app itself through the Mac snapshot target. No screen
 # capture API is used. Writes mac-<lang>-<frame>.png into the raw folder (default build/store-raw).
 #
 # Usage, from the repository root:
@@ -25,7 +25,7 @@ done
 step() { print "\n==> $*"; }
 
 if (( run )); then
-step "Rendering the Mac captures in en, de and fr (about a minute; windows open briefly)"
+step "Rendering the Mac captures in all languages (a few minutes; windows open briefly)"
 rm -rf build/MacSnapshots.xcresult
 xcodebuild -project SlidePilot.xcodeproj -scheme SlidePilotMacSnapshots -testPlan StoreCaptures \
   -only-testing:SlidePilotMacSnapshots/StoreCaptures \

@@ -1,12 +1,12 @@
 # App Store metadata
 
-App Store Connect is the source of the listing texts (subtitle, keywords, promotional text, description, What's New, notes for App Review) in English, German and French; they are not copied here, so they are kept in one place. This file holds the rules for those texts and the reasons behind the record's settings and answers.
+App Store Connect is the source of the listing texts (subtitle, keywords, promotional text, description, What's New, notes for App Review) in English, German, French, Spanish (Spain), Portuguese (Brazil), Japanese and Italian; they are not copied here, so they are kept in one place. This file holds the rules for those texts and the reasons behind the record's settings and answers.
 
 Rules for the texts:
 - The App Store version and its listing do not mention the free Mac download (ADR 0011, 0020).
 - No other company's trademarks (e.g. Keynote, PowerPoint) in the name, subtitle or keywords.
 - The in-app purchase is named, so nobody downloads the app expecting unlimited presenting for free (App Review Guideline 3.1.1, 2.3.2). The description states the trial length; change it there when the trial changes (PRO-01).
-- When a release adds a user-visible feature, add it to the description in all three languages. Keep one short line per feature, grouped under the existing headings.
+- When a release adds a user-visible feature, add it to the description in all listing languages. Keep one short line per feature, grouped under the existing headings.
 - What's New names only what changed for the user in that release.
 
 ## Record-wide settings

@@ -5,9 +5,45 @@
       "comment" : "Bundle display name",
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "new",
+            "value" : "SlidePilot"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
             "value" : "SlidePilot"
           }
         },
@@ -23,9 +59,45 @@
       "comment" : "Bundle name",
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "new",
+            "value" : "SlidePilot"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
             "value" : "SlidePilot"
           }
         },
@@ -53,10 +125,34 @@
             "value" : "SlidePilot finds your other devices on the local network, so they can control your presentations and you can control theirs."
           }
         },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot encuentra tus otros dispositivos en la red local para que puedan controlar tus presentaciones y tú las suyas."
+          }
+        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "SlidePilot trouve vos autres appareils sur le réseau local, pour qu’ils puissent contrôler vos présentations et vous les leurs."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot trova gli altri tuoi dispositivi sulla rete locale, in modo che possano controllare le tue presentazioni e tu le loro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilotはローカルネットワーク上のほかのデバイスを見つけ、それらのデバイスからこのデバイスのプレゼンテーションを、このデバイスからそれらのプレゼンテーションを制御できるようにします。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O SlidePilot encontra seus outros dispositivos na rede local para que eles possam controlar suas apresentações e você possa controlar as deles."
           }
         },
         "zh-Hans" : {
@@ -83,10 +179,34 @@
             "value" : "SlidePilot File"
           }
         },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivo de SlidePilot"
+          }
+        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fichier SlidePilot"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File di SlidePilot"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilotファイル"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arquivo do SlidePilot"
           }
         },
         "zh-Hans" : {

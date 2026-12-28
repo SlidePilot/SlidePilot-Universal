@@ -193,11 +193,14 @@ func drawBeamerLandscape(page: NSImage, slide: NSImage, device: NSImage, labels:
     let (card, capY) = drawBeamerCard(page, width: W * (isMac ? 0.4 : 0.5), W: W, u: u, contentTop: contentTop, labels: labels, captionSize: 2.6)
     let top = capY - u * 13
     let bottom = u * 11
-    let lw = isMac ? min(W * 0.36, (top - bottom) / 0.72) : W * 0.36
+    // Next to a handheld, the laptop leaves room for the label below it, also under a caption with
+    // two lines (Japanese).
+    let laptopBottom = u * 12
+    let lw = min(W * 0.36, isMac ? (top - bottom) / 0.72 : (top + u * 2 - laptopBottom) * 16 / 10)
     let dev = isMac ? NSSize(width: lw, height: lw * device.size.height / device.size.width) : fit(device, maxW: W * 0.4, maxH: top - bottom)
     let ph = NSRect(x: W * (isMac ? 0.88 : 0.92) - dev.width, y: top - dev.height - (isMac ? u * 2 : 0), width: dev.width, height: dev.height)
     let msw = lw, msh = msw * 10 / 16
-    let mac = NSRect(x: isMac ? W * 0.12 : W * 0.08, y: ph.midY - msh / 2 + (isMac ? 0 : u * 1.5), width: msw, height: msh)
+    let mac = NSRect(x: isMac ? W * 0.12 : W * 0.08, y: isMac ? ph.midY - msh / 2 : max(ph.midY - msh / 2 + u * 1.5, laptopBottom), width: msw, height: msh)
     drawMac(slide, screen: mac)
     if isMac { drawMac(device, screen: ph) } else { drawDevice(device, screen: ph) }
     let bez = dev.width * 0.022

@@ -84,6 +84,11 @@ struct DocumentView: View {
             // The App Store screenshot states (STORE-03), after the document's own settings.
             .task {
                 guard let demo = StoreDemoScene.launchArguments else { return }
+                // The stored drawings and window state of an earlier capture arrive with the entry;
+                // the scene must come after them. Give up waiting after 10 seconds.
+                for _ in 0..<100 where session.companion.entry == nil {
+                    guard (try? await Task.sleep(for: .milliseconds(100))) != nil else { return }
+                }
                 guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
                 demo.scene.apply(to: session, layout: demo.layout)
             }

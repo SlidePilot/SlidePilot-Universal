@@ -1,0 +1,32 @@
+{
+  "presenter": {
+    "headline": "Sua palestra.\nTudo à vista.",
+    "subline": "Slide atual, notas e tempo: o público vê apenas o slide."
+  },
+  "remote": {
+    "headline": "Seu iPhone vira um\ncontrole remoto.",
+    "subline": "Emparelhe uma vez com um código: a conexão é criptografada."
+  },
+  "pointer": {
+    "headline": "Aponte\no que importa.",
+    "subline": "Toque duas vezes e mantenha pressionado: o público vê o ponteiro."
+  },
+  "draw": {
+    "headline": "Desenhe direto\nno slide.",
+    "subline": "Circule, sublinhe, explique: o público vê na hora."
+  },
+  "beamer": {
+    "headline": "Feito para\nLaTeX Beamer.",
+    "subline": "Notas em metade da página: o público vê o slide, você vê suas notas.",
+    "labels": {
+      "slide": "Slide",
+      "notes": "Notas",
+      "audience": "Público",
+      "you": "Você"
+    }
+  },
+  "navigator": {
+    "headline": "Qualquer slide\nem um instante.",
+    "subline": "Visão geral em lista ou grade, com busca no texto dos slides."
+  }
+}
