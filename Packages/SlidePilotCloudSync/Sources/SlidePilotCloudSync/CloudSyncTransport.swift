@@ -1382,6 +1382,7 @@ public actor CloudSyncTransport: SyncTransport, CloudSessionHandler {
                     // A fetch CKSyncEngine started on its own: nobody else handles its failure.
                     await carryOut(reaction, of: .fetch, failure)
                 } else if reaction == .retry(.accountCheck) {
+                    // Here too: the fetch as a whole may throw another failure.
                     commandSink.yield(.refresh(force: false))
                 }
             }

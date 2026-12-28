@@ -88,7 +88,7 @@ enum FailureTable {
             Row(fetch: .retry(), zoneFetch: .retry(), zoneSave: .cloudKitRetries,
                 send: .cloudKitRetries, save: .cloudKitRetries, deletion: .cloudKitRetries)
         case .account:
-            Row(fetch: .retry(), zoneFetch: .retry(.accountCheck), zoneSave: .retry(.accountCheck),
+            Row(fetch: .retry(.accountCheck), zoneFetch: .retry(.accountCheck), zoneSave: .retry(.accountCheck),
                 send: .retry(.accountCheck), save: .retry(.accountCheck), deletion: .retry(.accountCheck))
         case .zoneMissing:
             // A zone that does not exist yet holds nothing to fetch.

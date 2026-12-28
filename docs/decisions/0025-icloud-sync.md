@@ -207,14 +207,14 @@ Decided by the lead developer on 2026-12-22 for #400; the product owner confirms
   | No network | pause | pause | pause | pause | pause |
   | Storage full | backoff | storage pause | storage pause | storage pause | backoff |
   | Retried by CloudKit | backoff | CloudKit | CloudKit | CloudKit | CloudKit |
-  | Account | account check, backoff (1) | account check, backoff | account check, backoff | account check, backoff | account check, backoff |
-  | Zone missing | finished | backoff | backoff, saves the zone | new zone and save at once (2) | done |
-  | Zone purged | sync waits (3) | backoff | backoff, fetch first | backoff, fetch at once | done |
+  | Account | account check, backoff | account check, backoff | account check, backoff | account check, backoff | account check, backoff |
+  | Zone missing | finished | backoff | backoff, saves the zone | new zone and save at once (1) | done |
+  | Zone purged | sync waits (2) | backoff | backoff, fetch first | backoff, fetch at once | done |
   | Conflict | backoff | backoff | backoff, fetch first | engine merges | backoff |
   | Record missing | backoff | backoff | backoff, fetch first | engine decides | done |
   | Refused, other | backoff | backoff | backoff | backoff, fetch first | backoff |
 
-  *Backoff:* shown, and tried again by the transport. *CloudKit:* shown, and tried again by `CKSyncEngine` after the wait the server asked for. *Fetch first:* the saves go out after the retry's fetch; a retried deletion always waits for one. (1) Without the check if the fetch as a whole threw it. (2) Once per session, then on the backoff. (3) Told by the zone stage; if the fetch as a whole threw it, on the backoff.
+  *Backoff:* shown, and tried again by the transport. *CloudKit:* shown, and tried again by `CKSyncEngine` after the wait the server asked for. *Fetch first:* the saves go out after the retry's fetch; a retried deletion always waits for one. (1) Once per session, then on the backoff. (2) Told by the zone stage; if the fetch as a whole threw it, on the backoff.
 
   | Status row | True cause | Text below the status | Ends |
   |---|---|---|---|

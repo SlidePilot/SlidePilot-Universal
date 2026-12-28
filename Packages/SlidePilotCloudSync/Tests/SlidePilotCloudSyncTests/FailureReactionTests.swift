@@ -76,9 +76,8 @@ import Testing
         Row(failure: .retriedByCloudKit, stages: [.zoneSave, .send, .deletion], atOnce: [.showsFailure]),
         Row(failure: .retriedByCloudKit, stages: [.save], atOnce: [.namesRecord]),
 
-        // The account: checked at once, except after a fetch that threw.
-        Row(failure: .account, stages: [.fetch], atOnce: failing, retry: [.sendsBesideFetch]),
-        Row(failure: .account, stages: [.zoneOfOwnFetch, .zoneOfOtherFetch, .zoneSave, .send], atOnce: failing.union([.checksAccount]), retry: [.sendsBesideFetch]),
+        // The account: checked at once.
+        Row(failure: .account, stages: fetches + [.zoneSave, .send], atOnce: failing.union([.checksAccount]), retry: [.sendsBesideFetch]),
         Row(failure: .account, stages: [.save], atOnce: [.namesRecord, .checksAccount, .waitsForBackoff], retry: [.sendsBesideFetch, .addsChangeBesideFetch]),
         Row(failure: .account, stages: [.deletion], atOnce: failing.union([.checksAccount]), retry: [.sendsBesideFetch, .addsChangeAfterFetch]),
 
