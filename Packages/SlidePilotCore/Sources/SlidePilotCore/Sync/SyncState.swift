@@ -102,7 +102,7 @@ struct SyncLink: Sendable, Equatable {
     var sentOwnPDF: SyncPDF?
     /// Records this device sent since the server last confirmed one, oldest first. Without a
     /// confirmation (the app ended right after a send) the server may hold any of them; a fetched
-    /// version whose lineage holds one tells (`SyncEngine.adoptSentAncestor`).
+    /// version whose lineage holds one tells (`SyncLink.adoptSentAncestor`).
     var unconfirmed: [SyncSentRecord] = []
     /// What iCloud still has to get or lose for this link. One at a time: a send only for a
     /// linked entry, the others only for a link whose entry is gone.
@@ -126,7 +126,7 @@ struct SyncLink: Sendable, Equatable {
     /// save). A link that uploads again after its record disappeared is not new.
     var isNew = false
     var apply: Apply?
-    /// Fetches in a row that brought the record without its payload (`SyncEngine.isNotDownloaded`).
+    /// Fetches in a row that brought the record without its payload (`SyncLink.isNotDownloaded`).
     var missingPayloadFetches = 0
 
     init(name: String, entryID: UUID? = nil, fetched: SyncServerRecord? = nil) {
