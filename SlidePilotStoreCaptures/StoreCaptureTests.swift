@@ -169,7 +169,7 @@ final class StoreCaptureTests: XCTestCase {
     /// Opens `store-<lang>.pdf` from wherever the document browser shows: the fixtures
     /// folder, its parent or a location list.
     @MainActor private func openStoreFixture(in app: XCUIApplication) throws {
-        let file = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH %@", "store-\(language),")).firstMatch
+        let files = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH %@", "store-\(language),"))
         let folder = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH 'SlidePilot Fixtures,'")).firstMatch
         let onMyDevice = app.cells.matching(NSPredicate(format: "identifier CONTAINS 'LocalStorage'")).firstMatch
         let back = app.buttons["BackButton"].firstMatch
@@ -179,7 +179,7 @@ final class StoreCaptureTests: XCTestCase {
         let browse = app.buttons.containing(NSPredicate(format: "identifier BEGINSWITH 'folder'"))
             .matching(NSPredicate(format: "identifier != 'BackButton'")).firstMatch
         // Last resort, e.g. when the browser starts in an unexpected folder: its search.
-        let search = app.buttons.matching(NSPredicate(format: "label IN %@", ["Search", "Suchen", "Rechercher", "Buscar", "検索", "Cerca"])).firstMatch
+        let search = app.buttons.matching(NSPredicate(format: "label IN %@", ["Search", "Suchen", "Rechercher", "Buscar", "Búsqueda", "Busca", "検索", "Cerca"])).firstMatch
         // The browser can start in the app's own, empty "SlidePilot" folder, where Back does
         // nothing: its title menu leads up to On My iPhone/iPad.
         let titleMenu = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"].buttons
@@ -193,7 +193,9 @@ final class StoreCaptureTests: XCTestCase {
         var swipes = 0
         var searched = false
         progress("Looking for store-\(language).pdf in the document browser")
-        for attempt in 0..<14 {
+        for attempt in 0..<16 {
+            // Search results lie over the folder, which stays in the tree: the last match is the visible one.
+            let file = files.element(boundBy: max(files.count - 1, 0))
             // Tap only above the tab bar, which covers the bottom of the folder.
             // Tap the thumbnail at the top of the cell, once it is clear of the phone's tab bar.
             let tabBar: CGFloat = UIDevice.current.userInterfaceIdiom == .phone ? 130 : 0
@@ -206,8 +208,8 @@ final class StoreCaptureTests: XCTestCase {
             }
             // The file can sit at the very bottom of a short screen (the folded Duo), where
             // scrolling cannot lift it: then search, which lists it at the top.
-            let stuckLow = file.exists && swipes >= 3
-            if attempt >= 6 || stuckLow, !searched, search.exists {
+            let stuckLow = file.exists && swipes >= 5
+            if attempt >= 8 || stuckLow, !searched, search.exists {
                 progress("Searching for store-\(language) in the document browser")
                 searched = true
                 search.tap()
@@ -225,7 +227,7 @@ final class StoreCaptureTests: XCTestCase {
                 progress("Switching to Browse in the document browser")
                 browse.tap()
                 swipes = 0
-            } else if anyPDF.exists, swipes < 3 {
+            } else if anyPDF.exists, swipes < 5 {
                 // Inside the fixtures folder: the file is further down.
                 progress("Scrolling to store-\(language).pdf")
                 app.collectionViews.firstMatch.swipeUp()
