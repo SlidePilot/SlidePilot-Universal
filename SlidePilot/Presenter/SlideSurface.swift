@@ -1,6 +1,9 @@
+import OSLog
 import SlidePilotCore
 import SlidePilotRendering
 import SwiftUI
+
+nonisolated private let slideSurfaceLog = Logger(subsystem: "SlidePilot", category: "SlideSurface")
 
 /// Shows one page region of the PDF as rendered by the `RenderCache`.
 ///
@@ -296,9 +299,17 @@ struct SlideSurface: View {
         if showsPresentersSlide {
             await cache.focus(on: page, region: region)
         }
-        guard let rendered = try? await cache.image(page: page, region: region, fitting: box),
-              !Task.isCancelled
-        else { return }
+        let rendered: RenderedSlide
+        do {
+            rendered = try await cache.image(page: page, region: region, fitting: box)
+        } catch {
+            // The previous slide stays on screen; the log says why.
+            if !Task.isCancelled {
+                slideSurfaceLog.error("Rendering page \(page + 1) failed: \(String(describing: error), privacy: .public)")
+            }
+            return
+        }
+        guard !Task.isCancelled else { return }
         let renderedCache = ObjectIdentifier(cache)
         let isNewSlide = slide.map {
             $0.pageIndex != rendered.pageIndex || $0.region != rendered.region || slideCache != renderedCache

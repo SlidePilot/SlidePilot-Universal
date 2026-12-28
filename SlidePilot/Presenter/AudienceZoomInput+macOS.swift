@@ -20,6 +20,8 @@ private struct AudienceZoomMouse<Target: AudienceZoomTarget>: ViewModifier {
     let size: CGSize
     /// The translation of the running drag that was already applied.
     @State private var applied: CGSize?
+    /// Resets also when the drag is cancelled, which skips `onEnded`.
+    @GestureState private var isDragging = false
 
     /// Whether the running drag began on a video, whose controls it belongs to.
     @State private var startedOnVideo = false
@@ -38,6 +40,7 @@ private struct AudienceZoomMouse<Target: AudienceZoomTarget>: ViewModifier {
             // the mouse while it is shown (PTR-01).
             .simultaneousGesture(
                 DragGesture(minimumDistance: 3)
+                    .updating($isDragging) { _, isDragging, _ in isDragging = true }
                     .onChanged { value in
                         if applied == nil { startedOnVideo = Self.isOnVideo(NSApp.currentEvent) }
                         let last = applied ?? .zero
@@ -54,6 +57,8 @@ private struct AudienceZoomMouse<Target: AudienceZoomTarget>: ViewModifier {
                 isEnabled: isPannable
             )
             .onChange(of: isPannable) { applied = nil }
+            // Otherwise the next drag would go on from the cancelled one, and the slide would jump.
+            .onChange(of: isDragging) { if !isDragging { applied = nil } }
             // The shown pointer keeps its own look (PTR-06).
             .pointerStyle(isPannable && !target.isPointerShown ? (applied == nil ? .grabIdle : .grabActive) : nil)
             .background {
