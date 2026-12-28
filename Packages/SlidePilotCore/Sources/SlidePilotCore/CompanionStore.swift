@@ -4,6 +4,10 @@ import Foundation
 ///
 /// An actor, because every call reads or writes files and resolves bookmarks. One store
 /// serves all document windows, so their writes never interleave.
+///
+/// `cache` is what the entries are now; the files follow it (`persist`). A file that could not be
+/// written or removed is `unwritten` and tried again until it matches, so nothing is lost while
+/// the app runs, and whoever needs an entry to outlive the app asks `isWritten(_:)`.
 public actor CompanionStore {
     /// What the store knows about a PDF that is being opened.
     public struct Opening: Sendable, Equatable {
@@ -32,6 +36,14 @@ public actor CompanionStore {
     private let now: @Sendable () -> Date
     /// Loaded from disk on first use. The store is the only writer of its directory.
     private var cache: [UUID: Stored]?
+    /// The entries whose file does not match `cache`, because the last write or removal failed.
+    private var unwritten: Set<UUID> = []
+    /// Runs while anything is `unwritten`.
+    private var retry: Task<Void, Never>?
+    /// Also how long a document waits to save an edit again that did not reach the disk.
+    nonisolated let retryDelay: Duration
+    /// Tests make writes and removals fail here, by the file's URL.
+    private let writeFails: @Sendable (URL) -> Bool
     /// The entries gone in this run, and what iCloud sync learns about them (`goneReport`).
     private var gone: [UUID: Gone] = [:]
     private enum Gone {
@@ -54,10 +66,21 @@ public actor CompanionStore {
     private var openHook: (@Sendable (OpenStep) async -> Void)?
 
     public init(directory: URL, locator: any PDFLocator = FileBookmarkLocator(), now: @escaping @Sendable () -> Date = { Date() }) {
+        self.init(directory: directory, locator: locator, now: now, retryDelay: .seconds(10), writeFails: { _ in false })
+    }
+
+    init(
+        directory: URL, locator: any PDFLocator, now: @escaping @Sendable () -> Date = { Date() },
+        retryDelay: Duration, writeFails: @escaping @Sendable (URL) -> Bool
+    ) {
         self.directory = directory
         self.locator = locator
         self.now = now
+        self.retryDelay = retryDelay
+        self.writeFails = writeFails
     }
+
+    deinit { retry?.cancel() }
 
     /// The app's store in Application Support.
     public static func appContainer() throws -> CompanionStore {
@@ -225,6 +248,7 @@ public actor CompanionStore {
 
     /// What `save(_:over:owner:)` found.
     public enum SaveResult: Sendable, Equatable {
+        /// The entry is the store's now; `isWritten(_:)` tells whether it is on disk too.
         case written
         /// Not written: the stored entry is not the base (another window or sync wrote it), or,
         /// for an entry never stored, this stored entry belongs to its PDF (an import, another
@@ -308,7 +332,7 @@ public actor CompanionStore {
         let wasUnstored = unstored.removeValue(forKey: id) != nil
         let wasStored = cache?.removeValue(forKey: id) != nil
         gone[id] = .deleted(wasStored ? .deleted(cause) : wasUnstored ? .released : goneReport(of: id))
-        try? FileManager.default.removeItem(at: fileURL(of: id))
+        persist(id)
         if wasStored {
             observer?(.deleted(id, cause: cause))
         }
@@ -402,7 +426,7 @@ public actor CompanionStore {
     func syncTarget(_ id: UUID) -> SyncTarget? {
         _ = storedEntries()
         if let stored = cache?[id] {
-            return SyncTarget(entry: stored.entry, isReadOnly: stored.isReadOnly, owner: owners[id]?.owner)
+            return SyncTarget(entry: stored.entry, isReadOnly: stored.isReadOnly, owner: owners[id]?.owner, isWritten: isWritten(id))
         }
         guard let entry = unstored[id], let owner = owners[id]?.owner else { return nil }
         return SyncTarget(entry: entry, isReadOnly: false, owner: owner, isStored: false)
@@ -498,14 +522,69 @@ public actor CompanionStore {
         unstored[entry.id] = nil
         // Stored after all (never a deleted one, see above): it exists for sync again.
         gone[entry.id] = nil
-        do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try CompanionFileFormat.encode(entry).write(to: fileURL(of: entry.id), options: .atomic)
-        } catch {
-            // The entry stays in memory for this run; the next save tries again.
-            companionLog.error("Writing a companion entry failed: \(error.localizedDescription, privacy: .private)")
-        }
+        persist(entry.id)
         observer?(.written(entry.id))
+    }
+
+    /// Makes the entry's file match `cache`: writes the entry, or removes the file of one that is
+    /// gone. The only place that changes a file. What fails is tried again (`retryLater`).
+    private func persist(_ id: UUID) {
+        let url = fileURL(of: id)
+        do {
+            if writeFails(url) { throw CocoaError(.fileWriteUnknown) }
+            if let stored = cache?[id] {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try CompanionFileFormat.encode(stored.entry).write(to: url, options: .atomic)
+            } else if FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
+                try FileManager.default.removeItem(at: url)
+            }
+            unwritten.remove(id)
+        } catch {
+            companionLog.error("Writing a companion entry failed: \(error.localizedDescription, privacy: .private)")
+            unwritten.insert(id)
+            retryLater()
+        }
+    }
+
+    /// Whether the entry as it is now is on disk, so it outlives the app. iCloud sync neither
+    /// commits nor sends anything of an entry before that: after the next launch the older file
+    /// would look like a new change and replace newer data in iCloud. `true` for an entry the
+    /// store does not have: there is nothing to write.
+    func isWritten(_ id: UUID) -> Bool {
+        cache?[id] == nil || !unwritten.contains(id)
+    }
+
+    /// Whether every entry is on disk and every deleted one removed.
+    var isEverythingWritten: Bool { unwritten.isEmpty }
+
+    /// Tries every failed write and removal again, also before the app quits or leaves the
+    /// foreground. What is done now is reported to iCloud sync, which waited for it.
+    /// Returns whether everything is on disk.
+    @discardableResult
+    public func retryFailedWrites() -> Bool {
+        for id in unwritten.sorted() {
+            persist(id)
+            if !unwritten.contains(id) { observer?(cache?[id] != nil ? .written(id) : .released(id)) }
+        }
+        return unwritten.isEmpty
+    }
+
+    private func retryLater() {
+        guard retry == nil else { return }
+        retry = Task { [weak self, retryDelay] in
+            repeat {
+                try? await Task.sleep(for: retryDelay)
+                if Task.isCancelled { return }
+            } while await self?.retryAgain() == true
+        }
+    }
+
+    /// Returns whether something is still left. Ends the retry in the same step otherwise, so a
+    /// write that fails right after starts a new one.
+    private func retryAgain() -> Bool {
+        if !retryFailedWrites() { return true }
+        retry = nil
+        return false
     }
 
     private func fileURL(of id: UUID) -> URL {

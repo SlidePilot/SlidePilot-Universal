@@ -340,7 +340,7 @@ extension SyncStatus {
     var waitingEntryCount: Int { exceptions.values.count { $0 == .waitingForAnswer } }
 }
 
-/// Makes the sync state's writes fail while on.
+/// Makes the writes of the sync state, or of the companion entries, fail while on.
 final class SyncWriteFailures: Sendable {
     private let state = Mutex<(isOn: Bool, file: String?)>((false, nil))
     private let counts = Mutex<[String: Int]>([:])
@@ -469,6 +469,8 @@ final class SyncDevice: @unchecked Sendable {
     let crashes = SyncCrashSwitch()
     /// While on, every write and removal of the sync state fails, as on a full disk.
     let writeFailures = SyncWriteFailures()
+    /// The same for the files of the companion entries.
+    let entryWriteFailures = SyncWriteFailures()
     private(set) var companions: CompanionStore
     private(set) var engine: SyncEngine!
     var isEnabled = true
@@ -487,8 +489,16 @@ final class SyncDevice: @unchecked Sendable {
         self.join = join
         transport = FakeTransport(cloud: cloud, status: account.map { .available(accountID: $0) } ?? .paused(.signedOut, accountID: nil))
         pdfURL = locator.add(Self.pdfName)
-        companions = CompanionStore(directory: root.appending(path: "Documents"), locator: locator, now: { clock.now() })
+        companions = Self.store(in: root, locator: locator, clock: clock, failures: entryWriteFailures)
         await start()
+    }
+
+    /// Tries failed writes again only when the test asks (`retryFailedWrites`).
+    private static func store(in root: URL, locator: FakeLocator, clock: SyncTestClock, failures: SyncWriteFailures) -> CompanionStore {
+        CompanionStore(
+            directory: root.appending(path: "Documents"), locator: locator, now: { clock.now() },
+            retryDelay: .seconds(3600), writeFails: { failures.fails($0) }
+        )
     }
 
     private func start() async {
@@ -509,8 +519,7 @@ final class SyncDevice: @unchecked Sendable {
     /// Ends the app (the engine and the store's memory) and starts it again from disk.
     func restart() async {
         await engine.stop()
-        let clock = clock
-        companions = CompanionStore(directory: root.appending(path: "Documents"), locator: locator, now: { clock.now() })
+        companions = Self.store(in: root, locator: locator, clock: clock, failures: entryWriteFailures)
         await start()
     }
 

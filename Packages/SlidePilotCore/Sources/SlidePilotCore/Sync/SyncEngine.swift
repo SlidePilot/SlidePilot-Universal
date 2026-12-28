@@ -213,6 +213,9 @@ public actor SyncEngine: SyncTransportDelegate {
     /// State that could not be written yet: kept in memory and tried again at every step, and until
     /// then the status is never Up to Date.
     private var hasUnstoredState = false
+    /// Links whose noted apply (`SyncLink.apply`) the entry took in this run, though it was not on
+    /// disk yet: `finishApply` commits it exactly as noted, whatever the user changed since.
+    private var takenApplies: Set<LinkRef> = []
     private var dirtyLinks = SyncMarks<LinkRef>()
     private var dirtyEntries = SyncMarks<UUID>()
 
@@ -740,7 +743,9 @@ public actor SyncEngine: SyncTransportDelegate {
             return false
         }
         await saveReadPDFs()
-        hasUnstoredState = await stateStore.hasFailedWrites
+        let isStateWritten = !(await stateStore.hasFailedWrites)
+        let areEntriesWritten = await companions.isEverythingWritten
+        hasUnstoredState = !isStateWritten || !areEntriesWritten
         publishStatus()
         publishQuestions()
         return true
@@ -884,7 +889,11 @@ public actor SyncEngine: SyncTransportDelegate {
     private func useLinks(of accountIDs: [String], entries: [UUID: CompanionEntry], recovered: Bool = false) async {
         for ref in accountIDs.flatMap(refs(inAccount:)) {
             guard var link = self.link(ref) else { continue }
-            if link.apply != nil {
+            // At launch `entries` is what was on disk. For an account recovered later in the run
+            // an entry may not be there yet: `reconcile` does it then.
+            var isOnDisk = true
+            if recovered, let id = link.entryID { isOnDisk = await companions.isWritten(id) }
+            if link.apply != nil, isOnDisk {
                 recoverApply(&link, entry: link.entryID.flatMap { entries[$0] })
                 await save(link, ref)
             }
@@ -915,6 +924,19 @@ public actor SyncEngine: SyncTransportDelegate {
             guard let entry = link(ref)?.entryID, released[entry] == Self.unknownAccount else { continue }
             await endStamp(of: entry, linkedAt: ref)
         }
+    }
+
+    /// An apply that was noted and not committed, because its entry was not on disk (`isWritten`)
+    /// or is deleted meanwhile. Whether the entry took it is known in this run, else recovered.
+    private func finishApply(_ link: inout SyncLink, _ ref: LinkRef, entry: CompanionEntry?) {
+        guard let apply = link.apply else { return }
+        guard takenApplies.remove(ref) != nil else {
+            recoverApply(&link, entry: entry)
+            return
+        }
+        link.base = apply.base
+        link.local = apply.local
+        link.apply = nil
     }
 
     /// After a crash between noting an apply and committing it: a unit that the apply changes
@@ -1201,6 +1223,8 @@ public actor SyncEngine: SyncTransportDelegate {
                 await remove(ref)
                 return
             }
+            // What the entry took last was seen and is deleted too, also if never on disk.
+            if takenApplies.contains(ref) { finishApply(&link, ref, entry: nil) }
             // A deletion mark goes up; only another device's deletion mark deletes there (SET-07).
             link.unlinkForDeletionMark()
             await save(link, ref)
@@ -1279,6 +1303,8 @@ public actor SyncEngine: SyncTransportDelegate {
             await remove(ref)
             return
         }
+        // What the entry took last keeps its dates: it is no change of this device.
+        if takenApplies.contains(ref) { finishApply(&link, ref, entry: nil) }
         link.fetched = nil
         link.base = nil
         link.unconfirmed = []
@@ -1408,7 +1434,9 @@ public actor SyncEngine: SyncTransportDelegate {
             return
         }
         if result.content != current {
-            guard await write(result.content, toEntry: id, expected: current, owner: target.owner, change: .deletion) else { return }
+            guard await write(result.content, toEntry: id, expected: current, owner: target.owner, change: .deletion),
+                  await companions.isWritten(id)
+            else { return }
         }
         try await pass(.entryWritten)
         // Without a link again: its fingerprint decides its next record, in this account only
@@ -1867,8 +1895,16 @@ public actor SyncEngine: SyncTransportDelegate {
             if !forPayload { await scheduleSave(ref) }
             return nil
         }
-        guard var link = self.link(ref), let id = link.entryID, link.apply == nil, link.due != .deletion
-        else { return nil }
+        guard var link = self.link(ref), let id = link.entryID, link.due != .deletion else { return nil }
+        // 1. Read the entry from its owner: what the open document saved last, or the stored one.
+        // What is not on disk yet does not exist for sync: nothing of it is dated, committed or
+        // sent. The store reports the entry once it is written, which marks the link again.
+        let found = await companions.syncTarget(id)
+        if let found, !found.isWritten { return nil }
+        if link.apply != nil, let found {
+            finishApply(&link, ref, entry: found.entry)
+            await save(link, ref)
+        }
         if let stamp = released[id], let deciding = decidingAccount() {
             if deciding == ref.account {
                 // Back in its account before the release went through: it stays here.
@@ -1880,8 +1916,7 @@ public actor SyncEngine: SyncTransportDelegate {
             }
         }
 
-        // 1. Read the entry from its owner: what the open document saved last, or the stored one.
-        guard let target = await companions.syncTarget(id) else {
+        guard let target = found else {
             try await entryNotFound(id)
             return nil
         }
@@ -1948,6 +1983,11 @@ public actor SyncEngine: SyncTransportDelegate {
                 // Changed meanwhile: its write or release marks the link again.
                 link.apply = nil
                 await save(link, ref)
+                return nil
+            }
+            // Taken but not on disk: the apply stays noted until it is, or a launch rolls it back.
+            guard await companions.isWritten(id) else {
+                takenApplies.insert(ref)
                 return nil
             }
             try await pass(.entryWritten)

@@ -50,7 +50,7 @@ public final class DocumentCompanion {
     /// An entry whose PDF is not found and that looks like this PDF (NOTES-12). The app
     /// offers to take it over; `nil` once accepted or declined.
     public private(set) var orphan: CompanionEntry?
-    /// Whether user content (notes) changed and is not saved yet (DOC-09). Settings
+    /// Whether user content (notes) changed and is not on disk yet (DOC-09). Settings
     /// changes do not count.
     public private(set) var isEdited = false
     /// `true` while the orphaned entry's data is taken over (NOTES-12); notes must not be
@@ -240,7 +240,7 @@ public final class DocumentCompanion {
         else { return }
         if opening.entry.id == current.id, entry?.id == current.id {
             // Another window on the PDF may have stored the entry since the save.
-            take(opening, isDeleted: false, from: .otherWindow)
+            await take(opening, isDeleted: false, from: .otherWindow)
         } else if opening.entry.id != current.id {
             // Another entry for this PDF: not this document's. The store keeps another
             // document's hold, so this releases only what the open held for this one.
@@ -256,8 +256,9 @@ public final class DocumentCompanion {
         else { return nil }
         // Asked after the open, and only for another ID: an entry the open holds is not deleted.
         let isDeleted = opening.entry.id != id ? await store.isDeleted(id) : false
-        take(opening, isDeleted: isDeleted, from: .sync)
+        // Open before `take` may wait: the store holds the entry already, so sync may ask for it.
         lifecycle = .open
+        await take(opening, isDeleted: isDeleted, from: .sync)
         defer { hasUnappliedSettings = false }
         return hasUnappliedSettings ? entry?.settings : nil
     }
@@ -266,7 +267,7 @@ public final class DocumentCompanion {
     /// documentation): what this document changed since `written` is merged onto it. A stored
     /// entry that is merely not found for the PDF any more keeps all of its content in the new one.
     /// Only an entry the store deleted counts as deleted.
-    private func take(_ opening: CompanionStore.Opening, isDeleted: Bool, from source: ChangeSource) {
+    private func take(_ opening: CompanionStore.Opening, isDeleted: Bool, from source: ChangeSource) async {
         guard let local = entry else { return }
         let lastWritten = written ?? local
         if isDeleted {
@@ -278,7 +279,7 @@ public final class DocumentCompanion {
         show(merge(local, since: base, onto: opening.entry), over: local, from: source)
         written = opening.entry
         isStored = opening.isStored
-        resumeSupersededSave()
+        await resumeSupersededSave()
     }
 
     /// What breaks the invariants of the type's documentation; empty while they hold. Only
@@ -471,7 +472,7 @@ public final class DocumentCompanion {
                   let merged = await store.takeOver(orphanID, for: current, owner: self)
             else {
                 // Not taken over: the entry stays.
-                resumeSupersededSave()
+                await resumeSupersededSave()
                 return nil
             }
             endPendingSave(replaced: true)
@@ -567,7 +568,7 @@ public final class DocumentCompanion {
     ) -> Task<Bool, Never> {
         enqueue(supersedingPendingSave: true) { [self] in
             guard let store, let current = entry, applies(current) else {
-                resumeSupersededSave()
+                await resumeSupersededSave()
                 return false
             }
             // A save of an edit made after the request: the deletion empties the entry.
@@ -621,17 +622,32 @@ public final class DocumentCompanion {
 
     /// A request that superseded a delayed save did nothing: the save is scheduled again, or, with
     /// nothing left to write (edits returned the entry to what was written), the edit ends.
-    private func resumeSupersededSave() {
+    private func resumeSupersededSave() async {
         guard let entry else { return }
         if entry != written {
             scheduleSave()
         } else {
+            await endEdit(savedAt: editCount)
+        }
+    }
+
+    /// The store has everything edited up to `savedEdits`: the document is not edited any more
+    /// (DOC-09) once that is on disk; until then it is saved again. An edit made since goes on, and
+    /// any change made since has scheduled its own save, which comes sooner.
+    private func endEdit(savedAt savedEdits: Int) async {
+        guard isEdited, let store, let id = entry?.id else { return }
+        let isOnDisk = await store.isWritten(id)
+        guard editCount == savedEdits else { return }
+        if isOnDisk {
             isEdited = false
+        } else if entry == written {
+            scheduleSave(after: store.retryDelay)
         }
     }
 
     /// Writes pending changes now, e.g. when the window closes or the app quits or goes to
-    /// the background. Returns when they are on disk.
+    /// the background. Returns when they are on disk, or when the store keeps them because the
+    /// write failed and tries again (`CompanionStore.isWritten`).
     public func flush() async {
         await enqueueSave(after: nil).value
     }
@@ -641,8 +657,8 @@ public final class DocumentCompanion {
         await chain?.value
     }
 
-    private func scheduleSave() {
-        let delay = saveDelay
+    private func scheduleSave(after delay: Duration? = nil) {
+        let delay = delay ?? saveDelay
         let pending = PendingSave(wait: Task<Void, Never> {
             try? await Task.sleep(for: delay)
         })
@@ -712,9 +728,7 @@ public final class DocumentCompanion {
         if lifecycle != .notLoaded, entry.hasStoredData || isStored {
             guard await write(entry, to: store, delayed: delayed) else { return }
         }
-        if editCount == savedEdits {
-            isEdited = false
-        }
+        await endEdit(savedAt: savedEdits)
     }
 
     /// Writes `entry` by the write rule (see the type's documentation), open or closed. A delayed
@@ -773,7 +787,8 @@ extension DocumentCompanion: CompanionEntryOwner {
             entry = updated
             onStoredChange?(.sync)
         }
-        // Saved before sync commits, so a crash cannot leave the state ahead of the entry.
+        // Saved before sync commits, so a crash cannot leave the state ahead of the entry; sync
+        // checks that it is on disk (`CompanionStore.isWritten`).
         await flush()
         return entry?.id == id
     }
