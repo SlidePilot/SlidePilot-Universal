@@ -1303,6 +1303,8 @@ public actor SyncEngine: SyncTransportDelegate {
             await remove(ref)
             return
         }
+        // What the entry took last keeps its dates: it is no change of this device.
+        if takenApplies.contains(ref) { finishApply(&link, ref, entry: nil) }
         link.fetched = nil
         link.base = nil
         link.unconfirmed = []

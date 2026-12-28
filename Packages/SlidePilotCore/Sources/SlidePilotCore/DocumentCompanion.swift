@@ -256,8 +256,9 @@ public final class DocumentCompanion {
         else { return nil }
         // Asked after the open, and only for another ID: an entry the open holds is not deleted.
         let isDeleted = opening.entry.id != id ? await store.isDeleted(id) : false
-        await take(opening, isDeleted: isDeleted, from: .sync)
+        // Open before `take` may wait: the store holds the entry already, so sync may ask for it.
         lifecycle = .open
+        await take(opening, isDeleted: isDeleted, from: .sync)
         defer { hasUnappliedSettings = false }
         return hasUnappliedSettings ? entry?.settings : nil
     }
