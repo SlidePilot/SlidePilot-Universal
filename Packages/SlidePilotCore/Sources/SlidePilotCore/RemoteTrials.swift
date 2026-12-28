@@ -189,11 +189,12 @@ public final class RemoteTrials<Peer: Hashable & Sendable> {
         reconnects: RemoteTrialBook<Peer>.Reconnects,
         status: ProStatus,
         now: @escaping () -> Instant = { ContinuousClock.now },
-        sleep: @escaping @MainActor (Instant) async throws -> Void = { try await Task.sleep(until: $0, clock: .continuous) }
+        sleep: (@MainActor (Instant) async throws -> Void)? = nil
     ) {
         self.book = RemoteTrialBook(reconnects: reconnects, status: status)
         self.now = now
-        self.sleep = sleep
+        // Not a default argument: Swift 6.3 can crash on an async closure there (architecture.md).
+        self.sleep = sleep ?? { try await Task.sleep(until: $0, clock: .continuous) }
     }
 
     public func connectionOpened(by peer: Peer) -> RemoteTrialBook<Peer>.Admission {
