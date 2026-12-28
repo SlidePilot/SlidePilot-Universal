@@ -37,13 +37,24 @@ public actor CompanionStore {
     /// Loaded from disk on first use. The store is the only writer of its directory.
     private var cache: [UUID: Stored]?
     /// The entries whose file does not match `cache`, because the last write or removal failed.
-    private var unwritten: Set<UUID> = []
+    private var unwritten: [UUID: Unwritten] = [:]
+    private struct Unwritten {
+        /// The entry as its file still has it; `nil` without a file.
+        let onDisk: CompanionEntry?
+        /// Why the last try failed.
+        var problem: CompanionSaveProblem
+    }
     /// Runs while anything is `unwritten`.
     private var retry: Task<Void, Never>?
     /// Also how long a document waits to save an edit again that did not reach the disk.
     nonisolated let retryDelay: Duration
     /// Tests make writes and removals fail here, by the file's URL.
-    private let writeFails: @Sendable (URL) -> Bool
+    private let writeError: @Sendable (URL) -> (any Error)?
+    /// The problem the user should know of (`saveProblems()`).
+    private var reportedProblem: CompanionSaveProblem? {
+        didSet { if reportedProblem != oldValue { problemReports?.yield(reportedProblem) } }
+    }
+    private var problemReports: AsyncStream<CompanionSaveProblem?>.Continuation?
     /// The entries gone in this run, and what iCloud sync learns about them (`goneReport`).
     private var gone: [UUID: Gone] = [:]
     private enum Gone {
@@ -66,26 +77,32 @@ public actor CompanionStore {
     private var openHook: (@Sendable (OpenStep) async -> Void)?
 
     public init(directory: URL, locator: any PDFLocator = FileBookmarkLocator(), now: @escaping @Sendable () -> Date = { Date() }) {
-        self.init(directory: directory, locator: locator, now: now, retryDelay: .seconds(10), writeFails: { _ in false })
+        self.init(directory: directory, locator: locator, now: now, retryDelay: .seconds(10), writeError: { _ in nil })
     }
 
     init(
         directory: URL, locator: any PDFLocator, now: @escaping @Sendable () -> Date = { Date() },
-        retryDelay: Duration, writeFails: @escaping @Sendable (URL) -> Bool
+        retryDelay: Duration, writeError: @escaping @Sendable (URL) -> (any Error)?
     ) {
         self.directory = directory
         self.locator = locator
         self.now = now
         self.retryDelay = retryDelay
-        self.writeFails = writeFails
+        self.writeError = writeError
     }
 
-    deinit { retry?.cancel() }
+    deinit {
+        retry?.cancel()
+        problemReports?.finish()
+    }
 
-    /// The app's store in Application Support.
-    public static func appContainer() throws -> CompanionStore {
+    /// The app's store in Application Support. `writeError` lets a debug build act as on a full disk.
+    public static func appContainer(writeError: @escaping @Sendable (URL) -> (any Error)? = { _ in nil }) throws -> CompanionStore {
         let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        return CompanionStore(directory: support.appending(path: "Documents", directoryHint: .isDirectory))
+        return CompanionStore(
+            directory: support.appending(path: "Documents", directoryHint: .isDirectory),
+            locator: FileBookmarkLocator(), retryDelay: .seconds(10), writeError: writeError
+        )
     }
 
     // MARK: - Opening a PDF
@@ -330,9 +347,10 @@ public actor CompanionStore {
         _ = storedEntries()
         owners[id] = nil
         let wasUnstored = unstored.removeValue(forKey: id) != nil
-        let wasStored = cache?.removeValue(forKey: id) != nil
+        let previous = cache?.removeValue(forKey: id)?.entry
+        let wasStored = previous != nil
         gone[id] = .deleted(wasStored ? .deleted(cause) : wasUnstored ? .released : goneReport(of: id))
-        persist(id)
+        persist(id, replacing: previous)
         if wasStored {
             observer?(.deleted(id, cause: cause))
         }
@@ -518,30 +536,37 @@ public actor CompanionStore {
             cache?[entry.id]?.entry = entry
             return
         }
-        cache?[entry.id] = Stored(entry: entry, isReadOnly: false)
+        let previous = cache?.updateValue(Stored(entry: entry, isReadOnly: false), forKey: entry.id)?.entry
         unstored[entry.id] = nil
         // Stored after all (never a deleted one, see above): it exists for sync again.
         gone[entry.id] = nil
-        persist(entry.id)
+        persist(entry.id, replacing: previous)
         observer?(.written(entry.id))
     }
 
     /// Makes the entry's file match `cache`: writes the entry, or removes the file of one that is
     /// gone. The only place that changes a file. What fails is tried again (`retryLater`).
-    private func persist(_ id: UUID) {
+    /// `previous` is what `cache` had before; of an unwritten entry the file is older than that.
+    private func persist(_ id: UUID, replacing previous: CompanionEntry? = nil) {
         let url = fileURL(of: id)
         do {
-            if writeFails(url) { throw CocoaError(.fileWriteUnknown) }
+            if let error = writeError(url) { throw error }
             if let stored = cache?[id] {
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                 try CompanionFileFormat.encode(stored.entry).write(to: url, options: .atomic)
             } else if FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
                 try FileManager.default.removeItem(at: url)
             }
-            unwritten.remove(id)
+            unwritten[id] = nil
+            if saveProblem == nil { reportedProblem = nil }
         } catch {
             companionLog.error("Writing a companion entry failed: \(error.localizedDescription, privacy: .private)")
-            unwritten.insert(id)
+            let problem = CompanionSaveProblem(error)
+            if unwritten[id] == nil {
+                unwritten[id] = Unwritten(onDisk: previous, problem: problem)
+            } else {
+                unwritten[id]?.problem = problem
+            }
             retryLater()
         }
     }
@@ -551,7 +576,7 @@ public actor CompanionStore {
     /// would look like a new change and replace newer data in iCloud. `true` for an entry the
     /// store does not have: there is nothing to write.
     func isWritten(_ id: UUID) -> Bool {
-        cache?[id] == nil || !unwritten.contains(id)
+        cache?[id] == nil || unwritten[id] == nil
     }
 
     /// Whether every entry is on disk and every deleted one removed.
@@ -562,11 +587,34 @@ public actor CompanionStore {
     /// Returns whether everything is on disk.
     @discardableResult
     public func retryFailedWrites() -> Bool {
-        for id in unwritten.sorted() {
+        for id in unwritten.keys.sorted() {
             persist(id)
-            if !unwritten.contains(id) { observer?(cache?[id] != nil ? .written(id) : .released(id)) }
+            if unwritten[id] == nil { observer?(cache?[id] != nil ? .written(id) : .released(id)) }
         }
         return unwritten.isEmpty
+    }
+
+    /// Why notes or drawings would be lost if the app ended now; `nil` while none would. Other
+    /// data that is not on disk (settings, a removal) does not count: no work is lost with it.
+    /// If several causes meet, a full disk comes first, as the user can remedy it. Notes that
+    /// iCloud sync brought in count too: the store does not know where a change came from.
+    public var saveProblem: CompanionSaveProblem? {
+        let problems = unwritten.compactMap { id, file -> CompanionSaveProblem? in
+            guard let entry = cache?[id]?.entry, !entry.hasSameUserContent(as: file.onDisk) else { return nil }
+            return file.problem
+        }
+        return problems.contains(.storageFull) ? .storageFull : problems.first
+    }
+
+    /// The problem the user should know of (NOTES-16), now and with every change: `saveProblem`
+    /// once a retry failed too, so a short failure stays silent, and `nil` when it is over.
+    /// For one reader: a new stream ends the one before.
+    public func saveProblems() -> AsyncStream<CompanionSaveProblem?> {
+        let (stream, continuation) = AsyncStream.makeStream(of: CompanionSaveProblem?.self, bufferingPolicy: .bufferingNewest(1))
+        problemReports?.finish()
+        problemReports = continuation
+        continuation.yield(reportedProblem)
+        return stream
     }
 
     private func retryLater() {
@@ -582,7 +630,10 @@ public actor CompanionStore {
     /// Returns whether something is still left. Ends the retry in the same step otherwise, so a
     /// write that fails right after starts a new one.
     private func retryAgain() -> Bool {
-        if !retryFailedWrites() { return true }
+        if !retryFailedWrites() {
+            reportedProblem = saveProblem
+            return true
+        }
         retry = nil
         return false
     }
@@ -616,5 +667,11 @@ extension CompanionEntry {
     /// Whether the entry holds anything worth taking over: settings, notes or drawings.
     public var hasStoredData: Bool {
         holdsUserContent || !settings.isEmpty || notes?.separatePages.isEmpty == false
+    }
+
+    /// Whether the notes and drawings are those of `other`; none are the same as empty ones.
+    fileprivate func hasSameUserContent(as other: CompanionEntry?) -> Bool {
+        notes.flatMap { $0.isEmpty ? nil : $0 } == other?.notes.flatMap { $0.isEmpty ? nil : $0 }
+            && drawings.flatMap { $0.isEmpty ? nil : $0 } == other?.drawings.flatMap { $0.isEmpty ? nil : $0 }
     }
 }

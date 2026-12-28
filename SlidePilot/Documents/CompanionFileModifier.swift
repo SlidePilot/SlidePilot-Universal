@@ -7,7 +7,13 @@ import UIKit
 extension CompanionStore {
     /// The app's companion entries in Application Support (ADR 0012). `nil` if the folder
     /// cannot be created; documents then open without stored data.
-    static let app: CompanionStore? = try? CompanionStore.appContainer()
+    static let app: CompanionStore? = {
+        #if DEBUG
+        try? CompanionStore.appContainer(writeError: SaveProblemDebug.start())
+        #else
+        try? CompanionStore.appContainer()
+        #endif
+    }()
 
     /// Removes settings-only entries that were not opened for 12 months (SET-03), once iCloud
     /// sync listens, so it hears of each one (SYNC-02).
@@ -21,11 +27,19 @@ extension CompanionStore {
 }
 
 /// The companions of the open documents, so the Mac can save them before the app quits and
-/// the stored data overview (SET-07) can delete an open document's data.
+/// the stored data overview (SET-07) can delete an open document's data. One per app.
 @MainActor
 @Observable
 final class OpenCompanions {
     @ObservationIgnored private var companions: [ObjectIdentifier: DocumentCompanion] = [:]
+    /// Tells the windows when notes or drawings cannot be saved (NOTES-16).
+    let saveNotice = SaveProblemNotice()
+
+    init() {
+        guard let store = CompanionStore.app else { return }
+        // Runs as long as the app, like the store and this object.
+        Task { [saveNotice] in await saveNotice.follow(store) }
+    }
 
     func add(_ companion: DocumentCompanion) {
         companions[ObjectIdentifier(companion)] = companion
@@ -171,6 +185,8 @@ private struct CompanionFileModifier: ViewModifier {
             .syncQuestionAlert(session)
             // Documents of another iCloud account (SYNC-08), if no other window asks.
             .accountQuestionAlert()
+            // Notes or drawings that cannot be saved (NOTES-16).
+            .saveProblemAlert()
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active {
                     saveInBackground(companion)

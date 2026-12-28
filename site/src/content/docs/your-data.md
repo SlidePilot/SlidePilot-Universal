@@ -4,6 +4,14 @@ title: Your Data
 
 SlidePilot stores your **notes**, **drawings** (with Save drawings on) and the **settings of each PDF** (layout, notes mode, pointer) by itself. It saves every change right away. Nothing is written into the PDF or next to it. With [iCloud Sync](/icloud-sync/), the notes, drawings and most settings of each PDF are the same on all your devices.
 
+## If your changes can't be saved
+
+When your device has no storage left, SlidePilot can't save new notes and drawings. It then shows **Your Changes Can't Be Saved**. Your changes stay in SlidePilot while it is open, so don't close the app. Free up storage and return to SlidePilot; it saves them by itself after a few seconds. During a presentation the message waits until the end. On the Mac, SlidePilot also asks before you quit with unsaved changes.
+
+If the message says that SlidePilot can't write to the storage for another reason, [export a SlidePilot file](#moving-data-to-another-device) to keep your changes.
+
+This is about the storage of your device. iCloud Sync doesn't replace it, because SlidePilot saves every change on your device first. If your iCloud storage is full, your data stays safe on this device; see [iCloud Sync](/icloud-sync/).
+
 ## Moving and renaming PDFs
 
 The data stays with the PDF when you rename or move it, and when LaTeX replaces it. If SlidePilot cannot find the PDF any more, for example because you copied it to another drive or downloaded it again, it asks when you open the new copy: **Use Data from a Missing PDF?**

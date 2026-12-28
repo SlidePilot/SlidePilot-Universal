@@ -193,6 +193,8 @@ struct SlidePilotApp: App {
                     LaunchScreenActions(services: services)
                     // The question about another account's documents (SYNC-08).
                     AccountQuestionLaunchHost()
+                    // Notes or drawings that cannot be saved (NOTES-16).
+                    SaveProblemLaunchHost()
                     LaunchBrowserGrabber()
                 }
                 .appServices(services)

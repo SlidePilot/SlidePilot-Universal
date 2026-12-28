@@ -34,6 +34,15 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
         Task { [sync, companions] in
             // Saving is local and never cut short.
             await companions.flushAll()
+            // What could not be saved is lost with the app (NOTES-16).
+            if let problem = await CompanionStore.app?.saveProblem {
+                guard await SaveProblemText.confirmsQuit(despite: problem) else {
+                    reply.send(false)
+                    return
+                }
+                // There may be space again since the question came up.
+                await companions.flushAll()
+            }
             // Then the send, limited so a slow network never holds up quitting: what is not
             // sent yet goes at the next launch. Whichever ends first replies; the other finds
             // the reply sent.
@@ -82,8 +91,8 @@ private final class TerminateReply {
 
     init(_ sender: NSApplication) { self.sender = sender }
 
-    func send() {
-        sender?.reply(toApplicationShouldTerminate: true)
+    func send(_ quits: Bool = true) {
+        sender?.reply(toApplicationShouldTerminate: quits)
         sender = nil
     }
 }
