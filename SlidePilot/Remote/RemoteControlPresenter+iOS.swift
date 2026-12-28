@@ -18,12 +18,14 @@ enum RemoteControlPresenter {
 enum LaunchScreenPresenter {
     /// The top view controller of the active window.
     static func topViewController() -> UIViewController? {
-        let scenes = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .filter { $0.activationState == .foregroundActive }
-        guard let scene = scenes.first(where: { $0.keyWindow?.isKeyWindow == true }) ?? scenes.first,
-              var presenter = scene.keyWindow?.rootViewController
-        else { return nil }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let active = scenes.filter { $0.activationState == .foregroundActive }
+        return (active.first { $0.keyWindow?.isKeyWindow == true } ?? active.first).flatMap(topViewController(in:))
+    }
+
+    /// The top view controller of `scene`; `nil` while it is not active.
+    static func topViewController(in scene: UIWindowScene) -> UIViewController? {
+        guard scene.activationState == .foregroundActive, var presenter = scene.keyWindow?.rootViewController else { return nil }
         while let presented = presenter.presentedViewController {
             presenter = presented
         }

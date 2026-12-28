@@ -344,6 +344,7 @@ extension SyncStatus {
 final class SyncWriteFailures: Sendable {
     private let state = Mutex<(isOn: Bool, file: String?)>((false, nil))
     private let counts = Mutex<[String: Int]>([:])
+    private let errorCode = Mutex(CocoaError.Code.fileWriteOutOfSpace)
 
     /// Writes and removals of the file with this name so far.
     func writes(of file: String) -> Int { counts.withLock { $0[file] ?? 0 } }
@@ -360,6 +361,14 @@ final class SyncWriteFailures: Sendable {
         get { state.withLock { $0.file } }
         set { state.withLock { $0.file = newValue } }
     }
+
+    /// What a failing write throws, for the companion store.
+    var code: CocoaError.Code {
+        get { errorCode.withLock { $0 } }
+        set { errorCode.withLock { $0 = newValue } }
+    }
+
+    func error(_ url: URL) -> (any Error)? { fails(url) ? CocoaError(code) : nil }
 
     /// `file` "records" stands for every link file.
     func fails(_ url: URL) -> Bool {
@@ -497,7 +506,7 @@ final class SyncDevice: @unchecked Sendable {
     private static func store(in root: URL, locator: FakeLocator, clock: SyncTestClock, failures: SyncWriteFailures) -> CompanionStore {
         CompanionStore(
             directory: root.appending(path: "Documents"), locator: locator, now: { clock.now() },
-            retryDelay: .seconds(3600), writeFails: { failures.fails($0) }
+            retryDelay: .seconds(3600), writeError: { failures.error($0) }
         )
     }
 

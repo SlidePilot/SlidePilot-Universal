@@ -89,6 +89,21 @@ struct MacSnapshots {
         try await WindowSnapshot.record(sheet, name: "account-question-\(appearance.rawValue)")
     }
 
+    // NOTES-16: notes or drawings that cannot be saved, as a sheet of the document window.
+    @Test(arguments: WindowSnapshot.Appearance.allCases)
+    func saveProblem(appearance: WindowSnapshot.Appearance) async throws {
+        let document = try PDFFileDocument(data: Fixture.data("plain-slides.pdf"))
+        let view = DocumentView(document: document, layoutStore: InMemoryPresenterLayoutStore())
+            .snapshotScene()
+            .saveProblemAlert(.storageFull) {}
+        let window = WindowSnapshot.makeWindow(view, size: CGSize(width: 1200, height: 750), appearance: appearance)
+        defer { window.close() }
+        try await Task.sleep(for: .seconds(1))
+        let sheet = try #require(window.attachedSheet)
+        sheet.appearance = appearance.nsAppearance
+        try await WindowSnapshot.record(sheet, name: "save-problem-\(appearance.rawValue)")
+    }
+
     // NAV-03: after a slide change the Go Back toolbar button is enabled.
     @Test(arguments: WindowSnapshot.Appearance.allCases)
     func goBackEnabled(appearance: WindowSnapshot.Appearance) async throws {

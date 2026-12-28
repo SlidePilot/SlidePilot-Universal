@@ -3258,6 +3258,98 @@
         }
       }
     },
+    "Quit Anyway" : {
+      "comment" : "Alert button on the Mac (NOTES-16): quits and loses the unsaved changes.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trotzdem beenden"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitter quand même"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仍要退出"
+          }
+        }
+      }
+    },
+    "Quit Without Saving Your Changes?" : {
+      "comment" : "Alert title on the Mac (NOTES-16): quitting now loses notes or drawings.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beenden, ohne deine Änderungen zu speichern?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitter sans enregistrer vos modifications ?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要退出而不存储更改吗？"
+          }
+        }
+      }
+    },
+    "SlidePilot can’t write to the storage of this device. If you quit now, your latest notes and drawings are lost. To keep them, export them as a SlidePilot file." : {
+      "comment" : "Alert text on the Mac (NOTES-16), with the remedy.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot kann nicht auf den Speicher dieses Geräts schreiben. Wenn du SlidePilot jetzt beendest, gehen deine letzten Notizen und Zeichnungen verloren. Exportiere sie als SlidePilot-Datei, um sie zu behalten."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot ne peut pas écrire sur le stockage de cet appareil. Si vous quittez maintenant, vos dernières notes et vos derniers dessins seront perdus. Pour les garder, exportez-les dans un fichier SlidePilot."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot 无法写入此设备的储存空间。如果现在退出，最新的备注和绘图将会丢失。若要保留它们，请将其导出为 SlidePilot 文件。"
+          }
+        }
+      }
+    },
+    "SlidePilot can’t write to the storage of this device. Your latest notes and drawings are kept only while SlidePilot is open. To keep them, export them as a SlidePilot file." : {
+      "comment" : "Alert text (NOTES-16), with the remedy.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot kann nicht auf den Speicher dieses Geräts schreiben. Deine letzten Notizen und Zeichnungen bleiben nur erhalten, solange SlidePilot geöffnet ist. Exportiere sie als SlidePilot-Datei, um sie zu behalten."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot ne peut pas écrire sur le stockage de cet appareil. Vos dernières notes et vos derniers dessins ne sont conservés que tant que SlidePilot est ouvert. Pour les garder, exportez-les dans un fichier SlidePilot."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SlidePilot 无法写入此设备的储存空间。最新的备注和绘图仅在 SlidePilot 打开期间保留。若要保留它们，请将其导出为 SlidePilot 文件。"
+          }
+        }
+      }
+    },
     "Sync as New Copy" : {
       "comment" : "Button of the Sync as New Copy confirmation (SYNC-08).",
       "localizations" : {
@@ -3346,6 +3438,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要将“%@”作为新副本同步吗？"
+          }
+        }
+      }
+    },
+    "The storage of this device is full. If you quit now, your latest notes and drawings are lost. Free up storage to save them." : {
+      "comment" : "Alert text on the Mac (NOTES-16), with the remedy.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Speicher dieses Geräts ist voll. Wenn du SlidePilot jetzt beendest, gehen deine letzten Notizen und Zeichnungen verloren. Gib Speicher frei, um sie zu speichern."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le stockage de cet appareil est plein. Si vous quittez maintenant, vos dernières notes et vos derniers dessins seront perdus. Libérez de l’espace pour les enregistrer."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此设备的储存空间已满。如果现在退出，最新的备注和绘图将会丢失。请释放储存空间以存储它们。"
+          }
+        }
+      }
+    },
+    "The storage of this device is full. Your latest notes and drawings are kept only while SlidePilot is open. Free up storage, then return to SlidePilot. It saves them automatically." : {
+      "comment" : "Alert text (NOTES-16), with the remedy.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Speicher dieses Geräts ist voll. Deine letzten Notizen und Zeichnungen bleiben nur erhalten, solange SlidePilot geöffnet ist. Gib Speicher frei und kehre dann zu SlidePilot zurück. Es speichert sie automatisch."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le stockage de cet appareil est plein. Vos dernières notes et vos derniers dessins ne sont conservés que tant que SlidePilot est ouvert. Libérez de l’espace, puis revenez à SlidePilot. Il les enregistrera automatiquement."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此设备的储存空间已满。最新的备注和绘图仅在 SlidePilot 打开期间保留。请释放储存空间，然后返回 SlidePilot，它会自动存储这些内容。"
           }
         }
       }
@@ -10038,6 +10176,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "如果没有 SlidePilot Pro，每次开始演示时观众只能观看幻灯片 5 分钟。"
+          }
+        }
+      }
+    },
+    "Your Changes Can’t Be Saved" : {
+      "comment" : "Alert title (NOTES-16): notes or drawings can't be written to disk.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Änderungen können nicht gespeichert werden"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d’enregistrer vos modifications"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法存储更改"
           }
         }
       }

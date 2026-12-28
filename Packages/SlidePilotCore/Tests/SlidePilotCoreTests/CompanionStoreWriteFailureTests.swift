@@ -10,7 +10,7 @@ import Testing
     private let failures = SyncWriteFailures()
 
     private func store(retryDelay: Duration = .seconds(3600)) -> CompanionStore {
-        CompanionStore(directory: directory, locator: locator, retryDelay: retryDelay, writeFails: { [failures] in failures.fails($0) })
+        CompanionStore(directory: directory, locator: locator, retryDelay: retryDelay, writeError: { [failures] in failures.error($0) })
     }
 
     /// The note of the PDF as the next launch reads it.
