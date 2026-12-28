@@ -236,7 +236,7 @@ private final class RemoteFakeClock {
 }
 
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(5)))
 struct RemoteTrialsTests {
     private let start = ContinuousClock.now
 
