@@ -136,6 +136,9 @@ public actor SyncEngine: SyncTransportDelegate {
     /// it is handled, or all at once when the engine stops (the stream is dropped then).
     private var barriers: [UUID: CheckedContinuation<Void, Never>] = [:]
 
+    /// The engine stopped inside a step (`pass`, a test's crash). The only error a step can throw:
+    /// it ends the engine for the rest of the run, so the compiler keeps every other error out of
+    /// the queue (#464) and it is handled where it arises.
     private struct Stopped: Error {}
 
     // MARK: - Dependencies
@@ -289,7 +292,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// companion store and the transport. Call once, before any other call but
     /// `waitUntilObserving()`.
     public func start() async {
-        await perform { try await self.load() }
+        await perform { () throws(Stopped) in try await self.load() }
         guard !isStopped else { return }
         // A transport starts inactive: without this it would never sync, or sync while off.
         await transport.setActive(isEnabled)
@@ -322,7 +325,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// The user's switch. Turning it on also ends the pause after the user removed the app's data
     /// from iCloud (`SyncPauseReason.removedFromICloud`): the entries then upload as new records.
     public func setEnabled(_ isEnabled: Bool) async {
-        await perform {
+        await perform { () throws(Stopped) in
             // Turning sync on answers the removal of the current account only; another account
             // waits until the user turns sync on while it is signed in.
             let removed = self.currentAccountID.flatMap { self.accounts[$0] }.map { [$0] }?.filter(\.isRemovedFromICloud) ?? []
@@ -346,7 +349,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// payload is built in between and the drawings this device removed never count as removed
     /// in iCloud. The store's `removeAllDrawings()` alone would let a send remove them everywhere.
     public func setCarriesDrawings(_ carriesDrawings: Bool) async {
-        await perform {
+        await perform { () throws(Stopped) in
             if !carriesDrawings {
                 self.carriesDrawings = false
                 await self.removeDrawingsFromState()
@@ -373,7 +376,7 @@ public actor SyncEngine: SyncTransportDelegate {
     @discardableResult
     public func pdfDidOpen(entry id: UUID, pdf: SyncPDF) async -> SyncOpenOutcome {
         var outcome = SyncOpenOutcome.none
-        await perform {
+        await perform { () throws(Stopped) in
             if case .linked(let ref) = self.account(of: id), var link = self.link(ref) {
                 if link.ownPDF != pdf {
                     link.ownPDF = pdf
@@ -410,7 +413,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// The user's answer to a question that still holds: yes links the entry and the record (the
     /// first merge), no keeps them apart for good on this device and decides the entry again.
     public func answer(_ question: SyncJoinQuestion, use: Bool) async {
-        await perform {
+        await perform { () throws(Stopped) in
             guard self.currentQuestions().contains(question), let accountID = self.currentAccountID else { return }
             let id = question.entryID
             self.waiting[id] = nil
@@ -445,7 +448,7 @@ public actor SyncEngine: SyncTransportDelegate {
     @discardableResult
     public func takeOverOtherAccountEntries(_ ids: Set<UUID>? = nil, into accountID: String) async -> Bool {
         var isTaken = false
-        await perform {
+        await perform { () throws(Stopped) in
             guard self.decidingAccount() == accountID else { return }
             isTaken = true
             for ref in self.otherAccountRefs(than: accountID) {
@@ -477,7 +480,7 @@ public actor SyncEngine: SyncTransportDelegate {
     @discardableResult
     public func syncAsNewCopy(_ ids: Set<UUID>, in accountID: String) async -> Bool {
         var isDone = false
-        await perform {
+        await perform { () throws(Stopped) in
             guard self.decidingAccount() == accountID else { return }
             isDone = true
             for ref in self.refs(inAccount: accountID) {
@@ -584,7 +587,7 @@ public actor SyncEngine: SyncTransportDelegate {
     }
 
     public func documentDidClose(entry id: UUID) async {
-        await perform {
+        await perform { () throws(Stopped) in
             guard let ref = self.ref(ofEntry: id) else { return }
             await self.makeFingerprintDue(ref)
             try await self.drain()
@@ -593,7 +596,7 @@ public actor SyncEngine: SyncTransportDelegate {
 
     /// Also writes the sync state that could not be written before (each step does).
     public func appDidEnterBackground() async {
-        await perform {
+        await perform { () throws(Stopped) in
             if self.hasUnsavedPDFs { await self.saveUnlinked() }
             for ref in self.refs(inAccount: self.currentAccountID) {
                 await self.makeFingerprintDue(ref)
@@ -647,7 +650,7 @@ public actor SyncEngine: SyncTransportDelegate {
 
     public func transport(didReport event: SyncTransportEvent) async throws {
         var isStored = true
-        let isHandled = await perform {
+        let isHandled = await perform { () throws(Stopped) in
             try await self.handle(event)
             // Kept in memory and written again at the next step, but not on disk now: a launch
             // would not know the event, so the transport must not count it as stored.
@@ -684,7 +687,7 @@ public actor SyncEngine: SyncTransportDelegate {
 
     public func transport(payloadForRecord name: String, accountID: String) async throws -> SyncOutgoingRecord? {
         var outgoing: SyncOutgoingRecord?
-        let isHandled = await perform {
+        let isHandled = await perform { () throws(Stopped) in
             guard accountID == self.currentAccountID, self.isActive else { return }
             let ref = LinkRef(account: accountID, name: name)
             if self.link(ref)?.due == .deletionMark {
@@ -719,7 +722,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// Runs `body` alone on the queue. A stop (a test's crash) leaves the state as it is.
     /// Returns `false` if the engine stopped before or during `body`.
     @discardableResult
-    private func perform(_ body: () async throws -> Void) async -> Bool {
+    private func perform(_ body: () async throws(Stopped) -> Void) async -> Bool {
         if isBusy {
             await withCheckedContinuation { waiters.append($0) }
         } else {
@@ -751,7 +754,7 @@ public actor SyncEngine: SyncTransportDelegate {
         return true
     }
 
-    private func pass(_ point: Checkpoint) async throws {
+    private func pass(_ point: Checkpoint) async throws(Stopped) {
         if let checkpoint, await checkpoint(point) {
             throw Stopped()
         }
@@ -760,7 +763,7 @@ public actor SyncEngine: SyncTransportDelegate {
     private func handle(_ trigger: Trigger) async {
         switch trigger {
         case .store(let change):
-            await perform { try await self.handle(change) }
+            await perform { () throws(Stopped) in try await self.handle(change) }
         case .barrier(let id):
             await perform {}
             barriers.removeValue(forKey: id)?.resume()
@@ -793,7 +796,7 @@ public actor SyncEngine: SyncTransportDelegate {
     }
 
     /// Reconciles every marked link and entry, including those marked meanwhile.
-    private func drain() async throws {
+    private func drain() async throws(Stopped) {
         while true {
             if let ref = dirtyLinks.popFirst() {
                 _ = try await reconcile(ref, forPayload: false)
@@ -807,7 +810,7 @@ public actor SyncEngine: SyncTransportDelegate {
 
     // MARK: - Launch
 
-    private func load() async throws {
+    private func load() async throws(Stopped) {
         guard !isStarted else { return }
         isStarted = true
         let continuation = triggerContinuation
@@ -979,7 +982,7 @@ public actor SyncEngine: SyncTransportDelegate {
 
     // MARK: - Triggers
 
-    private func handle(_ change: CompanionChange) async throws {
+    private func handle(_ change: CompanionChange) async throws(Stopped) {
         switch change {
         case .written(let id), .released(let id):
             mark(entry: id)
@@ -992,7 +995,7 @@ public actor SyncEngine: SyncTransportDelegate {
         try await drain()
     }
 
-    private func handle(_ event: SyncTransportEvent) async throws {
+    private func handle(_ event: SyncTransportEvent) async throws(Stopped) {
         switch event {
         case .status(let status):
             // Available again, or another account: entries without a link wait for the next fetch.
@@ -1203,7 +1206,7 @@ public actor SyncEngine: SyncTransportDelegate {
 
     /// The rules of ADR 0025, "Deleting": content leaves a device only through a user action on a
     /// device that had seen it. When in doubt, keep.
-    private func entryDeleted(_ id: UUID, cause: CompanionDeletionCause) async throws {
+    private func entryDeleted(_ id: UUID, cause: CompanionDeletionCause) async throws(Stopped) {
         if case .replaced(let successor) = cause {
             await passDeclined(from: id, to: successor)
             await passPDF(from: id, to: successor)
@@ -1248,7 +1251,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// stored that its document let go is forgotten. One merely missing keeps its link, stamp,
     /// fingerprint and noes (ADR 0025: when in doubt, keep); only its question goes, as a
     /// question needs an entry.
-    private func entryNotFound(_ id: UUID) async throws {
+    private func entryNotFound(_ id: UUID) async throws(Stopped) {
         switch await companions.goneReport(of: id) {
         case .deleted(let cause)?:
             try await entryDeleted(id, cause: cause)
@@ -1406,7 +1409,7 @@ public actor SyncEngine: SyncTransportDelegate {
     /// Never a pending deletion of this device's own.
     private func applyDeletionMark(
         _ ref: LinkRef, link: SyncLink, entryID id: UUID, target: SyncTarget, current: SyncedDeck, local: SyncRecord
-    ) async throws {
+    ) async throws(Stopped) {
         let empty = deletedSide(like: local)
         let result: SyncRecord
         do {
@@ -1448,7 +1451,7 @@ public actor SyncEngine: SyncTransportDelegate {
 
     /// Decides which record an entry without a link belongs to (ADR 0025, "How a match is carried
     /// out"): one decision of `SyncMatching` among the records without an entry, carried out here.
-    private func considerUnlinked(_ id: UUID) async throws {
+    private func considerUnlinked(_ id: UUID) async throws(Stopped) {
         if case .linked = account(of: id) { return }
         guard let target = await companions.syncTarget(id) else {
             try await entryNotFound(id)
@@ -1753,7 +1756,7 @@ public actor SyncEngine: SyncTransportDelegate {
             if decidingAccount() != nil, unlinkedPDFs[id] == nil, ref(ofEntry: id) == nil, let entry = await companions.syncTarget(id)?.entry {
                 pdf = await fingerprints(entry)
             }
-            let isRunning = await perform {
+            let isRunning = await perform { () throws(Stopped) in
                 _ = self.unreadPDFs.popFirst()
                 if let pdf, self.unlinkedPDFs[id] == nil, self.ref(ofEntry: id) == nil, await self.companions.syncTarget(id) != nil {
                     self.noteUnlinked(pdf, for: id)
@@ -1890,7 +1893,7 @@ public actor SyncEngine: SyncTransportDelegate {
     // MARK: - The reconcile step
 
     /// Reconciles one link. Returns the record to send if it has to be sent.
-    private func reconcile(_ ref: LinkRef, forPayload: Bool) async throws -> SyncRecord? {
+    private func reconcile(_ ref: LinkRef, forPayload: Bool) async throws(Stopped) -> SyncRecord? {
         if link(ref)?.due == .deletionMark {
             if !forPayload { await scheduleSave(ref) }
             return nil
