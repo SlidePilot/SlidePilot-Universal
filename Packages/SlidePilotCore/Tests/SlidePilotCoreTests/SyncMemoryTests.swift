@@ -224,6 +224,46 @@ struct SyncMemoryTests {
         #expect(link.due == nil && link.fetched == fetched)
     }
 
+    /// The confirmation of what this device sent for the deletion was lost: iCloud has it already.
+    @Test func whatWasSentForTheDeletionEndsIt() throws {
+        let rest = SyncSample.record(Self.deck("new"))
+        var link = deletedLink(base: SyncSample.record(Self.deck("a")), fetched: try Self.server("record", rest))
+        link.local = rest
+        guard case .ends(let ended) = payload(for: link) else {
+            Issue.record("It does not end")
+            return
+        }
+        #expect(ended.due == nil && ended.base == nil && ended.local == nil)
+    }
+
+    @Test func aRecordWithNothingThisDeviceSawStaysAsItIs() throws {
+        let base = SyncSample.record(Self.empty)
+        let other = Self.deck("new")
+        let dates = SyncChangeDates().stamped(from: base.content, to: other, at: SyncSample.time(40).date)
+        var link = deletedLink(base: base, fetched: try Self.server("record", SyncSample.record(other, dates)))
+        link.unconfirmed = [try SyncSentRecord(record: base, lineage: .replacing(nil))]
+        guard case .ends(let ended) = payload(for: link) else {
+            Issue.record("It does not end")
+            return
+        }
+        #expect(ended.due == nil && ended.unconfirmed.isEmpty && ended.fetched == link.fetched)
+    }
+
+    /// A page the deletion empties and another device changed keeps that change whole, so a
+    /// deletion never needs two notes to be joined.
+    @Test func aNoteAnotherDeviceChangedStaysWithoutAJoin() throws {
+        let base = SyncSample.record(Self.deck("a"))
+        let changed = Self.deck("a|b")
+        let dates = SyncChangeDates().stamped(from: base.content, to: changed, at: SyncSample.time(40).date)
+        let link = deletedLink(base: base, fetched: try Self.server("record", SyncSample.record(changed, dates)))
+        let payload = SyncDeletionPayload(for: link, carriesDrawings: true, at: SyncSample.time(50).date, joiningNotes: { _, _ in nil })
+        guard case .ends(let ended) = payload else {
+            Issue.record("It does not end: \(payload)")
+            return
+        }
+        #expect(ended.fetched == link.fetched)
+    }
+
     @Test(arguments: [(laterVersion, SyncHoldReason.unreadableRecord(isLaterVersion: true)), (damaged, .unreadableRecord(isLaterVersion: false)), (Data(), .notDownloaded)])
     func anUnreadableRecordHoldsTheDeletion(payload data: Data, reason: SyncHoldReason) {
         guard case .held(let found) = payload(for: deletedLink(base: nil, fetched: Self.server("record", data))) else {
