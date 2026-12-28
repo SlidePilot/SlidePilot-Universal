@@ -273,9 +273,14 @@ public struct CompanionEntry: Codable, Sendable, Equatable, Identifiable {
     public static let settingsLifetime = DateComponents(month: 12)
 
     public func isExpired(at now: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> Bool {
-        guard !holdsUserContent,
-              let expiry = calendar.date(byAdding: Self.settingsLifetime, to: lastOpened)
-        else { return false }
+        Self.isExpired(holdsUserContent: holdsUserContent, lastOpened: lastOpened, at: now, calendar: calendar)
+    }
+
+    /// The rule for an entry and for its record in iCloud (`SyncedDeck.isExpired`).
+    static func isExpired(
+        holdsUserContent: Bool, lastOpened: Date, at now: Date, calendar: Calendar = Calendar(identifier: .gregorian)
+    ) -> Bool {
+        guard !holdsUserContent, let expiry = calendar.date(byAdding: settingsLifetime, to: lastOpened) else { return false }
         return now >= expiry
     }
 }

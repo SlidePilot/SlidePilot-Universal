@@ -69,12 +69,10 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
     /// Without pushes, changes of other devices arrive when the app becomes active and every few
     /// minutes while it is (SYNC-02).
     func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: any Error) {
-        pushLog.error("Registering for pushes failed: \(error.localizedDescription, privacy: .private)")
+        syncLog.error("Registering for pushes failed: \(error.localizedDescription, privacy: .private)")
         sync.pushRegistration(succeeded: false)
     }
 }
-
-private let pushLog = Logger(subsystem: "SlidePilot", category: "Sync")
 
 /// Answers `applicationShouldTerminate` once, whichever comes first.
 private final class TerminateReply {

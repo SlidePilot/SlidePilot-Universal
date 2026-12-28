@@ -2,8 +2,9 @@ import CryptoKit
 import Foundation
 import os
 
-/// Problems of the sync state; they never reach the user. Never log records, notes or names.
-let syncLog = Logger(subsystem: "SlidePilot", category: "Sync")
+/// The log of iCloud sync in every package and the app (D7): kinds and counts only. Never record
+/// names (they derive from file hashes), file names, text, payload sizes or account identifiers.
+public let syncLog = Logger(subsystem: "SlidePilot", category: "Sync")
 
 /// A PDF's fingerprint with the modification date of the file it was computed from.
 public struct SyncPDF: Sendable, Equatable {

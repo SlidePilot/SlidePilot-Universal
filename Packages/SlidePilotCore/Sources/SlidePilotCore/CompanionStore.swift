@@ -126,28 +126,13 @@ public actor CompanionStore {
     private func openNow(pdfAt url: URL, pageCount: Int, owner: (any CompanionEntryOwner)?) -> Opening? {
         let entries = storedEntries()
         let documentIdentifier = locator.documentIdentifier(of: url)
-        // Filled while scanning the bookmarks; `nil` after a document-identifier match.
-        var notFound: [CompanionEntry]?
-        var match: (stored: Stored, isStale: Bool)?
+        let search = search(entries, documentIdentifier: documentIdentifier, url: url)
+        let notFound = search.notFound
 
-        if let documentIdentifier, let stored = entries.first(where: { $0.entry.pdf.documentIdentifier == documentIdentifier }) {
-            match = (stored, locator.resolve(stored.entry.pdf.bookmark)?.isStale ?? true)
-        } else {
-            notFound = []
-            for stored in entries {
-                guard let resolved = locator.resolve(stored.entry.pdf.bookmark) else {
-                    notFound?.append(stored.entry)
-                    continue
-                }
-                if match == nil, locator.isSameFile(resolved.url, url) {
-                    match = (stored, resolved.isStale)
-                }
-            }
-        }
-
-        if let match {
-            var entry = match.stored.entry
-            if match.isStale, let bookmark = try? locator.bookmark(for: url) {
+        if let match = search.match {
+            var entry = match.entry
+            let isStale = search.isStale ?? locator.resolve(entry.pdf.bookmark)?.isStale ?? true
+            if isStale, let bookmark = try? locator.bookmark(for: url) {
                 entry.pdf.bookmark = bookmark
             }
             entry.pdf.fileName = url.lastPathComponent
@@ -273,18 +258,40 @@ public actor CompanionStore {
         return .written
     }
 
-    /// The stored entry other than `entry` that belongs to `entry`'s PDF, by the rule of
-    /// `openNow`: the document identifier, else the bookmarks.
+    /// The stored entry other than `entry` that belongs to `entry`'s PDF.
     private func storedEntry(ofPDFOf entry: CompanionEntry, among entries: [Stored]) -> CompanionEntry? {
-        let others = entries.lazy.map(\.entry).filter { $0.id != entry.id }
-        if let documentIdentifier = entry.pdf.documentIdentifier,
-           let other = others.first(where: { $0.pdf.documentIdentifier == documentIdentifier }) {
-            return other
+        search(
+            entries.filter { $0.entry.id != entry.id }, documentIdentifier: entry.pdf.documentIdentifier,
+            url: locator.resolve(entry.pdf.bookmark)?.url
+        ).match?.entry
+    }
+
+    private struct PDFSearch {
+        var match: Stored?
+        /// Whether the match's bookmark is out of date; `nil` if it was not resolved.
+        var isStale: Bool?
+        /// The entries whose PDF is not found; `nil` if the bookmarks were not scanned.
+        var notFound: [CompanionEntry]?
+    }
+
+    /// The entry a PDF belongs to: by the document identifier, else by the bookmarks.
+    private func search(_ entries: [Stored], documentIdentifier: Int?, url: @autoclosure () -> URL?) -> PDFSearch {
+        if let documentIdentifier, let stored = entries.first(where: { $0.entry.pdf.documentIdentifier == documentIdentifier }) {
+            return PDFSearch(match: stored)
         }
-        guard let url = locator.resolve(entry.pdf.bookmark)?.url else { return nil }
-        return others.first { other in
-            locator.resolve(other.pdf.bookmark).map { locator.isSameFile($0.url, url) } ?? false
+        guard let url = url() else { return PDFSearch() }
+        var search = PDFSearch(notFound: [])
+        for stored in entries {
+            guard let resolved = locator.resolve(stored.entry.pdf.bookmark) else {
+                search.notFound?.append(stored.entry)
+                continue
+            }
+            if search.match == nil, locator.isSameFile(resolved.url, url) {
+                search.match = stored
+                search.isStale = resolved.isStale
+            }
         }
+        return search
     }
 
     public func entries() -> [CompanionEntry] {

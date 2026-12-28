@@ -118,7 +118,7 @@ public actor SyncEngine: SyncTransportDelegate {
         var joinsData: Bool
         /// An open document holds the entry: only then is the user asked.
         var isOpen: Bool
-        var hasSyncedContent: Bool
+        var hasContent: Bool
     }
 
     /// A candidate of matching: a record without an entry, or an entry whose PDF is not found.
@@ -667,7 +667,7 @@ public actor SyncEngine: SyncTransportDelegate {
             let ref = LinkRef(account: accountID, name: name)
             guard var link = self.link(ref), link.due == .deletion else { return }
             let decoded = link.fetched?.decoding
-            if case .record(let record) = decoded, Self.isExpired(record, at: self.now()) {
+            if case .record(let record) = decoded, record.content.isExpired(at: self.now()) {
                 shouldDelete = true
                 return
             }
@@ -1045,7 +1045,7 @@ public actor SyncEngine: SyncTransportDelegate {
                     // A pending expiry deletion of a record that got content or was opened stops
                     // here already, not only when the transport asks (rule 4).
                     if link.due == .deletion, case .record(let fetched) = record.decoding,
-                       !Self.isExpired(fetched, at: now()) {
+                       !fetched.content.isExpired(at: now()) {
                         link.due = nil
                     }
                     await save(link, ref)
@@ -1272,7 +1272,7 @@ public actor SyncEngine: SyncTransportDelegate {
         for ref in refs(inAccount: accountID) {
             guard var link = self.link(ref), link.due == .expiryCheck else { continue }
             link.due = nil
-            if case .record(let record)? = link.fetched?.decoding, Self.isExpired(record, at: date) {
+            if case .record(let record)? = link.fetched?.decoding, record.content.isExpired(at: date) {
                 link.due = .deletion
                 deletions.append(.delete(ref.name))
             }
@@ -1281,14 +1281,6 @@ public actor SyncEngine: SyncTransportDelegate {
         if !deletions.isEmpty, isActive {
             await transport.schedule(deletions, accountID: accountID)
         }
-    }
-
-    /// The rule of SET-03 for a record: no notes or drawings, not opened anywhere for 12 months.
-    static func isExpired(_ record: SyncRecord, at date: Date) -> Bool {
-        guard !record.content.hasNotesOrDrawings,
-              let expiry = Calendar(identifier: .gregorian).date(byAdding: CompanionEntry.settingsLifetime, to: record.content.lastOpened.date)
-        else { return false }
-        return date >= expiry
     }
 
     /// The record is gone from iCloud without a mark: never a deletion on this device. A linked
@@ -1468,7 +1460,7 @@ public actor SyncEngine: SyncTransportDelegate {
             lostMatches.remove(id)
         }
         let candidates = freeRecords(for: id, inAccount: accountID)
-        guard !candidates.isEmpty || deck.hasSyncedContent else {
+        guard !candidates.isEmpty || deck.hasContent else {
             // Nothing to match and nothing to send.
             waiting[id] = nil
             return
@@ -1487,12 +1479,12 @@ public actor SyncEngine: SyncTransportDelegate {
             // No link and no record until the answer; asked only while a document holds it.
             waiting[id] = Waiting(
                 recordName: candidate.id, fileName: candidate.fingerprint.location.fileName, joinsData: joinsData,
-                isOpen: target.owner != nil, hasSyncedContent: deck.hasSyncedContent
+                isOpen: target.owner != nil, hasContent: deck.hasContent
             )
         case nil:
             waiting[id] = nil
             // A new record only for synced content; an empty entry may still get one later.
-            guard deck.hasSyncedContent else { return }
+            guard deck.hasContent else { return }
             if let derived = SyncRecordName.derived(from: pdf.fingerprint),
                isUnreadableFreeRecord(LinkRef(account: accountID, name: derived)) {
                 // The record of this file, which this version cannot read (yet): the entry joins
@@ -1728,7 +1720,7 @@ public actor SyncEngine: SyncTransportDelegate {
 
     /// What the document of an entry that just opened has to do about NOTES-12.
     private func openOutcome(of id: UUID) -> SyncOpenOutcome {
-        if let ref = ref(ofEntry: id), case .record(let record)? = link(ref)?.fetched?.decoding, record.content.hasSyncedContent {
+        if let ref = ref(ofEntry: id), case .record(let record)? = link(ref)?.fetched?.decoding, record.content.hasContent {
             return .synced
         }
         return currentQuestions().contains { $0.entryID == id } ? .synced : .none
@@ -2335,7 +2327,7 @@ public actor SyncEngine: SyncTransportDelegate {
             }
         }
         let waitingEntries = waiting.filter { id, waits in
-            waits.hasSyncedContent && mayDecide(id, in: currentAccountID)
+            waits.hasContent && mayDecide(id, in: currentAccountID)
         }.keys
         // Every entry that does not sync like the rest, with its reason (SYNC-08): the iCloud
         // section counts these, Stored Document Data shows a note for each (`SyncEntryNote`).
@@ -2405,20 +2397,6 @@ extension SyncLink {
 }
 
 extension SyncedDeck {
-    /// Whether anything is left after a deletion: a synced setting, a note with text or the
-    /// separate flag, or a stroke or background on a page.
-    var hasContent: Bool {
-        !settings.isEmpty
-            || notes.values.contains { !$0.text.isEmpty || $0.isSeparate }
-            || drawings?.values.contains { !$0.isEmpty } == true
-    }
-
-    /// Whether there is anything to sync: a synced setting, a note or a drawing. `lastOpened` alone
-    /// gives an entry no record.
-    var hasSyncedContent: Bool {
-        !settings.isEmpty || !notes.isEmpty || drawings?.isEmpty == false
-    }
-
     func with(lastOpened: SyncTimestamp) -> SyncedDeck {
         SyncedDeck(settings: settings, notes: notes, drawings: drawings, lastOpened: lastOpened)
     }
