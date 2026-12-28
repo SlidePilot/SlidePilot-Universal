@@ -74,6 +74,18 @@ public struct SyncedDeck: Sendable, Equatable {
         notes.values.contains { !$0.text.isEmpty } || drawings?.isEmpty == false
     }
 
+    /// Whether there is anything to sync, or anything left after a deletion: a synced setting, a
+    /// note with text or the separate flag, or a stroke or background on a page (`init` drops empty
+    /// pages). `lastOpened` alone gives an entry no record.
+    var hasContent: Bool {
+        !settings.isEmpty || !notes.isEmpty || drawings?.isEmpty == false
+    }
+
+    /// SET-03 for a record: no notes or drawings, not opened anywhere for 12 months.
+    func isExpired(at date: Date) -> Bool {
+        CompanionEntry.isExpired(holdsUserContent: hasNotesOrDrawings, lastOpened: lastOpened.date, at: date)
+    }
+
     /// The same content of a device that does not carry drawings.
     func withoutDrawings() -> SyncedDeck {
         var deck = self

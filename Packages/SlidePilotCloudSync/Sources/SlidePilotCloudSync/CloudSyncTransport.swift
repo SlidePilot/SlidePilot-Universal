@@ -3,10 +3,6 @@ import OSLog
 import SlidePilotCore
 import Synchronization
 
-/// Sync's log (D7): kinds and counts only. Never record names (they derive from file hashes),
-/// file names, text, payload sizes or account identifiers.
-let syncLog = Logger(subsystem: "SlidePilot", category: "Sync")
-
 /// The CloudKit transport of iCloud sync (ADR 0025): translates between `CKSyncEngine`, behind
 /// `CloudSyncBackend`, and `SyncEngine`. It decides what to report and what to keep pending; the
 /// backend only moves values.
