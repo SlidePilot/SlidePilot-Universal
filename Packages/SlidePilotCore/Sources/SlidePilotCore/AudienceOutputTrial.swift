@@ -56,11 +56,12 @@ public final class AudienceOutputTrial {
     public init(
         startOffers: TrialStartOffers = TrialStartOffers(),
         now: @escaping () -> Instant = { ContinuousClock.now },
-        sleep: @escaping @MainActor (Instant) async throws -> Void = { try await Task.sleep(until: $0, clock: .continuous) }
+        sleep: (@MainActor (Instant) async throws -> Void)? = nil
     ) {
         self.startOffers = startOffers
         self.now = now
-        self.sleep = sleep
+        // Not a default argument: Swift 6.3 can crash on an async closure there (architecture.md).
+        self.sleep = sleep ?? { try await Task.sleep(until: $0, clock: .continuous) }
     }
 
     isolated deinit {
