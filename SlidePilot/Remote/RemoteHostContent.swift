@@ -81,7 +81,7 @@ enum RemoteSlideImages {
     nonisolated static func render(
         _ request: SlideImageRequest, from cache: RenderCache, audience: PageRegion, notes notesRegion: PageRegion?
     ) async -> SlideImages? {
-        let box = SlidePilotRendering.PixelSize(width: request.size.width, height: request.size.height)
+        let box = box(of: request)
         do {
             let current = try await encoded(
                 cache.image(page: request.slideIndex, region: audience, fitting: box),
@@ -102,6 +102,10 @@ enum RemoteSlideImages {
         } catch {
             return nil
         }
+    }
+
+    nonisolated static func box(of request: SlideImageRequest) -> SlidePilotRendering.PixelSize {
+        .init(width: request.size.width, height: request.size.height)
     }
 
     private nonisolated static func encoded(

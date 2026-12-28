@@ -27,6 +27,9 @@ final class PresentationSession: Identifiable {
     /// Temporary files of the videos stored inside the PDF, shared by the caches of all
     /// versions of the PDF; removed when the document closes (#142).
     @ObservationIgnored private let embeddedFiles = EmbeddedFileStore()
+    /// The sizes at which this document is shown now, shared by the caches of all versions of
+    /// the PDF (PRE-01).
+    @ObservationIgnored private let surfaceSizes = SurfaceSizes()
     /// Whether two fingers were on the current slide since the last touch sequence began,
     /// wherever it began; the one-finger swipe, which also follows one of them, then leaves
     /// that movement to the two-finger swipe (NAV-01, NAV-10). Not state that views show.
@@ -148,7 +151,7 @@ final class PresentationSession: Identifiable {
         companion = DocumentCompanion(store: companionStore, joiningNotes: { TextNotes.joined(first: $0, second: $1) })
         notes = NotesModel(companion: companion)
         // Cheap to create: the cache opens the PDF on its first render.
-        cache = RenderCache(data: data, info: info, embeddedFiles: embeddedFiles)
+        cache = RenderCache(data: data, info: info, embeddedFiles: embeddedFiles, surfaceSizes: surfaceSizes)
         position = DeckPosition(page: page, pageCount: info.pageCount)
         notesDisplay = NotesDisplay(pdfKeywords: info.keywords, hasEmbeddedNotes: !info.embeddedNotes.isEmpty)
         notes.frames = { [weak self] in
@@ -333,7 +336,7 @@ final class PresentationSession: Identifiable {
     /// new last page when the deck got shorter.
     func reload(with version: PDFVersion) {
         data = version.data
-        cache = RenderCache(data: version.data, info: version.info, embeddedFiles: embeddedFiles)
+        cache = RenderCache(data: version.data, info: version.info, embeddedFiles: embeddedFiles, surfaceSizes: surfaceSizes)
         contentVersion += 1
         pdfVersion += 1
         zoom.reset()

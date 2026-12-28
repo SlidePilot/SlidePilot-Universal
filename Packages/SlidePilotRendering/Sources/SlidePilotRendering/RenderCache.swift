@@ -7,7 +7,8 @@ import SlidePilotCore
 /// - The presenter's current slide sets the *focus*. The cache then renders the current and
 ///   next page first, the previous and the two pages after next in the background, and
 ///   cancels queued jobs for pages that left that neighborhood.
-/// - One image per page and region; smaller views (next-slide preview, remote) scale it down.
+/// - One image per page and region, at the largest size any surface that shows the region needs
+///   now (`SurfaceSizes`); smaller views (next-slide preview, remote) scale it down.
 /// - Memory is limited by a byte budget the cache counts itself. The current and next page
 ///   are never evicted; other images go least recently used, outside the neighborhood first.
 /// - Thumbnails have their own small store and render lazily on request.
@@ -35,11 +36,10 @@ public actor RenderCache {
         }
     }
 
-    /// Where the presenter is: the current page, the region the audience sees and its size.
+    /// Where the presenter is: the current page and the region the audience sees.
     private struct Focus {
         let page: Int
         let region: PageRegion
-        let box: PixelSize
     }
 
     private struct Job {
@@ -65,6 +65,10 @@ public actor RenderCache {
     private var thumbnailWaiters: [UInt64: Int] = [:]
     private var nextJobID: UInt64 = 0
     private var focus: Focus?
+    /// The pages near the focus that are pre-rendered, in priority order.
+    private var neighborhood: [SlideKey] = []
+    /// The sizes at which the document is shown now.
+    public nonisolated let surfaceSizes: SurfaceSizes
     /// Links per page, running or done; tiny, kept for the session.
     private var pageLinks: [Int: Task<[SlideLink], Never>] = [:]
     /// Movies per page, like the links.
@@ -80,13 +84,17 @@ public actor RenderCache {
     ///   - info: The result of `PDFInspector.inspect(data)`.
     ///   - embeddedFiles: Where videos stored inside the PDF are written. Pass the document's
     ///     store, so the caches of a reloaded PDF share the files.
+    ///   - surfaceSizes: The sizes at which the document is shown. Pass the document's, so the
+    ///     cache of a reloaded PDF renders at the right size from the start.
     public init(
         data: Data,
         info: PDFDocumentInfo,
         configuration: Configuration = .platformDefault,
-        embeddedFiles: EmbeddedFileStore = EmbeddedFileStore()
+        embeddedFiles: EmbeddedFileStore = EmbeddedFileStore(),
+        surfaceSizes: SurfaceSizes = SurfaceSizes()
     ) {
         self.info = info
+        self.surfaceSizes = surfaceSizes
         self.configuration = configuration
         self.embeddedFiles = embeddedFiles
         foreground = SlideRasterizer(data: data)
@@ -102,7 +110,10 @@ public actor RenderCache {
     // MARK: - Slides
 
     /// The image of `region` of `page`, at least as large as needed to fill `box` (aspect fit).
+    /// If it has to be rendered, then for the largest surface, so no other one renders it again.
     public func image(page: Int, region: PageRegion, fitting box: PixelSize) async throws -> RenderedSlide {
+        // The presenter may have moved on while the caller waited for the cache.
+        try Task.checkCancellation()
         let key = SlideKey(page: page, region: region)
         let needed = try neededSize(for: key, fitting: box)
         while true {
@@ -110,7 +121,7 @@ public actor RenderCache {
                 return cached
             }
             let job = jobs[key].flatMap { $0.size.covers(needed) ? $0 : nil }
-                ?? startJob(for: key, box: box, size: needed, on: worker(for: page))
+                ?? startJob(for: key, at: largestRendition(of: key, atLeast: box) ?? (box, needed))
             do {
                 return try await job.task.value
             } catch is CancellationError where !Task.isCancelled {
@@ -122,34 +133,43 @@ public actor RenderCache {
         }
     }
 
-    /// Moves the neighborhood to `page`. Call it whenever the presenter's current slide,
-    /// its region or its size changes; queued jobs for pages outside the new neighborhood
-    /// are cancelled and the neighborhood is rendered in priority order.
-    public func focus(on page: Int, region: PageRegion, fitting box: PixelSize) {
+    /// Moves the neighborhood to `page`. Call it whenever the presenter's current slide or its
+    /// region changes, or a surface that shows it changes its size. Queued jobs for pages
+    /// outside the new neighborhood are cancelled and the neighborhood is rendered in priority
+    /// order for the largest registered surface.
+    public func focus(on page: Int, region: PageRegion) {
         guard info.pageSizes.indices.contains(page) else { return }
-        focus = Focus(page: page, region: region, box: box)
+        focus = Focus(page: page, region: region)
 
-        let neighborhood = neighborhoodKeys
-        for (key, job) in jobs where !neighborhood.contains(key) {
+        // Current, next, previous, then further ahead (ADR 0005).
+        let renditions = [0, 1, -1, 2, 3]
+            .map { SlideKey(page: page + $0, region: region) }
+            .filter { info.pageSizes.indices.contains($0.page) }
+            .map { (key: $0, rendition: largestRendition(of: $0)) }
+        // Only as far as the budget holds: a page beyond it would push out a nearer one.
+        var bytes = 0
+        neighborhood = renditions.prefix { key, rendition in
+            bytes += rendition?.size.imageBytes ?? 0
+            return bytes <= configuration.budgetBytes || protectedKeys.contains(key)
+        }.map(\.key)
+
+        // By page: a running request for the notes half of a page nearby goes on.
+        let pages = Set(neighborhood.map(\.page))
+        for (key, job) in jobs where !pages.contains(key.page) {
             job.task.cancel()
             jobs[key] = nil
         }
-
-        // Current, next, previous, then further ahead (ADR 0005).
-        for offset in [0, 1, -1, 2, 3] {
-            let target = page + offset
-            guard info.pageSizes.indices.contains(target) else { continue }
-            let key = SlideKey(page: target, region: region)
-            guard let needed = try? neededSize(for: key, fitting: box) else { continue }
-            if let cached = slides.peek(key), cached.pixelSize.covers(needed) { continue }
-            if let job = jobs[key], job.size.covers(needed) { continue }
-            startJob(for: key, box: box, size: needed, on: worker(for: target))
+        for (key, rendition) in renditions.prefix(neighborhood.count) {
+            guard let rendition else { continue }
+            if let cached = slides.peek(key), cached.pixelSize.covers(rendition.size) { continue }
+            if let job = jobs[key], job.size.covers(rendition.size) { continue }
+            startJob(for: key, at: rendition)
         }
     }
 
     /// Frees everything but the neighborhood, e.g. on a memory warning on iPadOS.
     public func shrinkToNeighborhood() {
-        slides.removeAll(except: neighborhoodKeys)
+        slides.removeAll(except: Set(neighborhood))
         thumbnails.removeAll(except: [])
     }
 
@@ -291,6 +311,12 @@ public actor RenderCache {
     // MARK: - Inspection for tests
 
     var usedBytes: Int { slides.usedBytes }
+    var runningJobs: Int { jobs.count }
+    /// Every render of a slide or thumbnail that was ever started.
+    var startedJobs: UInt64 { nextJobID }
+    func cachedSize(page: Int, region: PageRegion) -> PixelSize? {
+        slides.peek(SlideKey(page: page, region: region))?.pixelSize
+    }
     var cachedKeys: Set<SlideKey> { slides.keys }
     var thumbnailBytes: Int { thumbnails.usedBytes }
     var runningThumbnailJobs: Int { thumbnailJobs.count }
@@ -303,10 +329,18 @@ public actor RenderCache {
         return box.aspectFit(key.region.size(onPageOfSize: info.pageSizes[key.page]))
     }
 
-    /// Pages near the focus, which are evicted last.
-    private var neighborhoodKeys: Set<SlideKey> {
-        guard let focus else { return [] }
-        return Set((focus.page - 1...focus.page + 3).map { SlideKey(page: $0, region: focus.region) })
+    /// A box and the aspect-fitted size of a page region in it.
+    private typealias Rendition = (box: PixelSize, size: PixelSize)
+
+    /// The rendition that serves every surface showing the region of `key` now, and a request
+    /// for `box`. `nil` if there is neither.
+    private func largestRendition(of key: SlideKey, atLeast box: PixelSize? = nil) -> Rendition? {
+        var boxes = surfaceSizes.boxes(showing: key.region)
+        if let box { boxes.append(box) }
+        // All sizes have the aspect ratio of the page region, so the largest covers the others.
+        return boxes
+            .compactMap { box in (try? neededSize(for: key, fitting: box)).map { (box: box, size: $0) } }
+            .max { $0.size.width * $0.size.height < $1.size.width * $1.size.height }
     }
 
     /// The current and next page, which are never evicted.
@@ -333,8 +367,10 @@ public actor RenderCache {
     }
 
     @discardableResult
-    private func startJob(for key: SlideKey, box: PixelSize, size: PixelSize, on rasterizer: SlideRasterizer) -> Job {
+    private func startJob(for key: SlideKey, at rendition: Rendition) -> Job {
         jobs[key]?.task.cancel()
+        let rasterizer = worker(for: key.page)
+        let box = rendition.box
         let id = makeJobID()
         let task = Task { [weak self] in
             do {
@@ -347,7 +383,7 @@ public actor RenderCache {
                 throw error
             }
         }
-        let job = Job(id: id, size: size, task: task)
+        let job = Job(id: id, size: rendition.size, task: task)
         jobs[key] = job
         return job
     }
@@ -356,6 +392,6 @@ public actor RenderCache {
         if jobs[key]?.id == id { jobs[key] = nil }
         guard let slide else { return }
         slides.insert(slide, for: key)
-        slides.evict(toFit: configuration.budgetBytes, protected: protectedKeys, preferred: neighborhoodKeys)
+        slides.evict(toFit: configuration.budgetBytes, protected: protectedKeys, preferred: Set(neighborhood))
     }
 }
